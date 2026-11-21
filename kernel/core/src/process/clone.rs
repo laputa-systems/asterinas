@@ -28,7 +28,7 @@ use crate::{
     process::{
         NsProxy, UserNamespace,
         pid_file::PidFile,
-        posix_thread::{AsPosixThread, PosixThread, ThreadLocal, allocate_posix_tid},
+        posix_thread::{PosixThread, ThreadLocal, allocate_posix_tid},
         stats::PROCESS_CREATION_COUNTER,
     },
     thread::{AsThread, Tid},

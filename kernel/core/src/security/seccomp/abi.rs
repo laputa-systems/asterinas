@@ -23,6 +23,9 @@ pub(super) const RET_TRAP: u32 = 0x0003_0000;
 pub(super) const RET_TRACE: u32 = 0x7ff0_0000;
 pub(super) const RET_LOG: u32 = 0x7ffc_0000;
 pub(super) const RET_ALLOW: u32 = 0x7fff_0000;
+// Filters returning this action are rejected: no notification listener exists.
+// The constant is still needed to recognize and reject the action value.
+pub(super) const RET_USER_NOTIF: u32 = 0x7fc0_0000;
 pub(super) const RET_ACTION_FULL: u32 = 0xffff_0000;
 pub(super) const RET_DATA: u32 = 0x0000_ffff;
 
