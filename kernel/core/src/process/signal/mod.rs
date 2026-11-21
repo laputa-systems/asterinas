@@ -188,7 +188,7 @@ pub(crate) fn handle_pending_signal(user_ctx: &mut UserContext, ctx: &Context) {
             }
             return;
         }
-        SigAction::Dfl if ctx.process.is_init_process() => {
+        SigAction::Dfl if ctx.process.is_pid_namespace_init() => {
             // From Linux man pages "kill(2)":
             // "The only signals that can be sent to process ID 1, the init process, are those for
             // which init has explicitly installed signal handlers."
