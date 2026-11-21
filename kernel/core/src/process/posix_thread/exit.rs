@@ -8,9 +8,7 @@ use super::{
     ptrace::PtraceEvent,
     robust_list::{RobustListHead, wake_robust_futex},
 };
-use crate::{
-    context::{CurrentUserSpace, current_userspace},
-    prelude::*,
+use crate::{context::current_userspace, prelude::*,
     process::{
         TermStatus,
         exit::{drop_after, exit_process},
