@@ -30,7 +30,7 @@ pub(crate) use self::{
     abi::SeccompData,
     filter::{SeccompDecision, SeccompState, ThreadSeccompState},
 };
-use crate::prelude::*;
+use crate::{cpu::LinuxAbi, prelude::*};
 
 const SET_MODE_STRICT: u32 = 0;
 const SET_MODE_FILTER: u32 = 1;
