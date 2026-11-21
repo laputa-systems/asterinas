@@ -178,13 +178,12 @@ impl SeccompState {
             return errno!(ENOMEM, "seccomp filter chain is too long");
         }
 
-        let head = Arc::try_new(FilterNode {
+        let head = Arc::new(FilterNode {
             program,
             previous: self.head().cloned(),
             path_insns,
             logging,
-        })
-        .map_err(|_| errno!(ENOMEM, "cannot allocate seccomp filter"))?;
+        });
 
         Ok(Self {
             policy: Policy::Filter(head),
