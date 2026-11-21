@@ -150,19 +150,9 @@ pub(crate) fn wake_robust_futex(futex_addr: Vaddr, tid: Tid) -> Result<()> {
     let (reader, writer) = user_space.reader_writer(futex_addr, size_of::<u32>())?;
 
     let mut old_val: u32 = reader.atomic_load()?;
-    warn!(
-        "robust-debug: wake_robust_futex addr={:#x} tid={} old_val={:#x}",
-        futex_addr, tid, old_val
-    );
     loop {
         // This futex may be held by another thread. If so, do nothing.
         if old_val & FUTEX_TID_MASK != tid {
-            warn!(
-                "robust-debug: addr={:#x} owned by {:#x}, not tid={}, skip",
-                futex_addr,
-                old_val & FUTEX_TID_MASK,
-                tid
-            );
             break;
         }
 

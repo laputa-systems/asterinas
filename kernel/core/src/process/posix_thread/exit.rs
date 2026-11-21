@@ -191,31 +191,22 @@ fn wake_robust_list(thread_local: &ThreadLocal, tid: Tid) {
     let list_head = match user_space.read_val::<RobustListHead>(head_ptr) {
         Ok(list_head) => list_head,
         Err(err) => {
-            warn!(
-                "robust-debug: exit tid={} cannot read head at {:#x}: {:?}",
-                tid, head_ptr, err
+            debug!(
+                "exit: cannot read the robust list head at {:#x}: {:?}",
+                head_ptr, err
             );
             return;
         }
     };
 
-    warn!(
-        "robust-debug: exit tid={} walking head {:x?}",
-        tid, list_head
-    );
+    debug!("exit: wake up the robust list: {:?}", list_head);
     for futex_addr in list_head.futexes() {
-        match wake_robust_futex(futex_addr, tid) {
-            Ok(()) => warn!(
-                "robust-debug: exit tid={} woke futex at {:#x}",
-                tid, futex_addr
-            ),
-            Err(err) => {
-                warn!(
-                    "robust-debug: exit tid={} cannot wake futex at {:#x}: {:?}",
-                    tid, futex_addr, err
-                );
-                return;
-            }
+        if let Err(err) = wake_robust_futex(futex_addr, tid) {
+            debug!(
+                "exit: cannot wake the robust futex at {:#x}: {:?}",
+                futex_addr, err
+            );
+            return;
         }
     }
 }
