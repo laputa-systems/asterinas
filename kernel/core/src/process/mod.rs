@@ -28,11 +28,11 @@ pub(crate) use credentials::{Credentials, Gid, Uid};
 pub(crate) use execve::do_execve;
 pub(crate) use kill::{kill, kill_all, kill_group, tgkill};
 pub use namespace::user_ns::UserNamespace;
-pub(crate) use namespace::user_ns::{MapWriter, SetgroupsState};
 pub(crate) use namespace::{
     nsproxy::{ContextSetNsAdminApi, NsProxy, NsProxyBuilder, check_unsupported_ns_flags},
     pid_ns::PidNamespace,
     unshare::ContextUnshareAdminApi,
+    user_ns::{MapWriter, SetgroupsState},
 };
 pub(crate) use pid_file::PidFile;
 pub use process::Process;
