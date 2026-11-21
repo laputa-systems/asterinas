@@ -25,6 +25,11 @@ pub(super) fn sys_set_robust_list(
     // robust mutexes are locked or unlocked.
     // Reference: <https://elixir.bootlin.com/linux/v6.18/source/kernel/futex/syscalls.c#L102-L115>
     debug!("robust list head ptr: 0x{:x}", robust_list_head_ptr);
+    warn!(
+        "robust-debug: set_robust_list tid={} ptr={:#x}",
+        ctx.posix_thread.tid(),
+        robust_list_head_ptr
+    );
 
     *ctx.thread_local.robust_list().borrow_mut() = Some(robust_list_head_ptr);
 
