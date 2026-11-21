@@ -127,13 +127,13 @@ impl UserNamespace {
     }
 
     /// Returns whether this namespace is the same as, or an ancestor of, the other namespace.
-    pub(crate) fn is_same_or_ancestor_of(self: &Arc<Self>, other: &Arc<Self>) -> bool {
-        let mut current = Some(other.clone());
+    pub(crate) fn is_same_or_ancestor_of(self: &Arc<Self>, other: &UserNamespace) -> bool {
+        let mut current = Some(other);
         while let Some(namespace) = current {
-            if Arc::ptr_eq(&namespace, self) {
+            if core::ptr::eq(Arc::as_ptr(self), namespace) {
                 return true;
             }
-            current = namespace.parent.clone();
+            current = namespace.parent.as_deref();
         }
         false
     }
@@ -143,7 +143,9 @@ impl UserNamespace {
     /// Unmapped IDs are translated to the overflow UID, mirroring
     /// `from_kuid_munged` in Linux.
     pub(crate) fn kuid_to_uid(&self, kuid: Uid) -> Uid {
-        self.try_kuid_to_uid(kuid).unwrap_or_else(|_| Uid::new_overflow())
+        self.try_kuid_to_uid(kuid)
+            .map(Uid::new)
+            .unwrap_or_else(Uid::new_overflow)
     }
 
     /// Translates a global kernel GID into an ID in this namespace.
@@ -152,7 +154,8 @@ impl UserNamespace {
     /// `from_kgid_munged` in Linux.
     pub(crate) fn kgid_to_gid(&self, kgid: Gid) -> Gid {
         self.try_kgid_to_gid(kgid)
-            .unwrap_or_else(|_| Gid::new_overflow())
+            .map(Gid::new)
+            .unwrap_or_else(Gid::new_overflow)
     }
 
     /// Translates a global kernel UID into an ID in this namespace,
