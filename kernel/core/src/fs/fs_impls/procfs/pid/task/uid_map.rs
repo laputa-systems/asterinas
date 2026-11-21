@@ -11,9 +11,7 @@ use crate::{
     },
     prelude::*,
     process::{
-        MapWriter, UserNamespace,
-        credentials::capabilities::CapSet,
-        posix_thread::AsPosixThread,
+        MapWriter, UserNamespace, credentials::capabilities::CapSet, posix_thread::AsPosixThread,
     },
     security::lsm::hooks as lsm_hooks,
     thread::Thread,

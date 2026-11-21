@@ -757,8 +757,7 @@ impl Credentials_ {
         // root outside its user namespace executes a normal file.
         // Reference: `cap_bprm_creds_from_fs` in
         // <https://elixir.bootlin.com/linux/v6.16.9/source/security/commoncap.c>.
-        let ruid_is_ns_root =
-            u32::from(current_user_ns.kuid_to_uid(self.ruid())) == 0;
+        let ruid_is_ns_root = u32::from(current_user_ns.kuid_to_uid(self.ruid())) == 0;
         let euid_is_ns_root = u32::from(current_user_ns.kuid_to_uid(new_euid)) == 0;
 
         // When a file has capabilities and setuid changes a non-root user's effective UID to root,

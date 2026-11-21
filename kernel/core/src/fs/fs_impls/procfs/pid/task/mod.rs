@@ -9,12 +9,12 @@ use crate::{
         procfs::{
             StaticEntryWithOps,
             pid::task::{
-                auxv::AuxvFileOps, cgroup::CgroupFileOps, children::ChildrenFileOps, cmdline::CmdlineFileOps,
-                comm::CommFileOps, environ::EnvironFileOps, exe::ExeSymOps, fd::FdDirOps,
-                fs_links::FsLinkOps, gid_map::GidMapFileOps, maps::MapsFileOps, mem::MemFileOps,
-                mountinfo::MountInfoFileOps, mounts::MountsFileOps, mountstats::MountStatsFileOps,
-                ns::NsDirOps, oom_score_adj::OomScoreAdjFileOps, setgroups::SetgroupsFileOps,
-                stat::StatFileOps,
+                auxv::AuxvFileOps, cgroup::CgroupFileOps, children::ChildrenFileOps,
+                cmdline::CmdlineFileOps, comm::CommFileOps, environ::EnvironFileOps,
+                exe::ExeSymOps, fd::FdDirOps, fs_links::FsLinkOps, gid_map::GidMapFileOps,
+                maps::MapsFileOps, mem::MemFileOps, mountinfo::MountInfoFileOps,
+                mounts::MountsFileOps, mountstats::MountStatsFileOps, ns::NsDirOps,
+                oom_score_adj::OomScoreAdjFileOps, setgroups::SetgroupsFileOps, stat::StatFileOps,
                 statm::StatmFileOps, status::StatusFileOps, uid_map::UidMapFileOps,
                 wchan::WchanFileOps,
             },

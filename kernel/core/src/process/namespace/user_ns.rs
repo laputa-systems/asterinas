@@ -206,7 +206,10 @@ impl UserNamespace {
         if parent.try_kgid_to_gid(writer.egid) == Some(gid) {
             return true;
         }
-        writer.groups.iter().any(|group| parent.try_kgid_to_gid(*group) == Some(gid))
+        writer
+            .groups
+            .iter()
+            .any(|group| parent.try_kgid_to_gid(*group) == Some(gid))
     }
 
     /// Returns a copy of the UID map extents.
@@ -341,9 +344,7 @@ impl UserNamespace {
 impl IdMapExtent {
     /// Maps an ID in the parent namespace to an ID in this namespace.
     fn translate_from_parent(&self, id_in_parent: u32) -> Option<u32> {
-        if self.lower_first <= id_in_parent
-            && id_in_parent - self.lower_first < self.count
-        {
+        if self.lower_first <= id_in_parent && id_in_parent - self.lower_first < self.count {
             Some(self.first + (id_in_parent - self.lower_first))
         } else {
             None
@@ -363,24 +364,27 @@ fn parse_id_map(text: &str) -> Result<Vec<IdMapExtent>> {
         }
         let fields: Vec<&str> = line.split_whitespace().collect();
         if fields.len() != 3 {
-            return Err(errno!(EINVAL, "each ID map line needs exactly three numbers"));
+            return Err(errno!(
+                EINVAL,
+                "each ID map line needs exactly three numbers"
+            ));
         }
         let parse = |field: &str| {
-            field.parse::<u32>().map_err(|_| {
-                errno!(EINVAL, "ID map entries must be unsigned 32-bit integers")
-            })
+            field
+                .parse::<u32>()
+                .map_err(|_| errno!(EINVAL, "ID map entries must be unsigned 32-bit integers"))
         };
         let (first, lower_first, count) = (parse(fields[0])?, parse(fields[1])?, parse(fields[2])?);
         if count == 0 {
             return Err(errno!(EINVAL, "ID map entries must have a non-zero count"));
         }
         // Reject ranges that would wrap around.
-        first.checked_add(count).ok_or_else(|| {
-            errno!(EINVAL, "ID map entries must not overflow the ID range")
-        })?;
-        lower_first.checked_add(count).ok_or_else(|| {
-            errno!(EINVAL, "ID map entries must not overflow the ID range")
-        })?;
+        first
+            .checked_add(count)
+            .ok_or_else(|| errno!(EINVAL, "ID map entries must not overflow the ID range"))?;
+        lower_first
+            .checked_add(count)
+            .ok_or_else(|| errno!(EINVAL, "ID map entries must not overflow the ID range"))?;
         extents.push(IdMapExtent {
             first,
             lower_first,

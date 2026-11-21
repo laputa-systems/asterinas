@@ -4,8 +4,7 @@ use crate::{
     fs::file::file_table::FileTable,
     prelude::*,
     process::{
-        CloneFlags, UserNamespace,
-        credentials::capabilities::CapSet,
+        CloneFlags, UserNamespace, credentials::capabilities::CapSet,
         posix_thread::ContextPthreadAdminApi,
     },
 };

@@ -8,8 +8,7 @@ use super::{
     CredentialIdentity, Credentials, ExecCred, FileCapabilities, Gid, SecureBits, Uid,
     capabilities::CapSet, credentials_::Credentials_,
 };
-use crate::process::UserNamespace;
-use crate::prelude::*;
+use crate::{prelude::*, process::UserNamespace};
 
 impl<R: TRights> Credentials<R> {
     #[require(R > Write)]

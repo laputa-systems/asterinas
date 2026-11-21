@@ -134,7 +134,13 @@ impl ProcFileOps for StatusFileOps {
 
         // IDs are translated into the viewer's user namespace;
         // unmapped IDs show up as the overflow IDs.
-        let viewer_ns = current_thread!().as_posix_thread().unwrap().process().user_ns().lock().clone();
+        let viewer_ns = current_thread!()
+            .as_posix_thread()
+            .unwrap()
+            .process()
+            .user_ns()
+            .lock()
+            .clone();
         writeln!(
             printer,
             "Uid:\t{}\t{}\t{}\t{}",
