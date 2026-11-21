@@ -158,7 +158,7 @@ impl WaitStatus {
     pub(crate) fn pid(&self) -> Pid {
         match self.source() {
             WaitStatusSource::Process(process) => process.pid(),
-            WaitStatusSource::Thread(thread) => thread.as_posix_thread().unwrap().tid(),
+            WaitStatusSource::Thread(thread) => thread.tid(),
         }
     }
 

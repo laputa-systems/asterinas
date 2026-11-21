@@ -2,7 +2,7 @@
 
 use alloc::collections::btree_map::Values;
 
-use super::{BOOTSTRAP_PGID, Pgid, Process, Session};
+use super::{BOOTSTRAP_PGID, BOOTSTRAP_SID, Pgid, Process, Session};
 use crate::{
     prelude::*,
     process::{KernelPid, PidChain, PidNamespace, signal::signals::Signal},

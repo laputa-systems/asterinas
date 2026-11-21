@@ -27,7 +27,7 @@ use crate::{
     },
     prelude::*,
     process::{Process, posix_thread::AsPosixThread},
-    thread::{Thread, Tid},
+    thread::{AsThread, Thread, Tid},
 };
 
 mod auxv;
@@ -200,7 +200,8 @@ impl TidDirOps {
     /// The check is performed from the viewer's PID namespace so that dentries cached
     /// by one namespace are not wrongly reused by another.
     pub(super) fn is_valid(&self) -> bool {
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         if let Some(thread) = self.thread.as_ref() {
             thread
                 .as_posix_thread()
@@ -251,7 +252,8 @@ impl ProcDirOps for TaskDirOps {
 
         // TIDs in `/proc/[pid]/task` are resolved from the viewer's PID namespace.
         // The viewer is the process performing the lookup.
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
 
         for task in process.tasks().lock().as_slice() {
             let thread = task.as_thread().unwrap();
@@ -276,7 +278,8 @@ impl ProcDirOps for TaskDirOps {
             return Err(errno!(ENOENT, "the process does not exist"));
         };
 
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
 
         // Collect TIDs before visiting entries, as `visit_fn` may copy data to user memory.
         let tids = process
@@ -313,7 +316,8 @@ impl ProcDirOps for TaskDirOps {
             return false;
         };
 
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         let child_ops = child.inner();
         // The cached thread must be the task of the same process
         // and still carry this TID in the viewer's namespace.
@@ -336,7 +340,8 @@ impl ProcDirOps for TaskDirOps {
             return true;
         };
 
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         process
             .tasks()
             .lock()

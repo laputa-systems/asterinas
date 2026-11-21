@@ -392,7 +392,8 @@ impl Process {
     /// Returns the PIDs of the children created by `thread`, as observed from the viewer's
     /// PID namespace (i.e., the namespace of the caller).
     pub(crate) fn children_of_thread(&self, thread: &Arc<Thread>) -> Vec<Pid> {
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         let children = self.children.lock();
         children
             .as_ref()
@@ -672,7 +673,7 @@ impl Process {
         drop(process_group_inner);
 
         // Insert the process to the new process group
-        new_group_inner.insert_process(self.clone());
+        new_group_inner.insert_process(self);
         drop(new_group_inner);
         *process_group_mut = Some(new_process_group);
 

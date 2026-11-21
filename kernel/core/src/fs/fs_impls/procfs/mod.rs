@@ -192,7 +192,8 @@ impl ProcDirOps for RootDirOps {
         // Numeric `/proc` entries are resolved from the viewer's PID namespace, so that
         // each PID namespace observes its own local process IDs.
         if let Ok(pid) = name.parse::<Pid>() {
-            let viewer_pid_ns = current!().active_pid_ns();
+            let viewer = current!();
+            let viewer_pid_ns = viewer.active_pid_ns();
             if let Some(process) = viewer_pid_ns.lookup_process(pid) {
                 return Ok(PidDirOps::new_inode(
                     process,
@@ -230,7 +231,8 @@ impl ProcDirOps for RootDirOps {
 
         // Collect PIDs before visiting entries, as `visit_fn` may copy data to user memory.
         // PIDs are reported as observed from the viewer's PID namespace.
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         let process_pids = viewer_pid_ns
             .visible_processes()
             .iter()
@@ -258,7 +260,8 @@ impl ProcDirOps for RootDirOps {
         };
 
         // The cached child must still be mapped from this PID in the viewer's namespace.
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         if let Some(child) = child.downcast_ref::<ProcDir<PidDirOps>>() {
             let process = child.inner().process();
             process.pid_in(viewer_pid_ns) == Some(pid)
@@ -287,7 +290,8 @@ impl ProcDirOps for RootDirOps {
             return true;
         };
 
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         viewer_pid_ns.lookup_process(pid).is_none()
             && viewer_pid_ns.lookup_thread(pid).is_none()
     }

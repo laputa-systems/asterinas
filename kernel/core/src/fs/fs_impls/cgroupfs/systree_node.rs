@@ -570,7 +570,8 @@ inherit_sys_branch_node!(CgroupSystem, fields, {
                 writeln!(printer, "{}", SubCtrlSet::all())?;
             }
             "cgroup.procs" => {
-                for process in current!().active_pid_ns().visible_processes() {
+                let viewer = current!();
+                for process in viewer.active_pid_ns().visible_processes() {
                     if process.cgroup().is_none() {
                         writeln!(printer, "{}", process.pid())?;
                     }

@@ -23,7 +23,7 @@ use crate::{
         Pgid, Pid, Process, ProcessGroup, Session, Sid, UserNamespace,
         posix_thread::AsPosixThread,
     },
-    thread::{AsThread, Thread, Tid},
+    thread::{Thread, Tid},
 };
 
 /// The maximum allowed nesting depth of PID namespaces.
@@ -60,7 +60,7 @@ impl KernelIdAllocator {
     pub(crate) fn alloc(&self) -> Result<KernelId> {
         let id = self
             .0
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
                 current.checked_add(1)
             })
             .map_err(|_| errno!(EAGAIN, "kernel ids are exhausted"))?;
@@ -429,7 +429,7 @@ impl PidNamespace {
     pub(crate) fn alloc_visible_id(&self) -> Result<u32> {
         let next = self
             .allocator
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
                 current.checked_add(1)
             })
             .map_err(|_| errno!(EAGAIN, "pid space is exhausted"))?;

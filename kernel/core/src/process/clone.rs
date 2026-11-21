@@ -1003,7 +1003,7 @@ fn install_child_process(
         let mut child_tasks = child.tasks().lock();
 
         // Put the child process in the parent's process group
-        process_group_inner.insert_process(child.clone());
+        process_group_inner.insert_process(child);
         *child_process_group = Some(process_group.clone());
 
         // Put the child process in the parent's `children` field

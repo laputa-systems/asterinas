@@ -122,7 +122,8 @@ impl ProcFileOps for StatFileOps {
             return Err(errno!(ESRCH, "the thread or the process does not exist"));
         };
         let posix_thread = thread.as_posix_thread().unwrap();
-        let viewer_pid_ns = current!().active_pid_ns();
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
         let ppid = process
             .parent()
             .lock()
