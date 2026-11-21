@@ -75,7 +75,6 @@ Unsupported flags:
 * `CLONE_NEWNET`
 * `CLONE_NEWPID`
 * `CLONE_NEWTIME`
-* `CLONE_NEWUSER`
 
 Silently-ignored flags:
 * `CLONE_SYSVSEM`
