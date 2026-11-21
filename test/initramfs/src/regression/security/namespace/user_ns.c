@@ -22,6 +22,7 @@
 #define OVERFLOW_ID 65534
 #define FULL_CAP_LOW 0xffffffffu
 #define FULL_CAP_HIGH 0x1ffu
+#define _LINUX_CAPABILITY_VERSION_3 0x20080522
 #define FULL_CAPS (((uint64_t)FULL_CAP_HIGH << 32) | FULL_CAP_LOW)
 
 struct user_cap_header {
@@ -92,7 +93,8 @@ static ssize_t read_file(const char *path, char *buf, size_t len)
 static int wait_child(pid_t pid)
 {
 	int status;
-	TEST_RES(waitpid(pid, &status, 0), _ret == pid);
+	if (waitpid(pid, &status, 0) != pid)
+		return -1;
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
 		return -1;
 	return 0;
