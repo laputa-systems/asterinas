@@ -8,6 +8,29 @@ use super::{
     ptrace::PtraceEvent,
     robust_list::wake_robust_futex,
 };
+
+/// Terminates the process with `SIGSYS` using the normal group-exit arbitration.
+///
+/// Used for fatal seccomp decisions (`SECCOMP_RET_KILL_PROCESS`).
+pub(crate) fn do_seccomp_exit_group(ctx: &Context, user_ctx: &mut UserContext) {
+    do_seccomp_exit(SIGSYS, true, ctx, user_ctx);
+}
+
+/// Terminates the current thread after a fatal seccomp decision.
+///
+/// Used for `SECCOMP_RET_KILL_THREAD` and for `SECCOMP_RET_TRAP` when SIGSYS
+/// can not be delivered to the thread.
+pub(crate) fn do_seccomp_exit_thread(
+    signal: SigNum,
+    ctx: &Context,
+    user_ctx: &mut UserContext,
+) {
+    do_seccomp_exit(signal, false, ctx, user_ctx);
+}
+
+fn do_seccomp_exit(signal: SigNum, is_exiting_group: bool, ctx: &Context, user_ctx: &mut UserContext) {
+    exit_internal(TermStatus::Killed(signal), is_exiting_group, ctx, user_ctx);
+}
 use crate::{
     context::current_userspace,
     prelude::*,
@@ -15,7 +38,11 @@ use crate::{
         TermStatus,
         exit::{drop_after, exit_process},
         pid_table,
-        signal::{constants::SIGKILL, signals::kernel::KernelSignal},
+        signal::{
+            constants::{SIGKILL, SIGSYS},
+            sig_num::SigNum,
+            signals::kernel::KernelSignal,
+        },
         task_set::TaskSet,
     },
     thread::{AsThread, Tid},
