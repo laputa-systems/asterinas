@@ -49,6 +49,7 @@ const STATE_ERROR: u16 = 0x0002;
 const STATE_ORPHAN_RECOVERY: u16 = 0x0004;
 
 pub const COMPAT_EXT_ATTR: u32 = 1 << 3;
+pub const COMPAT_HAS_JOURNAL: u32 = 1 << 2;
 pub const COMPAT_RESIZE_INODE: u32 = 1 << 4;
 pub const COMPAT_DIR_INDEX: u32 = 1 << 5;
 
@@ -102,6 +103,7 @@ impl fmt::Display for Error {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Info {
+    pub uuid: [u8; 16],
     pub block_size: usize,
     pub inodes_count: u32,
     pub blocks_count: u64,
@@ -236,7 +238,9 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
         return Err(Error::BadInodeSize);
     }
 
+    let uuid = sb.get(SB_UUID..SB_UUID + 16).ok_or(Error::Truncated)?;
     let info = Info {
+        uuid: uuid.try_into().map_err(|_| Error::Truncated)?,
         block_size,
         inodes_count,
         blocks_count,
@@ -253,7 +257,6 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
     check_feature_policy(&info)?;
 
     let desc_size = descriptor_size(&sb, features_incompat, block_size)?;
-    let uuid = sb.get(SB_UUID..SB_UUID + 16).ok_or(Error::Truncated)?;
     let metadata_seed = if features_ro_compat & RO_COMPAT_METADATA_CSUM != 0 {
         if sb[SB_CHECKSUM_TYPE] != 1
             || ext4_crc32c(!0, &sb[..SB_CHECKSUM]) != read_u32(&sb, SB_CHECKSUM)?

@@ -4,8 +4,10 @@
 
 use aster_block::{BlockDevice, bio::BioStatus};
 use aster_ext4::{
+    COMPAT_HAS_JOURNAL, INCOMPAT_64BIT, RO_COMPAT_GDT_CSUM, RO_COMPAT_METADATA_CSUM,
     MAGIC as EXT4_MAGIC,
-    reader::{extent_tree_from, geometry_from, read_inode_from},
+    jbd2::{JOURNAL_BLOCK_SIZE, SUPERBLOCK_SIZE as JOURNAL_SUPERBLOCK_SIZE, parse_internal_superblock},
+    reader::{BlockReader, extent_tree_from, geometry_from, read_inode_from},
 };
 
 use super::{device::DeviceReader, inode::Ext4Inode};
@@ -19,6 +21,8 @@ use crate::{
     },
     prelude::*,
 };
+
+pub(super) const EXPERIMENTAL_JOURNAL_BLOCKS: usize = 8;
 
 pub(super) struct Ext4 {
     device: Arc<dyn BlockDevice>,
@@ -50,15 +54,36 @@ impl Ext4 {
             return Err(errno!(EINVAL, "unsupported ext4 block size"));
         }
         let journal_start = if writable {
+            if block_size != JOURNAL_BLOCK_SIZE
+                || info.features_compat & COMPAT_HAS_JOURNAL == 0
+                || info.features_incompat & INCOMPAT_64BIT != 0
+                || info.features_ro_compat & (RO_COMPAT_GDT_CSUM | RO_COMPAT_METADATA_CSUM) != 0
+            {
+                return Err(errno!(EOPNOTSUPP, "unsupported experimental ext4 writable features"));
+            }
             let journal_inode = read_inode_from(reader.as_ref(), &geometry, info.journal_inum)
                 .map_err(|_| errno!(EINVAL, "cannot read ext4 journal inode"))?;
             let extents = extent_tree_from(reader.as_ref(), &geometry, &journal_inode)
                 .map_err(|_| errno!(EINVAL, "cannot read ext4 journal extents"))?;
-            let first = extents.first().ok_or_else(|| errno!(EINVAL, "ext4 journal has no extents"))?;
-            first
+            let first = extents.first().filter(|extent| extent.logical_block == 0 && !extent.unwritten)
+                .ok_or_else(|| errno!(EINVAL, "missing ext4 journal superblock extent"))?;
+            if usize::from(first.len) < EXPERIMENTAL_JOURNAL_BLOCKS {
+                return Err(errno!(EOPNOTSUPP, "ext4 journal prefix must be contiguous"));
+            }
+            let offset = first
                 .physical_block
                 .checked_mul(block_size as u64)
-                .ok_or_else(|| errno!(EINVAL, "ext4 journal offset overflow"))?
+                .ok_or_else(|| errno!(EINVAL, "ext4 journal offset overflow"))?;
+            let raw = reader.read_at(offset, JOURNAL_SUPERBLOCK_SIZE)
+                .ok_or_else(|| errno!(EINVAL, "cannot read ext4 journal superblock"))?;
+            let journal = parse_internal_superblock(&raw, journal_inode.size, &info.uuid)
+                .map_err(|_| errno!(EINVAL, "invalid ext4 journal superblock"))?;
+            if journal.block_size as usize != block_size || journal.start != 0 || journal.errno != 0
+                || journal.max_len < EXPERIMENTAL_JOURNAL_BLOCKS as u32
+            {
+                return Err(errno!(EINVAL, "ext4 journal state is unsupported for writes"));
+            }
+            offset
         } else {
             0
         };
