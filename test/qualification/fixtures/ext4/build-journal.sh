@@ -55,6 +55,13 @@ for profile in v1 v3 v3-stream v3-revoke v3-torn-revoke v3-rewrite; do
     dd if="$scratch/reference.ext4" of="$scratch/reference-block" bs=4096 skip="$data_block" count=1
     mv "$scratch/reference-block" "$directory/journal-$profile.marker-block"
     sha256sum "$directory/journal-$profile.ext4" "$directory/journal-$profile.marker-block"
+    if [ "$profile" = v3-stream ]; then
+        journal_block=$("$tools/bin/debugfs" -R 'bmap <8> 0' "$scratch/reference.ext4")
+        test "$journal_block" -gt 0
+        dd if="$scratch/reference.ext4" of="$scratch/empty-journal-superblock" bs=4096 skip="$journal_block" count=1
+        mv "$scratch/empty-journal-superblock" "$directory/journal-v3-stream.empty-superblock"
+        sha256sum "$directory/journal-v3-stream.empty-superblock"
+    fi
 done
 
 cargo test -p aster-ext4 jbd2::internal::encoder_tests::emit_v3_fixture_for_independent_replay -- --exact --ignored
@@ -65,3 +72,12 @@ cp "$encoded" "$scratch/encoder-recovery.ext4"
 cp "$scratch/encoder-recovery.ext4" "$scratch/encoder-check.ext4"
 "$tools/bin/e2fsck" -fn "$scratch/encoder-check.ext4"
 test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/encoder-recovery.ext4")" = Qc14-large-address
+
+
+cargo test -p aster-ext4 recovery::tests::prepares_after_the_journal_is_emptied -- --exact --ignored
+checkpoint="$directory/after-journal-checkpoint.ext4"
+sha256sum "$checkpoint"
+cp "$checkpoint" "$scratch/checkpoint-recovery.ext4"
+"$tools/bin/e2fsck" -p -E journal_only "$scratch/checkpoint-recovery.ext4"
+"$tools/bin/e2fsck" -fn "$scratch/checkpoint-recovery.ext4"
+test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/checkpoint-recovery.ext4")" = Rc14-large-address

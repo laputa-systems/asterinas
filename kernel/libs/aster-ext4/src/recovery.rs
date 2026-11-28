@@ -285,6 +285,47 @@ mod tests {
 
     #[test]
     #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn prepares_after_the_journal_is_emptied() {
+        use crate::reader::SliceReader;
+
+        let mut image = fixture("journal-v3-stream");
+        let reader = SliceReader::new(&image);
+        let plan = prepare_internal_replay(&reader).unwrap();
+        let (info, uuid) = validate_superblock(&reader, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&reader).unwrap();
+        let inode = read_inode_with_checksum_from(
+            &reader, &geometry, info.journal_inum, info.metadata_checksum_seed,
+        ).unwrap();
+        let extents = extent_tree_from(&reader, &geometry, &inode).unwrap();
+        let journal_offset = extents[0].physical_block as usize * geometry.block_size;
+
+        for (offset, data) in plan.writes() {
+            let start = offset as usize;
+            image[start..start + data.len()].copy_from_slice(data);
+        }
+        let empty_superblock = fixture_artifact("journal-v3-stream", "empty-superblock");
+        let header = jbd2::parse_internal_superblock(&empty_superblock, inode.size, &uuid).unwrap();
+        assert_eq!(header.start, 0);
+        let end = journal_offset + geometry.block_size;
+        image[journal_offset..end].copy_from_slice(&empty_superblock);
+
+        assert_eq!(analyze(&image), Err(Error::NeedsRecovery));
+        let plan = prepare_internal_replay(&SliceReader::new(&image)).unwrap();
+        assert_eq!(plan.writes().count(), 0);
+        image[journal_offset + 0xfc] ^= 1;
+        assert!(matches!(
+            prepare_internal_replay(&SliceReader::new(&image)),
+            Err(ReplayError::Journal(_))
+        ));
+        image[journal_offset + 0xfc] ^= 1;
+
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/after-journal-checkpoint.ext4");
+        fs::write(path, image).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
     fn validates_checksummed_metadata_before_preparing_replay() {
         use crate::reader::{SliceReader, inode_offset_from};
 

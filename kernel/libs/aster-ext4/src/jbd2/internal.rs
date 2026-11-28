@@ -140,6 +140,9 @@ pub fn first_transaction(
     filesystem_blocks: u64,
 ) -> Result<Transaction, Error> {
     let sb = checked_superblock(journal, uuid)?;
+    if sb.start == 0 {
+        return Err(Error::Unsupported);
+    }
     let mut transaction = parse_transaction(journal, uuid, filesystem_blocks, &sb, sb.start, sb.sequence,
         (sb.max_len - sb.first) as usize)?.ok_or(Error::Invalid)?.0;
     transaction.writes.retain(|write| !transaction.revokes.contains(&write.fs_block));
@@ -147,7 +150,8 @@ pub fn first_transaction(
 }
 
 /// Scans committed transactions in journal order, preserving writes and revokes for recovery.
-/// A missing or stale header or the end of the scan window discards an uncommitted tail.
+/// A validated empty journal yields no transactions. A missing or stale header
+/// or the end of the scan window discards an uncommitted tail.
 /// A malformed matching record returns an error.
 ///
 /// # Errors
@@ -158,6 +162,9 @@ pub fn scan_transactions(
     filesystem_blocks: u64,
 ) -> Result<Vec<Transaction>, Error> {
     let sb = checked_superblock(journal, uuid)?;
+    if sb.start == 0 {
+        return Ok(Vec::new());
+    }
     let mut position = sb.start;
     let mut sequence = sb.sequence;
     let ring_blocks = (sb.max_len - sb.first) as usize;
@@ -208,7 +215,7 @@ pub fn replay_writes(
 
 fn checked_superblock(journal: &[u8], uuid: &[u8; 16]) -> Result<InternalJournalSuperblock, Error> {
     let sb = parse_internal_superblock(journal, journal.len() as u64, uuid).map_err(Error::Superblock)?;
-    if sb.errno != 0 || sb.start == 0 || sb.feature_incompat & 8 != 0
+    if sb.errno != 0 || sb.feature_incompat & 8 != 0
         || (sb.feature_compat & 1 == 0 && sb.feature_incompat & 16 == 0)
     {
         return Err(Error::Unsupported);
