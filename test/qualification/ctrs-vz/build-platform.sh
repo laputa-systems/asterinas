@@ -34,6 +34,9 @@ for variant in unconditional at-qemu-address at-ram-base at-text-offset; do
     output=$output_dir/entry/$variant
     mkdir -p "$output"
     gcc -c "$@" "$source_dir/entry.S" -o "$output/entry.o"
-    test -z "$(objdump -r "$output/entry.o" | awk '/R_AARCH64/')"
+    relocations=$(objdump -r "$output/entry.o")
+    case "$relocations" in
+        *R_AARCH64*) exit 1 ;;
+    esac
     objcopy -O binary -j .text "$output/entry.o" "$output/Image"
 done
