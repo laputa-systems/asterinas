@@ -2,10 +2,19 @@
 
 #define _GNU_SOURCE
 
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/capability.h>
+#include <linux/netfilter.h>
+#include <linux/netfilter/nf_tables.h>
+#include <linux/netfilter/nfnetlink.h>
+#include <linux/netlink.h>
+#include <linux/sched.h>
+#include <net/if.h>
+#include <poll.h>
+#include <sched.h>
 #include <signal.h>
 #include <sys/mman.h>
 #include <stdarg.h>
@@ -17,6 +26,8 @@
 #include <sys/reboot.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/xattr.h>
@@ -2124,6 +2135,347 @@ static void run_persistence_case(const char *run_id, const char *nonce, const ch
     }
 }
 
+static bool effect_write(const char *path, const char *value) {
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) {
+        diagnostic("open %s failed errno=%d", path, errno);
+        return false;
+    }
+    bool ok = write_all(fd, value, strlen(value));
+    if (!ok) diagnostic("write %s failed errno=%d", path, errno);
+    close(fd);
+    return ok;
+}
+
+static bool effect_read(const char *path, char *buf, size_t size) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    ssize_t n = read(fd, buf, size - 1);
+    close(fd);
+    if (n < 0) return false;
+    buf[n] = 0;
+    return true;
+}
+
+static bool effect_cgroup_setup(void) {
+    mkdir("/sys/fs", 0755);
+    mkdir("/sys/fs/cgroup", 0755);
+    if (mount("cgroup2", "/sys/fs/cgroup", "cgroup2", 0, NULL) && errno != EBUSY) {
+        diagnostic("cgroup2 mount failed errno=%d", errno);
+        return false;
+    }
+    if (mkdir("/sys/fs/cgroup/qual", 0755) != 0) {
+        diagnostic("cgroup creation failed errno=%d", errno);
+        return false;
+    }
+    return true;
+}
+
+static void effect_result(const char *run, const char *nonce, const char *manifest,
+                          const char *payload, const char *name, bool value) {
+    diagnostic("%s=%d errno=%d", name, value, errno);
+    emit_integer_named(run, nonce, manifest, payload, name, "ok", value ? 1 : 0, value);
+}
+
+static void run_clone_effect(const char *run, const char *nonce, const char *manifest, const char *payload) {
+    bool setup = effect_cgroup_setup();
+    int group = setup ? open("/sys/fs/cgroup/qual", O_DIRECTORY | O_RDONLY) : -1;
+    int signal_pipe[2] = {-1, -1};
+    bool pipe_ok = pipe(signal_pipe) == 0;
+    struct clone_args args = {0};
+    args.flags = CLONE_INTO_CGROUP;
+    args.exit_signal = SIGCHLD;
+    args.cgroup = 999999;
+    errno = 0;
+    long invalid = syscall(SYS_clone3, &args, sizeof(args));
+    int invalid_errno = errno;
+    diagnostic("clone3 invalid result=%ld errno=%d", invalid, invalid_errno);
+    if (invalid == 0) _exit(42);
+    int status = 0;
+    if (invalid > 0) waitpid((pid_t)invalid, &status, 0);
+    bool rejected = invalid == -1 && invalid_errno == EBADF && waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD;
+    effect_result(run, nonce, manifest, payload, "invalid-no-child", rejected);
+    bool placed = false;
+    if (group >= 0 && pipe_ok) {
+        args.cgroup = (uint64_t)group;
+        long child = syscall(SYS_clone3, &args, sizeof(args));
+        if (child < 0) diagnostic("clone3 target result=%ld errno=%d", child, errno);
+        if (child == 0) {
+            char content[512];
+            bool ok = effect_read("/proc/self/cgroup", content, sizeof(content)) && strstr(content, "0::/qual\n") != NULL;
+            char byte = ok ? '1' : '0';
+            write(signal_pipe[1], &byte, 1);
+            _exit(ok ? 0 : 1);
+        }
+        if (child > 0) {
+            close(signal_pipe[1]);
+            signal_pipe[1] = -1;
+            char byte = 0;
+            struct pollfd ready = {.fd = signal_pipe[0], .events = POLLIN};
+            bool reported = poll(&ready, 1, 2000) == 1 && read(signal_pipe[0], &byte, 1) == 1;
+            if (!reported) kill((pid_t)child, SIGKILL);
+            placed = reported && byte == '1';
+            placed = waitpid((pid_t)child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0 && placed;
+        }
+    }
+    effect_result(run, nonce, manifest, payload, "first-action-placement", placed);
+    if (group >= 0) close(group);
+    if (pipe_ok) {
+        close(signal_pipe[0]);
+        if (signal_pipe[1] >= 0) close(signal_pipe[1]);
+    }
+    emit_final(run, nonce, manifest, payload, rejected && placed, 2, 2);
+}
+
+static bool effect_move_child(pid_t child) {
+    char pid[32];
+    snprintf(pid, sizeof(pid), "%ld", (long)child);
+    return effect_write("/sys/fs/cgroup/qual/cgroup.procs", pid);
+}
+
+static void run_memory_effect(const char *run, const char *nonce, const char *manifest, const char *payload) {
+    bool setup = effect_cgroup_setup() && effect_write("/sys/fs/cgroup/cgroup.subtree_control", "+memory") &&
+                 effect_write("/sys/fs/cgroup/qual/memory.max", "16777216");
+    diagnostic("memory controller setup=%d errno=%d", setup, errno);
+    int gate[2] = {-1, -1};
+    bool killed = false, counted = false;
+    if (setup && pipe(gate) == 0) {
+        pid_t child = fork();
+        if (child == 0) {
+            close(gate[1]);
+            char byte;
+            if (read(gate[0], &byte, 1) != 1) _exit(2);
+            volatile char *p = mmap(NULL, 64 * 1024 * 1024, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (p == MAP_FAILED) _exit(3);
+            for (size_t i = 0; i < 64 * 1024 * 1024; i += 4096) p[i] = 1;
+            _exit(4);
+        }
+        close(gate[0]);
+        if (child > 0) {
+            bool moved = effect_move_child(child);
+            if (moved) write(gate[1], "x", 1);
+            close(gate[1]);
+            int status = 0;
+            if (!moved) kill(child, SIGKILL);
+            killed = waitpid(child, &status, 0) == child && moved && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
+            char events[512];
+            counted = effect_read("/sys/fs/cgroup/qual/memory.events", events, sizeof(events)) && strstr(events, "oom_kill 1\n") != NULL;
+        } else close(gate[1]);
+    }
+    effect_result(run, nonce, manifest, payload, "memory-oom-kill", killed);
+    effect_result(run, nonce, manifest, payload, "memory-oom-accounted", counted);
+    emit_final(run, nonce, manifest, payload, killed && counted, 2, 2);
+}
+
+static bool effect_frozen(void) {
+    char events[512];
+    for (int i = 0; i < 200; ++i) {
+        if (effect_read("/sys/fs/cgroup/qual/cgroup.events", events, sizeof(events)) && strstr(events, "frozen 1\n")) return true;
+        usleep(10000);
+    }
+    return false;
+}
+
+static void run_freezer_effect(const char *run, const char *nonce, const char *manifest, const char *payload) {
+    bool setup = effect_cgroup_setup();
+    int output[2] = {-1, -1}, gate[2] = {-1, -1};
+    bool stopped = false, resumed = false;
+    if (setup && pipe2(output, O_NONBLOCK) == 0 && pipe(gate) == 0) {
+        pid_t child = fork();
+        if (child == 0) {
+            close(gate[1]); close(output[0]);
+            char c;
+            if (read(gate[0], &c, 1) != 1) _exit(2);
+            for (;;) { write(output[1], "x", 1); usleep(1000); }
+        }
+        close(gate[0]); gate[0] = -1;
+        close(output[1]); output[1] = -1;
+        if (child > 0) {
+            bool moved = effect_move_child(child);
+            if (moved) write(gate[1], "x", 1);
+            close(gate[1]); gate[1] = -1;
+            struct pollfd pollfd = {.fd = output[0], .events = POLLIN};
+            bool active = moved && poll(&pollfd, 1, 2000) == 1;
+            bool frozen = active && effect_write("/sys/fs/cgroup/qual/cgroup.freeze", "1") && effect_frozen();
+            char buf[8192];
+            while (read(output[0], buf, sizeof(buf)) > 0) {}
+            stopped = frozen && poll(&pollfd, 1, 200) == 0;
+            resumed = effect_write("/sys/fs/cgroup/qual/cgroup.freeze", "0") && poll(&pollfd, 1, 2000) == 1;
+            kill(child, SIGKILL);
+            waitpid(child, NULL, 0);
+        }
+    }
+    if (gate[0] >= 0) close(gate[0]);
+    if (gate[1] >= 0) close(gate[1]);
+    if (output[0] >= 0) close(output[0]);
+    if (output[1] >= 0) close(output[1]);
+    effect_result(run, nonce, manifest, payload, "freezer-stops", stopped);
+    effect_result(run, nonce, manifest, payload, "freezer-resumes", resumed);
+    emit_final(run, nonce, manifest, payload, stopped && resumed, 2, 2);
+}
+
+static void run_netns_effect(const char *run, const char *nonce, const char *manifest, const char *payload) {
+    bool isolated = false, independent = false;
+    int server = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t len = sizeof(addr);
+    int pair[2];
+    if (server >= 0 && bind(server, (struct sockaddr *)&addr, sizeof(addr)) == 0 &&
+        listen(server, 1) == 0 && getsockname(server, (struct sockaddr *)&addr, &len) == 0 && pipe(pair) == 0) {
+        pid_t child = fork();
+        if (child == 0) {
+            close(pair[0]); close(server);
+            char out[2] = {0, 0};
+            if (unshare(CLONE_NEWNET) == 0) {
+                int s = socket(AF_INET, SOCK_DGRAM, 0);
+                struct ifreq ifr = {0};
+                strcpy(ifr.ifr_name, "lo");
+                if (s >= 0 && ioctl(s, SIOCGIFFLAGS, &ifr) == 0) {
+                    ifr.ifr_flags |= IFF_UP;
+                    if (ioctl(s, SIOCSIFFLAGS, &ifr) == 0) {
+                        int c = socket(AF_INET, SOCK_STREAM, 0);
+                        out[0] = c >= 0 && connect(c, (struct sockaddr *)&addr, sizeof(addr)) == -1 && errno == ECONNREFUSED;
+                        if (c >= 0) close(c);
+                        int other = socket(AF_INET, SOCK_STREAM, 0);
+                        out[1] = other >= 0 && bind(other, (struct sockaddr *)&addr, sizeof(addr)) == 0 && listen(other, 1) == 0;
+                        if (other >= 0) close(other);
+                    }
+                }
+                if (s >= 0) close(s);
+            } else diagnostic("netns unshare failed errno=%d", errno);
+            write(pair[1], out, sizeof(out));
+            _exit(0);
+        }
+        close(pair[1]);
+        if (child > 0) {
+            char out[2] = {0, 0};
+            ssize_t n = read(pair[0], out, sizeof(out));
+            int status = 0;
+            bool exited = waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+            isolated = exited && n == 2 && out[0];
+            independent = exited && n == 2 && out[1];
+        }
+        close(pair[0]);
+    }
+    if (server >= 0) close(server);
+    effect_result(run, nonce, manifest, payload, "netns-refuses-host-listener", isolated);
+    effect_result(run, nonce, manifest, payload, "netns-independent-bind", independent);
+    emit_final(run, nonce, manifest, payload, isolated && independent, 2, 2);
+}
+
+struct effect_message {
+    char data[2048];
+    size_t length;
+};
+
+static void effect_nl_add(struct effect_message *batch, uint16_t type, uint16_t flags,
+                          uint32_t seq, uint8_t family, const char *table, const char *chain) {
+    struct nlmsghdr *h = (struct nlmsghdr *)(void *)(batch->data + batch->length);
+    memset(h, 0, 512);
+    h->nlmsg_len = NLMSG_LENGTH(sizeof(struct nfgenmsg));
+    h->nlmsg_type = type;
+    h->nlmsg_flags = flags;
+    h->nlmsg_seq = seq;
+    struct nfgenmsg *gen = NLMSG_DATA(h);
+    gen->nfgen_family = family;
+    gen->version = NFNETLINK_V0;
+    if (type == NFNL_MSG_BATCH_BEGIN || type == NFNL_MSG_BATCH_END) gen->res_id = htons(NFNL_SUBSYS_NFTABLES);
+    if (table) {
+        struct nlattr *a = (struct nlattr *)((char *)h + NLMSG_ALIGN(h->nlmsg_len));
+        bool chain_message = type == ((NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWCHAIN) ||
+                             type == ((NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_GETCHAIN);
+        a->nla_type = chain_message ? NFTA_CHAIN_TABLE : NFTA_TABLE_NAME;
+        a->nla_len = (uint16_t)(NLA_HDRLEN + strlen(table) + 1);
+        memcpy((char *)a + NLA_HDRLEN, table, strlen(table) + 1);
+        h->nlmsg_len = NLMSG_ALIGN(h->nlmsg_len) + NLA_ALIGN(a->nla_len);
+    }
+    if (chain) {
+        struct nlattr *a = (struct nlattr *)((char *)h + NLMSG_ALIGN(h->nlmsg_len));
+        a->nla_type = NFTA_CHAIN_NAME;
+        a->nla_len = (uint16_t)(NLA_HDRLEN + strlen(chain) + 1);
+        memcpy((char *)a + NLA_HDRLEN, chain, strlen(chain) + 1);
+        h->nlmsg_len = NLMSG_ALIGN(h->nlmsg_len) + NLA_ALIGN(a->nla_len);
+    }
+    batch->length += NLMSG_ALIGN(h->nlmsg_len);
+}
+
+static int effect_nl_receive(int fd, uint32_t seq, int expected_type) {
+    for (int tries = 0; tries < 8; ++tries) {
+        struct pollfd pfd = {.fd = fd, .events = POLLIN};
+        if (poll(&pfd, 1, 2000) != 1) return -999;
+        char buf[8192];
+        ssize_t length = recv(fd, buf, sizeof(buf), 0);
+        if (length <= 0) return -998;
+        int remaining = (int)length;
+        for (struct nlmsghdr *h = (struct nlmsghdr *)(void *)buf; NLMSG_OK(h, remaining); h = NLMSG_NEXT(h, remaining)) {
+            if (h->nlmsg_seq != seq) continue;
+            if (h->nlmsg_type == NLMSG_ERROR && h->nlmsg_len >= NLMSG_LENGTH(sizeof(struct nlmsgerr)))
+                return ((struct nlmsgerr *)NLMSG_DATA(h))->error;
+            if (h->nlmsg_type == expected_type) return 0;
+        }
+    }
+    return -997;
+}
+
+static int effect_nl_send(int fd, struct effect_message *batch) {
+    struct sockaddr_nl addr = {.nl_family = AF_NETLINK};
+    return sendto(fd, batch->data, batch->length, 0, (struct sockaddr *)&addr, sizeof(addr)) == (ssize_t)batch->length ? 0 : -1;
+}
+
+static int effect_nl_query(int fd, uint32_t seq, const char *name) {
+    struct effect_message b = {0};
+    effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_GETTABLE, NLM_F_REQUEST, seq, NFPROTO_IPV4, name, NULL);
+    if (effect_nl_send(fd, &b)) return -996;
+    return effect_nl_receive(fd, seq, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWTABLE);
+}
+
+static int effect_nl_query_chain(int fd, uint32_t seq, const char *table, const char *chain) {
+    struct effect_message b = {0};
+    effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_GETCHAIN, NLM_F_REQUEST, seq, NFPROTO_IPV4, table, chain);
+    if (effect_nl_send(fd, &b)) return -996;
+    return effect_nl_receive(fd, seq, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWCHAIN);
+}
+
+static void run_nft_effect(const char *run, const char *nonce, const char *manifest, const char *payload) {
+    int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_NETFILTER);
+    bool committed = false, refused = false, rolled_back = false;
+    if (fd >= 0) {
+        struct effect_message b = {0};
+        effect_nl_add(&b, NFNL_MSG_BATCH_BEGIN, NLM_F_REQUEST, 1, AF_UNSPEC, NULL, NULL);
+        effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWTABLE, NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL, 2, NFPROTO_IPV4, "qual_anchor", NULL);
+        effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWCHAIN, NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL, 3, NFPROTO_IPV4, "qual_anchor", "forward");
+        effect_nl_add(&b, NFNL_MSG_BATCH_END, NLM_F_REQUEST, 4, AF_UNSPEC, NULL, NULL);
+        if (effect_nl_send(fd, &b) == 0) {
+            int first = effect_nl_receive(fd, 2, -1);
+            int second = effect_nl_receive(fd, 3, -1);
+            int query = effect_nl_query(fd, 5, "qual_anchor");
+            diagnostic("nft commit table=%d chain=%d query=%d", first, second, query);
+            committed = first == 0 && second == 0 && query == 0;
+        }
+        memset(&b, 0, sizeof(b));
+        effect_nl_add(&b, NFNL_MSG_BATCH_BEGIN, NLM_F_REQUEST, 6, AF_UNSPEC, NULL, NULL);
+        effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_DELTABLE, NLM_F_REQUEST | NLM_F_ACK, 7, NFPROTO_IPV4, "qual_anchor", NULL);
+        effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWTABLE, NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL, 8, NFPROTO_IPV4, "qual_rollback", NULL);
+        effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_DELTABLE, NLM_F_REQUEST | NLM_F_ACK, 9, NFPROTO_IPV4, "qual_missing", NULL);
+        effect_nl_add(&b, NFNL_MSG_BATCH_END, NLM_F_REQUEST, 10, AF_UNSPEC, NULL, NULL);
+        if (effect_nl_send(fd, &b) == 0) {
+            int error = effect_nl_receive(fd, 9, -1);
+            int missing = effect_nl_query(fd, 11, "qual_rollback");
+            int anchor = effect_nl_query(fd, 12, "qual_anchor");
+            int chain = effect_nl_query_chain(fd, 13, "qual_anchor", "forward");
+            diagnostic("nft refused=%d rollback=%d anchor=%d chain=%d", error, missing, anchor, chain);
+            refused = error == -ENOENT;
+            rolled_back = missing == -ENOENT && anchor == 0 && chain == 0;
+        }
+        close(fd);
+    }
+    effect_result(run, nonce, manifest, payload, "nft-commit", committed);
+    effect_result(run, nonce, manifest, payload, "nft-refused", refused);
+    effect_result(run, nonce, manifest, payload, "nft-rollback", rolled_back);
+    emit_final(run, nonce, manifest, payload, committed && refused && rolled_back, 3, 3);
+}
+
+
 static void terminate_vm(void) {
     if (!omit_final_sync) {
         sync();
@@ -2184,7 +2536,17 @@ int main(void) {
     if (strcmp(control, "drop-sys-admin") == 0) {
         drop_sys_admin_capability();
     }
-    if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
+    if (strcmp(active_case_id, "effects.clone") == 0) {
+        run_clone_effect(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "effects.memory") == 0) {
+        run_memory_effect(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "effects.freezer") == 0) {
+        run_freezer_effect(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "effects.netns") == 0) {
+        run_netns_effect(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "effects.nft") == 0) {
+        run_nft_effect(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_READ_CASE_ID) == 0) {
         run_ext4_read_case(run_id, nonce, manifest_hash, payload_hash);
