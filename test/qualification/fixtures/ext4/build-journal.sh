@@ -12,7 +12,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 export E2FSPROGS_FAKE_TIME=0 SOURCE_DATE_EPOCH=0
 
-for profile in v1 v3 v3-stream; do
+for profile in v1 v3 v3-stream v3-revoke v3-torn-revoke v3-rewrite; do
     if [ "$profile" = v1 ]; then
         fixture="$directory/basic.ext4"
         marker=Pc14-basic
@@ -21,6 +21,8 @@ for profile in v1 v3 v3-stream; do
         marker=Pc14-large-address
     fi
     "$tools/bin/e2fsck" -fn "$fixture"
+    original_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$fixture")
+    test -n "$original_marker"
     data_block=$("$tools/bin/debugfs" -R 'bmap /marker.txt 0' "$fixture")
     test "$data_block" -gt 0
     dd if="$fixture" of="$scratch/payload" bs=4096 skip="$data_block" count=1
@@ -28,17 +30,23 @@ for profile in v1 v3 v3-stream; do
     cp "$fixture" "$scratch/dirty.ext4"
     {
         printf 'journal_open -c -v 3\njournal_write -b %s %s/payload\n' "$data_block" "$scratch"
-        if [ "$profile" = v3-stream ]; then
+        case "$profile" in
+            v3-revoke|v3-rewrite) printf 'journal_write -r %s\n' "$data_block" ;;
+            v3-torn-revoke) printf 'journal_write -c -r %s\n' "$data_block" ;;
+        esac
+        if [ "$profile" = v3-stream ] || [ "$profile" = v3-rewrite ]; then
             cp "$scratch/payload" "$scratch/next-payload"
             printf R | dd of="$scratch/next-payload" conv=notrunc
             printf 'journal_write -b %s %s/next-payload\n' "$data_block" "$scratch"
             marker=Rc14-large-address
+        elif [ "$profile" = v3-revoke ]; then
+            marker=$original_marker
         fi
         printf 'journal_close\n'
     } > "$scratch/commands"
     "$tools/bin/debugfs" -w -f "$scratch/commands" "$scratch/dirty.ext4"
     "$tools/bin/debugfs" -R 'logdump -aS' "$scratch/dirty.ext4"
-    test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/dirty.ext4")" != "$marker"
+    test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/dirty.ext4")" = "$original_marker"
     cp "$scratch/dirty.ext4" "$scratch/reference.ext4"
     "$tools/bin/e2fsck" -p -E journal_only "$scratch/reference.ext4"
     "$tools/bin/e2fsck" -fn "$scratch/reference.ext4"

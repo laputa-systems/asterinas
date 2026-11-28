@@ -370,6 +370,25 @@ mod tests {
 
     #[test]
     #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn selects_writes_for_e2fsprogs_revocation_fixtures() {
+        for (fixture_name, expected) in [
+            ("journal-v3-revoke.ext4", None),
+            ("journal-v3-torn-revoke.ext4", Some((2, b'P'))),
+            ("journal-v3-rewrite.ext4", Some((7, b'R'))),
+        ] {
+            let (journal, uuid) = journal(&fixture(fixture_name));
+            let writes = replay_writes(&journal, &uuid, 4096).unwrap();
+            if let Some((journal_block, byte)) = expected {
+                assert_eq!(writes, [Write { journal_block, fs_block: 1195, escaped: false }]);
+                assert_eq!(block(&journal, journal_block, 4096).unwrap()[0], byte);
+            } else {
+                assert!(writes.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
     fn scans_two_transactions_produced_by_debugfs() {
         let (journal, uuid) = journal(&fixture("journal-v3-stream.ext4"));
         let transactions = scan_transactions(&journal, &uuid, 4096).unwrap();
