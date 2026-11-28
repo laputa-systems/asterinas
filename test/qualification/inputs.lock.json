@@ -25,14 +25,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "9d5150715ebd7087a661b6bf5bc10b553b64aefa545fd6c31f0ecda1dc54e135",
+    "kernel_sha256": "924c9d5e4721ccbc3a26c8d7c6b4db1637b872eb3b99869515ac62c1f4422ff0",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "2697ddb7b490a6d95d0d7f06b986b992434b273d8bec41d3a12c20a7e3545ff7",
-    "source_tree_sha256": "c1d6753c10a6cf33cde5dbc77082daf4f70aff917312860d2f042f66cf556481"
+    "rw_kernel_sha256": "db7eb78cec5a7574c756d5b7155dbbfd57d57c8849a79946677babf7ffd39cd5",
+    "source_tree_sha256": "b27a141f29c2e18916256bc295814b356bcb66cd12a83a3f79981f6ea4faefef"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -49,13 +49,13 @@
       "test/qualification/qualcore/ext_image.py": "fbd1268fd3dfc48233778949ed9ba34ddeada8d73e51001e2b5bf1147a5f332d",
       "test/qualification/qualcore/gtest.py": "dfc993b0140ff32a57fad5ab076f180dc2bab75edccc74307b3104125e9381cb",
       "test/qualification/qualcore/initramfs.py": "dc2f9dc9319a5a4ce779559e4e05eeee50e283d0a81a431eb9497b97322a9186",
-      "test/qualification/qualcore/lock.py": "ffd4e6513f15310a01aff50c4ddd9b098f292abeea99ed0f282dd38278ee5c94",
+      "test/qualification/qualcore/lock.py": "7b2f22240d4c1d851171658428682375e812e1834ca18c5bad68885fbef07dd3",
       "test/qualification/qualcore/manifest.py": "08fb9ceafd8263c2d4951a5addf99205b845bce1018fdbf4fc6eb5e0f332be1a",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
-      "test/qualification/qualcore/qemu.py": "6e4346af70590da01531b8d932867c863ccd2a120bed68311138c9dd860e93b5",
+      "test/qualification/qualcore/qemu.py": "9040e9d67e5297309a5c8a42acc9ff436e9e18570b4fbd03a142b49f5953ef13",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "2c064d90ac33f8b12c0325c663dd9093725d835bb95d763fef652415664a41d8",
+      "test/qualification/qualcore/runner.py": "fa1d9345473fc4d58900bdf9f3822d27e64ac2371170fea0b10a4e735babe208",
       "test/qualification/qualcore/selftest.py": "8eea2b608ed4869a3785b6e0f934e165575b17e0a5fec78c92a19d68a1be1dfa",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
@@ -77,15 +77,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "18a073e3edcad3c27964f3a02078e893526de70c343fc1e9c12e78dfb2828672",
+    "binary_sha256": "57a1e357fde22af58da55f6d5b75c1db9ec5bf6ba65777ad36502317b53b6dcd",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "5e36b688c357e80b60ac3700724921c49121b9635cdb55458cae5f8a15efcc47",
+    "initramfs_sha256": "b7e1f9bf0e904d75acf08339b75726bbad19b1e76bbb59f8f080e59c8f8627f5",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "c5bae3b7a0c43e812fedb62ae481556e12aabfe74cabc2896b6ad215e9d2a838"
+    "source_sha256": "158b2b91eab3065f2b10dca902495888256165cd297416cf3398413e8000b235"
   },
   "python": {
     "minimum_version": "3.11"
@@ -511,6 +511,36 @@
       "manifest_hash": "bd6a2fd7833fd85f9f95bbc088cae8b5f07193f1d75c5ef5248913229a8a8cf3",
       "normalization_rules": [],
       "payload_hash": "54c32f4e7cc49f55c440ed3cd01de338a0093ab481c55fec4b5e22fccd24d37e"
+    },
+    "s0-block": {
+      "case_ids": [
+        "block.partial-and-large-io",
+        "block.flush-error"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "s0-block-r1",
+          "deadline_seconds": 60.0,
+          "id": "block.partial-and-large-io",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "s0-block-r1",
+          "deadline_seconds": 60.0,
+          "id": "block.flush-error",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "7b692fc4c7960a89af72b2e861bcc84aeb1875392ea88f586dbcf0ded8afb0aa",
+      "normalization_rules": [],
+      "payload_hash": "bab0de79d247648893756b4fce1eb8b01fd8c12416848ef4f3bfe16288ed7efc"
     },
     "s0-errors": {
       "case_ids": [
