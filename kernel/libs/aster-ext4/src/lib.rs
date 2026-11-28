@@ -147,7 +147,11 @@ fn descriptor_size(sb: &[u8], incompat: u32, block_size: usize) -> Result<usize,
 
 /// Refuses features whose semantics the reader does not implement.
 pub fn check_feature_policy(info: &Info) -> Result<(), Error> {
-    let unsupported = info.features_incompat & !SUPPORTED_INCOMPAT;
+    check_incompatible_features(info.features_incompat)
+}
+
+fn check_incompatible_features(features: u32) -> Result<(), Error> {
+    let unsupported = features & !SUPPORTED_INCOMPAT;
     if unsupported != 0 {
         return Err(Error::UnsupportedFeature(unsupported));
     }
@@ -182,8 +186,22 @@ pub fn analyze(image: &[u8]) -> Result<Info, Error> {
 /// Parses through a bounded reader so a block device need only supply the
 /// superblock and group-descriptor blocks it actually needs.
 pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
+    validate_superblock(reader, Admission::Mount).map(|(info, _)| info)
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Admission {
+    Mount,
+    InspectJournal,
+}
+
+fn validate_superblock(
+    reader: &dyn BlockReader,
+    admission: Admission,
+) -> Result<(Info, [u8; 16]), Error> {
     let sb = reader
         .read_at(SUPER_BLOCK_OFFSET as u64, 1024)
+        .filter(|bytes| bytes.len() == 1024)
         .ok_or(Error::Truncated)?;
     if read_u16(&sb, SB_MAGIC)? != MAGIC {
         return Err(Error::BadMagic);
@@ -213,15 +231,17 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
     if state & STATE_ERROR != 0 {
         return Err(Error::FilesystemError);
     }
-    if features_incompat & INCOMPAT_RECOVERY != 0
-        || state & STATE_ORPHAN_RECOVERY != 0
-        || features_ro_compat & RO_COMPAT_ORPHAN_PRESENT != 0
-        || read_u32(&sb, orphan::ORPHAN_HEAD_OFFSET)? != 0
-    {
-        return Err(Error::NeedsRecovery);
-    }
-    if state != STATE_CLEAN {
-        return Err(Error::Unclean);
+    let journal_pending = features_incompat & INCOMPAT_RECOVERY != 0;
+    if admission == Admission::Mount || !journal_pending {
+        if journal_pending || state & STATE_ORPHAN_RECOVERY != 0
+            || features_ro_compat & RO_COMPAT_ORPHAN_PRESENT != 0
+            || read_u32(&sb, orphan::ORPHAN_HEAD_OFFSET)? != 0
+        {
+            return Err(Error::NeedsRecovery);
+        }
+        if state != STATE_CLEAN {
+            return Err(Error::Unclean);
+        }
     }
 
     let blocks_per_group = read_u32(&sb, 0x20)? as usize;
@@ -275,10 +295,12 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
         groups_verified: 0,
         metadata_checksum_seed: None,
     };
-    check_feature_policy(&info)?;
+    check_incompatible_features(features_incompat & !INCOMPAT_RECOVERY)?;
 
     let desc_size = descriptor_size(&sb, features_incompat, block_size)?;
-    let uuid = sb.get(SB_UUID..SB_UUID + 16).ok_or(Error::Truncated)?;
+    let uuid: [u8; 16] = sb.get(SB_UUID..SB_UUID + 16)
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or(Error::Truncated)?;
     let metadata_seed = if features_ro_compat & RO_COMPAT_METADATA_CSUM != 0 {
         if sb[SB_CHECKSUM_TYPE] != 1
             || ext4_crc32c(!0, &sb[..SB_CHECKSUM]) != read_u32(&sb, SB_CHECKSUM)?
@@ -288,7 +310,7 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
         Some(if features_incompat & INCOMPAT_CSUM_SEED != 0 {
             read_u32(&sb, SB_CHECKSUM_SEED)?
         } else {
-            ext4_crc32c(!0, uuid)
+            ext4_crc32c(!0, &uuid)
         })
     } else {
         None
@@ -303,6 +325,7 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
             .ok_or(Error::GroupDescriptorTruncated(index))?;
         let desc = reader
             .read_at(start as u64, desc_size)
+            .filter(|bytes| bytes.len() == desc_size)
             .ok_or(Error::GroupDescriptorTruncated(index))?;
         let index_bytes = u32::try_from(index)
             .map_err(|_| Error::BadBlockSize)?
@@ -314,7 +337,7 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
             let crc = ext4_crc32c(ext4_crc32c(seed, &index_bytes), head);
             ext4_crc32c(ext4_crc32c(crc, &[0, 0]), tail) as u16
         } else if features_ro_compat & RO_COMPAT_GDT_CSUM != 0 {
-            let crc = crc16(crc16(crc16(!0, uuid), &index_bytes), head);
+            let crc = crc16(crc16(crc16(!0, &uuid), &index_bytes), head);
             crc16(crc, tail)
         } else {
             expected
@@ -324,11 +347,10 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
         }
     }
 
-    Ok(Info {
-        groups_verified: group_count,
-        metadata_checksum_seed: metadata_seed,
-        ..info
-    })
+    Ok((
+        Info { groups_verified: group_count, metadata_checksum_seed: metadata_seed, ..info },
+        uuid,
+    ))
 }
 
 /// CRC32C (Castagnoli) used by ext4 metadata checksums.

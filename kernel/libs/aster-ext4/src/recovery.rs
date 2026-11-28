@@ -9,8 +9,122 @@
 
 extern crate alloc;
 
-use crate::jbd2::{self, JournalError, JournalSuperBlock};
-use crate::{Error, INCOMPAT_RECOVERY, STATE_CLEAN, SUPER_BLOCK_OFFSET, analyze};
+use alloc::vec::Vec;
+
+use crate::{
+    Admission, COMPAT_HAS_JOURNAL, Error, INCOMPAT_RECOVERY, STATE_CLEAN, SUPER_BLOCK_OFFSET,
+    analyze,
+    jbd2::{self, JournalError, JournalSuperBlock, internal},
+    reader::{
+        BlockReader, ReaderError, extent_tree_from, geometry_from, read_inode_with_checksum_from,
+    },
+    validate_superblock,
+};
+
+const MAX_INTERNAL_JOURNAL_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplayError {
+    Filesystem(Error),
+    Read(ReaderError),
+    Journal(internal::Error),
+    NoPendingInternalJournal,
+    UnsupportedJournalLayout,
+    TargetInsideJournal,
+}
+
+/// A validated snapshot of the home-block writes selected from an internal journal.
+pub struct PreparedInternalReplay {
+    journal: Vec<u8>,
+    writes: Vec<internal::Write>,
+    block_size: usize,
+}
+
+impl PreparedInternalReplay {
+    /// Iterates over destination byte offsets and full blocks in journal replay order.
+    pub fn writes(&self) -> impl Iterator<Item = (u64, &[u8])> + '_ {
+        let size = self.block_size;
+        self.writes.iter().map(move |write| {
+            let start = write.journal_block as usize * size;
+            (write.fs_block * size as u64, &self.journal[start..start + size])
+        })
+    }
+}
+
+/// Prepares internal-journal home writes without changing the filesystem.
+/// The caller must keep the device quiescent until the prepared writes are applied.
+/// This does not prepare journal checkpoint or orphan cleanup writes.
+///
+/// # Errors
+/// Rejects invalid filesystem and journal metadata, unsupported journal mappings,
+/// and writes overlapping the journal. The journal must use inline extents and fit
+/// within 16 MiB.
+pub fn prepare_internal_replay(
+    reader: &dyn BlockReader,
+) -> Result<PreparedInternalReplay, ReplayError> {
+    let (info, uuid) = validate_superblock(reader, Admission::InspectJournal)
+        .map_err(ReplayError::Filesystem)?;
+    if info.features_incompat & INCOMPAT_RECOVERY == 0
+        || info.features_compat & COMPAT_HAS_JOURNAL == 0
+    {
+        return Err(ReplayError::NoPendingInternalJournal);
+    }
+    let geometry = geometry_from(reader).map_err(ReplayError::Read)?;
+    let inode = read_inode_with_checksum_from(
+        reader, &geometry, info.journal_inum, info.metadata_checksum_seed,
+    ).map_err(ReplayError::Read)?;
+    let size = geometry.block_size;
+    if inode.mode & 0xf000 != 0x8000 || inode.block_ptrs[6..8] != [0, 0]
+        || inode.size == 0 || inode.size > MAX_INTERNAL_JOURNAL_BYTES
+        || inode.size % size as u64 != 0
+        || geometry.blocks_count.checked_mul(size as u64).is_none()
+    {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let extents = extent_tree_from(reader, &geometry, &inode).map_err(ReplayError::Read)?;
+    let mut logical_end = 0;
+    let mut physical_ranges = Vec::with_capacity(extents.len());
+    for extent in &extents {
+        if extent.unwritten || extent.logical_block != logical_end {
+            return Err(ReplayError::UnsupportedJournalLayout);
+        }
+        logical_end += u64::from(extent.len);
+        physical_ranges.push((extent.physical_block, extent.physical_block + u64::from(extent.len)));
+    }
+    physical_ranges.sort_unstable();
+    if logical_end != inode.size / size as u64
+        || physical_ranges.windows(2).any(|pair| pair[0].1 > pair[1].0)
+    {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+
+    let mut journal = Vec::with_capacity(inode.size as usize);
+    for extent in extents {
+        for block in extent.physical_block..extent.physical_block + u64::from(extent.len) {
+            let bytes = reader.read_at(block * size as u64, size)
+                .filter(|bytes| bytes.len() == size)
+                .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+            journal.extend_from_slice(&bytes);
+        }
+    }
+    let sb = jbd2::parse_internal_superblock(&journal, inode.size, &uuid)
+        .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
+    if sb.block_size as usize != size {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let writes = internal::replay_writes(&journal, &uuid, geometry.blocks_count)
+        .map_err(ReplayError::Journal)?;
+    for write in &writes {
+        if physical_ranges.iter().any(|&(start, end)| (start..end).contains(&write.fs_block)) {
+            return Err(ReplayError::TargetInsideJournal);
+        }
+        if write.escaped {
+            let start = write.journal_block as usize * size;
+            journal[start..start + 4].copy_from_slice(&jbd2::JBD2_MAGIC.to_be_bytes());
+        }
+    }
+    Ok(PreparedInternalReplay { journal, writes, block_size: size })
+}
 
 pub const SB_STATE: usize = 0x3A;
 pub const SB_FEATURE_INCOMPAT: usize = 0x60;
@@ -94,13 +208,134 @@ mod tests {
     use std::{fs, path::PathBuf};
 
     fn fixture(name: &str) -> Vec<u8> {
+        fixture_artifact(name, "ext4")
+    }
+
+    fn fixture_artifact(name: &str, suffix: &str) -> Vec<u8> {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         path.pop();
         path.pop();
         path.pop();
         path.push("target/qualification/inputs/ext4");
-        path.push(format!("{name}.ext4"));
+        path.push(format!("{name}.{suffix}"));
         fs::read(path).unwrap()
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn prepares_home_writes_for_genuine_dirty_images() {
+        use crate::reader::SliceReader;
+
+        for (name, expected) in [
+            ("journal-v1", &b"P"[..]),
+            ("journal-v3-stream", &b"PR"[..]),
+            ("journal-v3-revoke", &b""[..]),
+            ("journal-v3-torn-revoke", &b"P"[..]),
+            ("journal-v3-rewrite", &b"R"[..]),
+        ] {
+            let image = fixture(name);
+            assert_eq!(analyze(&image), Err(Error::NeedsRecovery), "{name}");
+            let replay = prepare_internal_replay(&SliceReader::new(&image)).unwrap();
+            let writes: Vec<_> = replay.writes().collect();
+            assert_eq!(writes.len(), expected.len(), "{name}");
+            let target = if name == "journal-v1" { 1194 } else { 1195 };
+            let mut candidate = image.clone();
+            for ((offset, data), &marker) in writes.into_iter().zip(expected) {
+                assert_eq!(offset, target * 4096, "{name}");
+                assert_eq!(data.len(), 4096, "{name}");
+                assert_eq!(data[0], marker, "{name}");
+                assert_ne!(image[offset as usize], marker, "{name}");
+                let start = offset as usize;
+                candidate[start..start + data.len()].copy_from_slice(data);
+            }
+            let start = target as usize * 4096;
+            assert_eq!(
+                &candidate[start..start + 4096],
+                fixture_artifact(name, "marker-block"),
+                "{name}"
+            );
+            assert_eq!(analyze(&candidate), Err(Error::NeedsRecovery), "{name}");
+            let repeat = prepare_internal_replay(&SliceReader::new(&candidate)).unwrap();
+            assert!(repeat.writes().eq(replay.writes()), "{name}");
+
+        }
+        let image = fixture("large-address");
+        assert!(matches!(
+            prepare_internal_replay(&SliceReader::new(&image)),
+            Err(ReplayError::NoPendingInternalJournal)
+        ));
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn validates_checksummed_metadata_before_preparing_replay() {
+        use crate::reader::{SliceReader, inode_offset_from};
+
+        let mut image = fixture("journal-v3-stream");
+        let reader = SliceReader::new(&image);
+        let geometry = geometry_from(&reader).unwrap();
+        let inode_at = inode_offset_from(&reader, &geometry, 8).unwrap() as usize;
+        for (offset, expected) in [
+            (SUPER_BLOCK_OFFSET + 0x78, ReplayError::Filesystem(Error::SuperblockChecksumMismatch)),
+            (geometry.group_desc_table + 0x14, ReplayError::Filesystem(Error::GroupDescriptorChecksumMismatch(0))),
+            (inode_at + 0x08, ReplayError::Read(ReaderError::InodeChecksumMismatch)),
+        ] {
+            image[offset] ^= 1;
+            assert!(matches!(
+                prepare_internal_replay(&SliceReader::new(&image)),
+                Err(error) if error == expected
+            ), "metadata mismatch at {offset:#x}");
+            image[offset] ^= 1;
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn rejects_a_hole_at_the_start_of_the_internal_journal() {
+        use crate::reader::{INODE_BLOCK_PTRS_OFFSET, SliceReader, inode_offset_from};
+
+        let mut image = fixture("journal-v1");
+        let reader = SliceReader::new(&image);
+        let geometry = geometry_from(&reader).unwrap();
+        let inode = inode_offset_from(&reader, &geometry, 8).unwrap() as usize;
+        let first_extent = inode + INODE_BLOCK_PTRS_OFFSET + crate::reader::EXTENT_HEADER_LEN;
+        let extent_length = first_extent + 4;
+        let len = u16::from_le_bytes(image[extent_length..extent_length + 2].try_into().unwrap());
+        image[first_extent..first_extent + 4].copy_from_slice(&1u32.to_le_bytes());
+        image[extent_length..extent_length + 2].copy_from_slice(&(len - 1).to_le_bytes());
+        assert!(matches!(
+            prepare_internal_replay(&SliceReader::new(&image)),
+            Err(ReplayError::UnsupportedJournalLayout)
+        ));
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn rejects_replay_into_the_journal() {
+        use crate::reader::SliceReader;
+
+        let mut image = fixture("journal-v3-stream");
+        let reader = SliceReader::new(&image);
+        let (info, uuid) = validate_superblock(&reader, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&reader).unwrap();
+        let inode = read_inode_with_checksum_from(
+            &reader, &geometry, info.journal_inum, info.metadata_checksum_seed,
+        ).unwrap();
+        let extents = extent_tree_from(&reader, &geometry, &inode).unwrap();
+        let first_block = extents[0].physical_block;
+        let data = [0xa5; 4096];
+        let log = internal::encode_v3_transaction(
+            4096, &uuid, 1, geometry.blocks_count, internal::TargetWidth::Bits64,
+            &[internal::MetadataBlock { fs_block: first_block, data: &data }],
+        ).unwrap();
+        for (index, block) in log.into_iter().enumerate() {
+            let start = (first_block as usize + 1 + index) * 4096;
+            image[start..start + 4096].copy_from_slice(&block);
+        }
+        assert!(matches!(
+            prepare_internal_replay(&SliceReader::new(&image)),
+            Err(ReplayError::TargetInsideJournal)
+        ));
     }
 
     fn mark_needs_recovery(image: &mut [u8]) {

@@ -62,6 +62,7 @@ pub enum ReaderError {
     BadExtentRange,
     ExtentLimitExceeded,
     InodeOutOfRange,
+    InodeChecksumMismatch,
     BadBlockSize,
 }
 
@@ -195,10 +196,23 @@ pub fn read_inode_from(
     geom: &Geometry,
     ino: u32,
 ) -> Result<Inode, ReaderError> {
+    read_inode_with_checksum_from(reader, geom, ino, None)
+}
+
+pub(crate) fn read_inode_with_checksum_from(
+    reader: &dyn BlockReader,
+    geom: &Geometry,
+    ino: u32,
+    metadata_seed: Option<u32>,
+) -> Result<Inode, ReaderError> {
     let offset = inode_offset_from(reader, geom, ino)?;
-    let raw = reader
+    let mut raw = reader
         .read_at(offset, geom.inode_size)
+        .filter(|raw| raw.len() == geom.inode_size && raw.len() >= 128)
         .ok_or(ReaderError::Truncated)?;
+    if let Some(seed) = metadata_seed {
+        verify_inode_checksum(&mut raw, ino, seed)?;
+    }
     let mut block_ptrs = [0u8; INODE_BLOCK_PTRS_LEN];
     block_ptrs.copy_from_slice(
         &raw[INODE_BLOCK_PTRS_OFFSET..INODE_BLOCK_PTRS_OFFSET + INODE_BLOCK_PTRS_LEN],
@@ -220,6 +234,34 @@ pub fn read_inode_from(
         generation: le_u32(&raw, 0x64).ok_or(ReaderError::Truncated)?,
         block_ptrs,
     })
+}
+
+fn verify_inode_checksum(raw: &mut [u8], inode: u32, seed: u32) -> Result<(), ReaderError> {
+    const LO: usize = 0x7c;
+    const HI: usize = 0x82;
+    let has_high = if raw.len() > 128 {
+        let extra = usize::from(le_u16(raw, 0x80).ok_or(ReaderError::Truncated)?);
+        if extra > raw.len() - 128 {
+            return Err(ReaderError::InodeChecksumMismatch);
+        }
+        extra >= 4
+    } else {
+        false
+    };
+    let mut provided = u32::from(le_u16(raw, LO).ok_or(ReaderError::Truncated)?);
+    raw[LO..LO + 2].fill(0);
+    if has_high {
+        provided |= u32::from(le_u16(raw, HI).ok_or(ReaderError::Truncated)?) << 16;
+        raw[HI..HI + 2].fill(0);
+    }
+    let seed = crate::ext4_crc32c(seed, &inode.to_le_bytes());
+    let seed = crate::ext4_crc32c(seed, &raw[0x64..0x68]);
+    let calculated = crate::ext4_crc32c(seed, raw);
+    let actual = if has_high { calculated } else { calculated & 0xffff };
+    if provided != actual {
+        return Err(ReaderError::InodeChecksumMismatch);
+    }
+    Ok(())
 }
 
 /// Byte offset of a group's block-allocation bitmap.

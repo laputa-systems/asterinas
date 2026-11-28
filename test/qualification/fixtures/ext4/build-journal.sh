@@ -52,7 +52,9 @@ for profile in v1 v3 v3-stream v3-revoke v3-torn-revoke v3-rewrite; do
     "$tools/bin/e2fsck" -fn "$scratch/reference.ext4"
     test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/reference.ext4")" = "$marker"
     mv "$scratch/dirty.ext4" "$directory/journal-$profile.ext4"
-    sha256sum "$directory/journal-$profile.ext4"
+    dd if="$scratch/reference.ext4" of="$scratch/reference-block" bs=4096 skip="$data_block" count=1
+    mv "$scratch/reference-block" "$directory/journal-$profile.marker-block"
+    sha256sum "$directory/journal-$profile.ext4" "$directory/journal-$profile.marker-block"
 done
 
 cargo test -p aster-ext4 jbd2::internal::encoder_tests::emit_v3_fixture_for_independent_replay -- --exact --ignored
