@@ -46,11 +46,13 @@ for profile in v1 v3 v3-stream v3-revoke v3-torn-revoke v3-rewrite; do
     } > "$scratch/commands"
     "$tools/bin/debugfs" -w -f "$scratch/commands" "$scratch/dirty.ext4"
     "$tools/bin/debugfs" -R 'logdump -aS' "$scratch/dirty.ext4"
-    test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/dirty.ext4")" = "$original_marker"
+    dirty_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/dirty.ext4")
+    test "$dirty_marker" = "$original_marker"
     cp "$scratch/dirty.ext4" "$scratch/reference.ext4"
     "$tools/bin/e2fsck" -p -E journal_only "$scratch/reference.ext4"
     "$tools/bin/e2fsck" -fn "$scratch/reference.ext4"
-    test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/reference.ext4")" = "$marker"
+    recovered_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/reference.ext4")
+    test "$recovered_marker" = "$marker"
     mv "$scratch/dirty.ext4" "$directory/journal-$profile.ext4"
     dd if="$scratch/reference.ext4" of="$scratch/reference-block" bs=4096 skip="$data_block" count=1
     mv "$scratch/reference-block" "$directory/journal-$profile.marker-block"
@@ -71,8 +73,8 @@ cp "$encoded" "$scratch/encoder-recovery.ext4"
 "$tools/bin/e2fsck" -p -E journal_only "$scratch/encoder-recovery.ext4"
 cp "$scratch/encoder-recovery.ext4" "$scratch/encoder-check.ext4"
 "$tools/bin/e2fsck" -fn "$scratch/encoder-check.ext4"
-test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/encoder-recovery.ext4")" = Qc14-large-address
-
+encoder_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/encoder-recovery.ext4")
+test "$encoder_marker" = Qc14-large-address
 
 cargo test -p aster-ext4 recovery::tests::prepares_after_the_journal_is_emptied -- --exact --ignored
 checkpoint="$directory/after-journal-checkpoint.ext4"
@@ -80,4 +82,5 @@ sha256sum "$checkpoint"
 cp "$checkpoint" "$scratch/checkpoint-recovery.ext4"
 "$tools/bin/e2fsck" -p -E journal_only "$scratch/checkpoint-recovery.ext4"
 "$tools/bin/e2fsck" -fn "$scratch/checkpoint-recovery.ext4"
-test "$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/checkpoint-recovery.ext4")" = Rc14-large-address
+checkpoint_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/checkpoint-recovery.ext4")
+test "$checkpoint_marker" = Rc14-large-address
