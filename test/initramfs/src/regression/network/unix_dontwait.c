@@ -3,7 +3,7 @@
 // Tests for MSG_DONTWAIT on AF_UNIX stream sockets, SOCK_SEQPACKET message
 // boundaries, and SCM_RIGHTS delivery across stream message boundaries.
 
-#include "../../common/test.h"
+#include "../common/test.h"
 
 #include <fcntl.h>
 #include <sys/mman.h>
