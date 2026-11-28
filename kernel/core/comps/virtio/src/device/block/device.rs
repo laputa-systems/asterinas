@@ -99,7 +99,7 @@ impl BlockDevice {
         let transport_parent = device_transport.parent_device();
         let device = DeviceInner::init(device_transport)?;
         let serial = device.read_serial()?;
-        device.monitor_progress();
+        device.monitor_deadlines();
 
         let index = NR_BLOCK_DEVICE.fetch_add(1, Ordering::Relaxed);
         let id = DeviceId::new(
@@ -211,7 +211,7 @@ enum QueueHealth {
 
 #[derive(Clone, Copy)]
 enum QueueCheck {
-    ProgressDeadline,
+    RequestDeadline,
     DeviceNeedsReset,
 }
 
@@ -231,7 +231,7 @@ impl Debug for DeviceInner {
 
 impl DeviceInner {
     const QUEUE_SIZE: u16 = 64;
-    const IO_STALL_TICKS: u64 = 30 * TIMER_FREQ;
+    const IO_TIMEOUT_TICKS: u64 = 30 * TIMER_FREQ;
 
     /// Returns how many data segments one request may carry.
     ///
@@ -405,8 +405,12 @@ impl DeviceInner {
                     continue;
                 }
                 let request = submissions.requests.remove(&token).unwrap();
-                if submissions.health == QueueHealth::Running {
-                    self.set_progress_deadline(&submissions);
+                if submissions.health == QueueHealth::Running
+                    && request.deadline == self.poll_after.load(Ordering::Relaxed)
+                {
+                    let earliest = submissions.requests.values().map(|request| request.deadline)
+                        .min().unwrap_or(u64::MAX);
+                    self.poll_after.store(earliest, Ordering::Relaxed);
                 }
                 request
             };
@@ -453,24 +457,15 @@ impl DeviceInner {
         }
     }
 
-    fn monitor_progress(self: &Arc<Self>) {
+    fn monitor_deadlines(self: &Arc<Self>) {
         let device = Arc::downgrade(self);
         register_callback_on_cpu(move || {
             if let Some(device) = device.upgrade()
                 && Jiffies::elapsed().as_u64() >= device.poll_after.load(Ordering::Relaxed)
             {
-                device.check_queue_health(QueueCheck::ProgressDeadline);
+                device.check_queue_health(QueueCheck::RequestDeadline);
             }
         });
-    }
-
-    fn set_progress_deadline(&self, submissions: &BlockSubmissions) {
-        let deadline = if submissions.requests.is_empty() {
-            u64::MAX
-        } else {
-            Jiffies::elapsed().as_u64().saturating_add(Self::IO_STALL_TICKS)
-        };
-        self.poll_after.store(deadline, Ordering::Relaxed);
     }
 
     fn check_queue_health(&self, trigger: QueueCheck) {
@@ -482,7 +477,7 @@ impl DeviceInner {
             }
             let mut transport = self.transport.lock();
             if submissions.health == QueueHealth::Running {
-                if matches!(trigger, QueueCheck::ProgressDeadline)
+                if matches!(trigger, QueueCheck::RequestDeadline)
                     && Jiffies::elapsed().as_u64() < self.poll_after.load(Ordering::Relaxed)
                 {
                     return;
@@ -539,11 +534,13 @@ impl DeviceInner {
 
     fn publish_request(&self, queue: &mut VirtQueue, token: u16, id: usize, request: BioRequest) {
         let mut submissions = self.submissions.lock();
-        let was_idle = submissions.requests.is_empty();
-        submissions.requests.insert(token, SubmittedRequest::new(id as u16, request));
-        if was_idle {
-            self.set_progress_deadline(&submissions);
-        }
+        let deadline = Jiffies::elapsed().as_u64().saturating_add(Self::IO_TIMEOUT_TICKS);
+        submissions.requests.insert(token, SubmittedRequest {
+            id: id as u16,
+            deadline,
+            bio_request: request,
+        });
+        self.poll_after.fetch_min(deadline, Ordering::Relaxed);
         drop(submissions);
         if queue.should_notify() {
             queue.notify();
@@ -708,13 +705,8 @@ struct PendingSerial {
 #[derive(Debug)]
 struct SubmittedRequest {
     id: u16,
+    deadline: u64,
     bio_request: BioRequest,
-}
-
-impl SubmittedRequest {
-    fn new(id: u16, bio_request: BioRequest) -> Self {
-        Self { id, bio_request }
-    }
 }
 
 /// VirtIOBlock request.
