@@ -47,6 +47,7 @@ pub enum VirtioDeviceError {
     ResourceAlloc(ostd::Error),
     InvalidQueueArgs,
     UnsupportedConfig,
+    ProbeTimedOut,
 }
 
 impl From<VirtioTransportError> for VirtioDeviceError {
