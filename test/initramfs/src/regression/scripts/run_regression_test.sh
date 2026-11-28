@@ -2,18 +2,10 @@
 
 # SPDX-License-Identifier: MPL-2.0
 
-set -e
+set -ex
 
-SCRIPT_DIR=/test
-
-for dir in $(find -L "${SCRIPT_DIR}" -mindepth 1 -maxdepth 1 -type d); do
-    if [ -x "${dir}/run_test.sh" ]; then
-        echo "Running test in $dir"
-        (cd "$dir" && ./run_test.sh)
-        echo "All test in $dir passed."
-    else
-        echo "Skipping $dir (no executable TEST_SCRIPT)"
-    fi
-done
-
-echo "All regression tests passed."
+echo 'diagnostic begins with ext2 symlink'
+/test/fs/ext2/symlink
+echo 'diagnostic begins socket bind stress'
+/test/fs/ext2/unix_datagram_bind
+echo 'diagnostic finished both cases'

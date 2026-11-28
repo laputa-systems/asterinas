@@ -49,6 +49,8 @@ FN_TEST(bind_creates_socket_files_whose_inode_pages_need_io)
 	int failed = 0;
 
 	for (int i = 0; i < NR_SOCKETS; i++) {
+		if (i % 128 == 0)
+			fprintf(stderr, "bind_progress=%d\n", i);
 		if (bind_one(i) < 0) {
 			failed = 1;
 			break;
@@ -60,8 +62,11 @@ END_TEST()
 
 FN_SETUP(cleanup)
 {
-	for (int i = 0; i < NR_SOCKETS; i++)
+	for (int i = 0; i < NR_SOCKETS; i++) {
+		if (i % 128 == 0)
+			fprintf(stderr, "unlink_progress=%d\n", i);
 		unlink_one(i);
+	}
 	CHECK(rmdir(TEST_DIR));
 }
 END_SETUP()
