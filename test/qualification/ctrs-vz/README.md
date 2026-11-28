@@ -1,6 +1,6 @@
 # ctrs VZ admission diagnostic
 
-Two bounded Asterinas VZ attempts on 2026-11-28 returned the same host error: `guest did not connect within 10 s`. Both captured consoles were empty. A Linux control with the same probe archive reached PID 1 and connected to the host over vsock. The timeout is reproducible with these inputs; its cause is not established. CC-GP and ctrs agent acceptance remain open.
+The Asterinas ARM64 image timed out on Apple Silicon VZ. The matching Linux diagnostic reached PID 1 and connected to the host over vsock. A bare entry probe confirmed VZ loads an Image with the candidate's text offset at `0x70200000` and enters it at EL1 with an FDT pointer. Asterinas checks for entry at `0x40200000`. The Linux guest also found modern virtio PCI devices, which require ARM PCI support. CC-GP and ctrs agent acceptance remain open.
 
 ## Readiness
 
@@ -9,9 +9,12 @@ Two bounded Asterinas VZ attempts on 2026-11-28 returned the same host error: `g
 | ctrs daemon | Started in isolated state and accepted the local wake request in both candidate runs. |
 | VZ start | The source at `crates/ctrs/src/guest.rs:237` waits for the guest only after `Vm::start` returns; `crates/ctrs-vmm/src/apple.rs:98` returns from start after VZ reports success. The installed binary's exact source revision is unverified, so this is a source-backed inference from the recorded timeout. |
 | Candidate connection and console | Both wake requests returned HTTP 500 with `guest did not connect within 10 s`; each console was zero bytes. The second launcher's exact messages are in [candidate-host.txt](candidate-host.txt). |
-| Candidate placement and devices | Image load address, EL1, DTB, console, interrupt handling, timer, entropy, block, vsock, shutdown, CPU and PID 1 are unobserved. The image header's text offset is `0x200000`, image size `0x14e9788`, flags `0x2`, and magic `0x644d5241`. The source's fixed address and EL1 checks are not proof of the failure cause. |
+| Entry contract | The diagnostic Image had the candidate's text offset `0x200000`, flags `0x2` and ARM64 magic. It invoked PSCI system-off only when its entry was `0x70200000`, `CurrentEL` was EL1 and `x0` pointed to FDT magic. The host observed guest stop. Probes expecting `0x40200000` or `0x70000000` timed out. No Asterinas VZ PID 1 output or device I/O was observed. |
+| VZ topology | Linux reports RAM starting at `0x70000000`, GICv3, PSCI over HVC, and a PCI ECAM window starting at `0x40000000`. Eight virtio functions used modern PCI. See [layout output](layout-console.txt) for interrupt and device IDs. |
 | Linux control | The same CPIO reached PID 1, read 512 bytes from `/dev/vda`, created and joined a pthread with separate child and parent TLS, and connected over vsock. The expected HTTP 500 `failed to fill whole buffer` followed because the probe closes without sending ctrs `Hello`. See [linux-console.txt](linux-console.txt). |
-| Timer, entropy and process ABI | On Linux, `clock_gettime` and `getrandom` succeeded, but those calls do not establish timer progression or which entropy device supplied bytes. The pthread result does not directly prove clone flags, child-TID, futex semantics or SMP. None were observed on Asterinas. |
+| Timer and entropy | The Linux VZ layout probe observed a 24 MHz virtual timer, monotonic time advancing across sleep, and eight bytes from `getrandom`. The call does not identify the entropy source. |
+| Asterinas ARM64 QEMU | Disabling kache path normalization produced a kernel that reached PID 1 under QEMU. The original probe printed a 512-byte block read, separate pthread TLS values, and successful join. QEMU exited after the poweroff request. No vsock device was attached. |
+| Native legacy clone | The same ARM64 initramfs passed TLS, child-TID set and clear, and futex wake on Linux VZ. Asterinas QEMU ran the child and reaped it, but failed all four effects. The clone3-backed glibc pthread result is a separate observation. |
 | Shutdown and cleanup | The Linux probe requested poweroff; guest-initiated clean VZ stop was not independently established. The second candidate shutdown request returned HTTP 204 and the bounded daemon exited 0. `ps -p 25213,25216` and `lsof .work/tmp/data/vm/data.img` each exited 1 with no output, and the isolated socket was absent. The VZ XPC process could not be attributed independently amid other VMs. |
 
 The Linux console has CRLF normalized to LF. errno values printed after successful calls are stale. Agent handshake and container lifecycle remain open.
@@ -81,6 +84,35 @@ curl --max-time 5 --unix-socket .work/tmp/linux.sock -sS -i -X POST http://local
 ```
 
 Its wake response was HTTP 500 `failed to fill whole buffer`, and its shutdown response was HTTP 204. The bounded daemon exited 0.
+
+## Repeat the platform diagnostics
+
+Build the layout, legacy clone and entry artifacts in the pinned ARM64 dev image.
+
+```sh
+mkdir -p .work/tmp/platform
+docker run --rm --network none -v "$PWD:/probe:ro" -v "$PWD/.work/tmp/platform:/out" -w /probe asterinas/dev:0.19.0-20261012 sh ./build-platform.sh /out
+```
+
+For each VZ launch, use a fresh data clone and separate home, state, and socket as above. Use the retained Linux Image with `layout/initramfs.cpio` or `clone/initramfs.cpio`. For each bare entry test, use that test's Image and the original diagnostic archive. The bare images have no vsock path. The host reports their poweroff as HTTP 500 `guest stopped before connecting: None`.
+
+| Artifact | SHA-256 | Observed result |
+| --- | --- | --- |
+| Layout initramfs | `e0e25e1ffb851d22d929e7930172bdc0eda365b61577f444fc5bee142df22d53` | Linux reported the layout, timer progress, and getrandom. |
+| Legacy clone initramfs | `6448566cba2211f5e7f92e361d688dcfde3e1e4d0e771277a33c1085f718a3bf` | Linux TLS/set/clear/wake were `1/1/1/1`. Asterinas reported `0/0/0/0`. Both reported the child ran and exited. |
+| Entry, unconditional | `a9c0e20871e53a0d2e61013d120b089e0dcd2e6651671847a3911c5d9092ffe7` | Guest stopped before connecting. |
+| Entry, address plus EL1 and FDT checks | `03212c02fee0be3c3856f959520f4c5182ce2a7f2e377b2019277dee2be7624a` | Guest stopped before connecting. |
+| Entry, QEMU address | `e026614100fbb6e808ef7e1ab0d08396fc35129e3971326ad6e11972a298a4bb` | Guest connection timed out. |
+| Entry, RAM base without the text offset | `da8e68c14e0b71b9cc770307be4c187b6060f96e057fed6a423f1ed36558a89f` | Guest connection timed out. |
+
+The original Asterinas ARM64 Image panicked in QEMU with `NotIncludeAllComponent("/proc/self/cwd")`. The component registry matches source paths and kache's default path normalization changes those paths. Rebuilding with `KACHE_RUSTC_PATH_NORMALIZE=0` and a fresh Cargo target kept the generated lock and produced SHA-256 `7e97afaf9b43cd8be276da3e7fdf0ba7e130b8ce4c71fdc0d3d03fb13b151456`. The rebuilt Image is retained under `candidate-no-remap`. It also timed out on VZ with an empty console.
+
+Run the legacy clone archive on the rebuilt Asterinas Image with QEMU 11.1.2. The Linux legacy clone reference ran on VZ. The results establish the observed native ARM64 syscall effects under those configurations.
+
+```sh
+receipt="$HOME/backups/openorange/asterinas/ctrs-vz-20261128"
+timeout 45 qemu-system-aarch64 -accel tcg -cpu cortex-a72 -machine virt,gic-version=3 -m 1024 -smp 1 -no-reboot -display none -monitor none -serial stdio -nodefaults -nic none -kernel "$receipt/candidate-no-remap/Image" -initrd .work/tmp/platform/clone/initramfs.cpio -append 'console=ttyS0 earlycon rdinit=/init loglevel=warn'
+```
 
 ## Reconstruct the initramfs
 

@@ -1,0 +1,100 @@
+VZ layout start
+DT /clock/compatible fixed-clock
+DT /pci/device_type pci
+DT /pci/compatible pci-host-ecam-generic
+DT /pci/reg 00000000400000000000000010000000
+DT /gic/compatible arm,gic-v3
+DT /gic/reg 0000000010000000000000000001000000000000100100000000000000020000
+DT /psci/method hvc
+DT /psci/compatible arm,psci-0.2
+DT /hypervisor/compatible apple,virtualization-generic-platform
+DT /gpio-keys/compatible gpio-keys
+DT /timer/interrupts 000000010000000d00003f08000000010000000e00003f08000000010000000b00003f08000000010000000a00003f08
+DT /timer/compatible arm,armv8-timer
+DT /pl061/interrupts 000000000000000500000004
+DT /pl061/compatible arm,pl061 arm,primecell
+DT /pl061/reg 00000000200600000000000000001000
+DT /chosen/linux,initrd-end 000000007134d400
+DT /chosen/linux,initrd-start 00000000712a0000
+DT /pl031/interrupts 000000000000000400000004
+DT /pl031/compatible arm,pl031 arm,primecell
+DT /pl031/reg 00000000200500000000000000001000
+DT /cpus/cpu@0/device_type cpu
+DT /cpus/cpu@0/compatible arm,arm-v8
+DT /cpus/cpu@0/reg 00000000
+DT /memory/device_type memory
+DT /memory/reg 00000000700000000000000040000000
+/proc/cmdline console=hvc0 rdinit=/init panic=-1 rcupdate.rcu_expedited=1 swiotlb=noforce
+/proc/iomem 10000000-1000ffff : GICD
+/proc/iomem 10010000-1002ffff : GICR
+/proc/iomem 20050000-20050fff : pl031
+/proc/iomem   20050000-20050fff : rtc-pl031
+/proc/iomem 20060000-20060fff : pl061
+/proc/iomem 40000000-4fffffff : PCI ECAM
+/proc/iomem 50000000-6ffdffff : pci
+/proc/iomem   50000000-5000007f : 0000:00:05.0
+/proc/iomem   50000080-500000ff : 0000:00:09.0
+/proc/iomem   50000100-5000013f : 0000:00:01.0
+/proc/iomem   50000140-5000017f : 0000:00:06.0
+/proc/iomem   50000180-500001bf : 0000:00:07.0
+/proc/iomem   500001c0-500001ff : 0000:00:08.0
+/proc/iomem   50000200-5000023f : 0000:00:0a.0
+/proc/iomem   50000240-5000027f : 0000:00:0b.0
+/proc/iomem 70000000-afffffff : System RAM
+/proc/iomem   70000000-70edffff : Kernel code
+/proc/iomem   70ee0000-710cffff : reserved
+/proc/iomem   710d0000-7129ffff : Kernel data
+/proc/iomem   712a0000-7134dfff : reserved
+/proc/iomem   71400000-71400fff : reserved
+/proc/iomem   aec00000-afbfffff : reserved
+/proc/iomem   afc4c000-afdccfff : reserved
+/proc/iomem   afdcd000-afde8fff : reserved
+/proc/iomem   afdeb000-afdecfff : reserved
+/proc/iomem   afded000-afdedfff : reserved
+/proc/iomem   afdee000-afe01fff : reserved
+/proc/iomem   afe02000-afe03fff : reserved
+/proc/iomem   afe04000-afffffff : reserved
+/proc/iomem 100000000-4ffffffff : pci
+/proc/iomem   100000000-10000ffff : 0000:00:01.0
+/proc/iomem     100000000-10000ffff : virtio-pci-modern
+/proc/iomem   100010000-10001ffff : 0000:00:05.0
+/proc/iomem     100010000-10001ffff : virtio-pci-modern
+/proc/iomem   100020000-10002ffff : 0000:00:06.0
+/proc/iomem     100020000-10002ffff : virtio-pci-modern
+/proc/iomem   100030000-10003ffff : 0000:00:07.0
+/proc/iomem     100030000-10003ffff : virtio-pci-modern
+/proc/iomem   100040000-10004ffff : 0000:00:08.0
+/proc/iomem     100040000-10004ffff : virtio-pci-modern
+/proc/iomem   100050000-10005ffff : 0000:00:09.0
+/proc/iomem     100050000-10005ffff : virtio-pci-modern
+/proc/iomem   100060000-10006ffff : 0000:00:0b.0
+/proc/iomem     100060000-10006ffff : virtio-pci-modern
+/proc/iomem   100070000-100077fff : 0000:00:0a.0
+/proc/iomem     100070000-100077fff : virtio-pci-modern
+/sys/bus/virtio/devices/virtio1/device 0x0003
+/sys/bus/virtio/devices/virtio1 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:05.0/virtio1
+/sys/bus/virtio/devices/virtio6/device 0x0004
+/sys/bus/virtio/devices/virtio6 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:0a.0/virtio6
+/sys/bus/virtio/devices/virtio4/device 0x001a
+/sys/bus/virtio/devices/virtio4 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:08.0/virtio4
+/sys/bus/virtio/devices/virtio2/device 0x0002
+/sys/bus/virtio/devices/virtio2 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:06.0/virtio2
+/sys/bus/virtio/devices/virtio0/device 0x0001
+/sys/bus/virtio/devices/virtio0 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:01.0/virtio0
+/sys/bus/virtio/devices/virtio7/device 0x0005
+/sys/bus/virtio/devices/virtio7 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:0b.0/virtio7
+/sys/bus/virtio/devices/virtio5/device 0x0013
+/sys/bus/virtio/devices/virtio5 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:09.0/virtio5
+/sys/bus/virtio/devices/virtio3/device 0x001a
+/sys/bus/virtio/devices/virtio3 ../../../devices/platform/40000000.pci/pci0000:00/0000:00:07.0/virtio3
+dmesg <6>CPU features: detected: GICv3 CPU interface
+dmesg <6>GICv3: 988 SPIs implemented
+dmesg <6>GICv3: 0 Extended SPIs implemented
+dmesg <6>GICv3: GICv3 features: 16 PPIs, RSS
+dmesg <6>GICv3: GICD_CTLR.DS=1, SCR_EL3.FIQ=0
+dmesg <6>GICv3: CPU0: found redistributor 0 region 0:0x0000000010010000
+dmesg <6>arch_timer: cp15 timer running at 24.00MHz (virt).
+dmesg <6>CPU: All CPU(s) started at EL1
+monotonic advanced=1
+getrandom bytes=8
+VZ layout end
