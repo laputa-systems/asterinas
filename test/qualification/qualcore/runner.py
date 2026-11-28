@@ -449,6 +449,7 @@ def execute_backend(
         inject_read_errors=control == "failed-mount",
         inject_writeback_eio=bool(case.payload.get("inject_writeback_eio")),
         inject_flush_eio=bool(case.payload.get("inject_flush_eio")),
+        inject_stalled_write=bool(case.payload.get("inject_stalled_write")),
         kernel_kind=backend,
         power_cut_on_result=acknowledged if control == "persistence-cut" else None,
     )

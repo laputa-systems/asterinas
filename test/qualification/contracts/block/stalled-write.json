@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "block.stalled-write",
+      "area": "block",
+      "item": "LC-10",
+      "contract_revision": "block-stalled-write-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "block-stalled-write-r1",
+        "upstream": "asterinas-qualification-block"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Delay and fail a 4 KiB direct write on an isolated verified virtio disk. Require EIO and bounded termination. If the device remains usable, verify the original bytes. If the driver stops the device, require subsequent read and flush to report EIO.",
+      "deadline_seconds": 85,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "initial-read",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "stalled-write",
+          "assertions": [
+            {
+              "id": "eio",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "retry-state",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "adapter-wrong-filesystem.img",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "expect_writes": false,
+        "inject_stalled_write": true
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile s0-block --candidate asterinas"
+    }
+  ]
+}

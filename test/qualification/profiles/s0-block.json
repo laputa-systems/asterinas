@@ -4,7 +4,8 @@
   "inherits": [],
   "cases": [
     "block.partial-and-large-io",
-    "block.flush-error"
+    "block.flush-error",
+    "block.stalled-write"
   ],
   "excludes": []
 }

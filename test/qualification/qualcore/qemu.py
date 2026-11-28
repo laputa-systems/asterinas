@@ -200,6 +200,7 @@ def run_qemu(
     inject_read_errors: bool = False,
     inject_writeback_eio: bool = False,
     inject_flush_eio: bool = False,
+    inject_stalled_write: bool = False,
     kernel_kind: str = "linux",
     power_cut_on_result: Callable[[bytes], bool] | None = None,
 ) -> QemuExecution:
@@ -216,6 +217,12 @@ def run_qemu(
         blkdebug_config = vm_dir / "blkdebug.conf"
         if inject_read_errors:
             blkdebug_config.write_text('[inject-error]\nevent = "none"\niotype = "read"\nerrno = "5"\n', encoding="utf-8")
+        elif inject_stalled_write:
+            blkdebug_config.write_text(
+                '[inject-error]\nevent = "none"\niotype = "write"\nsector = "30720"\n'
+                'errno = "5"\ndelay-ns = "45000000000"\n',
+                encoding="utf-8",
+            )
         elif inject_flush_eio:
             blkdebug_config.write_text(
                 '[inject-error]\nevent = "none"\niotype = "flush"\nerrno = "5"\n',
