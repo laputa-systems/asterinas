@@ -1,8 +1,7 @@
 # ctrs guest-kernel compatibility inventory
 
 This is the source inventory for the [ctrs compatibility campaign](roadmap.md#ctrs-compatibility).
-It records implementation evidence and proposed proofs, not passing runtime results.
-The campaign remains proposed; this documentation review does not open implementation.
+The inventory records source evidence and proposed proofs. Discovery is active for CC-01 and CC-13A.
 
 ## Audited inputs and evidence
 
@@ -19,10 +18,28 @@ Function names and paths are the source locators.
 Additional shorthand follows the same tree: namespace/ is under process/,
 vfs/ under fs/, and overlayfs/, cgroupfs/ and procfs/ under fs/fs_impls/.
 
-No ctrs binary has been run on Asterinas for this review.
+The initial source review did not run ctrs on Asterinas.
 BCTL-84's report used a debug x86 build of fork `388bb192`; its browser-oriented 29-pass/14-fail table
 and 12 blocked zygote checks are historical, not current ctrs or ARM64 evidence.
 User/PID namespaces and seccomp now have implementations; do not carry their old absence forward.
+
+## Discovery findings
+
+The ctrs source checkout advanced to [`12c7a7c43bc14c0642d059b32d62508e0cd9f491`](https://github.com/joshuarli/ctrs/tree/12c7a7c43bc14c0642d059b32d62508e0cd9f491). D1–D3 remain open there. The signed host binary used for diagnostic VZ admission has a recorded SHA-256 and its source revision remains unverified. The [VZ readiness matrix](../test/qualification/ctrs-vz/README.md) records the observed device and boot boundaries, exact guest hashes, and replay commands.
+
+The first paired `effects` run, `20261128T203742Z-ea4f43e30500`, used a pinned Linux 6.18.65 x86-64 reference and Asterinas under QEMU TCG. Linux passed all five cases. Asterinas failed all five with zero run or teardown errors. The companion control suite detected 145 of 145 mutations and controls. Run `python3 test/qualification/run.py run --profile effects --candidate asterinas` to repeat the comparison.
+
+| Area | First blocker | Smallest implementation or diagnostic slice |
+| --- | --- | --- |
+| VZ | Two Asterinas attempts timed out at the guest connection deadline with empty consoles. The Linux control reached diagnostic PID 1 and connected over vsock with the same archive. | Boot the exact candidate through a working ARM64 QEMU control. Then identify the entry address, exception level and DTB on VZ with a minimally instrumented early-boot image before choosing a transport change. |
+| ARM64 clone ABI | The Linux diagnostic pthread exercised separate TLS and join. Asterinas userspace entry and the dedicated child-TID and futex cases remain unobserved. | Pair a native ARM64 legacy-clone fixture that checks the TLS value, child-TID store and clear, and futex wake. Use the failure to localize any change to the architecture-specific entry path. |
+| Atomic cgroup placement | `syscall/clone.rs` ignores the cgroup target. The candidate created a child for an invalid FD and the valid child failed the initial membership check. | Parse `CLONE_INTO_CGROUP` at its full width, validate the FD before creating a child, and establish membership before the child becomes runnable. |
+| Memory | `fs_impls/cgroupfs/controller/memory.rs` exposes a read-only `memory.max` placeholder. Writing the limit returned `EIO` and the workload never ran under it. | Add anonymous memory charging and a hard-limit rejection or cgroup OOM path, then require a paired OOM outcome with accounting. |
+| Freezer | The cgroup event printer reports a constant zero. Opening `cgroup.freeze` failed with `ENOENT`. | Stop and resume tasks in one leaf cgroup and report completion only after its tasks are frozen. Require the paired heartbeat to stop and resume. |
+| Network namespace | `unshare(CLONE_NEWNET)` returned `EINVAL`. The candidate never exercised the child namespace's loopback and bind paths. | Give a new namespace its own loopback and socket bind state. Prove listener isolation before adding bridges and veth. |
+| nf_tables | The `NETLINK_NETFILTER` socket returned `EAFNOSUPPORT`. Linux committed an IPv4 table and chain and rejected a later batch without changing either. | Add the netfilter socket and an atomic table-and-chain transaction with refusal and rollback. Rule expressions and packet effects remain part of CC-10. |
+
+The QEMU reference establishes Linux behavior for these probes. Kernel substitution still requires the same ctrs host and agent on both guests. Docker product compatibility still requires the independent Docker reference and the applicable D1–D3 rows.
 
 | Status | Meaning |
 | --- | --- |

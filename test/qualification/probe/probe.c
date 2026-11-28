@@ -2385,14 +2385,13 @@ static void run_netns_effect(const char *run, const char *nonce, const char *man
 }
 
 struct effect_message {
-    char data[2048];
+    _Alignas(struct nlmsghdr) char data[2048];
     size_t length;
 };
 
 static void effect_nl_add(struct effect_message *batch, uint16_t type, uint16_t flags,
                           uint32_t seq, uint8_t family, const char *table, const char *chain) {
     struct nlmsghdr *h = (struct nlmsghdr *)(void *)(batch->data + batch->length);
-    memset(h, 0, 512);
     h->nlmsg_len = NLMSG_LENGTH(sizeof(struct nfgenmsg));
     h->nlmsg_type = type;
     h->nlmsg_flags = flags;
@@ -2420,22 +2419,40 @@ static void effect_nl_add(struct effect_message *batch, uint16_t type, uint16_t 
     batch->length += NLMSG_ALIGN(h->nlmsg_len);
 }
 
-static int effect_nl_receive(int fd, uint32_t seq, int expected_type) {
+struct effect_reply {
+    uint32_t sequence;
+    int expected_type;
+    int result;
+    bool received;
+};
+
+static void effect_nl_receive(int fd, struct effect_reply *replies, size_t count) {
+    size_t remaining_replies = count;
+    for (size_t i = 0; i < count; ++i) replies[i].result = -ETIMEDOUT;
     for (int tries = 0; tries < 8; ++tries) {
         struct pollfd pfd = {.fd = fd, .events = POLLIN};
-        if (poll(&pfd, 1, 2000) != 1) return -999;
-        char buf[8192];
+        if (poll(&pfd, 1, 2000) != 1) return;
+        _Alignas(struct nlmsghdr) char buf[8192];
         ssize_t length = recv(fd, buf, sizeof(buf), 0);
-        if (length <= 0) return -998;
+        if (length <= 0) return;
         int remaining = (int)length;
         for (struct nlmsghdr *h = (struct nlmsghdr *)(void *)buf; NLMSG_OK(h, remaining); h = NLMSG_NEXT(h, remaining)) {
-            if (h->nlmsg_seq != seq) continue;
-            if (h->nlmsg_type == NLMSG_ERROR && h->nlmsg_len >= NLMSG_LENGTH(sizeof(struct nlmsgerr)))
-                return ((struct nlmsgerr *)NLMSG_DATA(h))->error;
-            if (h->nlmsg_type == expected_type) return 0;
+            for (size_t i = 0; i < count; ++i) {
+                struct effect_reply *reply = &replies[i];
+                if (reply->received || h->nlmsg_seq != reply->sequence) continue;
+                int result = 0;
+                if (h->nlmsg_type == NLMSG_ERROR && h->nlmsg_len >= NLMSG_LENGTH(sizeof(struct nlmsgerr))) {
+                    result = ((struct nlmsgerr *)NLMSG_DATA(h))->error;
+                    if (result == 0 && reply->expected_type != NLMSG_ERROR) continue;
+                } else if (h->nlmsg_type != reply->expected_type || h->nlmsg_type == NLMSG_ERROR) {
+                    continue;
+                }
+                reply->result = result;
+                reply->received = true;
+                if (--remaining_replies == 0) return;
+            }
         }
     }
-    return -997;
 }
 
 static int effect_nl_send(int fd, struct effect_message *batch) {
@@ -2446,15 +2463,19 @@ static int effect_nl_send(int fd, struct effect_message *batch) {
 static int effect_nl_query(int fd, uint32_t seq, const char *name) {
     struct effect_message b = {0};
     effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_GETTABLE, NLM_F_REQUEST, seq, NFPROTO_IPV4, name, NULL);
-    if (effect_nl_send(fd, &b)) return -996;
-    return effect_nl_receive(fd, seq, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWTABLE);
+    if (effect_nl_send(fd, &b)) return -EIO;
+    struct effect_reply reply = {.sequence = seq, .expected_type = (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWTABLE};
+    effect_nl_receive(fd, &reply, 1);
+    return reply.result;
 }
 
 static int effect_nl_query_chain(int fd, uint32_t seq, const char *table, const char *chain) {
     struct effect_message b = {0};
     effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_GETCHAIN, NLM_F_REQUEST, seq, NFPROTO_IPV4, table, chain);
-    if (effect_nl_send(fd, &b)) return -996;
-    return effect_nl_receive(fd, seq, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWCHAIN);
+    if (effect_nl_send(fd, &b)) return -EIO;
+    struct effect_reply reply = {.sequence = seq, .expected_type = (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWCHAIN};
+    effect_nl_receive(fd, &reply, 1);
+    return reply.result;
 }
 
 static void run_nft_effect(const char *run, const char *nonce, const char *manifest, const char *payload) {
@@ -2467,8 +2488,12 @@ static void run_nft_effect(const char *run, const char *nonce, const char *manif
         effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_NEWCHAIN, NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL, 3, NFPROTO_IPV4, "qual_anchor", "forward");
         effect_nl_add(&b, NFNL_MSG_BATCH_END, NLM_F_REQUEST, 4, AF_UNSPEC, NULL, NULL);
         if (effect_nl_send(fd, &b) == 0) {
-            int first = effect_nl_receive(fd, 2, -1);
-            int second = effect_nl_receive(fd, 3, -1);
+            struct effect_reply acks[] = {
+                {.sequence = 2, .expected_type = NLMSG_ERROR},
+                {.sequence = 3, .expected_type = NLMSG_ERROR}
+            };
+            effect_nl_receive(fd, acks, sizeof(acks) / sizeof(acks[0]));
+            int first = acks[0].result, second = acks[1].result;
             int query = effect_nl_query(fd, 5, "qual_anchor");
             diagnostic("nft commit table=%d chain=%d query=%d", first, second, query);
             committed = first == 0 && second == 0 && query == 0;
@@ -2480,22 +2505,22 @@ static void run_nft_effect(const char *run, const char *nonce, const char *manif
         effect_nl_add(&b, (NFNL_SUBSYS_NFTABLES << 8) | NFT_MSG_DELTABLE, NLM_F_REQUEST | NLM_F_ACK, 9, NFPROTO_IPV4, "qual_missing", NULL);
         effect_nl_add(&b, NFNL_MSG_BATCH_END, NLM_F_REQUEST, 10, AF_UNSPEC, NULL, NULL);
         if (effect_nl_send(fd, &b) == 0) {
-            int error = effect_nl_receive(fd, 9, -1);
+            struct effect_reply refusal = {.sequence = 9, .expected_type = NLMSG_ERROR};
+            effect_nl_receive(fd, &refusal, 1);
             int missing = effect_nl_query(fd, 11, "qual_rollback");
             int anchor = effect_nl_query(fd, 12, "qual_anchor");
             int chain = effect_nl_query_chain(fd, 13, "qual_anchor", "forward");
-            diagnostic("nft refused=%d rollback=%d anchor=%d chain=%d", error, missing, anchor, chain);
-            refused = error == -ENOENT;
+            diagnostic("nft refused=%d rollback=%d anchor=%d chain=%d", refusal.result, missing, anchor, chain);
+            refused = refusal.result == -ENOENT;
             rolled_back = missing == -ENOENT && anchor == 0 && chain == 0;
         }
         close(fd);
-    }
+    } else diagnostic("NETLINK_NETFILTER socket failed errno=%d", errno);
     effect_result(run, nonce, manifest, payload, "nft-commit", committed);
     effect_result(run, nonce, manifest, payload, "nft-refused", refused);
     effect_result(run, nonce, manifest, payload, "nft-rollback", rolled_back);
     emit_final(run, nonce, manifest, payload, committed && refused && rolled_back, 3, 3);
 }
-
 
 static void terminate_vm(void) {
     if (!omit_final_sync) {
