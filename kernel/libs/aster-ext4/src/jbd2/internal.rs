@@ -770,6 +770,19 @@ mod replay_tests {
     }
 
     #[test]
+    fn matching_old_tail_is_replayed_unless_invalidated_before_publication() {
+        let mut journal = journal(1, 10);
+        let mut position = 1;
+        let current = write_transaction(&mut journal, &mut position, 10, &[8], false, &[]);
+        let tail = position;
+        let old = write_transaction(&mut journal, &mut position, 11, &[9], false, &[]);
+
+        assert_eq!(replay_writes(&journal, &UUID, 100).unwrap(), [current[0], old[0]]);
+        journal[tail * SIZE..(tail + 1) * SIZE].fill(0);
+        assert_eq!(replay_writes(&journal, &UUID, 100).unwrap(), current);
+    }
+
+    #[test]
     fn checkpoint_preserves_empty_header_and_rejects_corruption() {
         let mut data = journal(0, 19);
         data[800] = 42;
