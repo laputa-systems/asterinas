@@ -35,8 +35,9 @@ FN_TEST(robust_owner_dies_in_exiting_child)
 	}
 
 	int status = 0;
-	TEST_SUCC(waitpid(pid, &status, 0) < 0 ? -1 : 0);
-	TEST_RES(WIFEXITED(status) && WEXITSTATUS(status) == 0, _ret == 0);
+	TEST_RES(waitpid(pid, &status, 0), _ret == pid &&
+					      WIFEXITED(status) &&
+					      WEXITSTATUS(status) == 0);
 
 	TEST_RES(pthread_mutex_lock(mutex), _ret == EOWNERDEAD);
 	TEST_SUCC(pthread_mutex_consistent(mutex));
@@ -85,8 +86,9 @@ FN_TEST(robust_cycle_exits_cleanly)
 	}
 
 	int status = 0;
-	TEST_SUCC(waitpid(pid, &status, 0) < 0 ? -1 : 0);
-	TEST_RES(WIFEXITED(status) && WEXITSTATUS(status) == 0, _ret == 0);
+	TEST_RES(waitpid(pid, &status, 0), _ret == pid &&
+					      WIFEXITED(status) &&
+					      WEXITSTATUS(status) == 0);
 
 	TEST_SUCC(munmap(shared, 4096));
 }
