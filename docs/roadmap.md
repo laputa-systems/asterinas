@@ -4,8 +4,8 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-- **State:** active. LC-01–LC-07 remain accepted. The corrective LC-11 persistence control passes. G1 still requires the broader regression boot. G2 is open. Default ext4 mounts are read-only. Mutation profiles use a separate experimental artifact.
-- **Campaign:** [Linux compatibility and reliability](#linux-compatibility-and-reliability) (`LC`).
+- **State:** active. LC-01–LC-07 remain accepted. G1 still requires the broader regression boot and the remaining LC-10 queue and device-loss coverage. G2 is open. Default ext4 mounts are read-only. Mutation profiles use a separate experimental artifact.
+- **Campaigns:** [Linux compatibility and reliability](#linux-compatibility-and-reliability) (`LC`) and the bounded [ctrs discovery](#ctrs-compatibility) slices CC-01 and CC-13A.
 - **Last accepted revisions:** `135d2041e` for LC-07, `f59d9f5b8` for LC-06, `1e4f44fe4` for LC-05, `1643bdf2e` for LC-02, `c98ac38d8` for LC-04, `2580c8dae` for LC-03 and `e58cc4bdb` for LC-01.
 - **Harness review at `25925b4b3`:** H-01 source coverage, H-03 truncated-record rejection, and several H-04 error-accounting paths have concrete fixes. H-02 can adopt a substituted policy, backend or selection after verification. Read-only cases bypass write-log validation. The persistence control can succeed with failed or untrusted backend results. The earlier harness-control receipts remain historical.
 - **Historical failures:** `setup_mount_nvme_ext2` was red because `test/initramfs/build/nvme0n1.img` has a bad ext2 superblock. Preserve the image as evidence until a later storage lane root-causes or deliberately regenerates it. `make ktest` was red at `798fb7b12` only for `realtime_clocks_store_fractional_seconds`; `914a9c245` fixes that test and its focused ktest is green. LC-02 closed after four independent review rounds: compromised containment or capture escalates panic, timeout, and hang outcomes to harness error, and XPASS accounting accepts executed pass evidence. LC-05 passed independent round-3 review with policy lock `e3d205548187b27b2b0586770c580d1b8908e5bb16940014c8813d1708651d59`, Linux self-comparison `PASS=1`, and 96/96 controls detected. LC-06 passed independent review with policy lock `411b95ea2cd0d4d53de26bdcefc9c56e8194131d703013eda72c13b990dc90dc`, Linux adapter run `PASS=1`, and 84/84 controls detected. LC-07 passed independent review after two harness repairs: candidate blklogwrites corruption now escalates to harness error, and the Asterinas input pin covers the complete non-target source/build-input tree with a freshly installed cargo-osdk.
@@ -16,15 +16,16 @@ This is the single plan for this repository: all current and future work, and th
 - **LC-09 qualified (commit `9b5746e54`):** the paired `s0-errors` run reports four `PASS` dispositions (fsync, fdatasync, msync, syncfs) with replay `python3 test/qualification/run.py run --profile s0-errors --candidate asterinas`. Write-completion callbacks record an errseq-style EIO in the page cache's VMO; a defaulted `Inode::writeback_error` exposes it, and each file description consumes a new sequence once. The harness injects EIO with blkdebug on the pinned marker file's data sector and detaches adapter disks from runtime-termination controls so panic/hang/timeout controls remain comparable. `s0-errors --controls` reports 122/122 detected; selftest 99/99, adapter 112/112, selfcheck 122/122, Linux self-comparison `PASS=1`, `lock --verify` and `inventory --check` green, and both earlier pilots still pass.
 - **LC-11 reopened:** `0b8d558ac` recorded 105/105 controls, including the omitted-sync control. The test compared durable sector sets and the positive probe could flush after the target fsync. Require a verified acknowledgment, an immediate cut, recovered bytes and namespace checks, plus a negative control with the required sync omitted.
 - **G1 behavioral receipts:** ext2 pilot 6/6 (`20261127T060333Z-a9efb1a1fda5`), FD 4/4, and writeback errors 4/4. Commit `8d6c9ae9b` records `e2fsck -fn` exit 0 on the six candidate ext2 images. G1 acceptance remains open pending the full regression boot.
+- **LC-10 block pilot:** `a192fc5888e` adds sleeping backpressure for virtio descriptors. `62682fce16a` drains outstanding commands before issuing flush and uses negotiated cache configuration. `8da1646691c` publishes `queue/write_cache` and adds `run.py run --profile s0-block --candidate asterinas`. Paired run `20261128T200640Z-316538ce19b9` used policy `4b8c7a95c129e3f463a0064e14d42b2b4bdeedcc297f9ecac2ed97b3d6823a0f` on lane revision `86350174bf6` and reports 2 PASS, with no run or teardown errors. It covers 1 MiB I/O and readback, a short read at disk capacity, the canonical cache attribute and injected flush EIO. It still needs direct evidence for queue saturation, oversize BIO splitting and device loss.
 - **Ext4 implementation and qualification**
 
   | Item | Implementation | Qualification |
   | --- | --- | --- |
   | LC-14 | Pinned mkfs recipes retain clean state and FILETYPE. Malformed images use a separate fixture. | `fixtures --check` reproduced hashes and feature masks and ran pinned `e2fsck -fn` on clean seeds. |
-  | LC-15 | Corrected feature bits, group addresses, geometry and checksum enforcement. | Focused format and malformed-input tests passed. The full mount-policy matrix remains open. |
-  | LC-16 | Read-only driver with corrected extent flags and depth traversal. | Three untouched-image guest cases passed, including the depth-one fixture. The full read contract remains open. |
+  | LC-15 | Corrected feature bits, group addresses, geometry and checksum enforcement. Root inode admission now precedes mount publication. | `ext4-policy` passed 2/2 on both kernels in `20261128T195926Z-f761c35f270d`, covering a clean mount and rejection of regular-file mode on inode 2. The prior candidate failed the rejection assertion. The full mount-policy matrix remains open. |
+  | LC-16 | Read-only driver with corrected extent flags, depth traversal and page-buffered file reads. | `ext4-read-extra` passed 2/2 in `20261128T195957Z-1633b3937435`. The reader tests cover depth-one extents, partial buffers, holes, EOF and a read from a 1 TiB sparse inode. The full read contract remains open. |
   | LC-17 | Genuine internal journal format and bounded transaction codecs. | Independent e2fsprogs fixtures and replay cover the codec. Full recovery and revocation semantics remain open. |
-  | LC-18 | The replay library validates the journal, flushes home writes, and checkpoints with an atomic-sector device contract. Kernel mount still refuses dirty images. | Prepared home blocks match pinned e2fsck on five dirty inputs. Preparation can repeat after home writes and recognizes an independently generated empty journal while the recovery flag remains set. Fault-injected ordering tests and pinned e2fsck validated a library-produced checkpoint. Kernel backend admission, ext4 recovery finalization, orphan cleanup and interrupted mount recovery remain open. |
+  | LC-18 | The replay library validates the journal and flushes home writes before checkpoint. It can then check the recovered root and atomically replace the checksummed ext4 superblock. Kernel mount still refuses dirty images. | Prepared home blocks match pinned e2fsck on five dirty inputs. `D sh test/qualification/fixtures/ext4/build-journal.sh` tests interrupted replay and finalization and verifies the library-created final image with pinned `e2fsck -fn` and independent marker readback. Kernel backend admission, orphan cleanup and interrupted guest mount recovery remain open. |
   | LC-19 | Experimental writes use the prototype transaction path. | The guest corrupts the journal superblock. Ordered commit, checkpoint and reuse remain open. |
   | LC-20 | Prototype allocation and writes. Fragmentation-aware work is parked. | The oversized sparse write disagrees with Linux. Transactional accounting and the allocation matrix remain open. |
   | LC-21 | Prototype namespace operations. Name-based rename work is parked. | The full directory, alias and rename matrix remains open. |
@@ -428,9 +429,8 @@ External specifications: [ext4 format](https://docs.kernel.org/filesystems/ext4/
 
 ### Goal
 
-**State:** proposed.
-This section defines a campaign; no implementation, host change or new default kernel is opened by it.
-The 2026-11-28 documentation review corrects the source inventory and acceptance design.
+**State:** CC-01 and CC-13A discovery active in parallel with G1 and G2.
+The bounded scope uses isolated guest assets and effect probes. Later implementation and promotion remain proposed.
 
 Qualify Asterinas as an optional guest kernel for ctrs on Apple Silicon macOS,
 using the existing Virtualization.framework backend, unmodified ctrs-init,
@@ -455,8 +455,8 @@ running it only on Asterinas would give the oracle the same kernel dependencies.
 
 ### Decisions
 
-- **CC-D1 Plan only.**
-  Open execution explicitly before implementing the campaign.
+- **CC-D1 Discovery scope.**
+  Execute CC-01 and CC-13A against isolated inputs. Later implementation requires its own scope.
   Documentation changes do not provide the outstanding implementation grant.
 - **CC-D2 Reconcile scope before implementation.**
   The LC non-goals exclude eBPF and nftables/iptables/NAT/bridging.
