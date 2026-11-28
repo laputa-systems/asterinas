@@ -1,0 +1,5 @@
+2026-11-28T20:33:35.756Z INFO  engine ready version=0.0.0 ms=1 socket=unix://.work/tmp/engine.sock
+2026-11-28T20:33:52.025Z ERROR VM did not boot error=guest did not connect within 10 s
+2026-11-28T20:33:52.027Z ERROR request failed method=POST path=/ctrs/wake query= status=500
+2026-11-28T20:33:59.315Z INFO  engine shutting down signal=15
+2026-11-28T20:33:59.316Z INFO  VM stopping for shutdown
