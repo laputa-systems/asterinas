@@ -6,7 +6,7 @@
 
 #define _GNU_SOURCE
 
-#include "../common/test.h"
+#include "../../common/test.h"
 #include <errno.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
@@ -33,11 +33,11 @@
 
 static void deny_socket(struct sock_filter *filter, uint32_t action)
 {
-	filter[0] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+	filter[0] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
 			     offsetof(struct seccomp_data, nr));
-	filter[1] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_socket, 0, 1);
-	filter[2] = BPF_STMT(BPF_RET | BPF_K, action);
-	filter[3] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+	filter[1] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_socket, 0, 1);
+	filter[2] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, action);
+	filter[3] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
 }
 
 static int child_status(pid_t pid)

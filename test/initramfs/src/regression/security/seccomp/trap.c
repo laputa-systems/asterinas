@@ -6,7 +6,7 @@
 
 #define _GNU_SOURCE
 
-#include "../common/test.h"
+#include "../../common/test.h"
 #include <errno.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
