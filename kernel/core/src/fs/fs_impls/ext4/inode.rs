@@ -61,9 +61,13 @@ pub(super) struct Ext4Inode {
 impl Ext4Inode {
     pub(super) fn try_new(fs: Arc<Ext4>, ino: u32) -> Result<Arc<dyn Inode>> {
         let raw = Self::read_raw(&fs, ino)?;
-        Ok(Arc::new(Self {
-            fs: Arc::downgrade(&fs),
-            number: ino,
+        Ok(Arc::new(Self::from_raw(Arc::downgrade(&fs), raw)))
+    }
+
+    pub(super) fn from_raw(fs: Weak<Ext4>, raw: RawInode) -> Self {
+        Self {
+            fs,
+            number: raw.number,
             mode: AtomicU16::new(raw.mode),
             uid: AtomicU32::new(raw.uid),
             gid: AtomicU32::new(raw.gid),
@@ -76,11 +80,7 @@ impl Ext4Inode {
             mtime: AtomicU32::new(raw.mtime),
             generation: AtomicU32::new(raw.generation),
             extension: Extension::new(),
-        }))
-    }
-
-    pub(super) fn new(fs: Arc<Ext4>, ino: u32) -> Arc<dyn Inode> {
-        Self::try_new(fs, ino).expect("ext4 root inode must be readable")
+        }
     }
 
     fn read_raw(fs: &Ext4, ino: u32) -> Result<RawInode> {

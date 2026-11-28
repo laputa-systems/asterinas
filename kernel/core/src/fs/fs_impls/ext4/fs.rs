@@ -5,7 +5,7 @@
 use aster_block::{BlockDevice, bio::BioStatus};
 use aster_ext4::{
     MAGIC as EXT4_MAGIC, check_writable_feature_policy,
-    reader::{extent_tree_from, geometry_from, read_inode_from},
+    reader::{ROOT_INO, extent_tree_from, geometry_from, read_inode_from},
 };
 
 pub(super) const EXPERIMENTAL_JOURNAL_BLOCKS: usize = 8;
@@ -13,6 +13,7 @@ pub(super) const EXPERIMENTAL_JOURNAL_BLOCKS: usize = 8;
 use super::{device::DeviceReader, inode::Ext4Inode};
 use crate::{
     fs::{
+        file::InodeType,
         utils::NAME_MAX,
         vfs::{
             file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock},
@@ -31,7 +32,7 @@ pub(super) struct Ext4 {
     writable: bool,
     journal_start: u64,
     fs_event_subscriber_stats: FsEventSubscriberStats,
-    self_ref: Weak<Self>,
+    root_inode: Arc<Ext4Inode>,
 }
 
 impl Ext4 {
@@ -50,6 +51,14 @@ impl Ext4 {
         let block_size = geometry.block_size;
         if !matches!(block_size, 1024 | 2048 | 4096) {
             return Err(errno!(EINVAL, "unsupported ext4 block size"));
+        }
+        let raw_root = read_inode_from(reader.as_ref(), &geometry, ROOT_INO)
+            .map_err(|_| errno!(EINVAL, "invalid ext4 root inode"))?;
+        if !matches!(InodeType::from_raw_mode(raw_root.mode), Ok(InodeType::Dir))
+            || raw_root.links == 0
+            || raw_root.size == 0
+        {
+            return Err(errno!(EINVAL, "invalid ext4 root directory"));
         }
         let journal_start = if writable {
             check_writable_feature_policy(&info)
@@ -70,7 +79,7 @@ impl Ext4 {
             0
         };
 
-        Ok(Arc::new_cyclic(|self_ref| Self {
+        Ok(Arc::new_cyclic(|fs| Self {
             device,
             reader,
             info,
@@ -83,7 +92,7 @@ impl Ext4 {
             writable,
             journal_start,
             fs_event_subscriber_stats: FsEventSubscriberStats::new(),
-            self_ref: self_ref.clone(),
+            root_inode: Arc::new(Ext4Inode::from_raw(fs.clone(), raw_root)),
         }))
     }
 
@@ -109,10 +118,6 @@ impl Ext4 {
 
     pub(super) fn journal_start(&self) -> u64 {
         self.journal_start
-    }
-
-    pub(super) fn upgrade(&self) -> Option<Arc<Self>> {
-        self.self_ref.upgrade()
     }
 }
 
@@ -143,10 +148,7 @@ impl FileSystem for Ext4 {
     }
 
     fn root_inode(&self) -> Arc<dyn Inode> {
-        Ext4Inode::new(
-            self.upgrade().expect("ext4 root inode outlives its filesystem"),
-            aster_ext4::reader::ROOT_INO,
-        )
+        self.root_inode.clone()
     }
 
     fn sb(&self) -> SuperBlock {

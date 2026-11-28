@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "ext4-policy",
+  "inherits": ["ext4-read"],
+  "cases": ["ext4.bad-root"],
+  "excludes": []
+}
