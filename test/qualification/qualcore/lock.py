@@ -395,6 +395,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     control_selection = _load_selection(repo, "lc02-selftest")
     adapter_selection = _load_selection(repo, "adapter")
     pilot_selection = _load_selection(repo, "pilot-ext2")
+    effects_selection = _load_selection(repo, "effects")
     fd_selection = _load_selection(repo, "pilot-fd")
     errors_selection = _load_selection(repo, "s0-errors")
     block_selection = _load_selection(repo, "s0-block")
@@ -490,6 +491,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "adapter": _selection_lock(adapter_selection),
             "pilot-ext2": _selection_lock(pilot_selection),
             "pilot-fd": _selection_lock(fd_selection),
+            "effects": _selection_lock(effects_selection),
             "s0-errors": _selection_lock(errors_selection),
             "s0-block": _selection_lock(block_selection),
             "s0-persistence": _selection_lock(persistence_selection),
@@ -834,7 +836,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:

@@ -1,0 +1,395 @@
+{
+  "cases": [
+    {
+      "id": "effects.clone",
+      "contract_revision": "cc01-effects-r1",
+      "area": "effects",
+      "item": "CC-01",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "cc01-effects-r1",
+        "upstream": "asterinas-qualification-effects"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_CGROUPS": "y",
+          "CONFIG_MEMCG": "y",
+          "CONFIG_NET_NS": "y",
+          "CONFIG_NF_TABLES": "y"
+        }
+      },
+      "procedure": "Reject an invalid clone3 cgroup descriptor without a child, and inspect cgroup membership in the child before its first report.",
+      "expected_subtests": [
+        {
+          "id": "invalid-no-child",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "first-action-placement",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 90,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile effects --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "effects.memory",
+      "contract_revision": "cc01-effects-r1",
+      "area": "effects",
+      "item": "CC-01",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "cc01-effects-r1",
+        "upstream": "asterinas-qualification-effects"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_CGROUPS": "y",
+          "CONFIG_MEMCG": "y",
+          "CONFIG_NET_NS": "y",
+          "CONFIG_NF_TABLES": "y"
+        }
+      },
+      "procedure": "Enforce a memory cgroup limit against a child touching 64 MiB and observe OOM accounting.",
+      "expected_subtests": [
+        {
+          "id": "memory-oom-kill",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "memory-oom-accounted",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 90,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile effects --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "effects.freezer",
+      "contract_revision": "cc01-effects-r1",
+      "area": "effects",
+      "item": "CC-01",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "cc01-effects-r1",
+        "upstream": "asterinas-qualification-effects"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_CGROUPS": "y",
+          "CONFIG_MEMCG": "y",
+          "CONFIG_NET_NS": "y",
+          "CONFIG_NF_TABLES": "y"
+        }
+      },
+      "procedure": "Freeze a producing child, observe it stop, then thaw and observe it resume.",
+      "expected_subtests": [
+        {
+          "id": "freezer-stops",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "freezer-resumes",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 90,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile effects --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "effects.netns",
+      "contract_revision": "cc01-effects-r1",
+      "area": "effects",
+      "item": "CC-01",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "cc01-effects-r1",
+        "upstream": "asterinas-qualification-effects"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_CGROUPS": "y",
+          "CONFIG_MEMCG": "y",
+          "CONFIG_NET_NS": "y",
+          "CONFIG_NF_TABLES": "y"
+        }
+      },
+      "procedure": "Bring isolated loopback up and test listener isolation and independent binding.",
+      "expected_subtests": [
+        {
+          "id": "netns-refuses-host-listener",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "netns-independent-bind",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 90,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile effects --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "effects.nft",
+      "contract_revision": "cc01-effects-r1",
+      "area": "effects",
+      "item": "CC-01",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "cc01-effects-r1",
+        "upstream": "asterinas-qualification-effects"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_CGROUPS": "y",
+          "CONFIG_MEMCG": "y",
+          "CONFIG_NET_NS": "y",
+          "CONFIG_NF_TABLES": "y"
+        }
+      },
+      "procedure": "Commit an IPv4 table and chain, refuse a batch that deletes that table, and verify the original table and chain survive while the new table is absent.",
+      "expected_subtests": [
+        {
+          "id": "nft-commit",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "nft-refused",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "nft-rollback",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 90,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile effects --candidate asterinas",
+      "payload": {}
+    }
+  ]
+}
