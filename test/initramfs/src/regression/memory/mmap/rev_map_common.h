@@ -107,14 +107,7 @@ static int check_page_does_not_exist(char *ptr)
 
 	CHECK_WITH(wait(&status), _ret == child);
 
-	if (WIFSIGNALED(status) &&
-	// FIXME: Asterinas will send a wrong signal for a nonexistent page.
-#ifdef __asterinas__
-	    WTERMSIG(status) == SIGSEGV
-#else
-	    WTERMSIG(status) == SIGBUS
-#endif
-	)
+	if (WIFSIGNALED(status) && WTERMSIG(status) == SIGBUS)
 		return 0;
 
 	errno = EFAULT;
