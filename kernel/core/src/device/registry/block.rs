@@ -84,7 +84,9 @@ pub(super) fn init_in_first_process() -> Result<()> {
             .devnum(DevNum::block(device.id()))
             .dev_type(&DISK_TYPE);
         if let Some(virtio_disk) = device.downcast_ref::<VirtIoBlockDevice>() {
-            builder = builder.parent(virtio_parent(virtio_disk)?);
+            builder = builder
+                .parent(virtio_parent(virtio_disk)?)
+                .attr_dir("queue", &VIRTIO_QUEUE_ATTRS);
         }
         let disk = builder.build();
         aster_device::add_device(&disk)?;
@@ -226,11 +228,14 @@ static BLOCK_CLASS: spin::Once<Arc<ClassHandle<BlockClass>>> = spin::Once::new()
 
 static DISK_TYPE: ModelDeviceType<ClassDevice<BlockClass>> = ModelDeviceType {
     name: "disk",
-    attrs: &[Attr::ro("serial", show_disk_serial), Attr::ro("write_cache", show_write_cache)],
+    attrs: &[Attr::ro("serial", show_disk_serial)],
     devnode: None,
     has_device_link: true,
     append_uevent_vars_fn: None,
 };
+
+static VIRTIO_QUEUE_ATTRS: [Attr<ClassDevice<BlockClass>>; 1] =
+    [Attr::ro("write_cache", show_write_cache)];
 
 fn show_disk_serial(
     dev: &ClassDevice<BlockClass>,

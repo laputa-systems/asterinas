@@ -1,0 +1,295 @@
+{
+  "cases": [
+    {
+      "id": "block.partial-and-large-io",
+      "area": "block",
+      "item": "LC-10",
+      "contract_revision": "s0-block-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "s0-block-r1",
+        "upstream": "asterinas-qualification-block"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Transfer one MiB on the scratch disk, flush it, then verify data and a short read at the device boundary.",
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "block-write",
+          "assertions": [
+            {
+              "id": "size",
+              "type": "integer",
+              "expected": 1048576,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "block-flush",
+          "assertions": [
+            {
+              "id": "errno",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "large-read",
+          "assertions": [
+            {
+              "id": "size",
+              "type": "integer",
+              "expected": 1048576,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "short-read",
+          "assertions": [
+            {
+              "id": "size",
+              "type": "integer",
+              "expected": 4096,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "data-readback",
+          "assertions": [
+            {
+              "id": "match",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "adapter-wrong-filesystem.img",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "expect_writes": true
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile s0-block --candidate asterinas"
+    },
+    {
+      "id": "block.flush-error",
+      "area": "block",
+      "item": "LC-10",
+      "contract_revision": "s0-block-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "s0-block-r1",
+        "upstream": "asterinas-qualification-block"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Inject EIO for virtio block flush after writing to the scratch disk. Verify fsync reports EIO and the device still serves live reads.",
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "block-write",
+          "assertions": [
+            {
+              "id": "size",
+              "type": "integer",
+              "expected": 1048576,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "block-flush",
+          "assertions": [
+            {
+              "id": "errno",
+              "type": "integer",
+              "expected": 5,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "large-read",
+          "assertions": [
+            {
+              "id": "size",
+              "type": "integer",
+              "expected": 1048576,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "short-read",
+          "assertions": [
+            {
+              "id": "size",
+              "type": "integer",
+              "expected": 4096,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "data-readback",
+          "assertions": [
+            {
+              "id": "match",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "adapter-wrong-filesystem.img",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "expect_writes": null,
+        "inject_flush_eio": true
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile s0-block --candidate asterinas"
+    }
+  ]
+}

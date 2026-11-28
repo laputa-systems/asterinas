@@ -16,7 +16,7 @@ use super::{AnyDevice, DeclaredParts, DeviceType, State, TreeParent};
 use crate::{
     common::{
         Error, Result, Subsystem, SubsystemKind, SysStr,
-        attr::{Attr, TyErasedAttr},
+        attr::{Attr, TyErasedAttr, new_attr_dir},
         devnum::DevNum,
         node::{SysTreeEdit, add_link, remove_link},
         registry,
@@ -89,6 +89,7 @@ pub struct DeviceBuilder<H, P, D: 'static> {
     pub(crate) devnum: Option<DevNum>,
     pub(super) dev_type: Option<&'static DeviceType<D>>,
     pub(super) attrs: &'static [Attr<D>],
+    attr_dirs: Vec<(&'static str, &'static [Attr<D>])>,
 }
 
 impl<H, P, D: 'static> DeviceBuilder<H, P, D> {
@@ -126,6 +127,14 @@ impl<H, P, D: 'static> DeviceBuilder<H, P, D> {
         self
     }
 
+    /// Declares a named sysfs directory of device attributes, installed with the device.
+    ///
+    /// Its name must be a valid sysfs node name and distinct from the device's other entries.
+    pub fn attr_dir(mut self, name: &'static str, attrs: &'static [Attr<D>]) -> Self {
+        self.attr_dirs.push((name, attrs));
+        self
+    }
+
     pub(crate) fn new(handle: H, name: SysStr, payload: P) -> Self {
         Self {
             handle,
@@ -135,14 +144,16 @@ impl<H, P, D: 'static> DeviceBuilder<H, P, D> {
             devnum: None,
             dev_type: None,
             attrs: &[],
+            attr_dirs: Vec::new(),
         }
     }
 
     /// Returns the device type and attributes declared for the device.
-    pub(crate) fn declared_parts(&self) -> DeclaredParts<D> {
+    pub(crate) fn declared_parts(&mut self) -> DeclaredParts<D> {
         DeclaredParts {
             dev_type: self.dev_type,
             own_attrs: self.attrs,
+            attr_dirs: core::mem::take(&mut self.attr_dirs),
         }
     }
 }
@@ -190,6 +201,12 @@ fn add_steps(this: &Arc<dyn AnyDevice>) -> Result<()> {
     // 3. Subsystem, device type, and device attributes.
     attrs.extend(this.attr_groups());
     base.attrs().add(attrs)?;
+    for (name, attrs) in this.attr_dirs() {
+        if base.attrs().set().contains(name) {
+            return Err(Error::NameConflict);
+        }
+        base.attach_child(new_attr_dir(name, Arc::downgrade(this), attrs)?)?;
+    }
 
     // 4. Links: `subsystem`, `device`, and the index entry.
     let path = base.tree_path();

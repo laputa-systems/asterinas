@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "s0-block",
+  "inherits": [],
+  "cases": [
+    "block.partial-and-large-io",
+    "block.flush-error"
+  ],
+  "excludes": []
+}

@@ -107,7 +107,7 @@ impl<B: Bus> BusDeviceBuilder<B> {
     /// Panics if the device name is not a valid `SysTree` node name.
     ///
     /// [`add_device`]: crate::add_device
-    pub fn build(self) -> Arc<BusDevice<B>> {
+    pub fn build(mut self) -> Arc<BusDevice<B>> {
         let declared = self.declared_parts();
         Arc::new_cyclic(|weak: &Weak<BusDevice<B>>| {
             let weak_self: Weak<dyn AnyDevice> = weak.clone();
@@ -145,6 +145,10 @@ impl<B: Bus> DeviceInternals for BusDevice<B> {
 
     fn attr_groups(&self) -> Vec<TyErasedAttr> {
         self.declared.attr_groups(self.bus.bus().dev_attrs())
+    }
+
+    fn attr_dirs(&self) -> Vec<(&'static str, Vec<TyErasedAttr>)> {
+        self.declared.attr_dirs()
     }
 
     fn devnode_override(&self) -> Option<DevNode> {

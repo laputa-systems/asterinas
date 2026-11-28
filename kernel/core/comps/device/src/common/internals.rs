@@ -35,6 +35,10 @@ pub trait DeviceInternals {
     /// Returns type-erased attributes contributed by the subsystem, the device type, and the device.
     fn attr_groups(&self) -> Vec<TyErasedAttr>;
 
+    fn attr_dirs(&self) -> Vec<(&'static str, Vec<TyErasedAttr>)> {
+        Vec::new()
+    }
+
     /// Returns the `/dev` node overrides from the device type and the subsystem.
     fn devnode_override(&self) -> Option<DevNode>;
 

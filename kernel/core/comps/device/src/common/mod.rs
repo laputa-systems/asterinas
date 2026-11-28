@@ -141,9 +141,16 @@ pub struct DevNode {
 pub(crate) struct DeclaredParts<D: 'static> {
     dev_type: Option<&'static DeviceType<D>>,
     own_attrs: &'static [Attr<D>],
+    attr_dirs: Vec<(&'static str, &'static [Attr<D>])>,
 }
 
 impl<D: AnyDevice> DeclaredParts<D> {
+    pub(crate) fn attr_dirs(&self) -> Vec<(&'static str, Vec<TyErasedAttr>)> {
+        self.attr_dirs.iter().map(|(name, attrs)| {
+            (*name, TyErasedAttr::from_typed_slice(attrs))
+        }).collect()
+    }
+
     /// Returns the device type name, if the device has a device type.
     pub(crate) fn type_name(&self) -> Option<&'static str> {
         self.dev_type.map(|t| t.name)

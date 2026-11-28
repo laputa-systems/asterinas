@@ -12,6 +12,7 @@
 //! Driver attributes are added when the device is bound and removed when it is unbound.
 
 use alloc::{
+    boxed::Box,
     collections::{BTreeMap, BTreeSet},
     string::String,
     sync::{Arc, Weak},
@@ -29,7 +30,10 @@ use ostd::{
 
 use crate::{
     bus::{Bus, BusDevice, DriverHandle},
-    common::{AnyDevice, Error, Result, SysStr},
+    common::{
+        AnyDevice, Error, Result, SysStr,
+        node::{Dir, DirAttrOps},
+    },
 };
 
 /// A function that produces the text of an attribute.
@@ -202,6 +206,40 @@ impl TyErasedAttr {
                 .store
                 .map(|store| -> TyErasedStoreFn { Arc::new(store) }),
         }
+    }
+}
+
+pub(crate) fn new_attr_dir(
+    name: &'static str,
+    device: Weak<dyn AnyDevice>,
+    attrs: Vec<TyErasedAttr>,
+) -> Result<Arc<Dir>> {
+    let permissions: Vec<_> = attrs.iter().map(|attr| (attr.name, attr.perms)).collect();
+    let directory = Dir::with_attrs(SysStr::from(name), &permissions)?;
+    directory.set_ops(Box::new(DeviceAttrDir { device, attrs }));
+    Ok(directory)
+}
+
+struct DeviceAttrDir {
+    device: Weak<dyn AnyDevice>,
+    attrs: Vec<TyErasedAttr>,
+}
+
+impl DirAttrOps for DeviceAttrDir {
+    fn show(&self, name: &str, writer: &mut dyn Write) -> Result<()> {
+        let device = self.device.upgrade().filter(|device| device.base().is_added())
+            .ok_or(Error::NotFound)?;
+        let show = self.attrs.iter().find(|attr| attr.name == name)
+            .and_then(|attr| attr.show.as_ref()).ok_or(Error::NotFound)?;
+        show(device.as_ref(), writer)
+    }
+
+    fn store(&self, name: &str, value: &str) -> Result<()> {
+        let device = self.device.upgrade().filter(|device| device.base().is_added())
+            .ok_or(Error::NotFound)?;
+        let store = self.attrs.iter().find(|attr| attr.name == name)
+            .and_then(|attr| attr.store.as_ref()).ok_or(Error::NotFound)?;
+        store(device.as_ref(), value)
     }
 }
 

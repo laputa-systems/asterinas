@@ -70,7 +70,7 @@ impl<C: Class> ClassDeviceBuilder<C> {
     /// Panics if the device name is not a valid `SysTree` node name.
     ///
     /// [`add_device`]: crate::add_device
-    pub fn build(self) -> Arc<ClassDevice<C>> {
+    pub fn build(mut self) -> Arc<ClassDevice<C>> {
         let declared = self.declared_parts();
         Arc::new_cyclic(|weak: &Weak<ClassDevice<C>>| {
             let weak_self: Weak<dyn AnyDevice> = weak.clone();
@@ -106,6 +106,10 @@ impl<C: Class> DeviceInternals for ClassDevice<C> {
 
     fn attr_groups(&self) -> Vec<TyErasedAttr> {
         self.declared.attr_groups(self.class.class().dev_attrs())
+    }
+
+    fn attr_dirs(&self) -> Vec<(&'static str, Vec<TyErasedAttr>)> {
+        self.declared.attr_dirs()
     }
 
     fn devnode_override(&self) -> Option<DevNode> {

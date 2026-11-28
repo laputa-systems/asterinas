@@ -56,6 +56,8 @@
 #define ERRORS_FDATASYNC_CASE_ID "errors.fdatasync"
 #define ERRORS_SYNCFS_CASE_ID "errors.syncfs"
 #define ERRORS_MSYNC_CASE_ID "errors.msync"
+#define BLOCK_IO_CASE_ID "block.partial-and-large-io"
+#define BLOCK_FLUSH_CASE_ID "block.flush-error"
 #define PERSISTENCE_SYNCED_CASE_ID "persistence.synced"
 #define PERSISTENCE_OMITTED_CASE_ID "persistence.omitted-sync"
 #define INPUT_PATH "/qual/input.txt"
@@ -572,7 +574,7 @@ static const char *expected_mount_filesystem(void) {
     return is_ext4_case() ? "ext4" : "ext2";
 }
 
-static void setup_storage_volume(struct storage_setup *setup) {
+static bool setup_storage_device(struct storage_setup *setup) {
     memset(setup, 0, sizeof(*setup));
     setup->mount_errno = ENODEV;
     setup->uid = (int)getuid();
@@ -581,14 +583,11 @@ static void setup_storage_volume(struct storage_setup *setup) {
                                           setup->serial, sizeof(setup->serial));
     if (!setup->disk_found) {
         diagnostic("scratch disk with the manifest serial was not found");
-        return;
+        return false;
     }
     char cache_path[256];
     snprintf(cache_path, sizeof(cache_path), "%s/%s/queue/write_cache", block_sysfs_root(), setup->device_name);
-    if (!read_first_line(cache_path, setup->write_cache, sizeof(setup->write_cache))) {
-        snprintf(cache_path, sizeof(cache_path), "%s/%s/write_cache", block_sysfs_root(), setup->device_name);
-        read_first_line(cache_path, setup->write_cache, sizeof(setup->write_cache));
-    }
+    read_first_line(cache_path, setup->write_cache, sizeof(setup->write_cache));
     setup->cache_ok = strcmp(setup->write_cache, ADAPTER_WRITE_CACHE) == 0;
     if (!setup->cache_ok) {
         diagnostic("scratch disk write cache is %s, expected %s", setup->write_cache, ADAPTER_WRITE_CACHE);
@@ -597,7 +596,11 @@ static void setup_storage_volume(struct storage_setup *setup) {
     if (!setup->privilege_ok) {
         diagnostic("required guest privilege is unavailable: uid=%d", setup->uid);
     }
-    if (!ensure_device_node(setup->device_name, setup->device_path, sizeof(setup->device_path))) {
+    return ensure_device_node(setup->device_name, setup->device_path, sizeof(setup->device_path));
+}
+
+static void setup_storage_volume(struct storage_setup *setup) {
+    if (!setup_storage_device(setup)) {
         return;
     }
     mkdir("/mnt", 0555);
@@ -1167,6 +1170,56 @@ static void run_ext4_write_case(const char *run_id, const char *nonce, const cha
 static void run_ext4_read_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     run_ext4_file_case(run_id, nonce, manifest_hash, payload_hash,
                        "marker.txt", "bGMxNC1iYXNpYwo=", 11, false);
+}
+
+static void run_block_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    enum { DISK_SIZE = 16 * 1024 * 1024, TRANSFER_SIZE = 1024 * 1024, TAIL_SIZE = 4096 };
+    const bool inject_error = strcmp(active_case_id, BLOCK_FLUSH_CASE_ID) == 0;
+    struct storage_setup setup;
+    const bool device_ready = setup_storage_device(&setup);
+    long written = -1;
+    long read_count = -1;
+    long tail_count = -1;
+    int flush_error = -1;
+    bool data_ok = false;
+    int fd = device_ready ? open(setup.device_path, O_RDWR) : -1;
+    if (fd >= 0) {
+        unsigned char *buffer = malloc(TRANSFER_SIZE);
+        if (buffer != NULL) {
+            unsigned char *expected = malloc(TRANSFER_SIZE);
+            if (expected != NULL) {
+                for (size_t i = 0; i < TRANSFER_SIZE; i++) {
+                    expected[i] = (unsigned char)(i + i / 4096);
+                }
+                const off_t offset = DISK_SIZE - TRANSFER_SIZE;
+                written = pwrite(fd, expected, TRANSFER_SIZE, offset);
+                flush_error = fsync(fd) == 0 ? 0 : errno;
+                read_count = pread(fd, buffer, TRANSFER_SIZE, offset);
+                data_ok = read_count == TRANSFER_SIZE && memcmp(buffer, expected, TRANSFER_SIZE) == 0;
+                tail_count = pread(fd, buffer, TAIL_SIZE * 2, DISK_SIZE - TAIL_SIZE);
+                data_ok = data_ok && tail_count == TAIL_SIZE &&
+                          memcmp(buffer, expected + TRANSFER_SIZE - TAIL_SIZE, TAIL_SIZE) == 0;
+                free(expected);
+            }
+            free(buffer);
+        }
+        close(fd);
+    }
+    const bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
+    const bool flush_ok = flush_error == (inject_error ? EIO : 0);
+    const bool write_ok = written == TRANSFER_SIZE;
+    const bool size_ok = read_count == TRANSFER_SIZE && tail_count == TAIL_SIZE;
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "setup-disk-identity", "serial", setup.serial, serial_ok);
+    emit_text_named(run_id, nonce, manifest_hash, payload_hash, "setup-write-cache", "mode", setup.write_cache, setup.cache_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "setup-privilege", "uid", setup.uid, setup.privilege_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "block-write", "size", written, write_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "block-flush", "errno", flush_error, flush_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "large-read", "size", read_count, read_count == TRANSFER_SIZE);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "short-read", "size", tail_count, tail_count == TAIL_SIZE);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "data-readback", "match", data_ok, data_ok);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               serial_ok && setup.cache_ok && setup.privilege_ok && write_ok &&
+               flush_ok && size_ok && data_ok, 8, 8);
 }
 
 static void run_ext4_bad_root_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -2135,6 +2188,8 @@ int main(void) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_READ_CASE_ID) == 0) {
         run_ext4_read_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, BLOCK_IO_CASE_ID) == 0 || strcmp(active_case_id, BLOCK_FLUSH_CASE_ID) == 0) {
+        run_block_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0) {
         run_ext4_bad_root_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_MULTIGROUP_CASE_ID) == 0) {

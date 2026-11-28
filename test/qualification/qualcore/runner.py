@@ -445,6 +445,7 @@ def execute_backend(
         isolated_network=adapter_enabled,
         inject_read_errors=control == "failed-mount",
         inject_writeback_eio=bool(case.payload.get("inject_writeback_eio")),
+        inject_flush_eio=bool(case.payload.get("inject_flush_eio")),
         kernel_kind=backend,
         power_cut_on_result=acknowledged if control == "persistence-cut" else None,
     )
