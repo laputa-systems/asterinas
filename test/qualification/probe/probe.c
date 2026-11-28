@@ -47,7 +47,9 @@
 #define EXT2_REMOUNT_CASE_ID "ext2.sync-remount"
 #define EXT2_ENOSPC_CASE_ID "ext2.enospc-fill"
 #define EXT4_READ_CASE_ID "ext4.read"
+#define EXT4_READ_CSUM_CASE_ID "ext4.read-csum"
 #define EXT4_BAD_ROOT_CASE_ID "ext4.bad-root"
+#define EXT4_BAD_ROOT_CSUM_CASE_ID "ext4.bad-root-csum"
 #define EXT4_RECOVERY_CASE_ID "ext4.recover-marker"
 #define EXT4_MULTIGROUP_CASE_ID "ext4.multi-group"
 #define EXT4_SPARSE_CASE_ID "ext4.sparse"
@@ -568,7 +570,9 @@ static void read_mount_filesystem(char *output, size_t output_size) {
 
 static bool is_ext4_case(void) {
     return strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
+           strcmp(active_case_id, EXT4_READ_CSUM_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0 ||
+           strcmp(active_case_id, EXT4_BAD_ROOT_CSUM_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_RECOVERY_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_MULTIGROUP_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_SPARSE_CASE_ID) == 0 ||
@@ -1239,7 +1243,9 @@ static void run_ext4_bad_root_case(const char *run_id, const char *nonce, const 
     struct storage_setup setup;
     setup_storage_volume(&setup);
     bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
-    bool rejected = !setup.mounted && (setup.mount_errno == EINVAL || setup.mount_errno == EUCLEAN);
+    bool rejected = !setup.mounted &&
+                    (setup.mount_errno == EINVAL || setup.mount_errno == EUCLEAN ||
+                     (strcmp(active_case_id, EXT4_BAD_ROOT_CSUM_CASE_ID) == 0 && setup.mount_errno == EBADMSG));
     if (setup.mounted) {
         unmount_adapter_volume();
     }
@@ -2594,11 +2600,13 @@ int main(void) {
         run_nft_effect(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strcmp(active_case_id, EXT4_READ_CASE_ID) == 0) {
+    } else if (strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
+               strcmp(active_case_id, EXT4_READ_CSUM_CASE_ID) == 0) {
         run_ext4_read_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, BLOCK_IO_CASE_ID) == 0 || strcmp(active_case_id, BLOCK_FLUSH_CASE_ID) == 0) {
         run_block_case(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0) {
+    } else if (strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0 ||
+               strcmp(active_case_id, EXT4_BAD_ROOT_CSUM_CASE_ID) == 0) {
         run_ext4_bad_root_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_RECOVERY_CASE_ID) == 0) {
         run_ext4_recovery_case(run_id, nonce, manifest_hash, payload_hash);

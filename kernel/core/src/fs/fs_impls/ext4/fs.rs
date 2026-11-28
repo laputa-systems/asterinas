@@ -9,7 +9,7 @@ use aster_block::{
 };
 use aster_ext4::{
     MAGIC as EXT4_MAGIC, check_writable_feature_policy,
-    reader::{ROOT_INO, extent_tree_from, geometry_from, read_inode_from},
+    reader::{ROOT_INO, extent_tree_from, geometry_from, read_inode_from, read_inode_with_checksum_from},
 };
 
 pub(super) const EXPERIMENTAL_JOURNAL_BLOCKS: usize = 8;
@@ -64,7 +64,9 @@ impl Ext4 {
         if !matches!(block_size, 1024 | 2048 | 4096) {
             return Err(errno!(EINVAL, "unsupported ext4 block size"));
         }
-        let raw_root = read_inode_from(reader.as_ref(), &geometry, ROOT_INO)
+        let raw_root = read_inode_with_checksum_from(
+            reader.as_ref(), &geometry, ROOT_INO, info.metadata_checksum_seed,
+        )
             .map_err(|_| errno!(EINVAL, "invalid ext4 root inode"))?;
         if !matches!(InodeType::from_raw_mode(raw_root.mode), Ok(InodeType::Dir))
             || raw_root.links == 0

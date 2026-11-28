@@ -199,7 +199,12 @@ pub fn read_inode_from(
     read_inode_with_checksum_from(reader, geom, ino, None)
 }
 
-pub(crate) fn read_inode_with_checksum_from(
+/// Reads an inode and validates its on-disk checksum when supplied the filesystem's seed.
+///
+/// # Errors
+///
+/// Returns an error for an invalid inode number, unreadable metadata, or a checksum mismatch.
+pub fn read_inode_with_checksum_from(
     reader: &dyn BlockReader,
     geom: &Geometry,
     ino: u32,

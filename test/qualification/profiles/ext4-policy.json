@@ -2,6 +2,6 @@
   "schema": 1,
   "name": "ext4-policy",
   "inherits": ["ext4-read"],
-  "cases": ["ext4.bad-root"],
+  "cases": ["ext4.bad-root", "ext4.read-csum", "ext4.bad-root-csum"],
   "excludes": []
 }

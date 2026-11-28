@@ -1,7 +1,11 @@
 {
   "adapter": {
+    "bad_root_checksum_disk_path": "target/qualification/inputs/cache/adapter-bad-root-checksum.ext4",
+    "bad_root_checksum_disk_sha256": "1eaed76da29a6fd54ce17b2804c68609e618e3ac9e54df2e3c2310d0ceefd6a6",
     "bad_root_disk_path": "target/qualification/inputs/cache/adapter-bad-root.ext4",
     "bad_root_disk_sha256": "8fb59a7287dac56cdbbf51afcf0fd03e81dd4dc1a75f5428fcd528c6ec1c92f2",
+    "checksummed_disk_path": "target/qualification/inputs/cache/adapter-checksummed.ext4",
+    "checksummed_disk_sha256": "1ba5380b373a2b89e65a077d88bb55626d64f17ad8f50a524a272a37b2470c6d",
     "disk_path": "target/qualification/inputs/cache/adapter-disk.ext2",
     "disk_sha256": "21bf9e9cdbbea1de81da6b23559821bc312585736b89cb1d49513ff2781cd2d4",
     "disk_size_bytes": 16777216,
@@ -12,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "8edd545df22752f93039835533332bdf87a50ce85a955d01bb5a7bcae0f32989",
+    "recovery_disk_sha256": "550865166a56e5cca46dfac499afba2ba1b75bd27a2e9773530ae0e726691c73",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -27,14 +31,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "20eebd294a5482ca9f67bb40fa3686c79844b8b97a6176ffaa4689493d13534c",
+    "kernel_sha256": "8048faf0eb0c3963bd38962bd27f08831c370a77989fbf81161eed1d10feead2",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "f84d66d5ce2ec4b3fa4345a1038d7201971ec07e9b101bd290509c7687376aa1",
-    "source_tree_sha256": "36172c523cfbf20f053fd4cd9474132ee57d131598ce5c0260222cb23a6aa13e"
+    "rw_kernel_sha256": "64e421096abc806b16984ed516488fdaa8cb23915cc41d16bcc725f4bec0be11",
+    "source_tree_sha256": "d570b3a819a06d18914e9642049f46492964b7067d72cd5de5bb72f22c03fda6"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -51,13 +55,13 @@
       "test/qualification/qualcore/ext_image.py": "fbd1268fd3dfc48233778949ed9ba34ddeada8d73e51001e2b5bf1147a5f332d",
       "test/qualification/qualcore/gtest.py": "dfc993b0140ff32a57fad5ab076f180dc2bab75edccc74307b3104125e9381cb",
       "test/qualification/qualcore/initramfs.py": "dc2f9dc9319a5a4ce779559e4e05eeee50e283d0a81a431eb9497b97322a9186",
-      "test/qualification/qualcore/lock.py": "db87b129e87a6813a12faff4245a7cb2a408d81bea69c1dcfe3b0bcae8118910",
+      "test/qualification/qualcore/lock.py": "1d512676d6b04940472f3ca03a063b968b0ab9a94388a4944624d1041d5d4e5f",
       "test/qualification/qualcore/manifest.py": "08fb9ceafd8263c2d4951a5addf99205b845bce1018fdbf4fc6eb5e0f332be1a",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
-      "test/qualification/qualcore/qemu.py": "d3bfa1382f432e1e969b84253886e24174a2352a346562500278837a7b01479d",
+      "test/qualification/qualcore/qemu.py": "a60c4cfbec8d9cb5de9d4aa96f1bab0cd01437c78597036ebc17e3cf1945cb60",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "3209704a1df8f620e4f81dd31d6ce1bbcbcd146298d93fb0b061f9945d02e981",
+      "test/qualification/qualcore/runner.py": "62ac495485798976b4876a0aa720beb09642128f1a35384703b01f514741c030",
       "test/qualification/qualcore/selftest.py": "908675413d93019ab5dd0be57783436f3e60e1fd10cd943b49bb4496a55db13c",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
@@ -79,15 +83,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "60931e0df8d0bd704e0cfe026987d2618a6cea13dead989ec8e81d52bce45a9d",
+    "binary_sha256": "a531abb4e41a62cd3c78aba083119239677ecb7c72fe9634e48a4daa7a07728f",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "d1f8398399916b2dc24915070fd77edc7c394f9d9027b50136339f9b39272c7c",
+    "initramfs_sha256": "2fc39ee22348ac4cb2debb7089e6ff727bad4382ad0bc0aa7bd66b07e78322a5",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "29c015a81578e05bd68baf9a30d5d8fdac3b0a8e6d2f2bdc3fd57cf8d778570f"
+    "source_sha256": "65bd39fd2d8ebc1b8da1cfd47a5c9639b3e625f5f83ef423f62d0ef6de35dfd6"
   },
   "python": {
     "minimum_version": "3.11"
@@ -330,7 +334,9 @@
     "ext4-policy": {
       "case_ids": [
         "ext4.read",
-        "ext4.bad-root"
+        "ext4.bad-root",
+        "ext4.read-csum",
+        "ext4.bad-root-csum"
       ],
       "cases": [
         {
@@ -350,12 +356,30 @@
           "validators": [
             "reference-contract"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "ext4-checksum-read-r1",
+          "deadline_seconds": 60.0,
+          "id": "ext4.read-csum",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "ext4-root-checksum-r1",
+          "deadline_seconds": 60.0,
+          "id": "ext4.bad-root-csum",
+          "validators": [
+            "reference-contract"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "cf21c1231019c5b5cd89abb71a9b12804065f888fe4b34b2871b7d6fa6749986",
+      "manifest_hash": "d3854ac5b9a1c4bd7e934e1e19a1a75982016612134359cc9c97f894d42c8f41",
       "normalization_rules": [],
-      "payload_hash": "1d202d9c79c9f446bb243d736fb2680d8f5cbea8f053fe6cd48feeee4aec5fc3"
+      "payload_hash": "dec368389d1956b1f66430515a2d1bcb01bf39fdd10d1281ff22fa3b370fbae2"
     },
     "ext4-read": {
       "case_ids": [

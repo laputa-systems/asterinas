@@ -18,7 +18,7 @@ use aster_ext4::{
         INODE_EXTENTS_FLAG, Inode as RawInode,
         block_bitmap_offset_from, fast_symlink, inode_bitmap_offset_from, inode_number_to_group,
         inode_offset_from, lookup_from, read_block_bitmap_from, read_dir_from, read_file_from,
-        read_inode_bitmap_from, read_inode_from,
+        read_inode_bitmap_from, read_inode_with_checksum_from,
     },
     xattr_edit,
     write::{WriteEngine, WriteError},
@@ -84,8 +84,10 @@ impl Ext4Inode {
     }
 
     fn read_raw(fs: &Ext4, ino: u32) -> Result<RawInode> {
-        read_inode_from(fs.reader().as_ref(), fs.geometry(), ino)
-            .map_err(|_| errno!(EIO, "failed to read ext4 inode"))
+        read_inode_with_checksum_from(
+            fs.reader().as_ref(), fs.geometry(), ino, fs.metadata_checksum_seed(),
+        )
+        .map_err(|_| errno!(EIO, "failed to read ext4 inode"))
     }
 
     fn raw(&self) -> Result<RawInode> {

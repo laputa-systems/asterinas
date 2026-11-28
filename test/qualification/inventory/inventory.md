@@ -172,7 +172,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `test/initramfs/src/regression/device/hwrng.c:186` #ifdef (positive)
 - `test/initramfs/src/regression/device/vt/vt_ioctl.c:199` #ifdef (positive)
 - `test/initramfs/src/regression/fs/inotify/inotify_unlink.c:21` #ifdef (positive)
-- `test/initramfs/src/regression/fs/procfs/proc_fd_open_fifo_after_setid.c:51` #ifdef (positive)
+- `test/initramfs/src/regression/fs/procfs/proc_fd_open_fifo_after_setid.c:46` #ifndef (negative)
 - `test/initramfs/src/regression/fs/tmpfile/tmpfile.c:110` #ifdef (positive)
 - `test/initramfs/src/regression/fs/tmpfile/tmpfile.c:254` #ifdef (positive)
 - `test/initramfs/src/regression/io/epoll/poll_err.c:59` #ifdef (positive)
