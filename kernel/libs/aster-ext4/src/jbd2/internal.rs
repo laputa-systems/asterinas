@@ -181,6 +181,31 @@ pub fn scan_transactions(
     Ok(transactions)
 }
 
+/// Selects committed writes in journal order that are eligible for replay.
+///
+/// The input must be a supported internal journal with the filesystem UUID and
+/// block count supplied to `scan_transactions`. A write is excluded if its block
+/// is revoked in the same or a later committed transaction. Escaped writes retain
+/// their flag and require restoring the JBD2 magic when their payload is applied.
+///
+/// # Errors
+/// Returns the same errors as `scan_transactions`.
+pub fn replay_writes(
+    journal: &[u8],
+    uuid: &[u8; 16],
+    filesystem_blocks: u64,
+) -> Result<Vec<Write>, Error> {
+    let transactions = scan_transactions(journal, uuid, filesystem_blocks)?;
+    let mut revoked = super::alloc::collections::BTreeSet::new();
+    let mut writes = Vec::new();
+    for transaction in transactions.into_iter().rev() {
+        revoked.extend(transaction.revokes);
+        writes.extend(transaction.writes.into_iter().rev().filter(|write| !revoked.contains(&write.fs_block)));
+    }
+    writes.reverse();
+    Ok(writes)
+}
+
 fn checked_superblock(journal: &[u8], uuid: &[u8; 16]) -> Result<InternalJournalSuperblock, Error> {
     let sb = parse_internal_superblock(journal, journal.len() as u64, uuid).map_err(Error::Superblock)?;
     if sb.errno != 0 || sb.start == 0 || sb.feature_incompat & 8 != 0
@@ -599,5 +624,87 @@ mod encoder_tests {
             image[offset..offset + size].copy_from_slice(data);
         }
         fs::write(input.join("encoded-journal-v3.ext4"), image).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    const SIZE: usize = 1024;
+    const BLOCKS: usize = 24;
+    const UUID: [u8; 16] = [3; 16];
+
+    fn journal(start: u32, sequence: u32) -> Vec<u8> {
+        let mut journal = super::super::alloc::vec![0; SIZE * BLOCKS];
+        for (offset, value) in [
+            (0, JBD2_MAGIC), (4, 4), (0x0c, SIZE as u32), (0x10, BLOCKS as u32),
+            (0x14, 1), (0x18, sequence), (0x1c, start), (0x28, 0x11), (0x40, 1),
+        ] {
+            journal[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+        }
+        journal[0x30..0x40].copy_from_slice(&UUID);
+        journal[0x50] = 4;
+        let checksum = checksum_block(!0, &journal[..SIZE], 0xfc);
+        journal[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+        journal
+    }
+
+    fn put(journal: &mut [u8], position: &mut usize, data: &[u8]) -> u32 {
+        let block = *position as u32;
+        journal[*position * SIZE..(*position + 1) * SIZE].copy_from_slice(data);
+        *position = if *position + 1 == BLOCKS { 1 } else { *position + 1 };
+        block
+    }
+
+    fn write_transaction(journal: &mut [u8], position: &mut usize, sequence: u32, targets: &[u64], escaped: bool, revokes: &[u32]) -> Vec<Write> {
+        let mut payload = [7; SIZE];
+        if escaped { payload[..4].copy_from_slice(&JBD2_MAGIC.to_be_bytes()); }
+        let metadata: Vec<_> = targets.iter().map(|&fs_block| MetadataBlock { fs_block, data: &payload }).collect();
+        let mut blocks = encode_v3_transaction(SIZE, &UUID, sequence, 100, TargetWidth::Bits32, &metadata).unwrap();
+        let commit = blocks.pop().unwrap();
+        put(journal, position, &blocks[0]);
+        let writes = targets.iter().zip(&blocks[1..]).map(|(&fs_block, data)| Write {
+            journal_block: put(journal, position, data), fs_block, escaped,
+        }).collect();
+        if !revokes.is_empty() { put_revoke(journal, position, sequence, revokes); }
+        put(journal, position, &commit);
+        writes
+    }
+
+    fn put_revoke(journal: &mut [u8], position: &mut usize, sequence: u32, targets: &[u32]) {
+        let mut data = [0; SIZE];
+        for (offset, value) in [(0, JBD2_MAGIC), (4, 5), (8, sequence), (12, 16 + 4 * targets.len() as u32)] {
+            data[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+        }
+        for (index, target) in targets.iter().enumerate() {
+            data[16 + index * 4..20 + index * 4].copy_from_slice(&target.to_be_bytes());
+        }
+        let checksum = checksum_block(crate::ext4_crc32c(!0, &UUID), &data, SIZE - 4);
+        data[SIZE - 4..].copy_from_slice(&checksum.to_be_bytes());
+        put(journal, position, &data);
+    }
+
+    #[test]
+    fn selects_writes_against_same_and_later_committed_revokes_in_wrap_order() {
+        let mut journal = journal(20, u32::MAX);
+        let mut position = 20;
+        let first = write_transaction(&mut journal, &mut position, u32::MAX, &[1, 2, 3, 7], false, &[1, 4]);
+        let second = write_transaction(&mut journal, &mut position, 0, &[4, 5], true, &[2, 5]);
+        let third = write_transaction(&mut journal, &mut position, 1, &[2, 6], false, &[3]);
+        assert_eq!(replay_writes(&journal, &UUID, 100).unwrap(), [first[3], second[0], third[0], third[1]]);
+    }
+
+    #[test]
+    fn ignores_uncommitted_and_stale_revokes() {
+        let mut journal = journal(1, 10);
+        let mut position = 1;
+        let writes = write_transaction(&mut journal, &mut position, 10, &[8, 9], false, &[]);
+        let tail = position;
+        put_revoke(&mut journal, &mut position, 11, &[8]);
+        assert_eq!(replay_writes(&journal, &UUID, 100).unwrap(), writes);
+        position = tail;
+        put_revoke(&mut journal, &mut position, 9, &[9]);
+        assert_eq!(replay_writes(&journal, &UUID, 100).unwrap(), writes);
     }
 }
