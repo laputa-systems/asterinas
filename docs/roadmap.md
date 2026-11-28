@@ -424,6 +424,154 @@ The book's [Linux compatibility pages](../book/src/kernel/linux-compatibility/RE
 
 External specifications: [ext4 format](https://docs.kernel.org/filesystems/ext4/index.html), [JBD2](https://docs.kernel.org/filesystems/ext4/journal.html), [ext4 orphans](https://docs.kernel.org/filesystems/ext4/orphan.html), [ext4 mount options](https://docs.kernel.org/admin-guide/ext4.html), [dm-log-writes](https://docs.kernel.org/admin-guide/device-mapper/log-writes.html), [log-writes replay](https://github.com/josefbacik/log-writes), [Virtio 1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html), [Firecracker block caching](https://github.com/firecracker-microvm/firecracker/blob/main/docs/api_requests/block-caching.md), [Landlock](https://docs.kernel.org/userspace-api/landlock.html), [seccomp](https://docs.kernel.org/userspace-api/seccomp_filter.html), [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html), [DRM uAPI](https://docs.kernel.org/gpu/drm-uapi.html), [input event codes](https://docs.kernel.org/input/event-codes.html), [kselftest](https://docs.kernel.org/dev-tools/kselftest.html), [xfstests](https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git/), [e2fsprogs](https://git.kernel.org/pub/scm/fs/ext2/e2fsprogs.git/), [syzkaller OS support](https://github.com/google/syzkaller/blob/master/docs/adding_new_os_support.md), [Linux license rules](https://docs.kernel.org/process/license-rules.html). Repository license policy: [`.licenserc.yaml`](../.licenserc.yaml).
 
+## ctrs compatibility
+
+### Goal
+
+**State:** proposed. This is a plan only. No implementation, host change, or
+new default kernel is authorized by this section.
+
+Run ctrs's unmodified `ctrs-init` as PID 1 on Asterinas in the ctrs guest VM
+and pass the ctrs conformance suites against the pinned Linux guest as the
+reference. The complete feature list is the
+[ctrs compatibility inventory](ctrs-compatibility.md). Do not change ctrs, its
+`ctrs-proto` wire format, or its on-disk records to make a row pass.
+
+A row is compatible only when a named ctrs behavior executes on Asterinas and
+matches the Linux reference on the observable result, including the failure
+result. An implemented syscall is not a passing row. The
+[qualification rules](#qualification-rules) bind this campaign as they bind the
+Linux compatibility campaign.
+
+### Decisions
+
+**Owner decision required before execution:**
+
+- **CC-D1 Plan only.** The owner must open execution explicitly. This section
+  and the inventory create evidence and a sequence, not permission to code.
+- **CC-D2 Prior non-goals conflict.** The Linux compatibility campaign excludes
+  eBPF, nftables/iptables/NAT/bridging, and a new VMM. Rows CC-D08, CC-D09,
+  CC-E01–CC-E08, CC-E16, CC-G01–CC-G08, and CC-F07 need those surfaces. Do not start
+  those rows until the owner amends the non-goals in
+  [Execution boundary and non-goals](#execution-boundary-and-non-goals) of that
+  campaign. Rows outside that list can proceed under CC-D1.
+- **CC-D3 ctrs is the oracle.** Every fixture runs unchanged against Linux and
+  Asterinas. A ctrs change that hides a failure ends the comparison.
+- **CC-D4 One harness.** Reuse `test/qualification/run.py`, its policy lock, and
+  its profiles. New ctrs cases join those manifests; they do not get a second
+  runner or a second ledger.
+- **CC-D5 Hard order.** Network namespaces, whole-table nf_tables, `clone3`
+  cgroup placement, and a writable ext4 gate the rest. Workload breadth comes
+  last. A passing filesystem row does not waive a failing network row.
+- **CC-D6 Shared fork.** Work on feature branches. Never force-push, rebase, or
+  reset `main`. Do not touch another campaign's branches, worktrees, or
+  processes.
+- **CC-D7 Host split.** Prove every ABI row on the existing QEMU path first.
+  Virtualization.framework on Apple silicon is a separate environment gate
+  (CC-13); a source hit on aarch64 is not a boot proof.
+
+### Baseline
+
+Source inspection at fork `5a3f4671a7d` against ctrs `042a8164`. No ctrs binary
+has run on Asterinas. The BCTL-84 probe at fork `388bb192` recorded 29 passing
+and 14 failing of 43 checks plus 12 blocked zygote checks; native Linux and
+Reactor passed 55/55. That probe targeted a browser appliance, not ctrs.
+
+| Area | Evidence at the pin | Consequence |
+| --- | --- | --- |
+| Process | `syscall/clone.rs` ignores the `clone3` cgroup argument with `cgroup is not supported` | CC-A01 and every resource limit that depends on it start red |
+| Namespaces | `net/net_ns.rs` exposes only the init singleton; user, PID, mount, IPC and UTS namespaces exist | All container network work starts red |
+| Networking | No `NETLINK_NETFILTER`, `NFT_MSG_*`, `SYS_BPF`, or `sys_bpf` in the checkout | Every nftables and device-cgroup row starts red |
+| Storage | Default ext4 mounts are read-only; writes use `ext4_rw_experimental`; LC-14–LC-25 remain open | The data disk cannot host image layers yet |
+| virtiofs | The client and device exist; no `/proc/ctrs/fsnotify` and no FUSE change-notification path | Bind-mount edit visibility starts red |
+| Platform | An aarch64 OSDK scheme exists; no Apple hypervisor boot is recorded | CC-13 is Needs environment |
+| Reference engine | ctrs `conformance/smoke.sh` 15/15, `conformance/seccomp/run.sh` green, `tests/e2e.sh` 481/481 on the pinned Linux guest | Linux references are available and already green |
+
+### Acceptance
+
+Each slice names its command in **Sequence**. Gates:
+
+| Gate | Passes when |
+| --- | --- |
+| CC-G0 inventory refreshed | BCTL-84 `tests/asterinas/run.sh` has a fresh table, and the three new discriminator fixtures pass on Linux and fail with a captured Asterinas reason |
+| CC-G1 agent boot | `ctrs-agent` boots `ctrs-init` as PID 1, completes `ctrs-proto` handshake and layer fetch, and shuts down cleanly |
+| CC-G2 container lifecycle | `ctrs-lifecycle` runs one container through create, start, exec, attach, cp, top, stats, pause, update and remove with Linux parity |
+| CC-G3 storage | `ctrs-storage` unpacks a two-layer image into overlayfs, writes to ext4, applies xattrs and capabilities, and survives a VM restart |
+| CC-G4 network | `ctrs-network` creates a user network, attaches two containers, applies the whole `ctrs` nftables table, publishes TCP and UDP ports, and enforces the isolation chain |
+| CC-G5 policy | `ctrs-policy` passes the ctrs seccomp matrix and device-cgroup denial, including `--privileged` and `seccomp=unconfined` |
+| CC-G6 conformance | `ctrs-workload` passes `conformance/smoke.sh`, `conformance/isolation.sh`, `conformance/failure.sh` and the network rows of `tests/e2e.sh` on Asterinas with no ctrs change |
+| CC-G7 Apple boot | One recorded VZ boot on Apple silicon runs `ctrs-agent` and one container; a Linux QEMU result does not close this gate |
+
+Every gate requires no unexplained panic, hang, lost acknowledgment, resource
+leak, or validator repair. A Linux reference failure blocks that comparison.
+The promoted artifact is the one tested, never a dirty or stale build.
+
+### Sequence
+
+| ID | Slice | Acceptance |
+| --- | --- | --- |
+| CC-01 | Refresh the compatibility table and add three discriminators: `CLONE_NEWNET` in `clone3`, a cgroup fd in `clone3`, and one `NFT_MSG_NEWTABLE` batch | `tests/asterinas/run.sh` writes a fresh `table.tsv`; each discriminator is `PASS` on Linux and `FAIL` with a transcript on Asterinas |
+| CC-02 | Place `clone3` children in the cgroup fd and enforce the limits ctrs writes | `run.py run --profile ctrs-lifecycle --candidate asterinas` with `memory.max`, `cpu.max`, `pids.max`, `cgroup.freeze` and `docker stats` rows |
+| CC-03 | Close the user, PID, mount, IPC, UTS and cgroup namespace gaps named in CC-A02–CC-A08 | `run.py run --profile ctrs-lifecycle --candidate asterinas`, namespace visibility and `setns` rows |
+| CC-04 | Rootfs parity: overlayfs layers, whiteouts, `pivot_root`, default mounts, secure path lookup | `run.py run --profile ctrs-storage --candidate asterinas`, rootfs rows |
+| CC-05 | vsock handshake, framed messages, large `docker cp`, and guest console | `run.py run --profile ctrs-agent --candidate asterinas` |
+| CC-06 | Writable ext4 for the data disk, xattrs, resize, and restart durability | `run.py run --profile ctrs-storage --candidate asterinas`, ext4 rows, after the LC-14–LC-25 exits |
+| CC-07 | virtiofs bind behavior, change notification, and the live-inode bound | `run.py run --profile ctrs-storage --candidate asterinas`, bind rows; `tests/fuse-inode-bound.sh` and `tests/watch-recovery.sh` on the paired guest |
+| CC-08 | seccomp parity and the cgroup device filter | `run.py run --profile ctrs-policy --candidate asterinas`; every `conformance/seccomp/run.sh` row has a paired fixture |
+| CC-09 | Per-container network namespaces, veth, bridges, addresses, routes and IPv6 forwarding | `run.py run --profile ctrs-network --candidate asterinas`, namespace and link rows |
+| CC-10 | `NETLINK_NETFILTER` batch transactions and the exact `ctrs` table in `docs/firewall.md` in ctrs | `run.py run --profile ctrs-network --candidate asterinas`, firewall rows, including the refused-batch rollback |
+| CC-11 | DHCP, DNS relay, host relay guard, vsock published-port relays and port clash refusal | `run.py run --profile ctrs-network --candidate asterinas`, service rows |
+| CC-12 | Workload ABI from `tests/kernel-features.sh` and `tests/e2e.sh` | `run.py run --profile ctrs-workload --candidate asterinas`; each selected case keeps its applicability record |
+| CC-13 | Apple silicon VZ boot of Asterinas with the ctrs initramfs and data disk | One recorded run of `ctrs-agent` and one container under VZ on this host class |
+
+CC-01 to CC-08 touch disjoint areas and may run in parallel under CC-D1.
+CC-09 waits for CC-03. CC-10 and CC-11 wait for CC-09. CC-12 waits for
+CC-G1–CC-G5. CC-13 is independent of the ABI sequence but cannot close CC-G6.
+
+### Needs environment
+
+| ID | Proof | Requirement |
+| --- | --- | --- |
+| CC-NE1 | Apple VZ boot | An Apple silicon host with Virtualization.framework and the ctrs guest assets |
+| CC-NE2 | KVM timing for ctrs lifecycle and published-port workloads | A Linux x86-64 KVM host with `vhost-vsock` |
+| CC-NE3 | `docker` CLI and BuildKit against a running ctrs engine | A started ctrs engine with its own socket and data root, never a shared daemon |
+
+### Execution boundary and non-goals
+
+**Authorized under CC-D1:** edits in this repository on feature branches; local
+commits; Docker runs of the dev image; host QEMU guests; the pinned public
+sources and dev image; disposable images under `target/qualification/` and
+`.work/`.
+
+**Forbidden:** execution without CC-D1; pushing; issues, PRs or messages;
+`.github/` edits; installing host packages; changing pinned toolchains or
+images; running formatters; edits to the ctrs repository; force-push, rebase or
+reset of `main`; touching another campaign's worktrees or processes; making a
+fixture pass by patching ctrs.
+
+**Contract changes for the owner:** `NETLINK_NETFILTER` and nf_tables
+transactions; `bpf(2)` with `BPF_PROG_TYPE_CGROUP_DEVICE`; a per-container
+network namespace with veth and bridges; writable ext4; virtiofs change
+notification and a `/proc/ctrs` control file; the aarch64 Apple VZ boot path;
+an amendment to the non-goals listed in CC-D2.
+
+**Non-goals for this campaign:** a new ctrs kernel default, multi-tenant
+isolation claims, container images built for Asterinas only, Docker Desktop or
+OrbStack changes, user-facing ctrs features, and a second qualification harness.
+
+### Reference
+
+- [ctrs compatibility inventory](ctrs-compatibility.md) — every row with its
+  ctrs evidence, Asterinas disposition, and proof.
+- ctrs `docs/security.md`, `docs/firewall.md`, `docs/architecture.md` and
+  `guest/kernel/patches/` — the contracts the fixtures must reproduce.
+- ctrs `conformance/smoke.sh`, `conformance/seccomp/run.sh`,
+  `conformance/isolation.sh`, `conformance/failure.sh`, `tests/e2e.sh` and
+  `tests/kernel-features.sh` — the behavior set.
+- `bctl/docs/research/asterinas-compatibility.md` and
+  `bctl/docs/roadmap.md#campaign-asterinas` — the earlier browser-appliance
+  probe and its paused phases. Both paths are relative to `~/repos`.
+
 ## Later
 
 - **Qualification input-copy hardening:** compare copied input hashes with the policy lock before boot, closing the narrow post-verify substitution window.
