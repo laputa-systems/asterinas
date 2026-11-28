@@ -1,188 +1,295 @@
 # ctrs guest-kernel compatibility inventory
 
-This is a reference list of what ctrs asks of its guest kernel. It is a
-planning input for the [ctrs compatibility campaign](roadmap.md#ctrs-compatibility),
-not an authorization to implement anything and not a record of passing tests.
+This is the source inventory for the [ctrs compatibility campaign](roadmap.md#ctrs-compatibility).
+It records implementation evidence and proposed proofs, not passing runtime results.
+The campaign remains proposed; this documentation review does not open implementation.
 
-The pins are ctrs `042a8164bf0ab08ec6e6278afd6433aab3dfce7e` and this fork at
-`5a3f4671a7d`. The ctrs files cited below are paths in that checkout. Asterinas
-states come from source inspection at the fork pin and from the BCTL-84 probe
-report at `bctl/docs/research/asterinas-compatibility.md`, which was pinned to
-fork commit `388bb192`. No ctrs binary has been run on Asterinas.
+## Audited inputs and evidence
 
-Status values:
+Source review on 2026-11-28 used:
+
+- [ctrs `8354088d8b19655f2b5f1b82b1075e568df0719a`](https://github.com/joshuarli/ctrs/tree/8354088d8b19655f2b5f1b82b1075e568df0719a).
+- [Asterinas `c16f485fe60f77ce908630b7ee2e0060507bb495`](https://github.com/laputa-systems/asterinas/tree/c16f485fe60f77ce908630b7ee2e0060507bb495).
+- [bctl `4877758aee1b87d5c67be91960635e6a67c516d7`](https://github.com/joshuarli/bctl/tree/4877758aee1b87d5c67be91960635e6a67c516d7), for the earlier BCTL-84 fixtures and report.
+
+In ctrs citations, `linux/` means `crates/ctrs-init/src/linux/`.
+In Asterinas citations, `syscall/`, `process/`, `security/`, `net/` and `fs_impls/`
+mean paths under `kernel/core/src/` (with `fs_impls/` under `fs/`), unless a full path is given.
+Function names and paths are the source locators.
+Additional shorthand follows the same tree: namespace/ is under process/,
+vfs/ under fs/, and overlayfs/, cgroupfs/ and procfs/ under fs/fs_impls/.
+
+No ctrs binary has been run on Asterinas for this review.
+BCTL-84's report used a debug x86 build of fork `388bb192`; its browser-oriented 29-pass/14-fail table
+and 12 blocked zygote checks are historical, not current ctrs or ARM64 evidence.
+User/PID namespaces and seccomp now have implementations; do not carry their old absence forward.
 
 | Status | Meaning |
 | --- | --- |
-| `present` | A code path implementing the ABI exists in this fork. It is not qualified. |
-| `partial` | Some of the surface exists; the named gap remains. |
-| `absent` | No implementation was found in `kernel/` or `ostd/` at the pin. |
-| `unverified` | The source check did not settle the row. A probe must decide it. |
+| `present` | A source implementation exists. The complete behavior is not qualified. |
+| `partial` | Some implementation exists; the named semantic gap remains. |
+| `absent` | The required behavior has no implementation at the audited pin, even if names or placeholder files exist. |
+| `unverified` | Source inspection did not settle the behavior, or it is an end-to-end property requiring measurement. |
+| `blocked` | The proposed proof cannot complete until the named dependency is available. This is not a pass. |
 
-Every row needs a paired rootfs and a Linux reference. A source hit is never a
-pass. The [qualification rules](roadmap.md#qualification-rules) bind the
-evidence for this campaign as they bind the Linux compatibility campaign.
+Rows distinguish direct agent requirements, workload requirements and reference optimizations.
+A named Linux patch or internal constant is not automatically an ABI requirement.
+Every qualified row needs identified binaries, architecture, machine configuration, inputs,
+a valid Linux reference and the actual observed effect.
+The [qualification rules](roadmap.md#qualification-rules) apply.
+Missing fields that ctrs converts to zero, ignored xattr errors and successful API responses
+must not be mistaken for correct resource accounting, retained metadata or enforced policy.
 
 ## Contract layers
 
+ctrs implements its own Docker Engine API and container runtime.
+Its production path does not delegate to dockerd, containerd or runc.
+On macOS, the host daemon normally runs as the login user and
+Virtualization.framework (VZ) runs one guest kernel with a root `ctrs-init` and many containers.
+On Linux, ctrs runs its root agent on the host kernel without a VM;
+that native backend is not an Asterinas VM runner.
+
 | Layer | What ctrs supplies | What the kernel must do |
 | --- | --- | --- |
-| Agent | `ctrs-init` as PID 1, a single-threaded musl binary | Syscalls, namespaces, cgroups, seccomp, signals, mounts |
-| Image store | OCI blobs over vsock, unpacked by the agent | overlayfs, xattrs, capabilities, hard links, symlinks, whiteouts |
-| Container | One `clone3` into namespaces and a cgroup, then `pivot_root` and `execve` | Process and namespace lifetime, mount propagation, reaping |
-| Network | rtnetlink and nf_tables messages built by hand in `netlink.rs` | Bridges, veth, addresses, routes, nftables, conntrack, vsock |
-| Host link | Framed `ctrs-proto` messages and port relays over vsock | vsock streams, enough TCP and UDP for relays and DNS |
-| Data disk | ext4 `data.img` with image layers, volumes and container roots | Writable ext4 with xattrs and atomic durability |
-| Workloads | Arbitrary OCI images, Docker CLI, BuildKit | A broad Linux userspace ABI, not only the agent's syscalls |
+| Host engine | Docker API, registry/image records, Compose/buildx integration and VZ configuration | Preserve the guest ABI and protocol; host API defects remain ctrs work |
+| Agent | Statically linked musl `ctrs-init` as PID 1 | Process, cgroup, mount, signal, security and socket semantics |
+| Initramfs | Custom uncompressed newc CPIO with `/init`, directories and `/dev/console` | Unpack it, honor `rdinit=/init`, retain console FDs through the agent's tmpfs root switch |
+| Container | `clone3` into mount/PID/UTS/IPC/cgroup and usually network namespaces, plus a cgroup fd; `pivot_root` and `execve` | Atomic placement, isolation, lifetime, reaping and credentials; no default `CLONE_NEWUSER` at this ctrs pin |
+| Image store | OCI blobs over vsock, unpacked by the agent | overlayfs, xattrs/capabilities, hard links, symlinks and whiteouts |
+| Network | Hand-built rtnetlink and nf_tables messages | Per-container network namespaces, bridges/veth, routing, filtering/NAT/conntrack and vsock |
+| Data disk | Exact ext4 template with layers, volumes and container roots | Its feature set, mount options, optional online growth and declared durability contract |
+| Mac shares | VZ virtiofs plus host notifications forwarded by ctrs | Correct contents, ownership, permissions, inotify and bounded resource lifetime |
+| Workloads | Native ARM64 musl/glibc OCI images, BuildKit and developer services | Their exercised Linux ABI, including multithreading; translated amd64 is a separate gate |
+
+Sources: ctrs `AGENTS.md`, `crates/ctrs-vmm/src/apple.rs`,
+`xtask/src/main.rs::guest` and `linux/container.rs`.
+
+## Two independent compatibility claims
+
+1. **Kernel substitution:** identical ctrs host and per-architecture `ctrs-init` artifacts
+   on the accepted, patched ctrs Linux guest versus Asterinas.
+   This identifies kernel and platform differences.
+2. **Docker compatibility:** those user-visible ctrs workflows versus a pinned Docker Engine 29
+   with its default containerd image store on qualified Linux,
+   with the relevant macOS boundary checked on the same Mac.
+   A behavior that is wrong in both ctrs configurations is not compatible.
+
+The [current ctrs Docker replacement campaign](https://github.com/joshuarli/ctrs/blob/8354088d8b19655f2b5f1b82b1075e568df0719a/docs/roadmap.md#campaign-docker-replacement-compatibility)
+owns D1 (resource/options semantics), D2 (buildx/image store) and
+D3 (Compose, clients and the compatibility table).
+Asterinas does not fix ignored API options or exporter translation in the host.
+Reference dockerd may run in ctrs's devbox on the qualified Linux baseline;
+running the oracle only on Asterinas would make it share the candidate's kernel defects.
+Keep known ctrs failures visible and re-pin after its fixes land.
+
+## Isolation and rollback
+
+Use separate `CTRS_GUEST_DIR`, `CTRS_DATA_DIR`, `CTRS_STATE_DIR` and `CTRS_SOCKET`
+for each owned experimental engine.
+The existing `CTRS_GUEST_DIR` override selects kernel/initramfs assets;
+a new runtime plugin abstraction is not an initial prerequisite.
+Freeze the selected Image, initramfs, disk seed, host binary and device configuration.
+Do not replace assets beneath a running VM.
+
+Start with disposable data disks; never attach the user's live Linux disk to the experimental writer.
+Retain the accepted Linux kernel, original disk and records for rollback.
+Storage interoperability is proved on clones with offline validation and Linux readback,
+not by converting or repairing the original in place.
+Preserving wire and disk formats does not establish that two kernels can safely share live state.
+User containers, builders, Docker contexts and shared daemons are outside the experiment.
 
 ## A. Process creation, namespaces, and session setup
 
 | ID | Requirement | ctrs evidence | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-A01 | `clone3` with `CLONE_INTO_CGROUP` and a cgroup fd places the child in that cgroup | `linux/sys.rs:101-130`, `linux/container.rs:1-5` | `partial`: `sys_clone3` is dispatched (`syscall/clone.rs`), but the `cgroup` argument logs `cgroup is not supported` and is ignored | Start two containers with different `memory.max`; charge each to its own cgroup |
-| CC-A02 | `CLONE_NEWUSER` with uid and gid maps and `setgroups` deny | `linux/container.rs:459-470`, `linux/hostopts.rs` | `present`: `user_ns.rs`, `/proc/<pid>/uid_map`, `gid_map`, `setgroups` | `conformance/isolation.sh`, `docker run -u` |
+| CC-A01 | `clone3` with `CLONE_INTO_CGROUP` places the child in the target cgroup before it runs; invalid targets create no child | `linux/sys.rs::clone3`, `linux/container.rs` | `partial`: `syscall/clone.rs` logs and ignores `cgroup`; converting flags to `u32` also drops the high `CLONE_INTO_CGROUP` bit | Child reports its cgroup before allocating/forking; verify separate charges, ancestor limits and invalid-fd rollback |
+| CC-A02 | Workload-created user namespaces, uid/gid maps and setgroups policy; not a default ctrs container requirement | `linux/container.rs` default clone flags omit `CLONE_NEWUSER` and apply ordinary setgroups/setgid/setuid; nested-runtime/workload fixtures must name their need | `present`: `process/namespace/user_ns.rs` and procfs map files exist; complete isolation and mapping remain unqualified | Explicit nested unshare/clone and map-write fixtures, including denied mappings; `docker run -u` alone is not proof |
 | CC-A03 | `CLONE_NEWPID` with reaping of orphans and PID 1 signal rules | `linux/pid1.rs`, `linux/container.rs` | `present`: `namespace/pid_ns.rs` implements the namespace graph; PID 1 semantics need a paired probe | `--init` with a program that ignores SIGTERM; orphan reaping |
-| CC-A04 | `CLONE_NEWNET` per container, with `setns` on exec | `linux/container.rs:459`, `linux/netlink.rs:in_netns` | `absent` as isolation: `net/net_ns.rs` exposes only `get_init_singleton()`; `setns` is dispatched | `docker run --network none`, two containers with the same subnet |
-| CC-A05 | `CLONE_NEWNS` and private mount propagation at `/` | `linux/container.rs:1074`, `linux/sys.rs:mount` | `present`: `namespace/nsproxy.rs` handles `CLONE_NEWNS`; `vfs/path/mount_namespace.rs` owns mount namespaces | `--privileged` mount followed by a host-side check that the mount did not propagate |
-| CC-A06 | `CLONE_NEWUTS`, `CLONE_NEWIPC`, `CLONE_NEWCGROUP` | `linux/container.rs:459-470` | `present`: all four non-user namespaces exist in `NsProxy` | `docker run --uts`, `--ipc`, SysV message queue isolation |
-| CC-A07 | `prctl(PR_SET_NO_NEW_PRIVS)` and `PR_CAPBSET_DROP` before dropping uid | `linux/container.rs:1219-1229` | `present`: `syscall/prctl.rs` | `conformance/seccomp/run.sh` |
+| CC-A04 | `CLONE_NEWNET` per container, with `setns` on exec | `linux/container.rs`, `linux/netlink.rs:in_netns` | `absent` as isolation: `net/net_ns.rs` exposes only `get_init_singleton()`; `setns` is dispatched | `docker run --network none`, two containers with the same subnet |
+| CC-A05 | `CLONE_NEWNS` and private mount propagation at `/` | `linux/container.rs`, `linux/sys.rs:mount` | `present`: `namespace/nsproxy.rs` handles `CLONE_NEWNS`; `vfs/path/mount_namespace.rs` owns mount namespaces | `--privileged` mount followed by a host-side check that the mount did not propagate |
+| CC-A06 | `CLONE_NEWUTS`, `CLONE_NEWIPC` and `CLONE_NEWCGROUP` with isolated resources | `linux/container.rs` clone flags; namespace-mode options also belong to ctrs D1 | `partial`: namespace objects exist, but `ipc/ipc_ns.rs` manages only SysV semaphores; SysV message queues/shared memory and semaphore permission checks remain incomplete | Hostname visibility, cgroup roots, semaphore permissions and independent IPC fixtures; do not count an empty namespace as resource isolation |
+| CC-A07 | `prctl(PR_SET_NO_NEW_PRIVS)` and `PR_CAPBSET_DROP` before dropping uid | `linux/container.rs` | `present`: `syscall/prctl.rs` | `conformance/seccomp/run.sh` |
 | CC-A08 | uid, gid, supplementary groups, and capability set transitions before `execve` | `linux/container.rs`, `linux/hostopts.rs` | `present`: `capset`, `setuid`, `setgid`, `setgroups` are dispatched; namespace-scoped capability checks need a probe | `docker run --user`, `--group-add`, `--cap-add`, `--cap-drop` |
-| CC-A09 | `signalfd4` plus `waitpid` for child exit, and `sigtimedwait` for shutdown | `linux/agent.rs:1-4` | `present`: `syscall/signalfd.rs`, `signalfd4` in the dispatch table | `docker stop`, SIGTERM and SIGKILL paths in `conformance/failure.sh` |
-| CC-A10 | `fork` for `docker cp` children and PTY allocation for `docker exec -t` | `linux/copy.rs:1-6`, `linux/sys.rs:open_pty` | `unverified`: fork exists; PTY master behavior under Asterinas needs a probe | `docker cp` both directions, `docker exec -it` |
-| CC-A11 | PTY ioctls `TIOCSPTLCK`, `TIOCGPTN`, `TIOCSWINSZ`, `TIOCSCTTY` | `linux/sys.rs:266-283`, `linux/container.rs:1178` | `unverified`: no inventory of PTY ioctls was made | `docker exec -it sh`, `docker attach`, resize |
-| CC-A12 | `openat2` with `RESOLVE_IN_ROOT` and `RESOLVE_NO_MAGICLINKS`, plus `O_PATH` descriptors through `/proc/self/fd/N` | `linux/fsview.rs:1-10`, `linux/inroot.rs:1-10` | `present`: `syscall/open.rs` parses `IN_ROOT` and `NO_MAGICLINKS`; `O_PATH` exists in the file layer | Absolute symlinks in an image cannot resolve outside the root |
+| CC-A09 | `signalfd4` plus `waitpid` for child exit, and `sigtimedwait` for shutdown | `linux/agent.rs` | `present`: `syscall/signalfd.rs`, `signalfd4` in the dispatch table | `docker stop`, SIGTERM and SIGKILL paths in `conformance/failure.sh` |
+| CC-A10 | `fork` for `docker cp` children and PTY allocation for `docker exec -t` | `linux/copy.rs`, `linux/sys.rs:open_pty` | `unverified`: fork exists; PTY master behavior under Asterinas needs a probe | `docker cp` both directions, `docker exec -it` |
+| CC-A11 | PTY ioctls `TIOCSPTLCK`, `TIOCGPTN`, `TIOCSWINSZ` and `TIOCSCTTY` | `linux/sys.rs::open_pty`, `linux/container.rs` controlling-terminal setup | `present`: handlers in `kernel/core/src/device/pty/`, `device/tty/mod.rs` and `process/process/terminal.rs`; lifecycle unqualified | `docker exec -it`, attach, resize, foreground signals, disconnect and exit/reap |
+| CC-A12 | `openat2` with `RESOLVE_IN_ROOT` and `RESOLVE_NO_MAGICLINKS`, plus `O_PATH` descriptors through `/proc/self/fd/N` | `linux/fsview.rs`, `linux/inroot.rs` | `present`: `syscall/open.rs` parses `IN_ROOT` and `NO_MAGICLINKS`; `O_PATH` exists in the file layer | Absolute symlinks in an image cannot resolve outside the root |
 | CC-A13 | `/proc/<pid>/task`, `status`, `stat`, `statm`, `fd`, `cgroup`, `ns` and `/proc/self/fd` | `linux/cgroup.rs`, `linux/fsview.rs`, `linux/copy.rs` | `partial`: procfs has task files, including `uid_map` and `gid_map`; the full path set needs a probe | `docker top`, `docker cp`, `docker inspect` |
-| CC-A14 | `clock_gettime(CLOCK_BOOTTIME)` for stats timestamps and `clock_settime` for `--privileged` time changes | `linux/sys.rs:10-16`, `docs/security.md:113` | `partial`: `CLOCK_BOOTTIME` support is unverified; `sys_clock_settime` is dispatched | `docker stats`, privileged `date -s` |
+| CC-A14 | `clock_gettime(CLOCK_BOOTTIME)` for timestamps; permitted `clock_settime` behavior | `linux/sys.rs::boottime_ns`, `docs/security.md` | `present`: `syscall/clock_gettime.rs` uses `BootTimeClock`; clock_settime is dispatched; privilege and suspend behavior remain unqualified | Monotonic stats timestamps, permitted/refused clock changes and macOS sleep/wake checks |
 
 ## B. Root filesystems, images, and storage
 
 | ID | Requirement | ctrs evidence | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-B01 | overlayfs mount with `lowerdir`, `upperdir`, and `workdir`, including more than one lower layer | `linux/container.rs:442-443` | `partial`: `fs_impls/overlayfs` handles mount policy, private xattrs and whiteouts; multiple lowers and image layer semantics need a paired run | Start an image with two layers and write to the upper |
-| CC-B02 | Whiteout form the upper can publish, char `0:0` or a private-xattr record | `linux/layers.rs:251`, `linux/copy.rs:357` | `present`: `overlayfs/fs/mount/capabilities.rs` probes both forms | Delete a lower-layer file in a container, then `docker cp` the result |
-| CC-B03 | `trusted.overlay.opaque` and pax xattrs in `user.`, `trusted.`, `security.`, `system.` namespaces on unpack | `linux/layers.rs:279-308` | `partial`: overlayfs has private xattr support; the full namespace set on ext4 and the symlink rule need a probe | `layers::tests::symlink_entry_xattrs_do_not_follow_the_link`, image fixtures |
-| CC-B04 | `lsetxattr` does not follow a symlink at the final component; `security.capability` applies only to the link | `docs/security.md:60-67` | `unverified` | The named ctrs regression test, run against Asterinas |
-| CC-B05 | `pivot_root(".", ".")` with the old root stacked and detached | `linux/container.rs:1097-1100` | `present`: `syscall/pivot_root.rs` is dispatched; exact stack semantics need a paired run | `docker run` with a minimal rootfs |
-| CC-B06 | Bind mounts with `MS_BIND`, `MS_REC`, `MS_REMOUNT`, `MS_RDONLY`, `MS_PRIVATE`, and `noexec`, `nosuid`, `nodev`, `noatime` | `linux/container.rs:934-991` | `unverified`: mount flags exist but the propagation and remount matrix was not probed | `docker run -v`, `:ro`, `--read-only`, `--privileged` |
-| CC-B07 | `proc`, `sysfs`, `devpts` with `newinstance`, `tmpfs` shm, `mqueue` and `cgroup2` mounted inside the container | `linux/container.rs:1304-1354` | `partial`: procfs, sysfs, tmpfs, devpts and cgroupfs exist; mqueue needs a check | Container startup with all default mounts |
+| CC-B01 | overlayfs lower/upper/work directories, multiple lower layers and writable copy-up | `linux/container.rs` overlay mount | `partial`: `fs_impls/overlayfs/fs/mount/options.rs` parses multiple lowers and mount code handles whiteouts/private xattrs; complete image semantics unqualified | Two-layer image with overwrite/delete/rename, opaque directories, hard links and copy-up; verify merged contents |
+| CC-B02 | OCI whiteout extraction uses char `0:0`; overlay must also create and consume its own upper whiteouts | `linux/layers.rs`, `linux/copy.rs` | `partial`: `overlayfs/fs/mount/capabilities.rs` probes char and private-xattr forms, but an internal alternative does not waive the agent's `mknod` requirement on the data filesystem | Extract an OCI deletion layer, inspect the char node and hidden file, then delete a lower file, commit/reload and `docker cp` the result |
+| CC-B03 | OCI pax xattrs in supported user/trusted/security/system namespaces and overlay opaque-directory metadata | `linux/layers.rs::pax_xattrs` and `set_pax_xattr` | `partial`: overlay private xattrs exist; ext4 rejects `system.*` and metadata-checksummed-image xattr editing at this pin | Read retained attributes and execute capability/ACL checks on regular files; successful unpack is insufficient because ctrs ignores lsetxattr errors |
+| CC-B04 | `lsetxattr` never follows the final symlink; unsupported symlink attributes may be refused without changing the target | `linux/layers.rs::symlink_entry_xattrs_do_not_follow_the_link` | `present` no-follow path handling in `syscall/setxattr.rs`; exact symlink/capability results remain unqualified | Victim target retains neither injected user attribute nor capability; regular file retains supported attributes; do not require capabilities on symlinks |
+| CC-B05 | `pivot_root(".", ".")` with the old root stacked and detached | `linux/container.rs` | `present`: `syscall/pivot_root.rs` is dispatched; exact stack semantics need a paired run | `docker run` with a minimal rootfs |
+| CC-B06 | Bind mounts with `MS_BIND`, `MS_REC`, `MS_REMOUNT`, `MS_RDONLY`, `MS_PRIVATE`, and `noexec`, `nosuid`, `nodev`, `noatime` | `linux/container.rs` | `unverified`: mount flags exist but the propagation and remount matrix was not probed | `docker run -v`, `:ro`, `--read-only`, `--privileged` |
+| CC-B07 | proc, sysfs, devpts/newinstance, tmpfs shm, mqueue and cgroup2 mounts, with their actual isolation semantics | `linux/container.rs` default mounts; `linux/mod.rs::mount_kernel_filesystems` | `partial`: procfs/sysfs/tmpfs/devpts/cgroupfs exist; mqueue filesystem and message-queue syscalls are absent | Default startup plus per-mount behavior; expose ignored/failed optional mounts rather than treating container startup as coverage |
 | CC-B08 | Device nodes through `mknod`/`mknodat`, including character devices and the container's `/dev` | `linux/sys.rs:mknod`, `linux/container.rs` | `unverified` | Device cgroup probe in `conformance/seccomp/run.sh` |
-| CC-B09 | Writable ext4 data disk holding layers, volumes and roots, with POSIX ACLs and security xattrs | `guest/kernel/ctrs.config:103-105`, `docs/architecture.md:35-39` | `partial`: ext4 mounts are read-only by default and writes use the separate `ext4_rw_experimental` kernel; roadmap LC-14–LC-25 remain open | Extend the `storage-ext4` profile to a ctrs image and volume workload |
-| CC-B10 | `FS_IOC_RESIZE` on the data disk root filesystem | `linux/mod.rs:398` | `unverified` | Disk growth followed by a write and remount |
-| CC-B11 | virtiofs client for read-write host bind mounts, including `FUSE_CREATE`, `FLUSH`, `RELEASE`, `GETATTR`, `FORGET` | `docs/security.md:118-130`, `guest/kernel/patches/0003-0011` | `partial`: `kernel/core/comps/virtio/src/device/filesystem` and `fs_impls/virtiofs` exist; the ctrs-specific FUSE behavior is not implemented | Bind a host directory, create, unlink, rename, and read back |
-| CC-B12 | Guest-visible change notification for host edits under a bind mount | `linux/fsnotify.rs:1-16`, `guest/kernel/patches/0006`, `0012-0016` | `absent`: no `FUSE_NOTIFY` path or `/proc/ctrs/fsnotify` in this fork | Edit a host file under a bind mount and observe inotify in the container |
-| CC-B13 | Bounded live virtiofs dentries with LRU pruning at 65,536 inodes | `docs/decisions.md:117`, `guest/kernel/patches/0017` | `absent` | `tests/fuse-inode-bound.sh`, `tests/watch-recovery.sh` |
-| CC-B14 | Negative dentry caching, skipped `FLUSH`, async `RELEASE`, directory attribute reuse, and `S_NOSEC` for new files | `guest/kernel/patches/0007-0011` | `unverified`: no paired source or runtime check was made for these five behaviors | Microbenchmarks in `docs/evidence/native-w12-w13-2026-11-18.md` |
-| CC-B15 | `statfs`, `fstat`, hard links, `splice`, and `du -x` semantics over layered storage | `linux/usage.rs:1-12`, `linux/copy.rs` | `unverified` | `docker system df`, `docker cp`, `du -x` on a volume |
-| CC-B16 | uid mapping so host files do not appear as guest root inside a container | `docs/security.md:134-135` | `present` depends on CC-A02 and CC-B03; needs a paired run | Bind a host file owned by the invoking user and read it as container root |
+| CC-B09 | Writable exact ctrs ext4 data template, `noinit_itable` mount option, xattrs/ACLs and recoverable layers/volumes/roots | `xtask/src/main.rs::disk`, `linux/mod.rs::data_dirs`, `docs/architecture.md` | `partial`: default mounts are read-only; separate `ext4_rw_experimental` writes remain behind open LC-14–LC-25 gates; system xattrs/ACLs and normal checksummed xattr edits are known gaps | Record template hash, e2fsprogs version, feature bits and geometry; qualified LC storage plus retained layer/volume contents, fsck and Linux readback on output clones |
+| CC-B10 | `BLKGETSIZE64`, conditional `EXT4_IOC_RESIZE_FS`, `syncfs` and post-growth geometry validation | `linux/mod.rs::grow_data_filesystem`; growth occurs only when device capacity exceeds filesystem size | `absent` online ext4 resize ioctl implementation; block-capacity behavior still needs a probe | Unchanged-size boot, larger-device growth, refusal of a shortened device, writes/remount after growth and independent geometry/fsck checks |
+| CC-B11 | Read-write VZ virtiofs shares: create/open/read/write/rename/unlink, flush/close, attributes, locking and mmap coherence | `crates/ctrs-vmm/src/apple.rs`; `guest/kernel/patches/0003-0011` are reference adaptations | `partial`: virtio filesystem device and client exist; actual VZ server behavior remains unqualified | Bind a host directory and check contents/permissions from both sides, including open files and failures; qualify semantics without prescribing Linux patch internals |
+| CC-B12 | Host edits reach guest contents and inotify through the unchanged agent endpoint `/proc/ctrs/fsnotify` | `linux/fsnotify.rs` opens this file and discards notifications after an open error; `tests/watch-recovery.sh` | `absent`: no endpoint; virtio filesystem config also explicitly lacks notification support | Host create/edit/delete/rename, negative-cache invalidation, watch retention and overflow/rescan recovery; generic FUSE_NOTIFY alone does not implement the agent endpoint |
+| CC-B13 | Bounded Mac helper FD/memory and guest live-object growth during large bind traversals, with correct reclamation | `tests/fuse-inode-bound.sh`, `tests/watch-recovery.sh`; Linux uses a 65,536-inode default and LRU pruning | `unverified` resource bound; matching the Linux constant or algorithm is not required | Preserve readback, held-open files and watches, bound host resources and demonstrate recovery; declare any adapter for Linux drop_caches without weakening assertions |
+| CC-B14 | Correct cache visibility, flush/close ordering and permission/capability invalidation; evaluate optimizations separately | `guest/kernel/patches/0007-0011`: negative caching, skipped FLUSH, async RELEASE, directory-attribute reuse and S_NOSEC | `unverified` behavioral equivalence; these five Linux mechanisms are reference optimizations, not mandatory Asterinas implementations | Paired correctness/close/fsync/coherence tests, then W12/W13 measurements; notification correctness precedes longer negative caching |
+| CC-B15 | `statfs`, `fstat`, hard links, `splice`, and `du -x` semantics over layered storage | `linux/usage.rs`, `linux/copy.rs` | `unverified` | `docker system df`, `docker cp`, `du -x` on a volume |
+| CC-B16 | Observed ownership, chown and access behavior across the Mac share, guest and container root/nonroot identities | `linux/container.rs` uses ordinary credential switching; the user-namespace mapping claim in ctrs `docs/security.md` is not supported by that source | `unverified`: user namespace support does not establish VZ host-share UID mapping | Read/write/chown as container root and explicit uid/gid, verify host ownership and permissions, and test denied access |
 
 ## C. Resource control and observability
 
 | ID | Requirement | ctrs evidence | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-C01 | `memory.max`, `memory.swap.max`, and `memory.current` | `linux/cgroup.rs:14-23,88-89` | `partial`: `cgroupfs/controller/memory.rs` exists; the attribute and enforcement matrix needs a paired run | `docker run --memory`, `docker stats` |
-| CC-C02 | `memory.stat` with `anon`, `shmem`, `kernel` or its components, and `inactive_file` | `linux/cgroup.rs:43-57,90` | `unverified` | `docker stats` memory accounting |
-| CC-C03 | `memory.events` with `oom_kill`, and a real OOM kill at the limit | `linux/cgroup.rs:61-63`, `conformance/failure.sh` | `unverified` | `docker run --memory 24m` on an allocating workload; expect exit 137 and `OOMKilled=true` |
-| CC-C04 | `cpu.max` and `cpu.weight` enforced in scheduling, not only stored | `linux/cgroup.rs:19-21` | `absent`: `controller/cpu.rs:232,290` says `cpu.weight` and `cpu.max` are accepted but not enforced | Two competing containers with fixed shares and quotas |
-| CC-C05 | `pids.max`, `pids.current`, and fork-time charging | `linux/cgroup.rs:22,94` | `partial`: `controller/pids.rs` charges at fork and documents where `pids.max` is not enforced per cgroup v2 | `docker run --pids-limit` with a fork bomb |
-| CC-C06 | `cgroup.freeze` and `cgroup.events` with a bounded wait | `linux/cgroup.rs:26-37` | `unverified` | `docker pause` and `docker unpause` under load |
-| CC-C07 | `cpu.stat` with `usage_usec`, `user_usec`, `system_usec`, and `io.stat` with `rbytes`, `wbytes` | `linux/cgroup.rs:84-125` | `unverified` | `docker stats` CPU and block I/O columns |
-| CC-C08 | `cgroup.procs` and nested cgroup directories for `docker top` | `linux/cgroup.rs:129-150` | `partial`: cgroup hierarchy exists; the file interface needs a probe | `docker top` with children in nested cgroups |
-| CC-C09 | `/proc/pressure/memory` PSI `full avg10` and `/proc/vmstat` `oom_kill` | `linux/cgroup.rs:65-79` | `unverified` | Guest memory-pressure signal in `docker info` paths |
-| CC-C10 | `/proc/stat` CPU ticks and `sysconf(_SC_NPROCESSORS_ONLN)` matching the guest vCPU count | `linux/cgroup.rs:96-102` | `unverified` | `docker info` and `docker stats` CPU totals |
-| CC-C11 | `--ulimit` through `setrlimit`/`prlimit64`, with `CAP_SYS_RESOURCE` for raising hard limits | `linux/hostopts.rs:244` | `unverified` | `docker run --ulimit nofile=...` |
-| CC-C12 | Namespaced sysctls under `/proc/sys` for net, IPC and UTS, and rejection in the host namespace | `linux/hostopts.rs:203-232` | `unverified`: net namespaces are absent, so the net sysctl case cannot pass before CC-A04 | `docker run --sysctl` and a rejected host-namespace write |
+| CC-C01 | Enforced `memory.max`, `memory.swap.max` and accurate `memory.current` | `linux/cgroup.rs::apply_limits` and `stats` | `absent` behavior: `cgroupfs/controller/memory.rs` only declares a few attributes; reads/writes return AttributeError; current/swap attributes are absent | Real charge/limit tests per container and ancestor, update-under-load and recovery; a written filename is not enforcement |
+| CC-C02 | `memory.stat` anon/shmem/kernel components and inactive_file accounting | `linux/cgroup.rs::held` and `stats` | `absent` attribute implementation: memory.stat is declared but reading it fails | Allocate/touch anonymous and shared/file memory; observe nonzero attributable counters and release; missing values must not count as zero usage |
+| CC-C03 | `memory.events` oom_kill and an actual cgroup-limit OOM kill | `linux/cgroup.rs::oom_killed`, `conformance/failure.sh` | `absent` memory-controller charging, limit and event behavior | Allocate beyond a disposable container limit; check correct victim, exit/OOMKilled, sibling survival and no leaked charges |
+| CC-C04 | `cpu.max` and `cpu.weight` enforced in scheduling, not only stored | `linux/cgroup.rs` | `absent`: `controller/cpu.rs` says `cpu.weight` and `cpu.max` are accepted but not enforced | Two competing containers with fixed shares and quotas |
+| CC-C05 | `pids.max`/current count threads as well as processes, with hierarchy and exit/failed-clone rollback | `linux/cgroup.rs`; Linux cgroup v2 PID controller counts TIDs | `partial`: `process/clone.rs` charges process creation but not its CLONE_THREAD branch; migration bypass in pids.rs is intentional Linux behavior | Bounded process and thread exhaustion, ancestor limit, concurrent exits and failed-creation rollback; no unbounded fork bomb |
+| CC-C06 | `cgroup.freeze` and cgroup.events reflect actual stopped/resumed execution within a bounded wait | `linux/cgroup.rs::freeze` | `absent` freezer behavior: `cgroupfs/systree_node.rs` reports zero freeze/frozen state and has no working freeze write path | Visible workload progress stops on pause, resumes on unpause, and lifecycle/error behavior matches Linux under load |
+| CC-C07 | CPU usage/user/system accounting and io.stat read/write bytes | `linux/cgroup.rs::stats` | `partial`: CPU counters are implemented and charged; no I/O controller or io.stat implementation exists | Known CPU and block-I/O workloads produce attributable counter changes; absent I/O fields are not zero work |
+| CC-C08 | `cgroup.procs` and nested cgroup directories for `docker top` | `linux/cgroup.rs` | `partial`: cgroup hierarchy exists; the file interface needs a probe | `docker top` with children in nested cgroups |
+| CC-C09 | Guest memory-pressure observability: `/proc/pressure/memory` full avg10 and `/proc/vmstat` oom_kill | `linux/cgroup.rs::memory_trouble` silently substitutes zero when unavailable | `absent` requested paths/fields: procfs has no pressure entry and vmstat exposes only paging/swap counters | Controlled memory pressure and OOM events produce signals; report lack of observability explicitly |
+| CC-C10 | `/proc/stat` CPU ticks and `sysconf(_SC_NPROCESSORS_ONLN)` matching the guest vCPU count | `linux/cgroup.rs` | `unverified` | `docker info` and `docker stats` CPU totals |
+| CC-C11 | `--ulimit` through `setrlimit`/`prlimit64`, with `CAP_SYS_RESOURCE` for raising hard limits | `linux/hostopts.rs` | `unverified` | `docker run --ulimit nofile=...` |
+| CC-C12 | Namespaced sysctls under `/proc/sys` for net, IPC and UTS, and rejection in the host namespace | `linux/hostopts.rs` | `unverified`: net namespaces are absent, so the net sysctl case cannot pass before CC-A04 | `docker run --sysctl` and a rejected host-namespace write |
 
 ## D. Security policy
 
 | ID | Requirement | ctrs evidence | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-D01 | `seccomp(SECCOMP_SET_MODE_FILTER)` with classic BPF and `SECCOMP_FILTER_FLAG_SPEC_ALLOW` | `linux/seccomp.rs:229`, `docs/security.md:69-103` | `present`: `security/seccomp` installs classic BPF filters and accepts `SPEC_ALLOW` | `conformance/seccomp/run.sh` |
-| CC-D02 | Filter inheritance across `fork`, `clone`, `clone3` and `execve`, and `TSYNC` where used | `docs/security.md:99-103` | `present`: inheritance and TSYNC are implemented in `security/seccomp`; the ctrs filter needs a paired run | `seccomp`, `seccomp_arch`, and `seccomp_policy` fixtures |
-| CC-D03 | Capability-conditional EPERM for keyrings, modules, kexec, clock, swap, quota, NUMA, new mounts and namespaces, `bpf`, `perf_event_open`, `userfaultfd`, and io_uring | `linux/seccomp.rs:91-145` | `partial`: the filter engine evaluates syscalls, but syscalls such as `bpf`, `userfaultfd` and io_uring are not dispatched, so deny rules for them have different observable behavior | Every row of `conformance/seccomp/run.sh` under default, unconfined and eight `--cap-add` modes |
-| CC-D04 | `clone3` returns ENOSYS without `CAP_SYS_ADMIN` so libc falls back to `clone`, and `clone` rejects `CLONE_NEW*` | `linux/seccomp.rs:208-217` | `unverified` | architecture and clone fixtures |
-| CC-D05 | `socket(AF_VSOCK, ...)` returns `EAFNOSUPPORT` for every container, including `--privileged` | `linux/seccomp.rs:171-182`, `docs/security.md:86-89` | `unverified`: vsock socket support exists in `net/socket/vsock`, but the filter interaction was not probed | `conformance/seccomp/run.sh` vsock rows |
-| CC-D06 | io_uring returns EPERM for every container even with `seccomp=unconfined` | `linux/seccomp.rs:184-195` | `unverified`: no io_uring syscalls found in the dispatch table | boundary-only filter fixtures |
-| CC-D07 | `no_new_privs` is set before the uid change; installation without it requires `CAP_SYS_ADMIN` | `linux/container.rs:1225`, `linux/seccomp.rs:222-224` | `unverified` | `seccomp_requires_nnp` fixture from BCTL-84 |
-| CC-D08 | Device cgroup: `BPF_PROG_LOAD` with `BPF_PROG_TYPE_CGROUP_DEVICE` and `BPF_CGROUP_DEVICE` attach on a cgroup fd | `linux/devices.rs:1-10,173-206` | `absent`: no `SYS_BPF` or `sys_bpf` implementation in this checkout | Load a device filter, then try `mknod` of a block device from a container |
-| CC-D09 | Fallback to dropping `CAP_MKNOD` when the device filter cannot attach | `linux/devices.rs:10-13,262-274` | `unverified` | Run with the filter refused and confirm the container cannot open a disk node |
-| CC-D10 | `--privileged` gives all capabilities, guest devices, writable `/sys` and writable cgroups, but never the host socket or vsock control channel | `docs/security.md:105-116`, `conformance/isolation.sh` | `unverified` | `conformance/isolation.sh`, default and privileged |
-| CC-D11 | Architecture field `AUDIT_ARCH_AARCH64` for guest binaries, including Rosetta-translated ones | `linux/seccomp.rs:10-15` | `unverified`: aarch64 dispatch exists, but the audit value and translated binaries were not probed | `conformance/seccomp/run.sh` on Apple silicon |
+| CC-D01 | `seccomp(SECCOMP_SET_MODE_FILTER)` with classic BPF and `SECCOMP_FILTER_FLAG_SPEC_ALLOW` | `linux/seccomp.rs`, `docs/security.md` | `present`: `security/seccomp` installs classic BPF filters and accepts `SPEC_ALLOW` | `conformance/seccomp/run.sh` |
+| CC-D02 | Filter inheritance across `fork`, `clone`, `clone3` and `execve`, and `TSYNC` where used | `docs/security.md` | `present`: inheritance and TSYNC are implemented in `security/seccomp`; the ctrs filter needs a paired run | `seccomp`, `seccomp_arch`, and `seccomp_policy` fixtures |
+| CC-D03 | Capability-dependent seccomp denials for the syscall classes emitted by ctrs | `linux/seccomp.rs`, `conformance/seccomp/run.sh` | `present` policy evaluation before syscall dispatch in `syscall/mod.rs`; absent bpf/io_uring handlers do not prevent a filter from returning EPERM | Exact denied errno/action plus separate allowed-effect probes for relaxed/unconfined cases; !=EPERM or ENOSYS is not proof an allowed operation works |
+| CC-D04 | `clone3` returns ENOSYS without `CAP_SYS_ADMIN` so libc falls back to `clone`, and `clone` rejects `CLONE_NEW*` | `linux/seccomp.rs` | `unverified` | architecture and clone fixtures |
+| CC-D05 | `socket(AF_VSOCK, ...)` returns `EAFNOSUPPORT` for every container, including `--privileged` | `linux/seccomp.rs`, `docs/security.md` | `unverified`: vsock socket support exists in `net/socket/vsock`, but the filter interaction was not probed | `conformance/seccomp/run.sh` vsock rows |
+| CC-D06 | io_uring syscalls return EPERM under ctrs boundary filters, including seccomp=unconfined | `linux/seccomp.rs` always-installed boundary filter | `unverified` ctrs policy result; filtering precedes dispatch, so missing io_uring implementation does not itself fail this denial | Boundary-only filter fixtures with exact errno; unfiltered availability is a distinct workload requirement |
+| CC-D07 | No-new-privileges before credential drop; filter installation otherwise needs appropriate CAP_SYS_ADMIN | `linux/container.rs`, `linux/seccomp.rs` | `present`: `security/seccomp/install.rs::check_install_permission` checks NNP or capability in the owning user namespace | Unprivileged refusal and authorized installation, plus fork/exec/credential-transition cases |
+| CC-D08 | Device cgroup: `BPF_PROG_LOAD` with `BPF_PROG_TYPE_CGROUP_DEVICE` and `BPF_CGROUP_DEVICE` attach on a cgroup fd | `linux/devices.rs` | `absent`: no `SYS_BPF` or `sys_bpf` implementation in this checkout | With the filter attached, verify default node creation is allowed but block-device read/write opens are denied for both existing and newly created nodes; verify allowed character devices and explicit rule exceptions on disposable devices |
+| CC-D09 | Behavior when device BPF attachment fails; CAP_MKNOD removal is not equivalent to denying existing device-node access | `linux/container.rs` clears CAP_MKNOD on failure; root overlay is not mounted nodev | `unverified` fallback confinement; do not award device-isolation parity for denied mknod alone | Check creation and opening of preexisting block/character nodes separately, including image/bind paths and --device/rules; failure blocks device-isolation qualification |
+| CC-D10 | `--privileged` gives all capabilities, guest devices, writable `/sys` and writable cgroups, but never the host socket or vsock control channel | `docs/security.md`, `conformance/isolation.sh` | `unverified` | `conformance/isolation.sh`, default and privileged |
+| CC-D11 | Native AArch64 seccomp audit value and translated-amd64 syscall/security behavior | `linux/seccomp.rs`; `linux/mod.rs::rosetta` | `present` native AUDIT_ARCH_AARCH64 in `security/seccomp/abi.rs`; Rosetta execution remains blocked/unqualified separately (CC-F13) | Native ARM64 policy fixtures first; translated musl/glibc exec, threads and denied operations only after the Rosetta gate |
 | CC-D12 | Truthful `Seccomp:` state in `/proc/<pid>/status` | `bctl/docs/roadmap.md` AS1 | `present`: `procfs/pid/task/status.rs` knows seccomp state; value parity needs a probe | `proc_status` fixture from BCTL-84 |
 
 ## E. Networking
 
 | ID | Requirement | ctrs evidence | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-E01 | rtnetlink `RTM_NEWLINK` for bridges named `ctrs*`, veth pairs, link up, and link deletion | `linux/netlink.rs:create_bridge`, `create_veth`, `set_up`, `delete_link`; `docs/firewall.md:28-30` | `partial`: `net/socket/netlink/route/kernel/link.rs` has link handling; bridge and veth device types need a paired run | `docker network create`, two containers on one network |
-| CC-E02 | rtnetlink address and route messages for IPv4 and IPv6, default routes, and `fib daddr type local` | `linux/netlink.rs:add_address`, `add_default_route`, `set_route`; `docs/firewall.md:141-165` | `partial`: route netlink exists; local-address enumeration and FIB behavior need a probe | `docker network create --subnet`, IPv6 network |
+| CC-E01 | rtnetlink bridge/veth creation, link up/down and deletion | `linux/netlink.rs::create_bridge`, `create_veth`, `set_up`, `delete_link` | `partial` existing-link control only: `net/socket/netlink/route/kernel/link.rs` returns EOPNOTSUPP for link creation/replacement; bridge/veth creation absent | Create/delete a user network and veth pair; verify real connectivity, namespace movement and cleanup |
+| CC-E02 | rtnetlink address and route messages for IPv4 and IPv6, default routes, and `fib daddr type local` | `linux/netlink.rs:add_address`, `add_default_route`, `set_route`; `docs/firewall.md` | `partial`: route netlink exists; local-address enumeration and FIB behavior need a probe | `docker network create --subnet`, IPv6 network |
 | CC-E03 | Moving a veth peer into a container netns by index and fd | `linux/netlink.rs:in_netns`, `linux/net.rs:attach` | `blocked by CC-A04` | `docker run` with a user-defined network |
-| CC-E04 | `NETLINK_NETFILTER` with `NFNL_SUBSYS_NFTABLES`, atomic batch replacement of the whole `ctrs` table | `linux/netlink.rs:install_nat_from`, `docs/firewall.md:32-47` | `absent`: no `NETLINK_NETFILTER`, `NFNL_SUBSYS_NFTABLES` or `NFT_MSG_*` in this checkout | Apply and remove a ctrs table; a refused message must leave the old table intact |
-| CC-E05 | NAT chains and expressions: `masquerade`, `fully-random`, `dnat`, `redirect`, `fib`, `ct state`, `ct status`, `meta iif`, `oifname`, and verdicts | `docs/firewall.md:112-181`, `crates/ctrs-init/src/linux/firewall.rs` | `absent` | Every row in `docs/firewall.md` that ctrs installs, compared against a Linux reference |
-| CC-E06 | Filter isolation chain: established and related accepted, DNAT accepted, same-bridge accepted, everything else into ctrs dropped | `docs/firewall.md:81-93,174-181` | `absent` | Cross-network and same-network connectivity matrix |
-| CC-E07 | `localnet_guard` and `host_relay_guard` so containers cannot reach host loopback or the relay port unauthenticated | `docs/firewall.md:22-25,88-93` | `absent` | `conformance/isolation.sh` and port 1026 probe |
-| CC-E08 | IPv6 NAT66 table, per-network masquerade, and IPv6 forwarding sysctls restored on removal | `linux/netlink.rs:install_nat6`, `linux/net.rs:556-590`, `docs/firewall.md:97-104` | `absent`: netfilter is absent; IPv6 forwarding under a real netns also depends on CC-A04 | `tests/ipv6-conformance.sh` |
-| CC-E09 | Userspace DHCP client on UDP port 68 with broadcast to 67 for the NAT uplink | `linux/net.rs:237-356` | `unverified`: UDP sockets exist; broadcast and port binding need a probe | Boot and obtain an uplink address from the VZ NAT |
-| CC-E10 | Embedded DNS on `127.0.0.11:53` and bridge gateways, A and AAAA answers, and relay to the daemon over vsock | `linux/dns.rs:1-14` | `unverified`: DNS is userspace in ctrs, so only socket and netns semantics are kernel work | `docker run` with `--dns`, container name lookup, AAAA lookup |
-| CC-E11 | Published-port relay: vsock stream on port 1025 carrying `ip[4] port[2]`, TCP and framed UDP, bounded non-blocking buffers | `linux/relay.rs:1-16` | `unverified`: vsock streams exist; the relay needs a paired run | `docker run -p` TCP and UDP, throughput and cleanup |
-| CC-E12 | Host relay on port 1026 with a token, and reserved address `198.19.248.254` redirect | `docs/firewall.md:106-108`, `linux/host_forward.rs` | `absent`: the redirect rule needs netfilter | `host.docker.internal` request from a container |
-| CC-E13 | Port-clash refusal on the host side and listener enumeration through socket diagnostics | `docs/development.md:126-136`, `linux/net.rs:735` | `unverified`: sock_diag exists for some families; the needed TCP and UDP rows need a probe | Publish a held port, then `docker ps` with a published port |
-| CC-E14 | `--network host` and `--network none` container modes | `tests/e2e.sh:381` | `blocked by CC-A04` | `tests/e2e.sh` network rows |
-| CC-E15 | `--link` aliases and `/etc/hosts` entries per container | `tests/e2e.sh:437-440` | `blocked by CC-A04` | `tests/e2e.sh` link rows |
-| CC-E16 | Conntrack state required by the forward chain, including `ct status dnat` | `docs/firewall.md:81-93` | `absent` | Forward-chain matrix in E06 |
+| CC-E04 | `NETLINK_NETFILTER` with `NFNL_SUBSYS_NFTABLES`, atomic batch replacement of the whole `ctrs` table | `linux/netlink.rs:install_nat_from`, `docs/firewall.md` | `absent`: no `NETLINK_NETFILTER`, `NFNL_SUBSYS_NFTABLES` or `NFT_MSG_*` in this checkout | Apply and remove a ctrs table; a refused message must leave the old table intact |
+| CC-E05 | NAT chains and expressions: `masquerade`, `fully-random`, `dnat`, `redirect`, `fib`, `ct state`, `ct status`, `meta iif`, `oifname`, and verdicts | `docs/firewall.md`, `crates/ctrs-init/src/linux/firewall.rs` | `absent` | Every row in `docs/firewall.md` that ctrs installs, compared against a Linux reference |
+| CC-E06 | Filter isolation chain: established and related accepted, DNAT accepted, same-bridge accepted, everything else into ctrs dropped | `docs/firewall.md` | `absent` | Cross-network and same-network connectivity matrix |
+| CC-E07 | `localnet_guard` and `host_relay_guard` so containers cannot reach host loopback or the relay port unauthenticated | `docs/firewall.md` | `absent` | `conformance/isolation.sh` and port 1026 probe |
+| CC-E08 | IPv6 NAT66 table, per-network masquerade, and IPv6 forwarding sysctls restored on removal | `linux/netlink.rs:install_nat6`, `linux/net.rs`, `docs/firewall.md` | `absent`: netfilter is absent; IPv6 forwarding under a real netns also depends on CC-A04 | `tests/ipv6-conformance.sh` |
+| CC-E09 | Userspace DHCP client on UDP port 68 with broadcast to 67 for the NAT uplink | `linux/net.rs` | `unverified`: UDP sockets exist; broadcast and port binding need a probe | Boot and obtain an uplink address from the VZ NAT |
+| CC-E10 | Embedded DNS on `127.0.0.11:53` and bridge gateways, A and AAAA answers, and relay to the daemon over vsock | `linux/dns.rs` | `unverified`: DNS is userspace in ctrs, so only socket and netns semantics are kernel work | `docker run` with `--dns`, container name lookup, AAAA lookup |
+| CC-E11 | Published-port relay: vsock stream on port 1025 carrying `ip[4] port[2]`, TCP and framed UDP, bounded non-blocking buffers | `linux/relay.rs` | `unverified`: vsock streams exist; the relay needs a paired run | `docker run -p` TCP and UDP, throughput and cleanup |
+| CC-E12 | Host relay on port 1026 with a token, and reserved address `198.19.248.254` redirect | `docs/firewall.md`, `linux/host_forward.rs` | `absent`: the redirect rule needs netfilter | `host.docker.internal` request from a container |
+| CC-E13 | Port-clash refusal on the host side and listener enumeration through socket diagnostics | `docs/development.md`, `linux/net.rs` | `unverified`: sock_diag exists for some families; the needed TCP and UDP rows need a probe | Publish a held port, then `docker ps` with a published port |
+| CC-E14 | `--network host` and `--network none` container modes | `linux/container.rs`, `tests/e2e.sh` | `unverified` for host mode, which skips `CLONE_NEWNET`; none mode is `blocked` by CC-A04's network-namespace gap | Verify host mode shares the intended namespace and none has an isolated loopback-only network |
+| CC-E15 | `--link` aliases and `/etc/hosts` entries per container | `tests/e2e.sh` | `blocked by CC-A04` | `tests/e2e.sh` link rows |
+| CC-E16 | Conntrack state required by the forward chain, including `ct status dnat` | `docs/firewall.md` | `absent` | Forward-chain matrix in E06 |
 
 ## F. Host link, devices, and boot
 
 | ID | Requirement | ctrs evidence | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-F01 | vsock stream sockets between guest CID and host CID 2, connect, listen, accept, and non-blocking I/O | `linux/transport.rs:1-16`, `crates/ctrs-proto` | `present`: `kernel/core/src/net/socket/vsock` has stream connect, listen and accept states | Boot and exchange `Hello`, `Ping` and `LayerFetch` frames |
-| CC-F02 | 64 KiB vsock receive buffers for bulk streams | `guest/kernel/patches/0005` | `unverified`: buffer sizing is not in the source inventory | `docker cp` of a large file, published-port throughput |
-| CC-F03 | virtio-blk data disk, virtio-net uplink, virtio-console, virtio-rng, and balloon with page reporting | `guest/kernel/ctrs.config:78-87`, `docs/architecture.md:35-39` | `present`: device drivers exist under `kernel/core/comps/virtio/src/device`; VZ device enumeration needs a probe | Boot under the intended VMM and mount the data disk |
-| CC-F04 | 64 KiB coalesced TCP packets from the VZ NAT forwarded into containers without segmentation loss | `guest/kernel/patches/0002` | `unverified` | `docker run -p` with a large transfer |
+| CC-F01 | vsock stream sockets between guest CID and host CID 2, connect, listen, accept, and non-blocking I/O | `linux/transport.rs`, `linux/agent.rs`, `crates/ctrs-proto` | `present`: `kernel/core/src/net/socket/vsock` has stream connect, listen and accept states | Exchange `Hello`/`Ping`, exercise partial I/O and stream a layer through `LayerBegin`; `LayerFetch` success additionally requires a readable host-store blob on virtiofs, with failed-fetch fallback tested separately |
+| CC-F02 | Correct bounded bulk vsock streams, backpressure, half-close and teardown | `guest/kernel/patches/0005` adjusts receive buffer size; host `apple.rs::tune_vsock_fd` requests larger socket buffers | `unverified`; exact 64 KiB receive sizing is a Linux optimization, not a guest ABI requirement | Large copy/port transfer with byte verification, stalled peer, reconnect and bounded memory; measure throughput separately |
+| CC-F03 | VZ block, network, console and entropy devices with actual discovery, interrupts and data paths | `crates/ctrs-vmm/src/apple.rs`, `guest/kernel/ctrs.config` | `partial`: these class drivers exist; ARM PCI configuration access is absent while virtio-MMIO exists; VZ topology is unqualified | Capture actual VZ device topology and negotiated transport/features; exercise each required device rather than inferring support from module names |
+| CC-F04 | Correct large TCP transfers and offload negotiation through VZ NAT and container forwarding | `guest/kernel/patches/0002` addresses Linux 64 KiB coalesced-packet forwarding | `unverified`; equivalent correct segmentation/negotiation is required, not the identical Linux patch | Ingress/egress large transfers with checksums, loss/retry counters and simultaneous container flows |
 | CC-F05 | virtio-pci reset polling that completes under VZ timing | `guest/kernel/patches/0001` | `unverified` | Cold boot and repeated VM restart |
-| CC-F06 | Guest console on `hvc0` captured by the daemon on unexpected VM death | `docs/security.md:183-186` | `unverified`: virtio-console exists; the console device name and ownership need a probe | `conformance/failure.sh` VM-death case |
-| CC-F07 | Boots under Virtualization.framework on Apple silicon with an uncompressed initramfs and an ext4 `data.img` | `docs/architecture.md:35`, `xtask/src/main.rs` | `unverified` and a named blocker: the fork has an aarch64 OSDK scheme, but no Apple hypervisor boot is recorded. BCTL-84 says libkrun x86 has neither ACPI nor a supported initramfs, and Apple-Hypervisor viability is unproven | One recorded boot under VZ on this host class |
-| CC-F08 | Ubuntu or Alpine musl userspace in the initramfs and in images, including glibc and musl dynamic loaders | `conformance/fixtures`, `tests/e2e.sh` | `unverified` | Boot with the ctrs initramfs, then run `alpine:3.22` and a glibc image |
+| CC-F06 | Guest console on `hvc0` captured by the daemon on unexpected VM death | `docs/security.md` | `unverified`: virtio-console exists; the console device name and ownership need a probe | `conformance/failure.sh` VM-death case |
+| CC-F07 | AArch64 Linux Image/initramfs boot contract under the unchanged ctrs VZ loader and configured devices | `crates/ctrs-vmm/src/apple.rs`, `crates/ctrs/src/guest.rs::vm_config` | `unverified` VZ boot: ARM startup assumes a fixed DRAM base/load address and EL1, uses FDT, and lacks ARM PCI; historical x86 libkrun ACPI observations do not decide this platform | Early recorded VZ boot with probe PID1, DTB/device manifest, initramfs/command line, console, vsock and clean stop; keep agent acceptance separate |
+| CC-F08 | Static musl agent in custom newc initramfs; native ARM64 musl and glibc loaders/libraries in later OCI workloads | `xtask/src/main.rs::guest` packs /init, dev/proc/sys/run/tmp/etc and /dev/console; no distro userspace is in that initramfs | `unverified` exact ctrs image; ELF/shebang loaders exist, but arbitrary dynamic workloads are not qualified | Boot exact ctrs-init bytes, then pinned musl/glibc images with loader, threads, signals, TLS and application behavior checked |
 | CC-F09 | `ctrs-proto` version negotiation and bounded frames remain unchanged | `crates/ctrs-proto` | `unverified`: this is an agent build input, not a kernel ABI | `ctrs-proto::tests::round_trip` and a booted handshake |
-| CC-F10 | Data disk and image records survive VM restart and daemon SIGKILL | `docs/security.md:156-169`, `conformance/failure.sh` | `absent` until CC-B09 and the LC durability gates pass | SIGKILL at rest, mid-run, and after a committed layer |
+| CC-F10 | Layer/volume/container records survive the declared restart and crash model | `docs/security.md`, `conformance/failure.sh`; `apple.rs` uses Cached+Fsync | `blocked` by qualified ext4 writes/recovery and the LC durability gates; restart alone does not prove host-power-loss durability | Disposable clones, retained file/namespace/xattr data, crash boundaries, offline fsck and independent Linux readback; preserve the host synchronization mode |
+| CC-F11 | Actual configured ARM64 vCPUs, inter-CPU interrupts and SMP execution | `guest.rs::vm_config` defaults to two CPUs; ctrs stats uses online CPU count | `absent` ARM SMP: `ostd/src/arch/arm/boot/smp.rs` returns one CPU and AP bringup is unimplemented; ARM IPI sending is also unimplemented | One-CPU boot remains a diagnostic; qualify at least two CPUs with concurrent workloads, TLB/futex/signal behavior and correct counters |
+| CC-F12 | Virtio balloon memory targets and page reporting/reclamation used by ctrs | `apple.rs::set_memory_target`, `crates/ctrs/src/daemon/vmcpu.rs`, guest config | `absent`: balloon device IDs exist but no balloon/page-reporting driver is registered in `kernel/core/comps/virtio` | Reduce/raise target, verify host physical-footprint recovery and successful next-use without lost guest data; presence of a device ID is not support |
+| CC-F13 | Rosetta virtiofs share, binfmt_misc registration with CF flags and translated amd64 workloads | `linux/mod.rs::rosetta`, `apple.rs` Rosetta share | `absent` binfmt_misc; program loader handles ELF/shebang only; Rosetta behavior otherwise unverified | Explicit translated-amd64 gate: interpreter remains usable after pivot_root, musl/glibc executables and threads work, seccomp holds; native ARM64 success does not close it |
+| CC-F14 | Native AArch64 legacy clone argument order, TLS, child-TID writes/clear and futex wake | musl/glibc pthread workloads, even though ctrs-init itself is single-threaded | `partial`, static defect candidate: ARM passes raw x0..x5 through generic dispatch into the x86-ordered sys_clone signature | Paired raw-clone and pthread_create/join tests with distinct TLS/TID addresses; retain the reproducer before claiming a runtime defect |
 
 ## G. Workload-facing Linux ABI
 
-ctrs does not run only its agent. Any OCI image can run arbitrary programs.
-`tests/kernel-features.sh:22-99` is the closest existing inventory of that
-surface; `tests/e2e.sh:793-801` requires every line to report `ok`. The groups
-below are copied from that script and are part of the workload gate, not
-requirements of `ctrs-init` itself.
+The workload boundary is wider than ctrs-init's own calls.
+The pinned `tests/kernel-features.sh` is an extended kernel-feature inventory,
+and `tests/e2e.sh` currently requires its selected lines to report `ok`.
+Keep these rows visible; a native ARM64 core milestone may precede this breadth,
+but it must not be advertised as complete parity with that suite.
+“No Kubernetes surface” in ctrs does not make every networking feature below irrelevant to OCI workloads.
+Freeze applicability and report missing features instead of deleting rows after a failure.
+
+The initial product workload gate also needs the current ctrs D1–D3 contracts (CC-G11),
+which are not covered by this networking-heavy script.
+For CC-F14, the [musl AArch64 clone source](https://git.musl-libc.org/cgit/musl/tree/src/thread/aarch64/clone.s)
+documents the order `flags, stack, parent_tid, tls, child_tid`.
+This is source evidence for a focused probe, not a claimed executed failure.
 
 | ID | Group | Required surface | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-G01 | nft expressions | `reject`, `queue`, `ct label`, `socket transparent`, `tproxy`, `log group`, `limit`, `quota`, `connlimit`, `numgen`, `hash`, `synproxy`, `osf`, `dup`, `xfrm` | `absent` | `tests/kernel-features.sh:23-38` |
-| CC-G02 | nft families | `netdev` ingress, `arp`, `bridge`, `inet` flowtable | `absent` | `tests/kernel-features.sh:39-47` |
-| CC-G03 | iptables-nft | `NFQUEUE`, `NFLOG`, `recent`, `hashlimit`, `connlimit`, `string`, `u32`, `state`, `time`, `length`, `mac`, `TPROXY`, `TCPMSS`, `CT --notrack`, `ip6tables -t raw` | `absent` | `tests/kernel-features.sh:49-65` |
-| CC-G04 | ebtables, ipset, IPVS | `ebtables -L`, `hash:net,net`, `list:set`, IPVS scheduler | `absent` | `tests/kernel-features.sh:66-73` |
-| CC-G05 | tc | `netem`, `clsact`, `flower` with `action drop` | `absent` | `tests/kernel-features.sh:74-78` |
-| CC-G06 | socket diagnostics | `ss -tan`, `ss -K` | `partial`: some sock_diag families exist; `ss -K` needs a probe | `tests/kernel-features.sh:80-82` |
-| CC-G07 | link types | macvlan, ipvlan, VLAN, WireGuard, VRF, bond, Geneve, GRE, IPIP, IP6TNL, IFB | `absent` for these types in the source check | `tests/kernel-features.sh:84-98` |
-| CC-G08 | IPsec | `ip xfrm state add` with ESP and HMAC-SHA256 | `absent` | `tests/kernel-features.sh:99` |
+| CC-G01 | nft expressions | `reject`, `queue`, `ct label`, `socket transparent`, `tproxy`, `log group`, `limit`, `quota`, `connlimit`, `numgen`, `hash`, `synproxy`, `osf`, `dup`, `xfrm` | `absent` | `tests/kernel-features.sh` |
+| CC-G02 | nft families | `netdev` ingress, `arp`, `bridge`, `inet` flowtable | `absent` | `tests/kernel-features.sh` |
+| CC-G03 | iptables-nft | `NFQUEUE`, `NFLOG`, `recent`, `hashlimit`, `connlimit`, `string`, `u32`, `state`, `time`, `length`, `mac`, `TPROXY`, `TCPMSS`, `CT --notrack`, `ip6tables -t raw` | `absent` | `tests/kernel-features.sh` |
+| CC-G04 | ebtables, ipset, IPVS | `ebtables -L`, `hash:net,net`, `list:set`, IPVS scheduler | `absent` | `tests/kernel-features.sh` |
+| CC-G05 | tc | `netem`, `clsact`, `flower` with `action drop` | `absent` | `tests/kernel-features.sh` |
+| CC-G06 | socket diagnostics | `ss -tan`, `ss -K` | `partial`: some sock_diag families exist; `ss -K` needs a probe | `tests/kernel-features.sh` |
+| CC-G07 | link types | macvlan, ipvlan, VLAN, WireGuard, VRF, bond, Geneve, GRE, IPIP, IP6TNL, IFB | `absent` for these types in the source check | `tests/kernel-features.sh` |
+| CC-G08 | IPsec | `ip xfrm state add` with ESP and HMAC-SHA256 | `absent` | `tests/kernel-features.sh` |
 | CC-G09 | OCI image workload | Static and dynamic musl binaries, shells, coreutils, package managers, postgres, nginx, node, and BuildKit builds | `unverified` beyond BCTL-84's 43-check probe, which was written for a browser appliance | `tests/e2e.sh`, `conformance/smoke.sh`, `bench/native/pyramid.py` |
-| CC-G10 | Long-lived services | SQLite build, nginx, dnsmasq, curl with TLS, chrony under SMP and churn | `planned` in the LC campaign as profile `services`; not yet qualified | `run.py run --profile services --candidate asterinas` |
+| CC-G10 | Long-lived services | SQLite build, nginx, dnsmasq, curl with TLS and chrony under SMP/churn | `unverified`; LC services profile is planned, not evidence of passing ctrs workloads | Qualified service cases through the one harness, then normal container lifecycle and recovery |
+| CC-G11 | Docker client and developer workflows | Stock Docker CLI, Compose lifecycle/health/recreate/scale/watch, default Docker-driver and docker-container buildx separately, load/push/export/cache/secrets/SSH/cancel/restart; image contents/tags/platforms/metadata | `unverified` on Asterinas; current ctrs D1–D3 also have product gaps that a kernel swap cannot repair | Same frozen fixtures on ctrs/Linux and ctrs/Asterinas, plus Docker Engine reference on qualified Linux; relevant Testcontainers/Dev Containers cases stay owned by ctrs |
+| CC-G12 | Runtime resource and host lifecycle behavior | Concurrent services/builds, guest/daemon death, Mac sleep/wake, restart, logs/events, volume export/restore and cleanup | `unverified`; one boot or one container is insufficient | Normal-use replacement trial and bounded reliability/growth run on actual VZ; preserve failed operations and declared crash boundaries |
 
 ## H. Build and distribution contract
 
 | ID | Requirement | ctrs evidence | Asterinas at pin | Proof |
 | --- | --- | --- | --- | --- |
-| CC-H01 | Linux guest ABI reports a version that images accept; ctrs currently builds 6.18.58 | `docs/architecture.md:35`, `guest/kernel/build.sh` | Asterinas reports `Linux 5.13.0` in BCTL-84 | Probe image tooling that branches on `uname -r` |
-| CC-H02 | Seventeen ctrs-specific guest kernel patches, including `/proc/ctrs/fsnotify` and five FUSE behavior patches | `guest/kernel/patches/` | `absent`: none of the ctrs patches is in this fork | Compare the named proc file and FUSE traces against Linux |
-| CC-H03 | Guest kernel config includes namespaces, cgroup v2, seccomp, BPF syscall, overlayfs, ext4, virtiofs, nftables and veth | `guest/kernel/ctrs.config:42-47,103-115,120-137,146-169` | `partial`: most subsystems exist; `CONFIG_BPF_SYSCALL`, netfilter and the VZ-specific FUSE behavior do not | Per-row probes above, not a config-file diff |
-| CC-H04 | No change to ctrs's on-disk formats or host↔guest wire protocol | `AGENTS.md:28-30` in ctrs | No kernel work may change them | `vm.json` and `ctrs-proto` tests, then a restart with the same data root |
-| CC-H05 | Root daemon plus a single shared guest kernel remains the threat model; asterinas does not add multi-tenant claims | `docs/security.md:188-206` | Same constraint | `conformance/isolation.sh` |
+| CC-H01 | Linux guest ABI reports a version that images accept; ctrs currently builds 6.18.58 | `docs/architecture.md`, `guest/kernel/build.sh` | Asterinas reports `Linux 5.13.0` in BCTL-84 | Probe image tooling that branches on `uname -r` |
+| CC-H02 | Observable contracts and measured effects associated with the ctrs Linux patch set | `guest/kernel/patches/` contains seventeen reference patches at the audited ctrs pin | `unverified` as a set; /proc/ctrs/fsnotify is a direct dependency, while buffer sizes/cache/release algorithms are implementation choices | Map each patch to required behavior, platform workaround or optional optimization; compare effects instead of demanding a literal patch port |
+| CC-H03 | Required namespace/cgroup/security/storage/network/device behavior | `guest/kernel/ctrs.config` and emitted operations from ctrs-init | `partial`: namespace/seccomp/VFS code exists; enforced memory/CPU limits, freezer, device BPF, network namespaces/netfilter/bridge/veth and balloon remain gaps | Per-row behavioral proofs, never config symbols or source-file presence as qualification |
+| CC-H04 | Preserve ctrs wire and record formats while selecting isolated guest assets/state | `AGENTS.md` stable contracts; `config.rs` CTRS_GUEST_DIR; CTRS_DATA_DIR/STATE_DIR/SOCKET | `unverified` end-to-end; a common format does not make experimental disk writes safe | Protocol/record round trips, candidate restart and clone-based interoperability; rollback uses retained Linux assets/state, never the live user disk |
+| CC-H05 | One shared guest for many containers on macOS; login-user host daemon and root guest agent; no new multi-tenant claims | `docs/security.md` threat-model table and `crates/ctrs-vmm/src/apple.rs`; Linux separately uses a root host agent | Same intended boundary; generic root-daemon wording is inaccurate for normal macOS use | Guest/container/host isolation and host file/socket permissions under default and privileged modes |
 
-## First probe to run
+## First evidence to collect
 
-The fastest discriminator is CC-A04 plus CC-E04. If a container cannot get a
-network namespace of its own and the agent cannot install a whole nftables
-table, no amount of filesystem work makes `ctrs-init` usable. Run the existing
-BCTL-84 probe harness once to refresh the compatibility table, then add a small
-fixture that opens `NETLINK_NETFILTER` and one that calls `clone3` with
-`CLONE_NEWNET`; both should fail on Asterinas today and pass on the Linux
-reference. That gives the campaign a concrete first row and a reproducible
-baseline before any kernel change is proposed.
+Do two bounded investigations in parallel after execution is opened:
+
+1. **Platform admission on Apple silicon.**
+   Use the existing ctrs asset override and isolated roots to try the intended VZ image/initramfs contract.
+   A small diagnostic PID1 may establish console, DTB/devices, vsock, block reads and shutdown;
+   it does not qualify unmodified ctrs-init.
+   Record fixed-load/EL assumptions, actual virtio transport and the ARM SMP gap.
+   Test native ARM64 clone/TLS behavior early.
+2. **Kernel discriminators through the existing qualification harness.**
+   Add paired fixtures for network namespace isolation, atomic clone3 cgroup placement,
+   memory-limit/freezer enforcement and a transactional nf_tables operation with rollback.
+   Freeze architecture, machine devices, expected effects and artifact hashes.
+   Linux must provide a valid reference; record the candidate's actual result, including a reviewed unexpected pass.
+
+Reuse BCTL-84's fixture sources and historical failure witnesses where useful.
+Do not make its old shell runner a current acceptance gate:
+it uses separate remote build/boot steps and gathers Reactor results from historical run directories,
+rather than binding one current candidate/reference pair to this campaign's lock.
+No `ctrs-*` qualification profiles exist at the audited pin;
+the roadmap commands name deliverables to implement and validate, not commands already known to run.
+The ARM QEMU script also needs an explicit device manifest:
+its current ARM branch returns before the shared VSOCK/VIRTIOFS additions.
+Neither x86 QEMU nor ARM QEMU substitutes for the VZ gate.
+
+## Comparison and reporting
+
+For kernel attribution, hold the signed ctrs host, per-architecture initramfs/agent,
+OCI digests, VZ devices, CPU/memory budgets, cloned seed data and Cached+Fsync policy fixed.
+The baseline is ctrs's patched Linux guest, not an unrelated upstream kernel or VMM.
+Use QEMU/TCG for semantic diagnosis only; macOS performance requires paired VZ runs on the same Mac.
+Reuse ctrs's benchmark accounting after correctness, with full host/VM/helper costs and output checks.
+A different guest kernel does not by itself establish faster builds or host bind I/O.
+
+Report separately: source coverage, executed kernel parity, native ARM64 product workflows,
+extended kernel-feature breadth, translated amd64, persistence/recovery and performance.
+Keep unsupported and needs-environment cells visible.
+Refresh this source inventory and the qualification input lock before new runtime receipts;
+historical receipts retain their original pins and scope.
