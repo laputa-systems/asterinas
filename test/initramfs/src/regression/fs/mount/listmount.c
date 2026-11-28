@@ -109,7 +109,8 @@ FN_TEST(listmount_rejects_unmounted_parent)
 {
 	uint64_t child_uid = TEST_RES(mount_unique_id(LM_CHILD), _ret != 0);
 	TEST_SUCC(chdir(LM_CHILD));
-	TEST_SUCC(umount(LM_CHILD));
+	TEST_ERRNO(umount(LM_CHILD), EBUSY);
+	TEST_SUCC(umount2(LM_CHILD, MNT_DETACH));
 
 	struct mnt_id_req req = {
 		.size = MNT_ID_REQ_SIZE_VER0,
