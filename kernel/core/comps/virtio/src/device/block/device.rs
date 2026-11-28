@@ -136,7 +136,7 @@ impl BlockDevice {
 
     /// The cache mode negotiated with the device.
     pub fn cache_mode(&self) -> &'static str {
-        if self.device.write_cache {
+        if self.device.write_cache_enabled() {
             "write back"
         } else {
             "write through"
@@ -236,7 +236,6 @@ struct DeviceInner {
     config_manager: ConfigManager<VirtioBlockConfig>,
     features: BlockFeatures,
     serial: String,
-    write_cache: bool,
     queue: SpinLock<VirtQueue>,
     transport: SpinLock<DeviceTransport>,
     block_requests: Arc<DmaStream>,
@@ -308,7 +307,6 @@ impl DeviceInner {
         let block_responses =
             Arc::new(DmaStream::alloc(1, false).map_err(VirtioDeviceError::ResourceAlloc)?);
         let serial = read_device_serial(&mut queue, &block_requests, &block_responses);
-        let write_cache = config_manager.writeback() != 0;
         const {
             assert!(Self::QUEUE_SIZE as usize * REQ_SIZE <= PAGE_SIZE);
             assert!(Self::QUEUE_SIZE as usize * RESP_SIZE <= PAGE_SIZE);
@@ -318,7 +316,6 @@ impl DeviceInner {
             config_manager,
             features,
             serial,
-            write_cache,
             queue: SpinLock::new(queue),
             transport: SpinLock::new(device_transport),
             block_requests,
@@ -400,6 +397,14 @@ impl DeviceInner {
 
     fn handle_config_change(&self) {
         info!("block device config space change");
+    }
+
+    fn write_cache_enabled(&self) -> bool {
+        if self.features.contains(BlockFeatures::CONFIG_WCE) {
+            self.config_manager.writeback() != 0
+        } else {
+            self.features.contains(BlockFeatures::FLUSH)
+        }
     }
 
     fn wait_for_descriptors(&self, needed: usize) -> SpinLockGuard<'_, VirtQueue, LocalIrqDisabled> {
@@ -513,8 +518,7 @@ impl DeviceInner {
         self.publish_request(&mut queue, token, id, bio_request);
     }
 
-    /// Flushes any cached data from the guest to the persistent storage on the host.
-    /// This will be ignored if the device doesn't support the `VIRTIO_BLK_F_FLUSH` feature.
+    /// Flushes writes whose virtio requests preceded this flush.
     fn flush(&self, bio_request: BioRequest) {
         if !self.features.contains(BlockFeatures::FLUSH) {
             bio_request.complete(BioStatus::Complete);
@@ -527,7 +531,7 @@ impl DeviceInner {
             let req = BlockReq {
                 type_: ReqType::Flush as _,
                 reserved: 0,
-                sector: bio_request.sid_range().start.to_raw(),
+                sector: 0,
             };
             req_slice.write_val(0, &req).unwrap();
             req_slice.sync_to_device().unwrap();
@@ -542,7 +546,13 @@ impl DeviceInner {
             resp_slice
         };
 
-        let mut queue = self.wait_for_descriptors(2);
+        // Virtio 1.2 §5.2.6.2 only guarantees persistence for writes completed
+        // before the driver sends the flush request.
+        let mut queue = self.descriptor_waiters.wait_until(|| {
+            let queue = self.queue.disable_irq().lock();
+            let idle = self.submitted_requests.lock().is_empty();
+            idle.then_some(queue)
+        });
         let token = queue.add_dma_bufs(&[&req_slice], &[&resp_slice]).expect("add queue failed");
         self.publish_request(&mut queue, token, id, bio_request);
     }

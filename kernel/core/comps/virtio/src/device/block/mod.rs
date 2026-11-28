@@ -32,7 +32,8 @@ bitflags! {
         const DISCARD       = 1 << 13;
         const WRITE_ZEROES  = 1 << 14;
 
-        const ALL_SUPPORTED = Self::BLK_SIZE.bits() | Self::FLUSH.bits() | Self::SEG_MAX.bits();
+        const ALL_SUPPORTED = Self::BLK_SIZE.bits() | Self::FLUSH.bits()
+            | Self::SEG_MAX.bits() | Self::CONFIG_WCE.bits();
     }
 }
 
@@ -256,5 +257,12 @@ mod test {
 
         assert!(BlockFeatures::negotiated_with_device(offered).contains(BlockFeatures::SEG_MAX));
         assert!(!BlockFeatures::negotiated_with_device(not_offered).contains(BlockFeatures::SEG_MAX));
+    }
+
+    #[ktest]
+    fn writeback_configuration_is_negotiated_when_offered() {
+        let offered = (BlockFeatures::CONFIG_WCE | BlockFeatures::FLUSH).bits();
+        assert!(BlockFeatures::negotiated_with_device(offered).contains(BlockFeatures::CONFIG_WCE));
+        assert!(!BlockFeatures::negotiated_with_device(0).contains(BlockFeatures::CONFIG_WCE));
     }
 }
