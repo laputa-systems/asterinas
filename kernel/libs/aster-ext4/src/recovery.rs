@@ -33,11 +33,28 @@ pub enum ReplayError {
     TargetInsideJournal,
 }
 
+impl core::fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "cannot prepare internal replay: {self:?}")
+    }
+}
+
+impl core::error::Error for ReplayError {}
+
 /// A validated snapshot of the home-block writes selected from an internal journal.
 pub struct PreparedInternalReplay {
     journal: Vec<u8>,
     writes: Vec<internal::Write>,
     block_size: usize,
+}
+
+impl core::fmt::Debug for PreparedInternalReplay {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PreparedInternalReplay")
+            .field("block_size", &self.block_size)
+            .field("write_count", &self.writes.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl PreparedInternalReplay {
@@ -56,7 +73,7 @@ impl PreparedInternalReplay {
 /// This does not prepare journal checkpoint or orphan cleanup writes.
 ///
 /// # Errors
-/// Rejects invalid filesystem and journal metadata, unsupported journal mappings,
+/// Rejects invalid metadata, pending orphan cleanup, unsupported journal mappings,
 /// and writes overlapping the journal. The journal must use inline extents and fit
 /// within 16 MiB.
 pub fn prepare_internal_replay(
@@ -336,6 +353,26 @@ mod tests {
             prepare_internal_replay(&SliceReader::new(&image)),
             Err(ReplayError::TargetInsideJournal)
         ));
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn rejects_pending_orphan_cleanup_even_with_journal_recovery() {
+        use crate::reader::SliceReader;
+
+        let mut image = fixture("journal-v1");
+        for (field, flag) in [
+            (SB_STATE, crate::STATE_ORPHAN_RECOVERY.to_le_bytes()[0]),
+            (0x64 + 2, (crate::RO_COMPAT_ORPHAN_PRESENT >> 16) as u8),
+            (crate::orphan::ORPHAN_HEAD_OFFSET, 1),
+        ] {
+            image[SUPER_BLOCK_OFFSET + field] |= flag;
+            assert_eq!(
+                prepare_internal_replay(&SliceReader::new(&image)).unwrap_err(),
+                ReplayError::Filesystem(Error::NeedsRecovery)
+            );
+            image[SUPER_BLOCK_OFFSET + field] &= !flag;
+        }
     }
 
     fn mark_needs_recovery(image: &mut [u8]) {

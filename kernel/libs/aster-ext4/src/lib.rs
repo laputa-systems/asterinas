@@ -232,16 +232,17 @@ fn validate_superblock(
         return Err(Error::FilesystemError);
     }
     let journal_pending = features_incompat & INCOMPAT_RECOVERY != 0;
-    if admission == Admission::Mount || !journal_pending {
-        if journal_pending || state & STATE_ORPHAN_RECOVERY != 0
-            || features_ro_compat & RO_COMPAT_ORPHAN_PRESENT != 0
-            || read_u32(&sb, orphan::ORPHAN_HEAD_OFFSET)? != 0
-        {
-            return Err(Error::NeedsRecovery);
-        }
-        if state != STATE_CLEAN {
-            return Err(Error::Unclean);
-        }
+    if (admission == Admission::Mount && journal_pending)
+        || state & STATE_ORPHAN_RECOVERY != 0
+        || features_ro_compat & RO_COMPAT_ORPHAN_PRESENT != 0
+        || read_u32(&sb, orphan::ORPHAN_HEAD_OFFSET)? != 0
+    {
+        return Err(Error::NeedsRecovery);
+    }
+    if state != STATE_CLEAN
+        && !(admission == Admission::InspectJournal && journal_pending && state == 0)
+    {
+        return Err(Error::Unclean);
     }
 
     let blocks_per_group = read_u32(&sb, 0x20)? as usize;
