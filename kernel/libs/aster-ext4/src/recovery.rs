@@ -10,13 +10,15 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use crate::{
     Admission, COMPAT_HAS_JOURNAL, Error, INCOMPAT_RECOVERY, STATE_CLEAN, SUPER_BLOCK_OFFSET,
     analyze,
     jbd2::{self, JournalError, JournalSuperBlock, internal},
     reader::{
-        BlockReader, ReaderError, extent_tree_from, geometry_from, read_inode_with_checksum_from,
+        BlockReader, BlockWriter, ReaderError, extent_tree_from, geometry_from, inode_offset_from,
+        read_inode_with_checksum_from,
     },
     validate_superblock,
 };
@@ -31,6 +33,11 @@ pub enum ReplayError {
     NoPendingInternalJournal,
     UnsupportedJournalLayout,
     TargetInsideJournal,
+    RecoveryMetadataChanged(u64),
+    HomeWriteFailed(u64),
+    HomeFlushFailed,
+    CheckpointWriteFailed,
+    CheckpointFlushFailed,
 }
 
 impl core::fmt::Display for ReplayError {
@@ -46,6 +53,8 @@ pub struct PreparedInternalReplay {
     journal: Vec<u8>,
     writes: Vec<internal::Write>,
     block_size: usize,
+    checkpoint: Option<(u64, Vec<u8>)>,
+    recovery_metadata: [Range<u64>; 3],
 }
 
 impl core::fmt::Debug for PreparedInternalReplay {
@@ -115,6 +124,7 @@ pub fn prepare_internal_replay(
         return Err(ReplayError::UnsupportedJournalLayout);
     }
 
+    let first_journal_offset = extents[0].physical_block * size as u64;
     let mut journal = Vec::with_capacity(inode.size as usize);
     for extent in extents {
         for block in extent.physical_block..extent.physical_block + u64::from(extent.len) {
@@ -129,7 +139,7 @@ pub fn prepare_internal_replay(
     if sb.block_size as usize != size {
         return Err(ReplayError::UnsupportedJournalLayout);
     }
-    let writes = internal::replay_writes(&journal, &uuid, geometry.blocks_count)
+    let (writes, empty_header) = internal::prepare_checkpoint(&journal, &uuid, geometry.blocks_count)
         .map_err(ReplayError::Journal)?;
     for write in &writes {
         if physical_ranges.iter().any(|&(start, end)| (start..end).contains(&write.fs_block)) {
@@ -140,8 +150,66 @@ pub fn prepare_internal_replay(
             journal[start..start + 4].copy_from_slice(&jbd2::JBD2_MAGIC.to_be_bytes());
         }
     }
-    Ok(PreparedInternalReplay { journal, writes, block_size: size })
+    let descriptor_start = geometry.group_desc_table as u64;
+    let descriptor_end = info.group_count.checked_mul(geometry.group_desc_size)
+        .and_then(|len| descriptor_start.checked_add(len as u64))
+        .ok_or(ReplayError::UnsupportedJournalLayout)?;
+    let inode_start = inode_offset_from(reader, &geometry, info.journal_inum)
+        .map_err(ReplayError::Read)?;
+    let recovery_metadata = [
+        SUPER_BLOCK_OFFSET as u64..SUPER_BLOCK_OFFSET as u64 + 1024,
+        descriptor_start..descriptor_end,
+        inode_start..inode_start + geometry.inode_size as u64,
+    ];
+    let checkpoint = (sb.start != 0).then_some((first_journal_offset, empty_header));
+    Ok(PreparedInternalReplay {
+        journal, writes, block_size: size, checkpoint, recovery_metadata,
+    })
 }
+
+/// Exclusive access to a filesystem device with ordered durable flushes.
+pub trait ReplayDevice: BlockReader + BlockWriter {
+    /// Persists all writes issued before the call.
+    fn flush(&self) -> Option<()>;
+}
+
+/// Persists the committed home blocks, then checkpoints the internal journal.
+/// The caller must hold exclusive access to the device. The ext4 recovery flag
+/// stays set for the subsequent filesystem recovery phases.
+///
+/// # Errors
+/// Rejects pending orphan cleanup, invalid journal contents, and changes to the
+/// metadata needed to locate and validate the journal on a retry. Stops before
+/// checkpointing on a failed home write or flush. A dirty image remains eligible
+/// for another attempt when its journal is structurally intact.
+pub fn replay_internal_journal(device: &dyn ReplayDevice) -> Result<usize, ReplayError> {
+    let plan = prepare_internal_replay(device)?;
+    for (offset, block) in plan.writes() {
+        for protected in &plan.recovery_metadata {
+            let start = offset.max(protected.start);
+            let end = (offset + block.len() as u64).min(protected.end);
+            if start >= end {
+                continue;
+            }
+            let original = device.read_at(start, (end - start) as usize)
+                .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+            if original != block[(start - offset) as usize..(end - offset) as usize] {
+                return Err(ReplayError::RecoveryMetadataChanged(start));
+            }
+        }
+    }
+    if let Some((checkpoint_offset, checkpoint)) = &plan.checkpoint {
+        for (offset, block) in plan.writes() {
+            device.write_at(offset, block).ok_or(ReplayError::HomeWriteFailed(offset))?;
+        }
+        device.flush().ok_or(ReplayError::HomeFlushFailed)?;
+        device.write_at(*checkpoint_offset, checkpoint)
+            .ok_or(ReplayError::CheckpointWriteFailed)?;
+    }
+    device.flush().ok_or(ReplayError::CheckpointFlushFailed)?;
+    Ok(plan.writes.len())
+}
+
 
 pub const SB_STATE: usize = 0x3A;
 pub const SB_FEATURE_INCOMPAT: usize = 0x60;
@@ -414,6 +482,125 @@ mod tests {
             );
             image[SUPER_BLOCK_OFFSET + field] &= !flag;
         }
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum Operation {
+        Write(u64),
+        Flush,
+    }
+
+    struct ReplayImage {
+        bytes: std::cell::RefCell<Vec<u8>>,
+        durable: std::cell::RefCell<Vec<u8>>,
+        operations: std::cell::RefCell<Vec<Operation>>,
+        fail_at: Option<usize>,
+    }
+
+    impl ReplayImage {
+        fn new(image: &[u8], fail_at: Option<usize>) -> Self {
+            Self {
+                bytes: std::cell::RefCell::new(image.to_vec()),
+                durable: std::cell::RefCell::new(image.to_vec()),
+                operations: std::cell::RefCell::new(Vec::new()),
+                fail_at,
+            }
+        }
+
+        fn operation(&self, operation: Operation) -> Option<()> {
+            let mut operations = self.operations.borrow_mut();
+            let succeeds = self.fail_at != Some(operations.len());
+            operations.push(operation);
+            succeeds.then_some(())
+        }
+    }
+
+    impl BlockReader for ReplayImage {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            crate::reader::SliceReader::new(&self.bytes.borrow()).read_at(offset, len)
+        }
+    }
+
+    impl BlockWriter for ReplayImage {
+        fn write_at(&self, offset: u64, data: &[u8]) -> Option<()> {
+            self.operation(Operation::Write(offset))?;
+            let start = usize::try_from(offset).ok()?;
+            let end = start.checked_add(data.len())?;
+            self.bytes.borrow_mut().get_mut(start..end)?.copy_from_slice(data);
+            Some(())
+        }
+    }
+
+    impl ReplayDevice for ReplayImage {
+        fn flush(&self) -> Option<()> {
+            self.operation(Operation::Flush)?;
+            self.durable.borrow_mut().clone_from(&self.bytes.borrow());
+            Some(())
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn replays_home_blocks_before_checkpointing_and_retries_each_cut() {
+        let image = fixture("journal-v3-stream");
+        let original = ReplayImage::new(&image, None);
+        let plan = prepare_internal_replay(&original).unwrap();
+        let checkpoint = plan.checkpoint.unwrap().0;
+        let target = 1195 * 4096;
+        let expected = [
+            Operation::Write(target), Operation::Write(target), Operation::Flush,
+            Operation::Write(checkpoint), Operation::Flush,
+        ];
+
+        for cut in 0..expected.len() {
+            let device = ReplayImage::new(&image, Some(cut));
+            assert!(replay_internal_journal(&device).is_err());
+            assert_eq!(*device.operations.borrow(), expected[..=cut]);
+            assert_eq!(analyze(&device.durable.borrow()), Err(Error::NeedsRecovery));
+            let retry = ReplayImage::new(&device.durable.borrow(), None);
+            assert_eq!(replay_internal_journal(&retry), Ok(2));
+            assert_eq!(*retry.operations.borrow(), expected);
+        }
+
+        assert_eq!(replay_internal_journal(&original), Ok(2));
+        assert_eq!(*original.operations.borrow(), expected);
+        let durable = original.durable.borrow();
+        assert_eq!(analyze(&durable), Err(Error::NeedsRecovery));
+        let start = target as usize;
+        assert_eq!(&durable[start..start + 4096], fixture_artifact("journal-v3-stream", "marker-block"));
+        let retry = ReplayImage::new(&durable, None);
+        assert_eq!(replay_internal_journal(&retry), Ok(0));
+        assert_eq!(*retry.operations.borrow(), [Operation::Flush]);
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/candidate-journal-checkpoint.ext4");
+        fs::write(path, &*durable).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn rejects_changing_recovery_metadata_before_writing() {
+        use crate::reader::SliceReader;
+
+        let mut image = fixture("journal-v3-stream");
+        let source = SliceReader::new(&image);
+        let (info, uuid) = validate_superblock(&source, Admission::InspectJournal).unwrap();
+        let offset = prepare_internal_replay(&source).unwrap().checkpoint.unwrap().0 as usize;
+        let mut altered = image[..4096].to_vec();
+        altered[SUPER_BLOCK_OFFSET + 0x78] ^= 1;
+        let log = internal::encode_v3_transaction(
+            4096, &uuid, 1, info.blocks_count, internal::TargetWidth::Bits64,
+            &[internal::MetadataBlock { fs_block: 0, data: &altered }],
+        ).unwrap();
+        for (index, block) in log.into_iter().enumerate() {
+            let start = offset + (index + 1) * 4096;
+            image[start..start + 4096].copy_from_slice(&block);
+        }
+        let device = ReplayImage::new(&image, None);
+        assert_eq!(
+            replay_internal_journal(&device),
+            Err(ReplayError::RecoveryMetadataChanged(SUPER_BLOCK_OFFSET as u64))
+        );
+        assert!(device.operations.borrow().is_empty());
     }
 
     fn mark_needs_recovery(image: &mut [u8]) {

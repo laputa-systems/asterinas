@@ -84,3 +84,13 @@ cp "$checkpoint" "$scratch/checkpoint-recovery.ext4"
 "$tools/bin/e2fsck" -fn "$scratch/checkpoint-recovery.ext4"
 checkpoint_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/checkpoint-recovery.ext4")
 test "$checkpoint_marker" = Rc14-large-address
+
+
+cargo test -p aster-ext4 recovery::tests::replays_home_blocks_before_checkpointing_and_retries_each_cut -- --exact --ignored
+candidate="$directory/candidate-journal-checkpoint.ext4"
+sha256sum "$candidate"
+cp "$candidate" "$scratch/candidate-recovery.ext4"
+"$tools/bin/e2fsck" -p -E journal_only "$scratch/candidate-recovery.ext4"
+"$tools/bin/e2fsck" -fn "$scratch/candidate-recovery.ext4"
+candidate_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/candidate-recovery.ext4")
+test "$candidate_marker" = Rc14-large-address
