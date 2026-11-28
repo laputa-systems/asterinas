@@ -94,3 +94,11 @@ cp "$candidate" "$scratch/candidate-recovery.ext4"
 "$tools/bin/e2fsck" -fn "$scratch/candidate-recovery.ext4"
 candidate_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/candidate-recovery.ext4")
 test "$candidate_marker" = Rc14-large-address
+
+cargo test -p aster-ext4 recovery::tests::marks_checksumming_filesystem_clean_after_durable_checkpoint -- --exact --ignored
+recovered="$directory/candidate-journal-recovered.ext4"
+sha256sum "$recovered"
+cp "$recovered" "$scratch/candidate-clean.ext4"
+"$tools/bin/e2fsck" -fn "$scratch/candidate-clean.ext4"
+recovered_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/candidate-clean.ext4")
+test "$recovered_marker" = Rc14-large-address

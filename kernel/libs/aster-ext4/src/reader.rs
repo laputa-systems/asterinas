@@ -450,6 +450,16 @@ pub struct ExtentFileReader<'a> {
     extents: Vec<Extent>,
 }
 
+impl core::fmt::Debug for ExtentFileReader<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ExtentFileReader")
+            .field("size", &self.size)
+            .field("block_size", &self.block_size)
+            .field("extent_count", &self.extents.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a> ExtentFileReader<'a> {
     pub fn new(
         device: &'a dyn BlockReader,

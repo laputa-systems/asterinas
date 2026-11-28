@@ -13,18 +13,19 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use crate::{
-    Admission, COMPAT_HAS_JOURNAL, Error, INCOMPAT_RECOVERY, STATE_CLEAN, SUPER_BLOCK_OFFSET,
-    analyze,
+    Admission, COMPAT_HAS_JOURNAL, Error, INCOMPAT_RECOVERY, RO_COMPAT_METADATA_CSUM, SB_CHECKSUM,
+    SB_FEATURE_RO_COMPAT, STATE_CLEAN, SUPER_BLOCK_OFFSET, analyze, analyze_from, ext4_crc32c,
     jbd2::{self, JournalError, JournalSuperBlock, internal},
     reader::{
-        BlockReader, BlockWriter, ReaderError, extent_tree_from, geometry_from, inode_offset_from,
-        read_inode_with_checksum_from,
+        BlockReader, BlockWriter, ROOT_INO, ReaderError, extent_tree_from, geometry_from,
+        inode_offset_from, read_inode_with_checksum_from,
     },
     validate_superblock,
 };
 
 const MAX_INTERNAL_JOURNAL_BYTES: u64 = 16 * 1024 * 1024;
 const CHECKPOINT_SECTOR_SIZE: usize = 512;
+const FILESYSTEM_SUPERBLOCK_SIZE: usize = 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReplayError {
@@ -39,11 +40,14 @@ pub enum ReplayError {
     HomeFlushFailed,
     CheckpointWriteFailed,
     CheckpointFlushFailed,
+    InvalidRootDirectory,
+    CleanSuperblockWriteFailed,
+    CleanSuperblockFlushFailed,
 }
 
 impl core::fmt::Display for ReplayError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "cannot prepare internal replay: {self:?}")
+        write!(f, "ext4 journal recovery failed: {self:?}")
     }
 }
 
@@ -227,6 +231,52 @@ pub fn replay_internal_journal(device: &dyn ReplayDevice) -> Result<usize, Repla
     Ok(plan.writes.len())
 }
 
+/// A device that can also finalize recovery on a checksummed ext4 image.
+pub trait RecoveryDevice: ReplayDevice {
+    /// Atomically replaces the primary filesystem superblock at byte offset 1024.
+    ///
+    /// Before the next successful flush, the complete old or complete new
+    /// superblock may survive a failure or interruption. Partial replacement
+    /// cannot survive. This includes the checksum at the end of the superblock.
+    fn write_recovered_superblock(&self, data: &[u8; FILESYSTEM_SUPERBLOCK_SIZE]) -> Option<()>;
+}
+
+/// Finishes internal journal recovery once home blocks and an empty journal are durable.
+/// The caller must hold exclusive access through the final flush.
+///
+/// # Errors
+/// Refuses pending orphan cleanup or corrupt recovery metadata, and propagates
+/// errors from home writes, checkpoints, superblock replacement and flushes.
+pub fn recover_internal_journal(device: &dyn RecoveryDevice) -> Result<MountOutcome, ReplayError> {
+    match analyze_from(device) {
+        Ok(_) => {
+            device.flush().ok_or(ReplayError::CleanSuperblockFlushFailed)?;
+            return Ok(MountOutcome::Clean);
+        }
+        Err(error) if !needs_recovery(error) => return Err(ReplayError::Filesystem(error)),
+        Err(_) => {}
+    }
+
+    let blocks_replayed = replay_internal_journal(device)?;
+    let (info, _) = validate_superblock(device, Admission::InspectJournal)
+        .map_err(ReplayError::Filesystem)?;
+    let geom = geometry_from(device).map_err(ReplayError::Read)?;
+    let root = read_inode_with_checksum_from(device, &geom, ROOT_INO, info.metadata_checksum_seed)
+        .map_err(ReplayError::Read)?;
+    if root.mode & 0xf000 != 0x4000 || root.links == 0 || root.size == 0 {
+        return Err(ReplayError::InvalidRootDirectory);
+    }
+    extent_tree_from(device, &geom, &root).map_err(ReplayError::Read)?;
+    let mut superblock: [u8; FILESYSTEM_SUPERBLOCK_SIZE] = device
+        .read_at(SUPER_BLOCK_OFFSET as u64, FILESYSTEM_SUPERBLOCK_SIZE)
+        .and_then(|data| data.try_into().ok())
+        .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+    set_superblock_clean(&mut superblock);
+    device.write_recovered_superblock(&superblock).ok_or(ReplayError::CleanSuperblockWriteFailed)?;
+    device.flush().ok_or(ReplayError::CleanSuperblockFlushFailed)?;
+    Ok(MountOutcome::Recovered { blocks_replayed })
+}
+
 
 pub const SB_STATE: usize = 0x3A;
 pub const SB_FEATURE_INCOMPAT: usize = 0x60;
@@ -252,20 +302,29 @@ pub enum MountOutcome {
 }
 
 fn set_clean(image: &mut [u8]) -> Result<(), MountError> {
-    let sb = image
-        .get_mut(SUPER_BLOCK_OFFSET..SUPER_BLOCK_OFFSET + 1024)
+    let sb: &mut [u8; FILESYSTEM_SUPERBLOCK_SIZE] = image
+        .get_mut(SUPER_BLOCK_OFFSET..SUPER_BLOCK_OFFSET + FILESYSTEM_SUPERBLOCK_SIZE)
+        .and_then(|bytes| bytes.try_into().ok())
         .ok_or(MountError::Unrecoverable(Error::Truncated))?;
+    set_superblock_clean(sb);
+    Ok(())
+}
+
+fn set_superblock_clean(sb: &mut [u8; FILESYSTEM_SUPERBLOCK_SIZE]) {
     let state = u16::from_le_bytes([sb[SB_STATE], sb[SB_STATE + 1]]);
     let state = state | STATE_CLEAN;
     sb[SB_STATE..SB_STATE + 2].copy_from_slice(&state.to_le_bytes());
     let incompat = u32::from_le_bytes(
         sb[SB_FEATURE_INCOMPAT..SB_FEATURE_INCOMPAT + 4]
             .try_into()
-            .map_err(|_| MountError::Unrecoverable(Error::Truncated))?,
+            .unwrap(),
     );
     let incompat = incompat & !INCOMPAT_RECOVERY;
     sb[SB_FEATURE_INCOMPAT..SB_FEATURE_INCOMPAT + 4].copy_from_slice(&incompat.to_le_bytes());
-    Ok(())
+    if crate::read_u32(sb, SB_FEATURE_RO_COMPAT).unwrap() & RO_COMPAT_METADATA_CSUM != 0 {
+        let checksum = ext4_crc32c(!0, &sb[..SB_CHECKSUM]);
+        sb[SB_CHECKSUM..].copy_from_slice(&checksum.to_le_bytes());
+    }
 }
 
 fn needs_recovery(error: Error) -> bool {
@@ -505,6 +564,7 @@ mod tests {
     enum Operation {
         Write(u64),
         Checkpoint(u64),
+        CleanSuperblock,
         Flush,
     }
 
@@ -513,7 +573,7 @@ mod tests {
         durable: std::cell::RefCell<Vec<u8>>,
         operations: std::cell::RefCell<Vec<Operation>>,
         fail_at: Option<usize>,
-        failed_checkpoint_reaches_disk: bool,
+        failed_atomic_write_reaches_disk: bool,
     }
 
     impl ReplayImage {
@@ -523,7 +583,7 @@ mod tests {
                 durable: std::cell::RefCell::new(image.to_vec()),
                 operations: std::cell::RefCell::new(Vec::new()),
                 fail_at,
-                failed_checkpoint_reaches_disk: false,
+                failed_atomic_write_reaches_disk: false,
             }
         }
 
@@ -532,6 +592,19 @@ mod tests {
             let succeeds = self.fail_at != Some(operations.len());
             operations.push(operation);
             succeeds.then_some(())
+        }
+
+        fn atomic_replace(&self, offset: u64, data: &[u8], operation: Operation) -> Option<()> {
+            let result = self.operation(operation);
+            let start = offset as usize;
+            let end = start + data.len();
+            if result.is_some() || self.failed_atomic_write_reaches_disk {
+                self.bytes.borrow_mut()[start..end].copy_from_slice(data);
+            }
+            if result.is_none() && self.failed_atomic_write_reaches_disk {
+                self.durable.borrow_mut()[start..end].copy_from_slice(data);
+            }
+            result
         }
     }
 
@@ -564,16 +637,16 @@ mod tests {
             data: &[u8; CHECKPOINT_SECTOR_SIZE],
         ) -> Option<()> {
             assert_eq!(offset % CHECKPOINT_SECTOR_SIZE as u64, 0);
-            let result = self.operation(Operation::Checkpoint(offset));
-            let start = offset as usize;
-            let end = start + data.len();
-            if result.is_some() || self.failed_checkpoint_reaches_disk {
-                self.bytes.borrow_mut()[start..end].copy_from_slice(data);
-            }
-            if result.is_none() && self.failed_checkpoint_reaches_disk {
-                self.durable.borrow_mut()[start..end].copy_from_slice(data);
-            }
-            result
+            self.atomic_replace(offset, data, Operation::Checkpoint(offset))
+        }
+    }
+
+    impl RecoveryDevice for ReplayImage {
+        fn write_recovered_superblock(
+            &self,
+            data: &[u8; FILESYSTEM_SUPERBLOCK_SIZE],
+        ) -> Option<()> {
+            self.atomic_replace(SUPER_BLOCK_OFFSET as u64, data, Operation::CleanSuperblock)
         }
     }
 
@@ -601,7 +674,7 @@ mod tests {
         }
 
         let mut device = ReplayImage::new(&image, Some(3));
-        device.failed_checkpoint_reaches_disk = true;
+        device.failed_atomic_write_reaches_disk = true;
         assert_eq!(replay_internal_journal(&device), Err(ReplayError::CheckpointWriteFailed));
         assert_eq!(*device.operations.borrow(), expected[..4]);
         let retry = ReplayImage::new(&device.durable.borrow(), None);
@@ -619,6 +692,43 @@ mod tests {
         assert_eq!(*retry.operations.borrow(), [Operation::Flush]);
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../../target/qualification/inputs/ext4/candidate-journal-checkpoint.ext4");
+        fs::write(path, &*durable).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn marks_checksumming_filesystem_clean_after_durable_checkpoint() {
+        let image = fixture("journal-v3-stream");
+        let successful = ReplayImage::new(&image, None);
+        assert_eq!(
+            recover_internal_journal(&successful),
+            Ok(MountOutcome::Recovered { blocks_replayed: 2 })
+        );
+        let operations = successful.operations.borrow();
+        assert_eq!(operations[4..], [Operation::Flush, Operation::CleanSuperblock, Operation::Flush]);
+        let durable = successful.durable.borrow();
+        assert!(analyze(&durable).is_ok());
+
+        for cut in 0..operations.len() {
+            for failed_atomic_write_reaches_disk in [false, true] {
+                let mut device = ReplayImage::new(&image, Some(cut));
+                device.failed_atomic_write_reaches_disk = failed_atomic_write_reaches_disk;
+                assert!(recover_internal_journal(&device).is_err());
+                assert_eq!(*device.operations.borrow(), operations[..=cut]);
+                let bytes = device.durable.borrow();
+                if cut == 5 && failed_atomic_write_reaches_disk {
+                    assert_eq!(*bytes, *durable);
+                } else {
+                    assert_eq!(analyze(&bytes), Err(Error::NeedsRecovery));
+                }
+                let retry = ReplayImage::new(&bytes, None);
+                assert!(recover_internal_journal(&retry).is_ok());
+                assert_eq!(*retry.durable.borrow(), *durable);
+            }
+        }
+
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/candidate-journal-recovered.ext4");
         fs::write(path, &*durable).unwrap();
     }
 
