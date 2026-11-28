@@ -24,6 +24,7 @@ use crate::{
 };
 
 const MAX_INTERNAL_JOURNAL_BYTES: u64 = 16 * 1024 * 1024;
+const CHECKPOINT_SECTOR_SIZE: usize = 512;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReplayError {
@@ -53,7 +54,7 @@ pub struct PreparedInternalReplay {
     journal: Vec<u8>,
     writes: Vec<internal::Write>,
     block_size: usize,
-    checkpoint: Option<(u64, Vec<u8>)>,
+    checkpoint: Option<(u64, [u8; CHECKPOINT_SECTOR_SIZE])>,
     recovery_metadata: [Range<u64>; 3],
 }
 
@@ -161,7 +162,14 @@ pub fn prepare_internal_replay(
         descriptor_start..descriptor_end,
         inode_start..inode_start + geometry.inode_size as u64,
     ];
-    let checkpoint = (sb.start != 0).then_some((first_journal_offset, empty_header));
+    let checkpoint = if sb.start == 0 {
+        None
+    } else {
+        let sector = empty_header.get(..CHECKPOINT_SECTOR_SIZE)
+            .and_then(|bytes| bytes.try_into().ok())
+            .ok_or(ReplayError::UnsupportedJournalLayout)?;
+        Some((first_journal_offset, sector))
+    };
     Ok(PreparedInternalReplay {
         journal, writes, block_size: size, checkpoint, recovery_metadata,
     })
@@ -171,6 +179,15 @@ pub fn prepare_internal_replay(
 pub trait ReplayDevice: BlockReader + BlockWriter {
     /// Persists all writes issued before the call.
     fn flush(&self) -> Option<()>;
+
+    /// Replaces one aligned 512-byte sector atomically. Success makes the entire
+    /// replacement visible. On error or interruption, the original or the entire
+    /// replacement can survive. A successful flush makes the replacement durable.
+    fn write_checkpoint_sector(
+        &self,
+        offset: u64,
+        sector: &[u8; CHECKPOINT_SECTOR_SIZE],
+    ) -> Option<()>;
 }
 
 /// Persists the committed home blocks, then checkpoints the internal journal.
@@ -203,7 +220,7 @@ pub fn replay_internal_journal(device: &dyn ReplayDevice) -> Result<usize, Repla
             device.write_at(offset, block).ok_or(ReplayError::HomeWriteFailed(offset))?;
         }
         device.flush().ok_or(ReplayError::HomeFlushFailed)?;
-        device.write_at(*checkpoint_offset, checkpoint)
+        device.write_checkpoint_sector(*checkpoint_offset, checkpoint)
             .ok_or(ReplayError::CheckpointWriteFailed)?;
     }
     device.flush().ok_or(ReplayError::CheckpointFlushFailed)?;
@@ -487,6 +504,7 @@ mod tests {
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     enum Operation {
         Write(u64),
+        Checkpoint(u64),
         Flush,
     }
 
@@ -495,6 +513,7 @@ mod tests {
         durable: std::cell::RefCell<Vec<u8>>,
         operations: std::cell::RefCell<Vec<Operation>>,
         fail_at: Option<usize>,
+        failed_checkpoint_reaches_disk: bool,
     }
 
     impl ReplayImage {
@@ -504,6 +523,7 @@ mod tests {
                 durable: std::cell::RefCell::new(image.to_vec()),
                 operations: std::cell::RefCell::new(Vec::new()),
                 fail_at,
+                failed_checkpoint_reaches_disk: false,
             }
         }
 
@@ -537,6 +557,24 @@ mod tests {
             self.durable.borrow_mut().clone_from(&self.bytes.borrow());
             Some(())
         }
+
+        fn write_checkpoint_sector(
+            &self,
+            offset: u64,
+            data: &[u8; CHECKPOINT_SECTOR_SIZE],
+        ) -> Option<()> {
+            assert_eq!(offset % CHECKPOINT_SECTOR_SIZE as u64, 0);
+            let result = self.operation(Operation::Checkpoint(offset));
+            let start = offset as usize;
+            let end = start + data.len();
+            if result.is_some() || self.failed_checkpoint_reaches_disk {
+                self.bytes.borrow_mut()[start..end].copy_from_slice(data);
+            }
+            if result.is_none() && self.failed_checkpoint_reaches_disk {
+                self.durable.borrow_mut()[start..end].copy_from_slice(data);
+            }
+            result
+        }
     }
 
     #[test]
@@ -549,7 +587,7 @@ mod tests {
         let target = 1195 * 4096;
         let expected = [
             Operation::Write(target), Operation::Write(target), Operation::Flush,
-            Operation::Write(checkpoint), Operation::Flush,
+            Operation::Checkpoint(checkpoint), Operation::Flush,
         ];
 
         for cut in 0..expected.len() {
@@ -561,6 +599,14 @@ mod tests {
             assert_eq!(replay_internal_journal(&retry), Ok(2));
             assert_eq!(*retry.operations.borrow(), expected);
         }
+
+        let mut device = ReplayImage::new(&image, Some(3));
+        device.failed_checkpoint_reaches_disk = true;
+        assert_eq!(replay_internal_journal(&device), Err(ReplayError::CheckpointWriteFailed));
+        assert_eq!(*device.operations.borrow(), expected[..4]);
+        let retry = ReplayImage::new(&device.durable.borrow(), None);
+        assert_eq!(replay_internal_journal(&retry), Ok(0));
+        assert_eq!(*retry.operations.borrow(), [Operation::Flush]);
 
         assert_eq!(replay_internal_journal(&original), Ok(2));
         assert_eq!(*original.operations.borrow(), expected);

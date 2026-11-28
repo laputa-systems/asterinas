@@ -183,7 +183,7 @@ fn scan_with_superblock(
     let mut transactions = Vec::new();
     while remaining > 0 {
         let Some((transaction, next_position, consumed)) = parse_transaction(
-            journal, uuid, filesystem_blocks, &sb, position, sequence, remaining,
+            journal, uuid, filesystem_blocks, sb, position, sequence, remaining,
         )? else { return Ok(transactions) };
         writes += transaction.writes.len();
         revokes += transaction.revokes.len();
