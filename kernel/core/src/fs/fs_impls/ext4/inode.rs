@@ -666,8 +666,13 @@ impl Inode for Ext4Inode {
             let renamed = if old_name == new_name {
                 data
             } else {
-                dir_edit::rename_entry(&data, child.number, new_name, fs.geometry().block_size)
-                    .map_err(|_| errno!(EEXIST, "ext4 directory entry already exists"))?
+                dir_edit::rename_entry(&data, &old_name, new_name, fs.geometry().block_size)
+                    .map_err(|error| match error {
+                        dir_edit::DirError::Exists => errno!(EEXIST, "ext4 directory entry already exists"),
+                        dir_edit::DirError::NotFound => errno!(ENOENT, "ext4 directory entry not found"),
+                        dir_edit::DirError::NameTooLong => errno!(ENAMETOOLONG, "ext4 directory name is too long"),
+                        _ => errno!(EIO, "invalid ext4 directory entry"),
+                    })?
             };
             self.rewrite_dir(&fs, &renamed)?;
         } else {
