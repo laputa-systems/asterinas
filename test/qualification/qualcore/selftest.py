@@ -10,10 +10,12 @@ import sys
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
+from . import runner as runner_module
 from . import supervisor as supervisor_module
 from .accounting import CaseOutcome, RoleResult, reconcile
 from .adapter import (
@@ -24,6 +26,7 @@ from .adapter import (
     WRITE_LOG_VERSION,
     validate_blklogwrites,
 )
+from .blklogwrites import validate_storage_log
 from .compare import compare_value, verify_comparison_claim
 from .errors import EvidenceError, ManifestError
 from .evidence import EvidenceBundle
@@ -1141,6 +1144,26 @@ def selftest_main() -> int:
             return (bool(failures) == want_fail), ("; ".join(failures) if failures else "log was accepted")
         return function
 
+    def read_only_log_control(
+        name: str, entries: list[tuple[int, int, int]], *, magic: int = WRITE_LOG_MAGIC,
+        missing: bool = False, expected_failure: str | None = None,
+    ):
+        def function() -> tuple[bool, str]:
+            path = bundle.work_dir / f"blklog-read-only-{name}.log"
+            if not missing:
+                _blklog_fixture(path, entries, magic=magic)
+            failures = validate_storage_log(path, expect_writes=False)
+            ok = not failures if expected_failure is None else any(expected_failure in item for item in failures)
+            return ok, "; ".join(failures) if failures else "log was accepted"
+        return function
+
+    evaluate("blklog-read-only-empty", read_only_log_control("empty", []))
+    evaluate("blklog-read-only-flush", read_only_log_control("flush", [(0, 0, LOG_FLUSH_FLAG)]))
+    evaluate("blklog-read-only-corrupt", read_only_log_control("corrupt", [], magic=0, expected_failure="magic mismatch"))
+    evaluate("blklog-read-only-missing", read_only_log_control("missing", [], missing=True, expected_failure="missing"))
+    evaluate("blklog-read-only-write", read_only_log_control("write", [(0, 1, 0)], expected_failure="unexpected data writes"))
+    evaluate("blklog-read-only-discard", read_only_log_control("discard", [(0, 1, LOG_DISCARD_FLAG)], expected_failure="unexpected discard"))
+
     two_writes = [(0, 1, 0), (8, 1, 0)]
     evaluate("blklog-truncated-final-header-fields", blklog_control("final-header-fields", two_writes, cut=1552))
     evaluate("blklog-truncated-final-header-padding", blklog_control("final-header-padding", two_writes, cut=1576))
@@ -1282,6 +1305,34 @@ def selftest_main() -> int:
         }
         values.update(overrides)
         return BackendEvidence(**values)
+
+    def read_only_backend_control(name: str, *, corrupt: bool = False, missing: bool = False) -> tuple[bool, str]:
+        path = bundle.work_dir / f"backend-read-only-{name}.log"
+        if not missing:
+            _blklog_fixture(path, [], magic=0 if corrupt else WRITE_LOG_MAGIC)
+        disk = SimpleNamespace(image=path, blkdebug_config=path, write_log=path)
+        execution = SimpleNamespace(
+            adapter_disk=disk, console_log=path, qual_log=path, command=[],
+            result=SimpleNamespace(outcome="exit", exit_code=0, teardown_state="verified-empty"),
+            duration_seconds=0.1,
+        )
+        case = replace(evidence_case, payload={"adapter": True, "expect_writes": False})
+        inputs = {name: path for name in ("adapter-disk.ext2", "asterinas-kernel", "initramfs.cpio")}
+        fake_bundle = SimpleNamespace(run_id="mock", work_dir=bundle.work_dir, register_file=mock.Mock(), register_artifact=mock.Mock())
+        with (
+            mock.patch.object(runner_module, "assert_selection_snapshot"),
+            mock.patch.object(runner_module, "assert_backend_snapshot"),
+            mock.patch.object(runner_module, "run_qemu", return_value=execution),
+        ):
+            evidence = runner_module.execute_backend(repo, fake_bundle, inputs, dummy_snapshot(), selection, name, case=case, backend="asterinas")
+        failures = evidence.storage_diagnostics
+        expected = "missing" if missing else "magic mismatch" if corrupt else None
+        ok = not failures if expected is None else any(expected in item for item in failures)
+        return ok, "; ".join(failures) if failures else "storage evidence accepted"
+
+    evaluate("backend-read-only-empty", lambda: read_only_backend_control("empty"))
+    evaluate("backend-read-only-corrupt", lambda: read_only_backend_control("corrupt", corrupt=True))
+    evaluate("backend-read-only-missing", lambda: read_only_backend_control("missing", missing=True))
 
     reference_fixture = backend_fixture()
 

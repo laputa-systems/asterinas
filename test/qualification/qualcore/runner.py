@@ -11,6 +11,7 @@ from typing import Any
 
 from .accounting import CaseOutcome, RoleResult, reconcile
 from .adapter import validate_blklogwrites
+from .blklogwrites import validate_storage_log
 from .compare import compare_value, verify_comparison_claim
 from .evidence import EvidenceBundle
 from .lock import (
@@ -411,9 +412,12 @@ def execute_backend(
             storage_failures.append("adapter disk was not attached")
         else:
             bundle.register_file(f"{label}/blkdebug.conf", execution.adapter_disk.blkdebug_config)
-            bundle.register_file(f"{label}/blklogwrites.log", execution.adapter_disk.write_log)
-            if case.payload.get("expect_writes", True):
-                storage_failures.extend(validate_blklogwrites(execution.adapter_disk.write_log))
+            write_log = execution.adapter_disk.write_log
+            if write_log.is_file():
+                bundle.register_file(f"{label}/blklogwrites.log", write_log)
+            storage_failures.extend(
+                validate_storage_log(write_log, expect_writes=case.payload.get("expect_writes", True))
+            )
     storage_diagnostics = tuple(storage_failures)
     stream_text = stream_bytes.decode("utf-8", errors="replace")
     context = ResultContext(
