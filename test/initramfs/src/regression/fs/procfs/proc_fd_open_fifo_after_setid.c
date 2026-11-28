@@ -21,6 +21,7 @@ FN_TEST(open_fifo_via_proc_fd_after_setid)
 	int status;
 	char buf = 0;
 
+	alarm(60);
 	TEST_SUCC(mkfifo(FIFO_PATH, 0644));
 
 	fifo_fd = TEST_SUCC(open(FIFO_PATH, O_PATH));
@@ -36,29 +37,19 @@ FN_TEST(open_fifo_via_proc_fd_after_setid)
 
 		CHECK(setresgid(-1, 65535, -1));
 		CHECK(setresuid(-1, 65535, -1));
+		CHECK_WITH(prctl(PR_GET_DUMPABLE), _ret != 1);
 
 		/*
-		 * FIXME: Asterinas does not support the "dumpable" attribute
-		 * yet. So procfs files are always owned by the user
-		 * corresponding to the thread's effective UID.
-		 *
-		 * When resolving this FIXME, keep in mind that if the
-		 * "dumpable" attribute is not set, the procfs fd entry below
-		 * will be owned by the root user. However, the re-open should
-		 * still succeed because Linux uses special logic to bypass
-		 * the permission check.
+		 * Asterinas procfs ownership follows effective credentials
+		 * even when the process is not dumpable.
 		 */
-#ifdef __asterinas__
-		CHECK(prctl(PR_SET_DUMPABLE, 1));
-		CHECK_WITH(prctl(PR_GET_DUMPABLE), _ret != 1);
-#else
-		CHECK_WITH(prctl(PR_GET_DUMPABLE), _ret != 1);
+#ifndef __asterinas__
 		CHECK_WITH(stat("/proc/self/fd", &proc_dir_stat),
 			   proc_dir_stat.st_uid == 0 &&
 				   proc_dir_stat.st_gid == 0);
+#endif
 		CHECK(prctl(PR_SET_DUMPABLE, 1));
 		CHECK_WITH(prctl(PR_GET_DUMPABLE), _ret == 1);
-#endif
 
 		CHECK_WITH(stat("/proc/self/fd", &proc_dir_stat),
 			   proc_dir_stat.st_uid == 65535 &&
@@ -94,5 +85,6 @@ FN_TEST(open_fifo_via_proc_fd_after_setid)
 
 	TEST_SUCC(close(fifo_fd));
 	TEST_SUCC(unlink(FIFO_PATH));
+	alarm(0);
 }
 END_TEST()
