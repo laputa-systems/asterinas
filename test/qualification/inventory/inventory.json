@@ -38957,10 +38957,10 @@
   },
   {
    "kind": "comment",
-   "line": 269,
+   "line": 307,
    "path": "kernel/core/comps/device/src/common/attr.rs",
    "snippet": "Names that are absent are ignored.",
-   "source": "kernel/core/comps/device/src/common/attr.rs:269"
+   "source": "kernel/core/comps/device/src/common/attr.rs:307"
   },
   {
    "kind": "comment",
@@ -39027,17 +39027,10 @@
   },
   {
    "kind": "warn",
-   "line": 299,
+   "line": 298,
    "path": "kernel/core/comps/virtio/src/device/block/device.rs",
    "snippet": "ostd::warn!( \"Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue\" );",
-   "source": "kernel/core/comps/virtio/src/device/block/device.rs:299"
-  },
-  {
-   "kind": "comment",
-   "line": 517,
-   "path": "kernel/core/comps/virtio/src/device/block/device.rs",
-   "snippet": "This will be ignored if the device doesn't support the `VIRTIO_BLK_F_FLUSH` feature.",
-   "source": "kernel/core/comps/virtio/src/device/block/device.rs:517"
+   "source": "kernel/core/comps/virtio/src/device/block/device.rs:298"
   },
   {
    "kind": "warn",

@@ -40,14 +40,14 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 
 ## Unsupported-success paths
 
-- recorded sites: 111
+- recorded sites: 110
 
 - `kernel/comps/i8042/src/controller.rs:267` (comment): before the acknowledgment is ignored.
 - `kernel/core/comps/cmdline/src/dispatch.rs:158` (comment): Unrecognized module arguments are ignored.
 - `kernel/core/comps/cmdline/src/early.rs:44` (comment): Other tokens are ignored. When `loglevel` is absent, the default is `8`
 - `kernel/core/comps/cmdline/src/early.rs:77` (comment): Only early-only keys are consumed here; other tokens are ignored.
 - `kernel/core/comps/cmdline/src/unimplemented.rs:39` (warn): ostd::warn!("kernel parameter '{}' is not yet implemented", name);
-- `kernel/core/comps/device/src/common/attr.rs:269` (comment): Names that are absent are ignored.
+- `kernel/core/comps/device/src/common/attr.rs:307` (comment): Names that are absent are ignored.
 - `kernel/core/comps/framebuffer/src/font.rs:75` (comment): rows in the bitmap will be ignored.
 - `kernel/core/comps/nvme/src/device/block_device.rs:473` (warn): warn!( "Ignore unexpected completion: CID {} on QID {} has no submitted request", cid, IO_QID );
 - `kernel/core/comps/pci/src/arch/loongarch/mod.rs:85` (warn): warn!( "node with a non-zero bus start `{}` is not supported yet", prop.value[3] );
@@ -57,8 +57,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `kernel/core/comps/systree/src/utils.rs:427` (comment): In general, the `offset` for attribute write operations is ignored directly.
 - `kernel/core/comps/systree/src/utils.rs:577` (comment): In general, the `offset` for attribute write operations is ignored directly.
 - `kernel/core/comps/time/src/rtc/cmos.rs:83` (warn): warn!("CMOS RTC reports unexpected status, ignoring this device");
-- `kernel/core/comps/virtio/src/device/block/device.rs:299` (warn): ostd::warn!( "Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue" );
-- `kernel/core/comps/virtio/src/device/block/device.rs:517` (comment): This will be ignored if the device doesn't support the `VIRTIO_BLK_F_FLUSH` feature.
+- `kernel/core/comps/virtio/src/device/block/device.rs:298` (warn): ostd::warn!( "Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue" );
 - `kernel/core/comps/virtio/src/device/network/device.rs:67` (warn): warn!( "unsupported device features: {:?}", device_features.difference(supported_features) );
 - `kernel/core/comps/virtio/src/device/socket/queue.rs:240` (warn): ostd::warn!("unexpected event length {}, ignoring trailing garbage", len);
 - `kernel/core/comps/virtio/src/lib.rs:137` (warn): warn!("Found unimplemented device: {:?}", device_type);
