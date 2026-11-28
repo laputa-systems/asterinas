@@ -4,8 +4,7 @@
 //!
 //! The engine reads the existing file, applies the byte range, allocates
 //! blocks from the group bitmap, rewrites the inline extent tree and writes
-//! the data, inode and bitmap back. Every size and offset is checked before
-//! any write is issued, so a failing write never leaves a partial extent tree.
+//! the data, inode and bitmap back.
 
 extern crate alloc;
 
@@ -15,14 +14,15 @@ use crate::{
     extent_edit::BlockAllocator,
     jbd2::JOURNAL_BLOCK_SIZE,
     reader::{
-        BlockReader, BlockWriter, EXTENT_MAGIC, Geometry, Inode, block_bitmap_offset_from,
-        inode_offset_from, read_block_bitmap_from, read_file_from,
+        BlockReader, BlockWriter, EXTENT_ENTRY_LEN, EXTENT_HEADER_LEN, EXTENT_MAGIC, Geometry, Inode,
+        UNWRITTEN_EXTENT, block_bitmap_offset_from, extent_tree_from, inode_offset_from,
+        read_block_bitmap_from, read_file_from,
     },
     transaction::Transaction,
 };
 
 const MAX_FILE_SIZE: usize = 128 * 1024 * 1024;
-const EXTENT_HEADER_LEN: usize = 12;
+const INLINE_EXTENT_CAPACITY: usize = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WriteError {
@@ -72,16 +72,38 @@ impl<'a, R: BlockReader, W: BlockWriter> WriteEngine<'a, R, W> {
             return Err(WriteError::BadGeometry);
         }
         let nr_blocks = content.len().div_ceil(block_size);
-        if nr_blocks > u16::MAX as usize {
-            return Err(WriteError::TooLarge);
-        }
-
-        let bitmap = read_block_bitmap_from(self.reader, self.geom, self.group)
+        let group_start = self.geom.group_start(self.group).ok_or(WriteError::BadGeometry)?;
+        let mut bitmap = read_block_bitmap_from(self.reader, self.geom, self.group)
             .map_err(|_| WriteError::Io)?;
         let mut allocator = BlockAllocator::from_bitmap(&bitmap, self.geom.usable_blocks(self.group));
+        let existing = extent_tree_from(self.reader, self.geom, self.inode).map_err(|_| WriteError::Io)?;
+        if self.inode.block_ptrs[6..8] != [0, 0]
+            || existing.last().is_some_and(|extent| extent.logical_block + u64::from(extent.len) > nr_blocks as u64)
+        {
+            return Err(WriteError::BadGeometry);
+        }
+        let mut extents = existing.iter().peekable();
         let mut physical = Vec::with_capacity(nr_blocks);
-        for _ in 0..nr_blocks {
-            physical.push(allocator.allocate().ok_or(WriteError::NoSpace)?);
+        let mut bitmap_changed = false;
+        for logical in 0..nr_blocks as u64 {
+            while let Some(extent) = extents.peek() {
+                if logical < extent.logical_block + u64::from(extent.len) {
+                    break;
+                }
+                extents.next();
+            }
+            let block = if let Some(extent) = extents.peek().filter(|e| e.logical_block <= logical) {
+                extent.physical_block + (logical - extent.logical_block)
+            } else {
+                let bit = allocator.allocate().ok_or(WriteError::NoSpace)? as usize;
+                bitmap[bit / 8] |= 1 << (bit % 8);
+                bitmap_changed = true;
+                group_start + bit as u64
+            };
+            if block >= (1u64 << 48) {
+                return Err(WriteError::BadGeometry);
+            }
+            physical.push(block);
         }
 
         let inode_offset = inode_offset_from(self.reader, self.geom, self.inode.number)
@@ -97,35 +119,44 @@ impl<'a, R: BlockReader, W: BlockWriter> WriteEngine<'a, R, W> {
         raw[0x1C..0x20].copy_from_slice(&sectors.to_le_bytes());
 
         let tree = &mut raw[0x28..0x28 + 60];
+        tree.fill(0);
         tree[0..2].copy_from_slice(&EXTENT_MAGIC.to_le_bytes());
-        tree[2..4].copy_from_slice(&1u16.to_le_bytes());
-        tree[4..6].copy_from_slice(&4u16.to_le_bytes());
-        tree[6..8].copy_from_slice(&0u16.to_le_bytes());
+        tree[4..6].copy_from_slice(&(INLINE_EXTENT_CAPACITY as u16).to_le_bytes());
         tree[8..12].copy_from_slice(&self.inode.generation.to_le_bytes());
-        tree[EXTENT_HEADER_LEN..EXTENT_HEADER_LEN + 4].copy_from_slice(&0u32.to_le_bytes());
-        tree[EXTENT_HEADER_LEN + 4..EXTENT_HEADER_LEN + 6]
-            .copy_from_slice(&(nr_blocks as u16).to_le_bytes());
-        tree[EXTENT_HEADER_LEN + 6..EXTENT_HEADER_LEN + 8].copy_from_slice(&0u16.to_le_bytes());
-        tree[EXTENT_HEADER_LEN + 8..EXTENT_HEADER_LEN + 12]
-            .copy_from_slice(&(physical[0] as u32).to_le_bytes());
-
-        let bitmap_offset = block_bitmap_offset_from(self.reader, self.geom, self.group)
-            .map_err(|_| WriteError::Io)?;
-        let mut updated_bitmap = bitmap;
-        for block in &physical {
-            let index = *block as usize;
-            if let Some(byte) = updated_bitmap.get_mut(index / 8) {
-                *byte |= 1 << (index % 8);
+        let mut entry_count = 0u16;
+        let mut logical = 0usize;
+        while logical < physical.len() {
+            let start = physical[logical];
+            let mut len = 1usize;
+            while len < usize::from(UNWRITTEN_EXTENT)
+                && physical.get(logical + len) == Some(&(start + len as u64))
+            {
+                len += 1;
             }
+            let offset = EXTENT_HEADER_LEN + usize::from(entry_count) * EXTENT_ENTRY_LEN;
+            let entry = tree.get_mut(offset..offset + EXTENT_ENTRY_LEN).ok_or(WriteError::NoSpace)?;
+            entry[..4].copy_from_slice(&(logical as u32).to_le_bytes());
+            entry[4..6].copy_from_slice(&(len as u16).to_le_bytes());
+            entry[6..8].copy_from_slice(&((start >> 32) as u16).to_le_bytes());
+            entry[8..12].copy_from_slice(&(start as u32).to_le_bytes());
+            entry_count += 1;
+            logical += len;
         }
+        tree[2..4].copy_from_slice(&entry_count.to_le_bytes());
+        let bitmap_update = if bitmap_changed {
+            let offset = block_bitmap_offset_from(self.reader, self.geom, self.group)
+                .map_err(|_| WriteError::Io)?;
+            Some((offset, bitmap))
+        } else {
+            None
+        };
 
         Ok(Prepared {
             content,
             physical,
             inode_offset,
             raw,
-            bitmap_offset,
-            updated_bitmap,
+            bitmap_update,
         })
     }
 
@@ -141,9 +172,9 @@ impl<'a, R: BlockReader, W: BlockWriter> WriteEngine<'a, R, W> {
                 .ok_or(WriteError::TooLarge)?;
             self.writer.write_at(offset, &buffer).ok_or(WriteError::Io)?;
         }
-        self.writer
-            .write_at(prepared.bitmap_offset, &prepared.updated_bitmap)
-            .ok_or(WriteError::Io)?;
+        if let Some((offset, data)) = &prepared.bitmap_update {
+            self.writer.write_at(*offset, data).ok_or(WriteError::Io)?;
+        }
         self.writer
             .write_at(prepared.inode_offset, &prepared.raw)
             .ok_or(WriteError::Io)?;
@@ -212,8 +243,7 @@ struct Prepared {
     physical: Vec<u64>,
     inode_offset: u64,
     raw: Vec<u8>,
-    bitmap_offset: u64,
-    updated_bitmap: Vec<u8>,
+    bitmap_update: Option<(u64, Vec<u8>)>,
 }
 
 #[cfg(test)]
@@ -300,5 +330,49 @@ mod tests {
         let inode = crate::reader::read_inode(&image, &geom, crate::reader::ROOT_INO).unwrap();
         let engine = WriteEngine::new(&device, &device, &geom, &inode, 0);
         assert_eq!(engine.write_at(MAX_FILE_SIZE, b"x"), Err(WriteError::TooLarge));
+    }
+
+    #[test]
+    fn fragmented_allocation_and_overwrite_keep_the_correct_block_map() {
+        let image = fixture("multi-group");
+        let geom = crate::reader::geometry(&image).unwrap();
+        let root = crate::reader::read_inode(&image, &geom, crate::reader::ROOT_INO).unwrap();
+        let ino = crate::reader::lookup(&image, &geom, &root, b"f1.txt").unwrap();
+        let inode = crate::reader::read_inode(&image, &geom, ino).unwrap();
+        let device = MemoryDevice { bytes: Mutex::new(image) };
+        let group = 3;
+        let offset = block_bitmap_offset_from(&device, &geom, group).unwrap();
+        let original = read_block_bitmap_from(&device, &geom, group).unwrap();
+        let mut free = (0..geom.usable_blocks(group))
+            .filter(|&bit| original[bit / 8] & (1 << (bit % 8)) == 0);
+        let first = free.next().unwrap();
+        let second = free.find(|&bit| bit > first + 1).unwrap();
+        let mut bitmap = vec![0xFF; geom.block_size];
+        for bit in [first, second] {
+            bitmap[bit / 8] &= !(1 << (bit % 8));
+        }
+        device.write_at(offset, &bitmap).unwrap();
+        let block_size = geom.block_size;
+        let mut bytes = vec![0x11; 3 * block_size];
+        bytes[block_size..2 * block_size].fill(0x22);
+        bytes[2 * block_size..].fill(0x33);
+        WriteEngine::new(&device, &device, &geom, &inode, group)
+            .write_at(0, &bytes)
+            .unwrap();
+        let inode = crate::reader::read_inode_from(&device, &geom, ino).unwrap();
+        let extents = extent_tree_from(&device, &geom, &inode).unwrap();
+        let group_start = geom.group_start(group).unwrap();
+        assert_eq!(extents[1].physical_block, group_start + first as u64);
+        assert_eq!(extents[2].physical_block, group_start + second as u64);
+        assert_eq!(read_file_from(&device, &geom, &inode).unwrap(), bytes);
+
+        bytes[block_size] = 0x44;
+        WriteEngine::new(&device, &device, &geom, &inode, group)
+            .write_at(block_size, &[0x44])
+            .unwrap();
+        let inode = crate::reader::read_inode_from(&device, &geom, ino).unwrap();
+        assert_eq!(extent_tree_from(&device, &geom, &inode).unwrap(), extents);
+        assert_eq!(read_file_from(&device, &geom, &inode).unwrap(), bytes);
+        assert!(read_block_bitmap_from(&device, &geom, group).unwrap().iter().all(|&byte| byte == 0xFF));
     }
 }

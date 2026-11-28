@@ -69,6 +69,7 @@ pub enum ReaderError {
 pub struct Geometry {
     pub block_size: usize,
     pub blocks_count: u64,
+    pub first_data_block: u64,
     pub inodes_per_group: usize,
     pub inode_size: usize,
     pub blocks_per_group: usize,
@@ -77,10 +78,18 @@ pub struct Geometry {
 }
 
 impl Geometry {
+    pub fn group_start(&self, group: usize) -> Option<u64> {
+        (group as u64)
+            .checked_mul(self.blocks_per_group as u64)?
+            .checked_add(self.first_data_block)
+    }
+
     /// Number of blocks that actually exist in a group, excluding the
     /// unused tail of the on-disk bitmap beyond the device capacity.
     pub fn usable_blocks(&self, group: usize) -> usize {
-        let start = (group as u64).saturating_mul(self.blocks_per_group as u64);
+        let Some(start) = self.group_start(group) else {
+            return 0;
+        };
         let available = self.blocks_count.saturating_sub(start);
         usize::try_from(available)
             .unwrap_or(usize::MAX)
@@ -117,16 +126,20 @@ pub fn geometry_from(reader: &dyn BlockReader) -> Result<Geometry, ReaderError> 
         0
     };
     let blocks_count = blocks_count_lo | (blocks_count_hi << 32);
+    let first_data_block = u64::from(le_u32(&sb, 0x14).ok_or(ReaderError::Truncated)?);
     let inodes_per_group = le_u32(&sb, 0x28).ok_or(ReaderError::Truncated)? as usize;
     let inode_size = le_u16(&sb, 0x58).ok_or(ReaderError::Truncated)? as usize;
     let blocks_per_group = le_u32(&sb, 0x20).ok_or(ReaderError::Truncated)? as usize;
-    if block_size == 0 || inodes_per_group == 0 || inode_size < 128 || blocks_per_group == 0 {
+    if inodes_per_group == 0 || inode_size < 128 || blocks_per_group == 0
+        || blocks_per_group > block_size * 8 || first_data_block >= blocks_count
+    {
         return Err(ReaderError::BadBlockSize);
     }
     let group_desc_table = block_size * ((1024 + 1024 + block_size - 1) / block_size);
     Ok(Geometry {
         block_size,
         blocks_count,
+        first_data_block,
         inodes_per_group,
         inode_size,
         blocks_per_group,
