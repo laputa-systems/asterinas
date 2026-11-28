@@ -2,7 +2,7 @@
 
 use alloc::{boxed::Box, collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 use core::{
-    fmt::Debug,
+    fmt::{self, Debug},
     sync::atomic::{AtomicU32, Ordering},
 };
 
@@ -18,7 +18,7 @@ use ostd::{
     arch::trap::TrapFrame,
     debug, info,
     mm::{PAGE_SIZE, VmIo, dma::DmaStream},
-    sync::SpinLock,
+    sync::{LocalIrqDisabled, SpinLock, SpinLockGuard, WaitQueue},
 };
 
 use super::{BlockFeatures, VirtioBlockConfig};
@@ -232,7 +232,6 @@ impl aster_block::BlockDevice for BlockDevice {
     }
 }
 
-#[derive(Debug)]
 struct DeviceInner {
     config_manager: ConfigManager<VirtioBlockConfig>,
     features: BlockFeatures,
@@ -244,6 +243,16 @@ struct DeviceInner {
     block_responses: Arc<DmaStream>,
     id_allocator: SyncIdAlloc,
     submitted_requests: SpinLock<BTreeMap<u16, SubmittedRequest>>,
+    descriptor_waiters: WaitQueue,
+}
+
+impl Debug for DeviceInner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeviceInner")
+            .field("serial", &self.serial)
+            .field("features", &self.features)
+            .finish_non_exhaustive()
+    }
 }
 
 impl DeviceInner {
@@ -316,6 +325,7 @@ impl DeviceInner {
             block_responses,
             id_allocator: SyncIdAlloc::with_capacity(Self::QUEUE_SIZE as usize),
             submitted_requests: SpinLock::new(BTreeMap::new()),
+            descriptor_waiters: WaitQueue::new(),
         });
 
         let cloned_device = device.clone();
@@ -361,6 +371,7 @@ impl DeviceInner {
             resp_slice.sync_from_device().unwrap();
             let resp: BlockResp = resp_slice.read_val(0).unwrap();
             self.id_allocator.dealloc(id);
+            self.descriptor_waiters.wake_one();
             match RespStatus::try_from(resp.status) {
                 Ok(RespStatus::Ok) => {}
                 _ => {
@@ -391,7 +402,24 @@ impl DeviceInner {
         info!("block device config space change");
     }
 
-    /// Reads data from the device, this function is non-blocking.
+    fn wait_for_descriptors(&self, needed: usize) -> SpinLockGuard<'_, VirtQueue, LocalIrqDisabled> {
+        debug_assert!(needed <= Self::QUEUE_SIZE as usize);
+        self.descriptor_waiters.wait_until(|| {
+            let queue = self.queue.disable_irq().lock();
+            (queue.available_desc() >= needed).then_some(queue)
+        })
+    }
+
+    fn publish_request(&self, queue: &mut VirtQueue, token: u16, id: usize, request: BioRequest) {
+        self.submitted_requests
+            .lock()
+            .insert(token, SubmittedRequest::new(id as u16, request));
+        if queue.should_notify() {
+            queue.notify();
+        }
+    }
+
+    /// Submits a read after enough descriptors are free.
     fn read(&self, bio_request: BioRequest) {
         let id = self.id_allocator.alloc();
         let req_slice = {
@@ -431,35 +459,12 @@ impl DeviceInner {
             outputs
         };
 
-        let num_used_descs = outputs.len() + 1;
-        // FIXME: Split the request if it is too big
-        if num_used_descs > Self::QUEUE_SIZE as usize {
-            panic!("The request size surpasses the queue size");
-        }
-
-        loop {
-            let mut queue = self.queue.disable_irq().lock();
-            if num_used_descs > queue.available_desc() {
-                continue;
-            }
-            let token = queue
-                .add_dma_bufs(&[&req_slice], outputs.as_slice())
-                .expect("add queue failed");
-            if queue.should_notify() {
-                queue.notify();
-            }
-
-            // Records the submitted request
-            let submitted_request = SubmittedRequest::new(id as u16, bio_request);
-            self.submitted_requests
-                .disable_irq()
-                .lock()
-                .insert(token, submitted_request);
-            return;
-        }
+        let mut queue = self.wait_for_descriptors(outputs.len() + 1);
+        let token = queue.add_dma_bufs(&[&req_slice], &outputs).expect("add queue failed");
+        self.publish_request(&mut queue, token, id, bio_request);
     }
 
-    /// Writes data to the device, this function is non-blocking.
+    /// Submits a write after enough descriptors are free.
     fn write(&self, bio_request: BioRequest) {
         let id = self.id_allocator.alloc();
         let req_slice = {
@@ -503,31 +508,9 @@ impl DeviceInner {
             inputs
         };
 
-        let num_used_descs = inputs.len() + 1;
-        // FIXME: Split the request if it is too big
-        if num_used_descs > Self::QUEUE_SIZE as usize {
-            panic!("The request size surpasses the queue size");
-        }
-        loop {
-            let mut queue = self.queue.disable_irq().lock();
-            if num_used_descs > queue.available_desc() {
-                continue;
-            }
-            let token = queue
-                .add_dma_bufs(inputs.as_slice(), &[&resp_slice])
-                .expect("add queue failed");
-            if queue.should_notify() {
-                queue.notify();
-            }
-
-            // Records the submitted request
-            let submitted_request = SubmittedRequest::new(id as u16, bio_request);
-            self.submitted_requests
-                .disable_irq()
-                .lock()
-                .insert(token, submitted_request);
-            return;
-        }
+        let mut queue = self.wait_for_descriptors(inputs.len() + 1);
+        let token = queue.add_dma_bufs(&inputs, &[&resp_slice]).expect("add queue failed");
+        self.publish_request(&mut queue, token, id, bio_request);
     }
 
     /// Flushes any cached data from the guest to the persistent storage on the host.
@@ -559,28 +542,9 @@ impl DeviceInner {
             resp_slice
         };
 
-        // One descriptor for the input `req_slice`, one for the output `resp_slice`.
-        let num_used_descs = 2;
-        loop {
-            let mut queue = self.queue.disable_irq().lock();
-            if num_used_descs > queue.available_desc() {
-                continue;
-            }
-            let token = queue
-                .add_dma_bufs(&[&req_slice], &[&resp_slice])
-                .expect("add queue failed");
-            if queue.should_notify() {
-                queue.notify();
-            }
-
-            // Records the submitted request
-            let submitted_request = SubmittedRequest::new(id as u16, bio_request);
-            self.submitted_requests
-                .disable_irq()
-                .lock()
-                .insert(token, submitted_request);
-            return;
-        }
+        let mut queue = self.wait_for_descriptors(2);
+        let token = queue.add_dma_bufs(&[&req_slice], &[&resp_slice]).expect("add queue failed");
+        self.publish_request(&mut queue, token, id, bio_request);
     }
 }
 
