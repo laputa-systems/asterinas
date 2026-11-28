@@ -246,7 +246,7 @@ impl VirtioTransport for VirtioPciLegacyTransport {
             .config_bar
             .read_once::<u8>(DEVICE_STATUS_OFFSET)
             .unwrap();
-        DeviceStatus::from_bits_truncate(status)
+        DeviceStatus::from_bits_retain(status)
     }
 
     fn write_device_status(&mut self, status: DeviceStatus) -> Result<(), VirtioTransportError> {

@@ -268,12 +268,11 @@ impl VirtioTransport for VirtioMmioTransport {
     }
 
     fn read_device_status(&self) -> DeviceStatus {
-        DeviceStatus::from_bits(
+        DeviceStatus::from_bits_retain(
             field_ptr!(&self.layout, VirtioMmioLayout, status)
                 .read_once()
                 .unwrap() as u8,
         )
-        .unwrap()
     }
 
     fn write_device_status(&mut self, status: DeviceStatus) -> Result<(), VirtioTransportError> {

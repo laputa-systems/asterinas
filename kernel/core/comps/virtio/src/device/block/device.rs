@@ -3,7 +3,7 @@
 use alloc::{boxed::Box, collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 use core::{
     fmt::{self, Debug},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::atomic::{AtomicU32, AtomicU64, Ordering},
 };
 
 use aster_block::{
@@ -19,6 +19,7 @@ use ostd::{
     debug, info,
     mm::{PAGE_SIZE, VmIo, dma::DmaStream},
     sync::{LocalIrqDisabled, SpinLock, SpinLockGuard, WaitQueue},
+    timer::{Jiffies, TIMER_FREQ, register_callback_on_cpu},
 };
 
 use super::{BlockFeatures, VirtioBlockConfig};
@@ -31,7 +32,7 @@ use crate::{
     dma_buf::DmaBuf,
     id_alloc::SyncIdAlloc,
     queue::VirtQueue,
-    transport::{ConfigManager, DeviceTransport},
+    transport::{ConfigManager, DeviceStatus, DeviceTransport},
 };
 
 /// The number of virtio block devices, used to assign minor device numbers.
@@ -98,6 +99,7 @@ impl BlockDevice {
         let transport_parent = device_transport.parent_device();
         let device = DeviceInner::init(device_transport)?;
         let serial = device.read_serial()?;
+        device.monitor_progress();
 
         let index = NR_BLOCK_DEVICE.fetch_add(1, Ordering::Relaxed);
         let id = DeviceId::new(
@@ -189,9 +191,34 @@ struct DeviceInner {
     block_requests: Arc<DmaStream>,
     block_responses: Arc<DmaStream>,
     id_allocator: SyncIdAlloc,
-    submitted_requests: SpinLock<BTreeMap<u16, SubmittedRequest>>,
+    submissions: SpinLock<BlockSubmissions>,
+    poll_after: AtomicU64,
     descriptor_waiters: WaitQueue,
     pending_serial: SpinLock<Option<PendingSerial>>,
+}
+
+struct BlockSubmissions {
+    requests: BTreeMap<u16, SubmittedRequest>,
+    health: QueueHealth,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum QueueHealth {
+    Running,
+    Resetting,
+    Stopped,
+}
+
+#[derive(Clone, Copy)]
+enum QueueCheck {
+    ProgressDeadline,
+    DeviceNeedsReset,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SubmissionOrder {
+    Queue,
+    AfterOutstanding,
 }
 
 impl Debug for DeviceInner {
@@ -204,6 +231,7 @@ impl Debug for DeviceInner {
 
 impl DeviceInner {
     const QUEUE_SIZE: u16 = 64;
+    const IO_STALL_TICKS: u64 = 30 * TIMER_FREQ;
 
     /// Returns how many data segments one request may carry.
     ///
@@ -267,7 +295,11 @@ impl DeviceInner {
             block_requests,
             block_responses,
             id_allocator: SyncIdAlloc::with_capacity(Self::QUEUE_SIZE as usize),
-            submitted_requests: SpinLock::new(BTreeMap::new()),
+            submissions: SpinLock::new(BlockSubmissions {
+                requests: BTreeMap::new(),
+                health: QueueHealth::Running,
+            }),
+            poll_after: AtomicU64::new(u64::MAX),
             descriptor_waiters: WaitQueue::new(),
             pending_serial: SpinLock::new(None),
         });
@@ -356,6 +388,10 @@ impl DeviceInner {
             // Pops the complete request
             let complete_request = {
                 let mut queue = self.queue.lock();
+                let mut submissions = self.submissions.lock();
+                if submissions.health == QueueHealth::Stopped {
+                    return;
+                }
                 let Ok((token, _)) = queue.pop_used_with_min_bytes(RESP_SIZE) else {
                     return;
                 };
@@ -363,11 +399,16 @@ impl DeviceInner {
                 if pending.as_ref().is_some_and(|request| request.token == token) {
                     let request = pending.take();
                     drop(pending);
+                    drop(submissions);
                     drop(queue);
                     drop(request);
                     continue;
                 }
-                self.submitted_requests.lock().remove(&token).unwrap()
+                let request = submissions.requests.remove(&token).unwrap();
+                if submissions.health == QueueHealth::Running {
+                    self.set_progress_deadline(&submissions);
+                }
+                request
             };
 
             // Handles the response
@@ -406,6 +447,67 @@ impl DeviceInner {
 
     fn handle_config_change(&self) {
         info!("block device config space change");
+        let status = self.transport.lock().read_device_status();
+        if status.contains(DeviceStatus::DEVICE_NEEDS_RESET) {
+            self.check_queue_health(QueueCheck::DeviceNeedsReset);
+        }
+    }
+
+    fn monitor_progress(self: &Arc<Self>) {
+        let device = Arc::downgrade(self);
+        register_callback_on_cpu(move || {
+            if let Some(device) = device.upgrade()
+                && Jiffies::elapsed().as_u64() >= device.poll_after.load(Ordering::Relaxed)
+            {
+                device.check_queue_health(QueueCheck::ProgressDeadline);
+            }
+        });
+    }
+
+    fn set_progress_deadline(&self, submissions: &BlockSubmissions) {
+        let deadline = if submissions.requests.is_empty() {
+            u64::MAX
+        } else {
+            Jiffies::elapsed().as_u64().saturating_add(Self::IO_STALL_TICKS)
+        };
+        self.poll_after.store(deadline, Ordering::Relaxed);
+    }
+
+    fn check_queue_health(&self, trigger: QueueCheck) {
+        let failed = {
+            let _queue = self.queue.disable_irq().lock();
+            let mut submissions = self.submissions.lock();
+            if submissions.health == QueueHealth::Stopped {
+                return;
+            }
+            let mut transport = self.transport.lock();
+            if submissions.health == QueueHealth::Running {
+                if matches!(trigger, QueueCheck::ProgressDeadline)
+                    && Jiffies::elapsed().as_u64() < self.poll_after.load(Ordering::Relaxed)
+                {
+                    return;
+                }
+                submissions.health = QueueHealth::Resetting;
+                self.poll_after.store(0, Ordering::Relaxed);
+                if let Err(error) = transport.write_device_status(DeviceStatus::empty()) {
+                    ostd::warn!("could not reset virtio block device: {:?}", error);
+                }
+                self.descriptor_waiters.wake_all();
+            }
+
+            // Virtio 1.2 section 4.1.4.3 requires observing zero before treating reset as complete.
+            // Published BIOs still own buffers that the device may access until that point.
+            if transport.read_device_status() != DeviceStatus::empty() {
+                return;
+            }
+            submissions.health = QueueHealth::Stopped;
+            self.poll_after.store(u64::MAX, Ordering::Relaxed);
+            core::mem::take(&mut submissions.requests)
+        };
+        for (_, request) in failed {
+            self.id_allocator.dealloc(request.id as usize);
+            request.bio_request.complete(BioStatus::IoError);
+        }
     }
 
     fn write_cache_enabled(&self) -> bool {
@@ -416,18 +518,33 @@ impl DeviceInner {
         }
     }
 
-    fn wait_for_descriptors(&self, needed: usize) -> SpinLockGuard<'_, VirtQueue, LocalIrqDisabled> {
+    fn wait_for_descriptors(
+        &self,
+        needed: usize,
+        order: SubmissionOrder,
+    ) -> Option<SpinLockGuard<'_, VirtQueue, LocalIrqDisabled>> {
         debug_assert!(needed <= Self::QUEUE_SIZE as usize);
         self.descriptor_waiters.wait_until(|| {
             let queue = self.queue.disable_irq().lock();
-            (queue.available_desc() >= needed).then_some(queue)
+            let submissions = self.submissions.lock();
+            if submissions.health != QueueHealth::Running {
+                return Some(None);
+            }
+            let ready = queue.available_desc() >= needed
+                && (order == SubmissionOrder::Queue || submissions.requests.is_empty());
+            drop(submissions);
+            ready.then_some(Some(queue))
         })
     }
 
     fn publish_request(&self, queue: &mut VirtQueue, token: u16, id: usize, request: BioRequest) {
-        self.submitted_requests
-            .lock()
-            .insert(token, SubmittedRequest::new(id as u16, request));
+        let mut submissions = self.submissions.lock();
+        let was_idle = submissions.requests.is_empty();
+        submissions.requests.insert(token, SubmittedRequest::new(id as u16, request));
+        if was_idle {
+            self.set_progress_deadline(&submissions);
+        }
+        drop(submissions);
         if queue.should_notify() {
             queue.notify();
         }
@@ -473,7 +590,11 @@ impl DeviceInner {
             outputs
         };
 
-        let mut queue = self.wait_for_descriptors(outputs.len() + 1);
+        let Some(mut queue) = self.wait_for_descriptors(outputs.len() + 1, SubmissionOrder::Queue) else {
+            self.id_allocator.dealloc(id);
+            bio_request.complete(BioStatus::IoError);
+            return;
+        };
         let token = queue.add_dma_bufs(&[&req_slice], &outputs).expect("add queue failed");
         self.publish_request(&mut queue, token, id, bio_request);
     }
@@ -522,7 +643,11 @@ impl DeviceInner {
             inputs
         };
 
-        let mut queue = self.wait_for_descriptors(inputs.len() + 1);
+        let Some(mut queue) = self.wait_for_descriptors(inputs.len() + 1, SubmissionOrder::Queue) else {
+            self.id_allocator.dealloc(id);
+            bio_request.complete(BioStatus::IoError);
+            return;
+        };
         let token = queue.add_dma_bufs(&inputs, &[&resp_slice]).expect("add queue failed");
         self.publish_request(&mut queue, token, id, bio_request);
     }
@@ -530,7 +655,14 @@ impl DeviceInner {
     /// Flushes writes whose virtio requests preceded this flush.
     fn flush(&self, bio_request: BioRequest) {
         if !self.features.contains(BlockFeatures::FLUSH) {
-            bio_request.complete(BioStatus::Complete);
+            let queue = self.queue.disable_irq().lock();
+            let status = if self.submissions.lock().health == QueueHealth::Running {
+                BioStatus::Complete
+            } else {
+                BioStatus::IoError
+            };
+            drop(queue);
+            bio_request.complete(status);
             return;
         }
 
@@ -557,11 +689,11 @@ impl DeviceInner {
 
         // Virtio 1.2 §5.2.6.2 only guarantees persistence for writes completed
         // before the driver sends the flush request.
-        let mut queue = self.descriptor_waiters.wait_until(|| {
-            let queue = self.queue.disable_irq().lock();
-            let idle = self.submitted_requests.lock().is_empty();
-            idle.then_some(queue)
-        });
+        let Some(mut queue) = self.wait_for_descriptors(2, SubmissionOrder::AfterOutstanding) else {
+            self.id_allocator.dealloc(id);
+            bio_request.complete(BioStatus::IoError);
+            return;
+        };
         let token = queue.add_dma_bufs(&[&req_slice], &[&resp_slice]).expect("add queue failed");
         self.publish_request(&mut queue, token, id, bio_request);
     }
