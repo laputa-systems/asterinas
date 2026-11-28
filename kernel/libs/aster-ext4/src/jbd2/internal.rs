@@ -162,6 +162,15 @@ pub fn scan_transactions(
     filesystem_blocks: u64,
 ) -> Result<Vec<Transaction>, Error> {
     let sb = checked_superblock(journal, uuid)?;
+    scan_with_superblock(journal, uuid, filesystem_blocks, &sb)
+}
+
+fn scan_with_superblock(
+    journal: &[u8],
+    uuid: &[u8; 16],
+    filesystem_blocks: u64,
+    sb: &InternalJournalSuperblock,
+) -> Result<Vec<Transaction>, Error> {
     if sb.start == 0 {
         return Ok(Vec::new());
     }
@@ -202,7 +211,33 @@ pub fn replay_writes(
     uuid: &[u8; 16],
     filesystem_blocks: u64,
 ) -> Result<Vec<Write>, Error> {
-    let transactions = scan_transactions(journal, uuid, filesystem_blocks)?;
+    Ok(select_writes(scan_transactions(journal, uuid, filesystem_blocks)?))
+}
+
+/// Returns ordered replay writes and the complete replacement journal superblock.
+/// The caller must persist the replay writes before persisting the returned superblock.
+pub(crate) fn prepare_checkpoint(
+    journal: &[u8],
+    uuid: &[u8; 16],
+    filesystem_blocks: u64,
+) -> Result<(Vec<Write>, Vec<u8>), Error> {
+    let sb = checked_superblock(journal, uuid)?;
+    let transactions = scan_with_superblock(journal, uuid, filesystem_blocks, &sb)?;
+    let mut header = block(journal, 0, sb.block_size as usize).ok_or(Error::Truncated)?.to_vec();
+    if sb.start != 0 {
+        let next_sequence = transactions.last().map_or(sb.sequence, |tx| tx.sequence.wrapping_add(1));
+        let sequence = next_sequence.wrapping_add(1);
+        header[0x18..0x1c].copy_from_slice(&sequence.to_be_bytes());
+        header[0x1c..0x20].fill(0);
+        if sb.feature_incompat & 16 != 0 {
+            let checksum = checksum_block(!0, &header[..1024], 0xfc);
+            header[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+        }
+    }
+    Ok((select_writes(transactions), header))
+}
+
+fn select_writes(transactions: Vec<Transaction>) -> Vec<Write> {
     let mut revoked = super::alloc::collections::BTreeSet::new();
     let mut writes = Vec::new();
     for transaction in transactions.into_iter().rev() {
@@ -210,7 +245,7 @@ pub fn replay_writes(
         writes.extend(transaction.writes.into_iter().rev().filter(|write| !revoked.contains(&write.fs_block)));
     }
     writes.reverse();
-    Ok(writes)
+    writes
 }
 
 fn checked_superblock(journal: &[u8], uuid: &[u8; 16]) -> Result<InternalJournalSuperblock, Error> {
@@ -732,5 +767,67 @@ mod replay_tests {
         position = tail;
         put_revoke(&mut journal, &mut position, 9, &[9]);
         assert_eq!(replay_writes(&journal, &UUID, 100).unwrap(), writes);
+    }
+
+    #[test]
+    fn checkpoint_preserves_empty_header_and_rejects_corruption() {
+        let mut data = journal(0, 19);
+        data[800] = 42;
+        let checksum = checksum_block(!0, &data[..SIZE], 0xfc);
+        data[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+        let (writes, header) = prepare_checkpoint(&data, &UUID, 100).unwrap();
+        assert!(writes.is_empty());
+        assert_eq!(header, data[..SIZE]);
+        data[0xfc] ^= 1;
+        assert!(prepare_checkpoint(&data, &UUID, 100).is_err());
+
+        let mut data = journal(1, 10);
+        let mut position = 1;
+        write_transaction(&mut data, &mut position, 10, &[8], false, &[]);
+        data[SIZE + 20] ^= 1;
+        assert_eq!(prepare_checkpoint(&data, &UUID, 100), Err(Error::Checksum));
+    }
+
+    #[test]
+    fn checkpoint_skips_committed_prefix_and_uncommitted_sequence_with_wrap() {
+        let mut data = journal(20, u32::MAX);
+        let mut position = 20;
+        let first = write_transaction(&mut data, &mut position, u32::MAX, &[1, 2], false, &[]);
+        let second = write_transaction(&mut data, &mut position, 0, &[3], false, &[1]);
+        put_revoke(&mut data, &mut position, 1, &[2]);
+        let (writes, header) = prepare_checkpoint(&data, &UUID, 100).unwrap();
+        assert_eq!(writes, [first[1], second[0]]);
+        assert_eq!(read_u32(&header, 0x18), Some(2));
+        assert_eq!(read_u32(&header, 0x1c), Some(0));
+        data[..SIZE].copy_from_slice(&header);
+        assert!(scan_transactions(&data, &UUID, 100).unwrap().is_empty());
+        data[0x1c..0x20].copy_from_slice(&20u32.to_be_bytes());
+        let checksum = checksum_block(!0, &data[..SIZE], 0xfc);
+        data[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+        assert!(scan_transactions(&data, &UUID, 100).unwrap().is_empty());
+    }
+
+    #[test]
+    fn checkpoint_with_no_commits_skips_uncommitted_sequence() {
+        let data = journal(1, 41);
+        let (writes, header) = prepare_checkpoint(&data, &UUID, 100).unwrap();
+        assert!(writes.is_empty());
+        assert_eq!(read_u32(&header, 0x18), Some(42));
+        assert_eq!(read_u32(&header, 0x1c), Some(0));
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn checkpoint_header_matches_e2fsprogs_recovery() {
+        use std::{fs, path::PathBuf};
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/qualification/inputs/ext4");
+        let image = fs::read(root.join("journal-v3-stream.ext4")).unwrap();
+        let uuid = image[0x468..0x478].try_into().unwrap();
+        let geometry = crate::reader::geometry(&image).unwrap();
+        let inode = crate::reader::read_inode(&image, &geometry, 8).unwrap();
+        let journal = crate::reader::read_file(&image, &geometry, &inode).unwrap();
+        let (writes, header) = prepare_checkpoint(&journal, &uuid, geometry.blocks_count).unwrap();
+        assert_eq!(writes, replay_writes(&journal, &uuid, geometry.blocks_count).unwrap());
+        assert_eq!(header, fs::read(root.join("journal-v3-stream.empty-superblock")).unwrap());
     }
 }
