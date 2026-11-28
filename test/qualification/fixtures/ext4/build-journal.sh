@@ -102,3 +102,12 @@ cp "$recovered" "$scratch/candidate-clean.ext4"
 "$tools/bin/e2fsck" -fn "$scratch/candidate-clean.ext4"
 recovered_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/candidate-clean.ext4")
 test "$recovered_marker" = Rc14-large-address
+
+cargo test -p aster-ext4 recovery::tests::publishes_ordered_transaction_and_recovers_each_failure_cut -- --exact --ignored
+published="$directory/candidate-journal-published.ext4"
+cp "$published" "$scratch/published-recovery.ext4"
+"$tools/bin/e2fsck" -p -E journal_only "$scratch/published-recovery.ext4"
+"$tools/bin/e2fsck" -fn "$scratch/published-recovery.ext4"
+published_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/published-recovery.ext4")
+test "$published_marker" = Qc14-large-address
+printf 'published marker: %s\n' "$published_marker"

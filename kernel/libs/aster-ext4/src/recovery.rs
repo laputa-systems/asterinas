@@ -24,6 +24,7 @@ use crate::{
 };
 
 const MAX_INTERNAL_JOURNAL_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_ORDERED_BLOCKS: usize = 1024;
 const CHECKPOINT_SECTOR_SIZE: usize = 512;
 const FILESYSTEM_SUPERBLOCK_SIZE: usize = 1024;
 
@@ -43,6 +44,10 @@ pub enum ReplayError {
     InvalidRootDirectory,
     CleanSuperblockWriteFailed,
     CleanSuperblockFlushFailed,
+    InvalidPublicationTarget(u64),
+    PublicationSuperblockWriteFailed,
+    PublicationFlushFailed,
+    PublicationWriteFailed(u64),
 }
 
 impl core::fmt::Display for ReplayError {
@@ -239,6 +244,166 @@ pub trait RecoveryDevice: ReplayDevice {
     /// superblock may survive a failure or interruption. Partial replacement
     /// cannot survive. This includes the checksum at the end of the superblock.
     fn write_recovered_superblock(&self, data: &[u8; FILESYSTEM_SUPERBLOCK_SIZE]) -> Option<()>;
+}
+
+/// A complete filesystem block to persist before journal publication.
+#[derive(Debug)]
+pub struct OrderedBlock<'a> {
+    pub fs_block: u64,
+    pub data: &'a [u8],
+}
+
+/// Publishes one ordered transaction on a quiescent, exclusively owned device.
+/// The caller supplies complete blocks and must ensure their filesystem meaning is valid.
+/// The caller must ensure the journal extents are allocated exclusively to the journal.
+/// Ordered blocks may reach disk even when the metadata transaction is not published.
+/// A failed call may have published the transaction; recover the device before reuse.
+///
+/// # Errors
+/// Rejects unsupported layouts, overlapping targets, and I/O failures.
+pub fn publish_internal_transaction(
+    device: &dyn RecoveryDevice,
+    ordered: &[OrderedBlock<'_>],
+    metadata: &[internal::MetadataBlock<'_>],
+) -> Result<MountOutcome, ReplayError> {
+    if ordered.len() > MAX_ORDERED_BLOCKS {
+        return Err(ReplayError::Journal(internal::Error::LimitExceeded));
+    }
+    analyze_from(device).map_err(ReplayError::Filesystem)?;
+    let (info, uuid) = validate_superblock(device, Admission::InspectJournal)
+        .map_err(ReplayError::Filesystem)?;
+    if info.features_compat & COMPAT_HAS_JOURNAL == 0 {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let geometry = geometry_from(device).map_err(ReplayError::Read)?;
+    let size = geometry.block_size;
+    let inode = read_inode_with_checksum_from(
+        device, &geometry, info.journal_inum, info.metadata_checksum_seed,
+    ).map_err(ReplayError::Read)?;
+    if inode.mode & 0xf000 != 0x8000 || inode.block_ptrs[6..8] != [0, 0]
+        || inode.size == 0 || inode.size > MAX_INTERNAL_JOURNAL_BYTES
+        || inode.size % size as u64 != 0
+        || geometry.blocks_count.checked_mul(size as u64).is_none()
+    {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let extents = extent_tree_from(device, &geometry, &inode).map_err(ReplayError::Read)?;
+    let mut logical_end = 0;
+    let mut journal_ranges = Vec::new();
+    let mut journal = Vec::with_capacity(inode.size as usize);
+    for extent in &extents {
+        if extent.unwritten || extent.logical_block != logical_end {
+            return Err(ReplayError::UnsupportedJournalLayout);
+        }
+        logical_end += u64::from(extent.len);
+        let start = extent.physical_block * size as u64;
+        let end = start + u64::from(extent.len) * size as u64;
+        journal_ranges.push(start..end);
+        let bytes = device.read_at(start, (end - start) as usize)
+            .filter(|bytes| bytes.len() == (end - start) as usize)
+            .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+        journal.extend_from_slice(&bytes);
+    }
+    journal_ranges.sort_unstable_by_key(|range| range.start);
+    if logical_end != inode.size / size as u64
+        || journal_ranges.windows(2).any(|ranges| ranges[0].end > ranges[1].start)
+    {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let journal_start = extents[0].physical_block * size as u64;
+    let journal_offset = |logical: u32| {
+        extents.iter().find(|extent| u64::from(logical) >= extent.logical_block
+            && u64::from(logical) < extent.logical_block + u64::from(extent.len))
+            .map(|extent| (extent.physical_block + u64::from(logical) - extent.logical_block) * size as u64)
+    };
+    let sb = jbd2::parse_internal_superblock(&journal, inode.size, &uuid)
+        .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
+    if sb.start != 0 || sb.errno != 0 || sb.block_size as usize != size
+        || sb.feature_compat != 0 || sb.feature_incompat & !3 != 16
+    {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let width = if sb.feature_incompat & 2 != 0 {
+        internal::TargetWidth::Bits64
+    } else {
+        internal::TargetWidth::Bits32
+    };
+    let blocks = internal::encode_v3_transaction(size, &uuid, sb.sequence, geometry.blocks_count, width, metadata)
+        .map_err(ReplayError::Journal)?;
+    let ring_len = (sb.max_len - sb.first) as usize;
+    if blocks.len() + 1 > ring_len {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let descriptor_start = geometry.group_desc_table as u64;
+    let descriptor_end = info.group_count.checked_mul(geometry.group_desc_size)
+        .and_then(|len| descriptor_start.checked_add(len as u64))
+        .ok_or(ReplayError::UnsupportedJournalLayout)?;
+    let inode_start = inode_offset_from(device, &geometry, info.journal_inum)
+        .map_err(ReplayError::Read)?;
+    let mut protected = alloc::vec![
+        SUPER_BLOCK_OFFSET as u64..SUPER_BLOCK_OFFSET as u64 + 1024,
+        descriptor_start..descriptor_end,
+        inode_start..inode_start + geometry.inode_size as u64,
+    ];
+    if protected.iter().any(|range| journal_ranges.iter().any(|journal|
+        range.start < journal.end && journal.start < range.end)) {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    protected.extend(journal_ranges);
+    let mut targets = Vec::new();
+    for (fs_block, data) in ordered.iter().map(|entry| (entry.fs_block, entry.data))
+        .chain(metadata.iter().map(|entry| (entry.fs_block, entry.data))) {
+        if data.len() != size || fs_block >= geometry.blocks_count
+            || targets.contains(&fs_block)
+        {
+            return Err(ReplayError::InvalidPublicationTarget(fs_block));
+        }
+        let start = fs_block * size as u64;
+        let end = start + size as u64;
+        if protected.iter().any(|range| start < range.end && range.start < end) {
+            return Err(ReplayError::InvalidPublicationTarget(fs_block));
+        }
+        device.read_at(start, size).filter(|bytes| bytes.len() == size)
+            .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+        targets.push(fs_block);
+    }
+    let mut fs_superblock: [u8; FILESYSTEM_SUPERBLOCK_SIZE] = device
+        .read_at(SUPER_BLOCK_OFFSET as u64, FILESYSTEM_SUPERBLOCK_SIZE)
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+    let incompat = info.features_incompat | INCOMPAT_RECOVERY;
+    fs_superblock[SB_FEATURE_INCOMPAT..SB_FEATURE_INCOMPAT + 4].copy_from_slice(&incompat.to_le_bytes());
+    if info.features_ro_compat & RO_COMPAT_METADATA_CSUM != 0 {
+        let checksum = ext4_crc32c(!0, &fs_superblock[..SB_CHECKSUM]);
+        fs_superblock[SB_CHECKSUM..].copy_from_slice(&checksum.to_le_bytes());
+    }
+    let mut header = journal[..1024].to_vec();
+    let start = sb.max_len - 1;
+    header[0x1c..0x20].copy_from_slice(&start.to_be_bytes());
+    header[0xfc..0x100].fill(0);
+    let checksum = ext4_crc32c(!0, &header);
+    header[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+    let sector: &[u8; CHECKPOINT_SECTOR_SIZE] = header[..CHECKPOINT_SECTOR_SIZE].try_into().unwrap();
+    let mut positions = Vec::with_capacity(blocks.len() + 1);
+    let mut position = start;
+    for _ in 0..=blocks.len() {
+        positions.push(journal_offset(position).ok_or(ReplayError::UnsupportedJournalLayout)?);
+        position = if position + 1 == sb.max_len { sb.first } else { position + 1 };
+    }
+    device.write_recovered_superblock(&fs_superblock).ok_or(ReplayError::PublicationSuperblockWriteFailed)?;
+    device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
+    for entry in ordered {
+        let offset = entry.fs_block * size as u64;
+        device.write_at(offset, entry.data).ok_or(ReplayError::PublicationWriteFailed(offset))?;
+    }
+    let zero = alloc::vec![0; size];
+    for (offset, block) in positions.into_iter().zip(blocks.iter().map(Vec::as_slice).chain(core::iter::once(zero.as_slice()))) {
+        device.write_at(offset, block).ok_or(ReplayError::PublicationWriteFailed(offset))?;
+    }
+    device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
+    device.write_checkpoint_sector(journal_start, sector).ok_or(ReplayError::CheckpointWriteFailed)?;
+    device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
+    recover_internal_journal(device)
 }
 
 /// Finishes internal journal recovery once home blocks and an empty journal are durable.
@@ -616,9 +781,16 @@ mod tests {
 
     impl BlockWriter for ReplayImage {
         fn write_at(&self, offset: u64, data: &[u8]) -> Option<()> {
-            self.operation(Operation::Write(offset))?;
+            let result = self.operation(Operation::Write(offset));
             let start = usize::try_from(offset).ok()?;
             let end = start.checked_add(data.len())?;
+            if result.is_none() {
+                if self.failed_atomic_write_reaches_disk {
+                    let middle = start + data.len() / 2;
+                    self.durable.borrow_mut().get_mut(start..middle)?.copy_from_slice(&data[..data.len() / 2]);
+                }
+                return None;
+            }
             self.bytes.borrow_mut().get_mut(start..end)?.copy_from_slice(data);
             Some(())
         }
@@ -648,6 +820,125 @@ mod tests {
         ) -> Option<()> {
             self.atomic_replace(SUPER_BLOCK_OFFSET as u64, data, Operation::CleanSuperblock)
         }
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn publishes_ordered_transaction_and_recovers_each_failure_cut() {
+        let mut image = fixture("candidate-journal-recovered");
+        let source = crate::reader::SliceReader::new(&image);
+        let (info, uuid) = validate_superblock(&source, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&source).unwrap();
+        let inode = read_inode_with_checksum_from(&source, &geometry, info.journal_inum, info.metadata_checksum_seed).unwrap();
+        let extents = extent_tree_from(&source, &geometry, &inode).unwrap();
+        let journal_start = extents[0].physical_block as usize * geometry.block_size;
+        let journal = &image[journal_start..journal_start + inode.size as usize];
+        let sb = jbd2::parse_internal_superblock(journal, inode.size, &uuid).unwrap();
+        let old_payload = [b'X'; 4096];
+        let old = internal::encode_v3_transaction(4096, &uuid, sb.sequence.wrapping_add(1),
+            info.blocks_count, internal::TargetWidth::Bits64,
+            &[internal::MetadataBlock { fs_block: 1195, data: &old_payload }]).unwrap();
+        for (index, block) in old.iter().enumerate() {
+            let offset = journal_start + (sb.first as usize + 2 + index) * 4096;
+            image[offset..offset + 4096].copy_from_slice(block);
+        }
+        let target = 1195usize * 4096;
+        let ordered_target = 1196usize * 4096;
+        let mut payload = image[target..target + 4096].to_vec();
+        payload[0] = b'Q';
+        let mut ordered_payload = image[ordered_target..ordered_target + 4096].to_vec();
+        ordered_payload[0] ^= 1;
+        let ordered = [OrderedBlock { fs_block: 1196, data: &ordered_payload }];
+        let metadata = [internal::MetadataBlock { fs_block: 1195, data: &payload }];
+        let successful = ReplayImage::new(&image, None);
+        assert_eq!(publish_internal_transaction(&successful, &ordered, &metadata),
+            Ok(MountOutcome::Recovered { blocks_replayed: 1 }));
+        let operations = successful.operations.borrow().clone();
+        assert_eq!(operations.len(), 16);
+        let checkpoint = match operations[8] { Operation::Checkpoint(offset) => offset, _ => panic!() };
+        assert_eq!(operations[0..3], [Operation::CleanSuperblock, Operation::Flush, Operation::Write(ordered_target as u64)]);
+        let offset = |logical: u32| {
+            let extent = extents.iter().find(|extent| u64::from(logical) >= extent.logical_block
+                && u64::from(logical) < extent.logical_block + u64::from(extent.len)).unwrap();
+            (extent.physical_block + u64::from(logical) - extent.logical_block) * 4096
+        };
+        assert_eq!(operations[3..7], [Operation::Write(offset(sb.max_len - 1)),
+            Operation::Write(offset(sb.first)), Operation::Write(offset(sb.first + 1)),
+            Operation::Write(offset(sb.first + 2))]);
+        assert_eq!(operations[7..], [
+            Operation::Flush, Operation::Checkpoint(checkpoint), Operation::Flush,
+            Operation::Write(target as u64), Operation::Flush, Operation::Checkpoint(checkpoint),
+            Operation::Flush, Operation::CleanSuperblock, Operation::Flush,
+        ]);
+        for cut in 0..operations.len() {
+            for atomic_reaches_disk in [false, true] {
+                let mut device = ReplayImage::new(&image, Some(cut));
+                device.failed_atomic_write_reaches_disk = atomic_reaches_disk;
+                assert!(publish_internal_transaction(&device, &ordered, &metadata).is_err());
+                assert_eq!(*device.operations.borrow(), operations[..=cut]);
+                let durable = device.durable.borrow();
+                let published = cut > 9 || (cut == 8 && atomic_reaches_disk);
+                if published {
+                    assert_eq!(&durable[ordered_target..ordered_target + 4096], ordered_payload);
+                }
+                let retry = ReplayImage::new(&durable, None);
+                assert!(recover_internal_journal(&retry).is_ok(), "cut {cut} atomic {atomic_reaches_disk}");
+                assert_eq!(retry.durable.borrow()[target], if published { b'Q' } else { image[target] });
+                if cut == 10 && !atomic_reaches_disk {
+                    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .join("../../../target/qualification/inputs/ext4/candidate-journal-published.ext4");
+                    fs::write(path, &*durable).unwrap();
+                }
+            }
+        }
+        let mut wrapped = image.clone();
+        let header = &mut wrapped[journal_start..journal_start + 1024];
+        header[0x18..0x1c].copy_from_slice(&u32::MAX.to_be_bytes());
+        header[0xfc..0x100].fill(0);
+        let checksum = ext4_crc32c(!0, header);
+        header[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+        let old = internal::encode_v3_transaction(4096, &uuid, 0, info.blocks_count,
+            internal::TargetWidth::Bits64,
+            &[internal::MetadataBlock { fs_block: 1195, data: &old_payload }]).unwrap();
+        for (index, block) in old.iter().enumerate() {
+            let offset = journal_start + (sb.first as usize + 2 + index) * 4096;
+            wrapped[offset..offset + 4096].copy_from_slice(block);
+        }
+        let wrapped = ReplayImage::new(&wrapped, None);
+        assert_eq!(publish_internal_transaction(&wrapped, &ordered, &metadata),
+            Ok(MountOutcome::Recovered { blocks_replayed: 1 }));
+        assert_eq!(wrapped.durable.borrow()[target], b'Q');
+        let device = ReplayImage::new(&image, None);
+        let protected = [internal::MetadataBlock { fs_block: 0, data: &image[..4096] }];
+        assert_eq!(publish_internal_transaction(&device, &ordered, &protected),
+            Err(ReplayError::InvalidPublicationTarget(0)));
+        assert!(device.operations.borrow().is_empty());
+        for target in [extents[0].physical_block, geometry.group_desc_table as u64 / 4096,
+            inode_offset_from(&crate::reader::SliceReader::new(&image), &geometry, info.journal_inum).unwrap() / 4096]
+        {
+            let invalid = [OrderedBlock { fs_block: target, data: &payload }];
+            assert_eq!(publish_internal_transaction(&device, &invalid, &metadata),
+                Err(ReplayError::InvalidPublicationTarget(target)));
+            assert!(device.operations.borrow().is_empty());
+        }
+        let duplicate = [internal::MetadataBlock { fs_block: 1196, data: &payload }];
+        assert_eq!(publish_internal_transaction(&device, &ordered, &duplicate),
+            Err(ReplayError::InvalidPublicationTarget(1196)));
+        assert!(device.operations.borrow().is_empty());
+        let outside = [internal::MetadataBlock { fs_block: info.blocks_count, data: &payload }];
+        assert_eq!(publish_internal_transaction(&device, &ordered, &outside),
+            Err(ReplayError::Journal(internal::Error::Invalid)));
+        assert!(device.operations.borrow().is_empty());
+        let mut small = image.clone();
+        let header = &mut small[journal_start..journal_start + 1024];
+        header[0x10..0x14].copy_from_slice(&4u32.to_be_bytes());
+        header[0xfc..0x100].fill(0);
+        let checksum = ext4_crc32c(!0, header);
+        header[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+        let device = ReplayImage::new(&small, None);
+        assert_eq!(publish_internal_transaction(&device, &ordered, &metadata),
+            Err(ReplayError::UnsupportedJournalLayout));
+        assert!(device.operations.borrow().is_empty());
     }
 
     #[test]
