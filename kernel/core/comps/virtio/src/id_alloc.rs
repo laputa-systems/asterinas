@@ -12,9 +12,8 @@ use ostd::sync::{SpinLock, WaitQueue};
 /// to return the ID to the ID allocator.
 ///
 /// This ID allocator is designed for use by device drivers.
-/// The `alloc` method should only be called in the task context,
-/// whereas the `dealloc` method should only be used in the IRQ handler of a device driver.
-/// Failing to conform with the above requirement may result in deadlock.
+/// The `alloc` method waits in task context. Deallocation is allowed in either task
+/// or interrupt context.
 pub(crate) struct SyncIdAlloc {
     wait_queue: WaitQueue,
     id_allocator: SpinLock<IdAlloc>,

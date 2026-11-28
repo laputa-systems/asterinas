@@ -185,7 +185,7 @@ impl VirtioTransport for VirtioPciModernTransport {
         let status = field_ptr!(&self.common_cfg, VirtioPciCommonCfg, device_status)
             .read_once()
             .unwrap();
-        DeviceStatus::from_bits(status).unwrap()
+        DeviceStatus::from_bits_retain(status)
     }
 
     fn write_device_status(&mut self, status: DeviceStatus) -> Result<(), VirtioTransportError> {
