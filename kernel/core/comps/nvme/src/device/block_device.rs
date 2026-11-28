@@ -13,7 +13,6 @@
 
 use alloc::{borrow::ToOwned, format, string::String, sync::Arc, vec, vec::Vec};
 use core::{
-    ffi::CStr,
     hint::spin_loop,
     num::NonZeroUsize,
     sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
@@ -23,6 +22,7 @@ use core::{
 use aster_block::{
     BlockDeviceMeta, PartitionManager, SECTOR_SIZE,
     bio::{BioEnqueueError, BioStatus, BioType, SubmittedBio, bio_segment_pool_init},
+    id::Sid,
     request_queue::{BioRequest, BioRequestSingleQueue},
 };
 use aster_util::safe_ptr::SafePtr;
@@ -72,6 +72,11 @@ pub struct NvmeBlockDevice {
 static NR_NVME_DEVICE: AtomicU32 = AtomicU32::new(0);
 
 impl NvmeBlockDevice {
+    /// The serial of the controller reported by Identify.
+    pub fn serial(&self) -> &str {
+        &self.device.serial
+    }
+
     pub(crate) fn init(transport: NvmePciTransport) -> Result<(), NvmeDeviceError> {
         let (device, io_msix_vectors) = NvmeDeviceInner::init(transport)?;
 
@@ -134,6 +139,11 @@ impl aster_block::BlockDevice for NvmeBlockDevice {
         }
     }
 
+    fn supports_atomic_write(&self, start: Sid, sectors: u64) -> bool {
+        sectors <= (self.device.max_io_bytes.get() / LBA_SIZE) as u64
+            && self.device.namespace.supports_atomic_write(start.to_raw(), sectors)
+    }
+
     fn name(&self) -> &str {
         &self.name
     }
@@ -158,6 +168,7 @@ struct NvmeDeviceInner {
     completion_wait_queues: [WaitQueue; QUEUE_NUM],
     transport: NvmePciTransportLock,
     namespace: NvmeNamespace,
+    serial: String,
     dstrd: u16,
     max_io_bytes: NonZeroUsize,
     stats: NvmeStats,
@@ -283,6 +294,7 @@ impl NvmeDeviceInner {
             completion_wait_queues: [WaitQueue::new(), WaitQueue::new()],
             transport: NvmePciTransportLock::new(init_ctx.transport),
             namespace,
+            serial: init_ctx.serial,
             dstrd: init_ctx.dstrd,
             max_io_bytes: init_ctx.max_io_bytes,
             stats: NvmeStats::new(),
@@ -545,6 +557,8 @@ struct InitContext {
     cc_mps_value: u32,
     controller_ready_timeout: Duration,
     max_io_bytes: NonZeroUsize,
+    power_fail_write_unit: u16,
+    serial: String,
 }
 
 struct IoMsixVectors([u16; QUEUE_NUM - 1]);
@@ -599,6 +613,8 @@ impl InitContext {
             cc_mps_value,
             controller_ready_timeout,
             max_io_bytes: MAX_BYTES_BY_NLB,
+            power_fail_write_unit: 0,
+            serial: String::new(),
         })
     }
 
@@ -658,15 +674,16 @@ impl InitContext {
 
         let result = data.read().unwrap();
 
-        let serial = bytes_to_cstr_string(&result.serial);
-        let model = bytes_to_cstr_string(&result.model);
-        let firmware = bytes_to_cstr_string(&result.firmware);
+        self.serial = identify_text(&result.serial);
+        let model = identify_text(&result.model);
+        let firmware = identify_text(&result.firmware);
 
         self.max_io_bytes = max_io_bytes_from_mdts(result.mdts);
+        self.power_fail_write_unit = u16::from_le(result.awupf);
 
         info!(
             "Controller identified - Serial: {}, Model: {}, Firmware: {}, max I/O={} bytes (MDTS={})",
-            serial,
+            self.serial,
             model,
             firmware,
             self.max_io_bytes.get(),
@@ -733,6 +750,15 @@ impl InitContext {
         Ok(NvmeNamespace {
             id: nsid,
             nsze: result.nsze,
+            power_fail_write_unit: u64::from(
+                if result.nsfeat & (1 << 1) != 0 && result.nawupf != 0 {
+                    u16::from_le(result.nawupf)
+                } else {
+                    self.power_fail_write_unit
+                },
+            ) + 1,
+            power_fail_boundary: u64::from(u16::from_le(result.nabspf)),
+            boundary_offset: u64::from(u16::from_le(result.nabo)),
         })
     }
 
@@ -881,7 +907,8 @@ struct IdentifyControllerData {
     firmware: [u8; 8],
     _bytes_72_76: [u8; 5],
     mdts: u8,
-    _rest: [u8; 55],
+    _bytes_78_527: [u8; 450],
+    awupf: u16,
 }
 
 #[repr(C)]
@@ -893,7 +920,7 @@ struct IdentifyNamespaceListData {
 /// Identify Namespace data structure returned for CNS 00h
 /// (NVM Command Set Specification Figure 114).
 ///
-/// Only the fields needed to determine the active LBA format are captured here;
+/// Only the active LBA format and atomic-write properties are captured here;
 /// the remaining bytes of the 4096-byte response are not used.
 #[repr(C)]
 #[derive(Clone, Copy, Pod)]
@@ -905,13 +932,17 @@ struct IdentifyNamespaceData {
     /// NUSE: namespace utilization in logical blocks.
     _nuse: u64,
     /// NSFEAT (byte 24).
-    _nsfeat: u8,
+    nsfeat: u8,
     /// NLBAF: number of LBA formats supported minus one (byte 25).
     _nlbaf: u8,
     /// FLBAS: formatted LBA size; bits[3:0] index into `lbaf[]` (byte 26).
     flbas: u8,
-    /// RESERVED: bytes 27–127.
-    _reserved: [u8; 101],
+    _bytes_27_35: [u8; 9],
+    nawupf: u16,
+    _bytes_38_41: [u8; 4],
+    nabo: u16,
+    nabspf: u16,
+    _bytes_46_127: [u8; 82],
     /// LBAF[0..15]: LBA format support descriptors (bytes 128–191).
     ///
     /// Each entry is a u32: bits[23:16] = LBADS (LBA data-size exponent,
@@ -919,13 +950,9 @@ struct IdentifyNamespaceData {
     lbaf: [u32; 16],
 }
 
-fn bytes_to_cstr_string(bytes: &[u8]) -> String {
-    if let Ok(cstr) = CStr::from_bytes_until_nul(bytes) {
-        let s = cstr.to_string_lossy();
-        s.trim_end().to_owned()
-    } else {
-        String::new()
-    }
+fn identify_text(bytes: &[u8]) -> String {
+    let end = bytes.iter().position(|&byte| byte == 0).unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).trim_end().to_owned()
 }
 
 /// Maximum bytes transferable in one NVMe command.
@@ -978,10 +1005,16 @@ mod test {
         prelude::ktest,
     };
 
-    use super::{BioType, IoOp, NvmeBlockDevice};
+    use super::{BioType, IoOp, NvmeBlockDevice, identify_text};
 
     const TEST_CHAR: u8 = b'B';
     const TEST_BUF_LENGTH: usize = 8192;
+
+    #[ktest]
+    fn identify_text_accepts_a_space_padded_serial_without_nul() {
+        assert_eq!(identify_text(b"qual-lc06-adapter   "), "qual-lc06-adapter");
+        assert_eq!(identify_text(b"example\0     "), "example");
+    }
 
     #[ktest]
     fn initialize() {

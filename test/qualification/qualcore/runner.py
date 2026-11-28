@@ -116,6 +116,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         "adapter-disk.ext2": document["adapter"]["disk_sha256"],
         "adapter-disk.ext4": document["adapter"]["ext4_disk_sha256"],
         "adapter-bad-root.ext4": document["adapter"]["bad_root_disk_sha256"],
+        "adapter-recovery.ext4": document["adapter"]["recovery_disk_sha256"],
         "adapter-multigroup.ext4": document["adapter"]["multigroup_disk_sha256"],
         "adapter-sparse.ext4": document["adapter"]["sparse_disk_sha256"],
         "adapter-wrong-disk.ext2": document["adapter"]["wrong_disk_sha256"],
@@ -228,6 +229,7 @@ def copy_run_inputs(
                 "adapter-disk.ext2": repo / CACHE_DIR / "adapter-disk.ext2",
                 "adapter-disk.ext4": repo / CACHE_DIR / "adapter-disk.ext4",
                 "adapter-bad-root.ext4": repo / CACHE_DIR / "adapter-bad-root.ext4",
+                "adapter-recovery.ext4": repo / CACHE_DIR / "adapter-recovery.ext4",
                 "adapter-multigroup.ext4": repo / CACHE_DIR / "adapter-multigroup.ext4",
                 "adapter-sparse.ext4": repo / CACHE_DIR / "adapter-sparse.ext4",
                 "adapter-wrong-disk.ext2": repo / CACHE_DIR / "adapter-wrong-disk.ext2",
@@ -442,6 +444,7 @@ def execute_backend(
             else str(case.payload.get("disk_serial", "qual-lc06-adapter"))
         ),
         adapter_write_through=control == "wrong-cache",
+        adapter_nvme_recovery=backend == "asterinas" and bool(case.payload.get("adapter_nvme_recovery")),
         isolated_network=adapter_enabled,
         inject_read_errors=control == "failed-mount",
         inject_writeback_eio=bool(case.payload.get("inject_writeback_eio")),

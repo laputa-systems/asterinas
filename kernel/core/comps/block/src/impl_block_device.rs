@@ -17,6 +17,30 @@ use crate::{
 /// Implements several commonly used APIs for the block device to conveniently
 /// read and write block(s).
 impl dyn BlockDevice {
+    /// Replaces a sector-aligned range in one power-fail-atomic write.
+    ///
+    /// # Errors
+    /// Returns an error when the device cannot guarantee atomicity for the range,
+    /// or when the write fails. Flush separately to make a successful write durable.
+    pub fn write_atomic(&self, offset: usize, data: &[u8]) -> ostd::Result<()> {
+        if data.is_empty() || !is_sector_aligned(offset) || !is_sector_aligned(data.len()) {
+            return Err(ostd::Error::InvalidArgs);
+        }
+        let end = offset.checked_add(data.len()).ok_or(ostd::Error::Overflow)?;
+        let start = Sid::from_offset(offset);
+        let sectors = (data.len() / SECTOR_SIZE) as u64;
+        if end / SECTOR_SIZE > self.metadata().nr_sectors || !self.supports_atomic_write(start, sectors) {
+            return Err(ostd::Error::InvalidArgs);
+        }
+        let segment = alloc_write_segment(offset, data.len());
+        segment.write(0, &mut VmReader::from(data).to_fallible())?;
+        let bio = Bio::new(BioType::Write, start, vec![segment], None).without_merging();
+        if bio.submit_and_wait(self)? != BioStatus::Complete {
+            return Err(ostd::Error::IoError);
+        }
+        Ok(())
+    }
+
     /// Synchronously reads contiguous blocks starting from the `bid`.
     pub fn read_blocks(
         &self,

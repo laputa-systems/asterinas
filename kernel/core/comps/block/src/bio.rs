@@ -38,6 +38,7 @@ pub struct Bio {
     metadata: Arc<BioMetadata>,
     complete_fn: Option<BioCompleteFn>,
     segments: Vec<BioSegment>,
+    mergeable: bool,
 }
 
 /// The completion function type for BIO operations.
@@ -74,7 +75,13 @@ impl Bio {
             metadata,
             complete_fn,
             segments,
+            mergeable: true,
         }
+    }
+
+    pub(crate) fn without_merging(mut self) -> Self {
+        self.mergeable = false;
+        self
     }
 
     /// Returns the type.
@@ -116,6 +123,7 @@ impl Bio {
             metadata,
             complete_fn,
             segments,
+            mergeable,
         } = self;
 
         // Change the status from "Init" to "Submit".
@@ -139,6 +147,7 @@ impl Bio {
             partition_stats: None,
             complete_fn,
             segments,
+            mergeable,
         };
         if let Err(e) = block_device.enqueue(submitted_bio) {
             // Fail to submit, revert the status.
@@ -210,6 +219,7 @@ pub struct SubmittedBio {
     pub(crate) partition_stats: Option<Arc<crate::stats::IoStats>>,
     complete_fn: Option<BioCompleteFn>,
     segments: Vec<BioSegment>,
+    pub(crate) mergeable: bool,
 }
 
 impl SubmittedBio {

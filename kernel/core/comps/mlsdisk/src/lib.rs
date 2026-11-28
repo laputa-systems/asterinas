@@ -29,6 +29,7 @@ use core::ops::Range;
 
 use aster_block::{
     BlockDevice, SECTOR_SIZE,
+    access::{BlockAccess, BlockAccessConflict, BlockAccessGuard},
     bio::{Bio, BioDirection, BioSegment, BioStatus, BioType},
     id::Sid,
 };
@@ -56,7 +57,7 @@ fn init() -> Result<(), ComponentInitError> {
     let Some(device) = aster_block::lookup(id) else {
         return Err(ComponentInitError::Unknown);
     };
-    let raw_disk = RawDisk::new(device);
+    let raw_disk = RawDisk::new(device).map_err(|_| ComponentInitError::Unknown)?;
     let root_key = AeadKey::random();
     let device =
         MlsDisk::create(raw_disk, root_key, None).map_err(|_| ComponentInitError::Unknown)?;
@@ -68,15 +69,18 @@ fn init() -> Result<(), ComponentInitError> {
 struct RawDisk {
     inner: Arc<dyn BlockDevice>,
     region: Range<BlockId>,
+    access: Arc<BlockAccessGuard>,
 }
 
 impl RawDisk {
-    fn new(host_disk: Arc<dyn BlockDevice>) -> Self {
+    fn new(host_disk: Arc<dyn BlockDevice>) -> Result<Self, BlockAccessConflict> {
+        let access = Arc::new(BlockAccessGuard::acquire(host_disk.as_ref(), BlockAccess::Shared)?);
         let end = host_disk.metadata().nr_sectors * SECTOR_SIZE / BLOCK_SIZE;
-        Self {
+        Ok(Self {
             inner: host_disk,
             region: Range { start: 0, end },
-        }
+            access,
+        })
     }
 }
 
@@ -122,6 +126,7 @@ impl BlockSet for RawDisk {
 
         Ok(RawDisk {
             inner: self.inner.clone(),
+            access: self.access.clone(),
             region: Range {
                 start: self.region.start + range.start,
                 end: self.region.start + range.end,
@@ -207,13 +212,13 @@ mod test {
         }
 
         fn id(&self) -> DeviceId {
-            todo!()
+            DeviceId::null()
         }
     }
 
     fn create_rawdisk(nblocks: usize) -> RawDisk {
         let memory_disk = MemoryDisk::new(nblocks);
-        RawDisk::new(Arc::new(memory_disk))
+        RawDisk::new(Arc::new(memory_disk)).unwrap()
     }
 
     #[ktest]

@@ -37,6 +37,7 @@
 #define EXT2_ENOSPC_CASE_ID "ext2.enospc-fill"
 #define EXT4_READ_CASE_ID "ext4.read"
 #define EXT4_BAD_ROOT_CASE_ID "ext4.bad-root"
+#define EXT4_RECOVERY_CASE_ID "ext4.recover-marker"
 #define EXT4_MULTIGROUP_CASE_ID "ext4.multi-group"
 #define EXT4_SPARSE_CASE_ID "ext4.sparse"
 #define EXT4_WRITE_CASE_ID "ext4.write"
@@ -557,6 +558,7 @@ static void read_mount_filesystem(char *output, size_t output_size) {
 static bool is_ext4_case(void) {
     return strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0 ||
+           strcmp(active_case_id, EXT4_RECOVERY_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_MULTIGROUP_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_SPARSE_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_WRITE_CASE_ID) == 0 ||
@@ -1236,6 +1238,25 @@ static void run_ext4_bad_root_case(const char *run_id, const char *nonce, const 
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mount-rejected", "result", rejected, rejected);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
                serial_ok && setup.cache_ok && setup.privilege_ok && rejected, 4, 4);
+}
+
+static void run_ext4_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    setup_storage_volume(&setup);
+    char marker[128] = "";
+    if (setup.mounted) {
+        read_file_base64(ADAPTER_MARKER_PATH, marker, sizeof(marker));
+        unmount_adapter_volume();
+    }
+    bool disk_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
+    bool mount_ok = setup.mounted && strcmp(setup.filesystem, "ext4") == 0;
+    bool bytes_ok = strcmp(marker, "UGMxNC1iYXNpYwo=") == 0;
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "setup-disk-identity", "serial", setup.serial, disk_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "setup-privilege", "uid", setup.uid, setup.privilege_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "setup-mount", "result", mount_ok ? 0 : -1, mount_ok);
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "replayed-marker", "bytes", marker, bytes_ok);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               disk_ok && setup.privilege_ok && mount_ok && bytes_ok, 4, 4);
 }
 
 static void run_ext4_multigroup_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -2192,6 +2213,8 @@ int main(void) {
         run_block_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0) {
         run_ext4_bad_root_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, EXT4_RECOVERY_CASE_ID) == 0) {
+        run_ext4_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_MULTIGROUP_CASE_ID) == 0) {
         run_ext4_multigroup_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_SPARSE_CASE_ID) == 0) {

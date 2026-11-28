@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "name": "ext4-recovery",
+  "inherits": [],
+  "cases": [
+    "ext4.recover-marker"
+  ],
+  "excludes": []
+}

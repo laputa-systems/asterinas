@@ -250,6 +250,13 @@ impl From<(Error, usize)> for Error {
     }
 }
 
+impl From<aster_block::access::BlockAccessConflict> for Error {
+    #[track_caller]
+    fn from(_: aster_block::access::BlockAccessConflict) -> Self {
+        errno!(EBUSY, "block device has a conflicting access claim")
+    }
+}
+
 impl From<aster_block::bio::BioEnqueueError> for Error {
     #[track_caller]
     fn from(error: aster_block::bio::BioEnqueueError) -> Self {

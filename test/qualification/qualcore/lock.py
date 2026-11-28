@@ -135,6 +135,7 @@ def build_adapter_fixtures(repo: Path) -> None:
         "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 128 -O ^64bit,^metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-disk.ext4.tmp >/dev/null 2>&1; "
         "\"$result/bin/e2fsck\" -fn target/qualification/inputs/cache/adapter-disk.ext4.tmp; "
         "mv target/qualification/inputs/cache/adapter-disk.ext4.tmp target/qualification/inputs/cache/adapter-disk.ext4; "
+        "sh test/qualification/fixtures/ext4/make-recovery-adapter.sh \"$result/bin/debugfs\" target/qualification/inputs/cache/adapter-disk.ext4 target/qualification/inputs/cache/adapter-recovery.ext4 \"$staging\"; "
         "cp target/qualification/inputs/cache/adapter-disk.ext4 target/qualification/inputs/cache/adapter-bad-root.ext4.tmp; "
         "\"$result/bin/debugfs\" -w -R 'set_inode_field <2> mode 0100755' target/qualification/inputs/cache/adapter-bad-root.ext4.tmp; "
         "mv target/qualification/inputs/cache/adapter-bad-root.ext4.tmp target/qualification/inputs/cache/adapter-bad-root.ext4; "
@@ -400,6 +401,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     persistence_selection = _load_selection(repo, "s0-persistence")
     ext4_read_selection = _load_selection(repo, "ext4-read")
     ext4_policy_selection = _load_selection(repo, "ext4-policy")
+    ext4_recovery_selection = _load_selection(repo, "ext4-recovery")
     ext4_extra_selection = _load_selection(repo, "ext4-read-extra")
     ext4_journal_selection = _load_selection(repo, "ext4-journal")
     ext4_alloc_selection = _load_selection(repo, "ext4-alloc")
@@ -444,6 +446,8 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "ext4_disk_sha256": _sha256_file(adapter_ext4_disk),
             "bad_root_disk_path": str(CACHE_DIR / "adapter-bad-root.ext4"),
             "bad_root_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-bad-root.ext4"),
+            "recovery_disk_path": str(CACHE_DIR / "adapter-recovery.ext4"),
+            "recovery_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-recovery.ext4"),
             "multigroup_disk_path": str(CACHE_DIR / "adapter-multigroup.ext4"),
             "multigroup_disk_sha256": _sha256_file(adapter_multigroup_disk),
             "sparse_disk_path": str(CACHE_DIR / "adapter-sparse.ext4"),
@@ -491,6 +495,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "s0-persistence": _selection_lock(persistence_selection),
             "ext4-read": _selection_lock(ext4_read_selection),
             "ext4-policy": _selection_lock(ext4_policy_selection),
+            "ext4-recovery": _selection_lock(ext4_recovery_selection),
             "ext4-read-extra": _selection_lock(ext4_extra_selection),
             "ext4-journal": _selection_lock(ext4_journal_selection),
             "ext4-alloc": _selection_lock(ext4_alloc_selection),
@@ -612,6 +617,8 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("adapter", "ext4_disk_sha256"),
         ("adapter", "bad_root_disk_path"),
         ("adapter", "bad_root_disk_sha256"),
+        ("adapter", "recovery_disk_path"),
+        ("adapter", "recovery_disk_sha256"),
         ("adapter", "multigroup_disk_path"),
         ("adapter", "multigroup_disk_sha256"),
         ("adapter", "sparse_disk_path"),
@@ -800,6 +807,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
         ("disk_path", "disk_sha256", "adapter disk"),
         ("ext4_disk_path", "ext4_disk_sha256", "adapter ext4 disk"),
         ("bad_root_disk_path", "bad_root_disk_sha256", "adapter ext4 disk with invalid root"),
+        ("recovery_disk_path", "recovery_disk_sha256", "adapter ext4 disk with pending replay"),
         ("multigroup_disk_path", "multigroup_disk_sha256", "adapter multi-group ext4 disk"),
         ("sparse_disk_path", "sparse_disk_sha256", "adapter sparse ext4 disk"),
         ("wrong_disk_path", "wrong_disk_sha256", "adapter wrong-disk fixture"),
@@ -826,7 +834,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:

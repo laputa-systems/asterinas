@@ -21,7 +21,10 @@
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use aster_block::bio::BioCompleteFn;
+use aster_block::{
+    access::{BlockAccess, BlockAccessGuard},
+    bio::BioCompleteFn,
+};
 use device_id::DeviceId;
 
 use super::{
@@ -79,6 +82,7 @@ pub(crate) struct Ext2 {
     pub(super) xattr_ownership: RwMutex<()>,
     /// Weak self reference for inode back-pointers.
     self_ref: Weak<Ext2>,
+    _block_access: BlockAccessGuard,
 }
 
 /// Policy for how `statfs` reports the total block count.
@@ -129,6 +133,7 @@ impl Ext2 {
         flags: FsFlags,
         data: Option<&str>,
     ) -> Result<Arc<Self>> {
+        let block_access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
         let super_block = {
             let raw_super_block = device.read_val::<RawSuperBlock>(SUPER_BLOCK_OFFSET)?;
             SuperBlock::try_from(raw_super_block)?
@@ -199,6 +204,7 @@ impl Ext2 {
             )),
             xattr_ownership: RwMutex::new(()),
             self_ref: weak_self.clone(),
+            _block_access: block_access,
         });
 
         if writable {

@@ -3,11 +3,15 @@
 //! Implements `aster_ext4`'s `BlockReader` over a kernel block device.
 
 use aster_block::{
-    BLOCK_SIZE, BlockDevice,
+    BLOCK_SIZE, BlockDevice, SECTOR_SIZE,
     bio::{BioDirection, BioSegment, BioStatus},
-    id::Bid,
+    id::{Bid, Sid},
 };
-use aster_ext4::reader::{BlockReader, BlockWriter};
+use aster_ext4::{
+    SUPER_BLOCK_OFFSET,
+    reader::{BlockReader, BlockWriter},
+    recovery::{RecoveryDevice, ReplayDevice, recover_internal_journal},
+};
 use ostd::mm::io::util::HasVmReaderWriter;
 
 use crate::prelude::*;
@@ -19,6 +23,17 @@ pub(super) struct DeviceReader {
 impl DeviceReader {
     pub(super) fn new(device: Arc<dyn BlockDevice>) -> Self {
         Self { device }
+    }
+
+    pub(super) fn recover(&self) -> Result<()> {
+        if !self.device.supports_atomic_write(Sid::from_offset(SUPER_BLOCK_OFFSET), 2) {
+            return Err(errno!(EOPNOTSUPP, "device cannot atomically replace the ext4 superblock"));
+        }
+        recover_internal_journal(self).map_err(|error| {
+            error!("ext4: journal recovery failed: {error}");
+            errno!(EIO, "ext4 journal recovery failed")
+        })?;
+        Ok(())
     }
 }
 
@@ -89,5 +104,22 @@ impl BlockWriter for DeviceReader {
             return None;
         }
         Some(())
+    }
+}
+
+impl ReplayDevice for DeviceReader {
+    fn flush(&self) -> Option<()> {
+        (self.device.sync().ok()? == BioStatus::Complete).then_some(())
+    }
+
+    fn write_checkpoint_sector(&self, offset: u64, sector: &[u8; SECTOR_SIZE]) -> Option<()> {
+        let offset = usize::try_from(offset).ok()?;
+        self.device.write_atomic(offset, sector).ok()
+    }
+}
+
+impl RecoveryDevice for DeviceReader {
+    fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
+        self.device.write_atomic(SUPER_BLOCK_OFFSET, data).ok()
     }
 }

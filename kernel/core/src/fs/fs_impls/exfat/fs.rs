@@ -11,6 +11,7 @@ use core::{
 
 use aster_block::{
     BlockDevice,
+    access::{BlockAccess, BlockAccessGuard},
     bio::{BioCompleteFn, BioSegment},
     id::BlockId,
 };
@@ -65,6 +66,7 @@ pub(crate) struct ExfatFs {
     mutex: Mutex<()>,
 
     fs_event_subscriber_stats: FsEventSubscriberStats,
+    _block_access: BlockAccessGuard,
 }
 
 const FAT_LRU_CACHE_SIZE: usize = 1024;
@@ -76,6 +78,7 @@ impl ExfatFs {
         block_device: Arc<dyn BlockDevice>,
         mount_option: ExfatMountOptions,
     ) -> Result<Arc<Self>> {
+        let block_access = BlockAccessGuard::acquire(block_device.as_ref(), BlockAccess::Shared)?;
         // Load the super_block
         let super_block = Self::read_super_block(block_device.as_ref())?;
         let fs_size = super_block.num_clusters as usize * super_block.cluster_size as usize;
@@ -93,6 +96,7 @@ impl ExfatFs {
             meta_cache: PageCache::new_with_backend(fs_size, weak_self.clone() as _).unwrap(),
             mutex: Mutex::new(()),
             fs_event_subscriber_stats: FsEventSubscriberStats::new(),
+            _block_access: block_access,
         });
 
         // TODO: if the main superblock is corrupted, should we load the backup?

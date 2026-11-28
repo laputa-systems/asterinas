@@ -199,7 +199,10 @@ impl BioRequest {
 
     /// Returns `true` if can merge the `SubmittedBio`, `false` otherwise.
     pub fn can_merge(&self, rq_bio: &SubmittedBio) -> bool {
-        if rq_bio.type_() != self.type_ {
+        if rq_bio.type_() != self.type_
+            || !rq_bio.mergeable
+            || !self.bios.front().is_some_and(|bio| bio.mergeable)
+        {
             return false;
         }
 
@@ -324,6 +327,24 @@ mod tests {
         assert_eq!(stats.in_flight, 0);
         assert_eq!(stats.writes, 0);
         assert_eq!(crate::stats::submitted_sectors().1 - before.1, 8);
+    }
+
+    #[ktest]
+    fn atomic_write_is_not_merged_with_adjacent_writes() {
+        let device = TestDevice(BioRequestSingleQueue::new());
+        let mut batch = IoBatch::new();
+        for sector in [0, 8, 16] {
+            let segment = BioSegment::alloc(1, BioDirection::ToDevice);
+            let bio = Bio::new(BioType::Write, Sid::new(sector), vec![segment], None);
+            let bio = if sector == 8 { bio.without_merging() } else { bio };
+            bio.submit(&device, &mut batch).unwrap();
+        }
+        assert_eq!(device.0.num_requests(), 3);
+        for sector in [0, 8, 16] {
+            let request = device.0.dequeue();
+            assert_eq!(request.sid_range(), &(Sid::new(sector)..Sid::new(sector + 8)));
+            request.complete(BioStatus::Complete);
+        }
     }
 
     #[ktest]

@@ -10,6 +10,7 @@ use crate::{
     BlockDevice, BlockDeviceMeta, DEVICE_MINORS, SECTOR_SIZE,
     bio::{BioEnqueueError, SubmittedBio},
     device_id::EXTENDED_DEVICE_ID_ALLOCATOR,
+    id::Sid,
     prelude::*,
     register, unregister,
 };
@@ -278,6 +279,14 @@ impl BlockDevice for PartitionNode {
         let mut metadata = self.device.metadata();
         metadata.nr_sectors = self.info.total_sectors() as usize;
         metadata
+    }
+
+    fn supports_atomic_write(&self, start: Sid, sectors: u64) -> bool {
+        if !start.to_raw().checked_add(sectors).is_some_and(|end| end <= self.info.total_sectors()) {
+            return false;
+        }
+        let start = start.to_raw().checked_add(self.info.start_sector());
+        start.is_some_and(|start| self.device.supports_atomic_write(Sid::new(start), sectors))
     }
 
     fn name(&self) -> &str {

@@ -3,7 +3,11 @@
 use alloc::{borrow::ToOwned, format};
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use aster_block::{BLOCK_SIZE, BlockDevice, SECTOR_SIZE, bio::BioStatus};
+use aster_block::{
+    BLOCK_SIZE, BlockDevice, SECTOR_SIZE,
+    access::{BlockAccess, BlockAccessGuard},
+    bio::BioStatus,
+};
 use aster_device::{
     bus::{self, Bus, BusDevice, BusHandle},
     class::{self, Class, ClassDevice, ClassHandle},
@@ -242,9 +246,13 @@ fn show_disk_serial(
     writer: &mut dyn core::fmt::Write,
 ) -> aster_device::common::Result<()> {
     let device = &dev.payload().device;
-    let serial = device
-        .downcast_ref::<VirtIoBlockDevice>()
-        .map_or("", |disk| disk.serial());
+    let serial = if let Some(disk) = device.downcast_ref::<VirtIoBlockDevice>() {
+        disk.serial()
+    } else if let Some(disk) = device.downcast_ref::<NvmeBlockDevice>() {
+        disk.serial()
+    } else {
+        ""
+    };
     writeln!(writer, "{}", serial)?;
     Ok(())
 }
@@ -361,6 +369,7 @@ impl FileOps for OpenBlockFile {
         }
 
         let read_len = total.min(device_size - offset);
+        let _access = BlockAccessGuard::acquire(self.0.as_ref(), BlockAccess::Shared)?;
         self.0.read_with_len(offset, writer, read_len)?;
         Ok(read_len)
     }
@@ -385,6 +394,7 @@ impl FileOps for OpenBlockFile {
         }
 
         let write_len = total.min(device_size - offset);
+        let _access = BlockAccessGuard::acquire(self.0.as_ref(), BlockAccess::Shared)?;
         {
             // `VmIo::write` does not allow short writes,
             // so the reader must be precisely limited here.
@@ -447,6 +457,7 @@ impl PerOpenFileOps for OpenBlockFile {
     }
 
     fn sync(&self, _mode: SyncMode) -> Result<()> {
+        let _access = BlockAccessGuard::acquire(self.0.as_ref(), BlockAccess::Shared)?;
         match self.0.sync()? {
             // Linux treats an unsupported block-device flush as success.
             // Reference: <https://github.com/torvalds/linux/blob/v6.16/block/fops.c#L609-L611>

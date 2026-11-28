@@ -28,6 +28,7 @@ class AdapterDisk:
     blkdebug_config: Path
     serial: str
     write_cache: bool = True
+    nvme_recovery: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,16 @@ def qemu_command(
         image = adapter_disk.image.resolve()
         write_log = adapter_disk.write_log.resolve()
         config = adapter_disk.blkdebug_config.resolve()
+        if adapter_disk.nvme_recovery:
+            disk_devices = (
+                "-device", f"nvme,id=adapter-controller{serial_argument}",
+                "-device", "nvme-ns,bus=adapter-controller,nsid=1,drive=adapter-disk,atomic.nawun=1,atomic.nawupf=1",
+            )
+        else:
+            disk_devices = (
+                "-device",
+                f"virtio-blk-pci,drive=adapter-disk{serial_argument},write-cache={write_cache_argument},disable-legacy=on,disable-modern=off,queue-size=64,num-queues=1,request-merging=off,backend_defaults=off,discard=off,write-zeroes=off,event_idx=off,indirect_desc=off,queue_reset=off",
+            )
         disk_args = (
             "-blockdev",
             f"node-name=adapter-file,driver=file,filename={image},cache.direct=off,cache.no-flush=off",
@@ -108,8 +119,7 @@ def qemu_command(
             "node-name=adapter-logged,driver=blklogwrites,file=adapter-raw,log=adapter-log-file,log-append=on,log-super-update-interval=1",
             "-blockdev",
             f"node-name=adapter-disk,driver=blkdebug,image=adapter-logged,config={config}",
-            "-device",
-            f"virtio-blk-pci,drive=adapter-disk{serial_argument},write-cache={write_cache_argument},disable-legacy=on,disable-modern=off,queue-size=64,num-queues=1,request-merging=off,backend_defaults=off,discard=off,write-zeroes=off,event_idx=off,indirect_desc=off,queue_reset=off",
+            *disk_devices,
         )
     return tuple(
         str(item)
@@ -185,6 +195,7 @@ def run_qemu(
     adapter_image: Path | None = None,
     adapter_serial: str = "qual-lc06-adapter",
     adapter_write_through: bool = False,
+    adapter_nvme_recovery: bool = False,
     isolated_network: bool = False,
     inject_read_errors: bool = False,
     inject_writeback_eio: bool = False,
@@ -219,7 +230,10 @@ def run_qemu(
             )
         else:
             blkdebug_config.write_text("", encoding="utf-8")
-        adapter_disk = AdapterDisk(disk_image, write_log, blkdebug_config, adapter_serial, not adapter_write_through)
+        adapter_disk = AdapterDisk(
+            disk_image, write_log, blkdebug_config, adapter_serial,
+            write_cache=not adapter_write_through, nvme_recovery=adapter_nvme_recovery,
+        )
     command = qemu_command(
         qemu_path,
         kernel,

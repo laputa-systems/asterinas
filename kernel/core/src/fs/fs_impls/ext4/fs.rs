@@ -2,7 +2,11 @@
 
 //! Filesystem-level state and VFS `FileSystem` implementation for ext4.
 
-use aster_block::{BlockDevice, bio::BioStatus};
+use aster_block::{
+    BlockDevice,
+    access::{BlockAccess, BlockAccessGuard},
+    bio::BioStatus,
+};
 use aster_ext4::{
     MAGIC as EXT4_MAGIC, check_writable_feature_policy,
     reader::{ROOT_INO, extent_tree_from, geometry_from, read_inode_from},
@@ -33,6 +37,7 @@ pub(super) struct Ext4 {
     journal_start: u64,
     fs_event_subscriber_stats: FsEventSubscriberStats,
     root_inode: Arc<Ext4Inode>,
+    _block_access: BlockAccessGuard,
 }
 
 impl Ext4 {
@@ -41,7 +46,14 @@ impl Ext4 {
         flags: FsFlags,
         _data: Option<&str>,
     ) -> Result<Arc<Self>> {
-        let writable = cfg!(feature = "ext4_rw_experimental") && !flags.contains(FsFlags::RDONLY);
+        let experimental = cfg!(feature = "ext4_rw_experimental");
+        let writable = experimental && !flags.contains(FsFlags::RDONLY);
+        let access = if experimental {
+            BlockAccess::Exclusive
+        } else {
+            BlockAccess::Shared
+        };
+        let block_access = BlockAccessGuard::acquire(device.as_ref(), access)?;
         let reader = Arc::new(DeviceReader::new(device.clone()));
         let info = analyze_device(&reader)?;
         let geometry = geometry_from(reader.as_ref()).map_err(|error| {
@@ -93,6 +105,7 @@ impl Ext4 {
             journal_start,
             fs_event_subscriber_stats: FsEventSubscriberStats::new(),
             root_inode: Arc::new(Ext4Inode::from_raw(fs.clone(), raw_root)),
+            _block_access: block_access,
         }))
     }
 
@@ -122,7 +135,14 @@ impl Ext4 {
 }
 
 fn analyze_device(reader: &DeviceReader) -> Result<aster_ext4::Info> {
-    aster_ext4::analyze_from(reader).map_err(|error| {
+    let info = match aster_ext4::analyze_from(reader) {
+        Err(aster_ext4::Error::NeedsRecovery) if cfg!(feature = "ext4_rw_experimental") => {
+            reader.recover()?;
+            aster_ext4::analyze_from(reader)
+        }
+        other => other,
+    };
+    info.map_err(|error| {
         match error {
             aster_ext4::Error::NeedsRecovery | aster_ext4::Error::Unclean => {
                 errno!(EINVAL, "ext4 image needs journal recovery")
