@@ -47,9 +47,7 @@ impl dyn BlockDevice {
         bid: Bid,
         bio_segments: Vec<BioSegment>,
     ) -> Result<BioStatus, BioEnqueueError> {
-        let bio = Bio::new(BioType::Read, Sid::from(bid), bio_segments, None);
-        let status = bio.submit_and_wait(self)?;
-        Ok(status)
+        self.submit_bounded(BioType::Read, Sid::from(bid), bio_segments)
     }
 
     /// Asynchronously reads contiguous blocks into multiple memory segments.
@@ -70,9 +68,7 @@ impl dyn BlockDevice {
         bid: Bid,
         bio_segments: Vec<BioSegment>,
     ) -> Result<BioStatus, BioEnqueueError> {
-        let bio = Bio::new(BioType::Write, Sid::from(bid), bio_segments, None);
-        let status = bio.submit_and_wait(self)?;
-        Ok(status)
+        self.submit_bounded(BioType::Write, Sid::from(bid), bio_segments)
     }
 
     /// Asynchronously writes contiguous blocks starting from the `bid`.
@@ -92,6 +88,32 @@ impl dyn BlockDevice {
         let bio = Bio::new(BioType::Flush, Sid::from(Bid::from_offset(0)), vec![], None);
         let status = bio.submit_and_wait(self)?;
         Ok(status)
+    }
+
+    fn submit_bounded(
+        &self,
+        operation: BioType,
+        mut start: Sid,
+        segments: Vec<BioSegment>,
+    ) -> Result<BioStatus, BioEnqueueError> {
+        let limit = self.metadata().max_nr_segments_per_bio.max(1);
+        if segments.len() <= limit {
+            return Bio::new(operation, start, segments, None).submit_and_wait(self);
+        }
+
+        let mut segments = segments.into_iter();
+        loop {
+            let chunk: Vec<_> = segments.by_ref().take(limit).collect();
+            if chunk.is_empty() {
+                return Ok(BioStatus::Complete);
+            }
+            let bio = Bio::new(operation, start, chunk, None);
+            start = bio.sid_range().end;
+            let status = bio.submit_and_wait(self)?;
+            if status != BioStatus::Complete {
+                return Ok(status);
+            }
+        }
     }
 }
 
@@ -216,13 +238,11 @@ impl VmIo for dyn BlockDevice {
         }
         debug_assert!(!reader.has_remain());
 
-        let bio = Bio::new(
+        let status = self.submit_bounded(
             BioType::Write,
             Sid::from_offset(aligned_offset),
             bio_segments,
-            None,
-        );
-        let status = bio.submit_and_wait(self)?;
+        )?;
         match status {
             BioStatus::Complete => Ok(()),
             _ => Err(ostd::Error::IoError),
@@ -313,5 +333,53 @@ pub(super) fn general_complete_fn(
     }
     if let Some(complete_fn) = complete_fn {
         complete_fn(bio_status);
+    }
+}
+
+#[cfg(ktest)]
+mod tests {
+    use core::ops::Range;
+
+    use device_id::DeviceId;
+    use ostd::{prelude::ktest, sync::Mutex};
+
+    use super::*;
+    use crate::{BlockDeviceMeta, bio::SubmittedBio};
+
+    #[derive(Debug)]
+    struct LimitedDisk(Mutex<Vec<Range<Sid>>>);
+
+    impl BlockDevice for LimitedDisk {
+        fn enqueue(&self, bio: SubmittedBio) -> Result<(), BioEnqueueError> {
+            if bio.segments().len() > 2 {
+                return Err(BioEnqueueError::TooBig);
+            }
+            self.0.lock().push(bio.sid_range().clone());
+            bio.complete(BioStatus::Complete);
+            Ok(())
+        }
+
+        fn metadata(&self) -> BlockDeviceMeta {
+            BlockDeviceMeta { max_nr_segments_per_bio: 2, nr_sectors: 64 }
+        }
+
+        fn name(&self) -> &str {
+            "limited-disk"
+        }
+
+        fn id(&self) -> DeviceId {
+            DeviceId::null()
+        }
+    }
+
+    #[ktest]
+    fn writes_split_into_consecutive_requests_that_fit_the_device() {
+        let disk = LimitedDisk(Mutex::new(Vec::new()));
+        let device: &dyn BlockDevice = &disk;
+        let segments = (0..5).map(|_| BioSegment::alloc(1, BioDirection::ToDevice)).collect();
+        assert_eq!(device.write_blocks(Bid::new(0), segments), Ok(BioStatus::Complete));
+        let sectors_per_block = (BLOCK_SIZE / SECTOR_SIZE) as u64;
+        let sid = |block| Sid::new(block * sectors_per_block);
+        assert_eq!(*disk.0.lock(), [sid(0)..sid(2), sid(2)..sid(4), sid(4)..sid(5)]);
     }
 }
