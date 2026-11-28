@@ -11,6 +11,8 @@
 #include <unistd.h>
 
 #define DEPTH 4096
+#define FIXTURE_TIMEOUT_SECONDS 900
+#define TEARDOWN_TIMEOUT_SECONDS 60
 
 static void need(int ok, const char *operation)
 {
@@ -25,6 +27,7 @@ static int remove_entry(const char *path, const struct stat *st, int type, struc
 
 static void run(const char *base, int keep_file)
 {
+    alarm(FIXTURE_TIMEOUT_SECONDS);
     char root[PATH_MAX], lower[PATH_MAX], upper[PATH_MAX], work[PATH_MAX];
     char merged[PATH_MAX], options[4 * PATH_MAX];
     need(snprintf(root, sizeof(root), "%s/deep-overlay-XXXXXX", base) < (int)sizeof(root), "root path");
@@ -53,12 +56,14 @@ static void run(const char *base, int keep_file)
     need(close(directory) == 0, "close directory");
     printf("deep teardown start keep_file=%d\n", keep_file);
     fflush(stdout);
+    alarm(TEARDOWN_TIMEOUT_SECONDS);
     need(umount2(merged, MNT_DETACH) == 0, "detach deep overlay");
     if (keep_file) {
         char value[4];
         need(pread(file, value, sizeof(value), 0) == 4 && !memcmp(value, "kept", 4), "read detached deep file");
         need(close(file) == 0, "close detached deep file");
     }
+    alarm(FIXTURE_TIMEOUT_SECONDS);
     directory = open(upper, O_RDONLY | O_DIRECTORY);
     need(directory >= 0, "open backing root");
     for (int depth = 0; depth < DEPTH; depth++) {
@@ -74,12 +79,12 @@ static void run(const char *base, int keep_file)
     }
     need(close(directory) == 0, "close backing root");
     need(nftw(root, remove_entry, 16, FTW_DEPTH | FTW_PHYS) == 0, "remove deep fixture");
+    alarm(0);
     printf("deep teardown passed keep_file=%d\n", keep_file);
 }
 
 int main(int argc, char **argv)
 {
-    alarm(60);
     const char *base = argc > 1 ? argv[1] : "/tmp";
     run(base, 0);
     run(base, 1);
