@@ -98,8 +98,8 @@ impl BlockDevice {
     ) -> Result<(), VirtioDeviceError> {
         let transport_parent = device_transport.parent_device();
         let device = DeviceInner::init(device_transport)?;
-        let serial = device.read_serial()?;
         device.monitor_deadlines();
+        let serial = device.read_serial()?;
 
         let index = NR_BLOCK_DEVICE.fetch_add(1, Ordering::Relaxed);
         let id = DeviceId::new(
@@ -324,7 +324,7 @@ impl DeviceInner {
         Ok(device)
     }
 
-    fn read_serial(&self) -> Result<String, VirtioDeviceError> {
+    fn read_serial(self: &Arc<Self>) -> Result<String, VirtioDeviceError> {
         const ID_END: usize = REQ_SIZE + VIRTIO_BLK_ID_BYTES;
         let stream = Arc::new(DmaStream::alloc(1, false).map_err(VirtioDeviceError::ResourceAlloc)?);
         let request = Slice::new(stream.clone(), 0..REQ_SIZE);
@@ -374,7 +374,10 @@ impl DeviceInner {
         *self.pending_serial.lock() = Some(PendingSerial {
             token,
             _stream: stream,
+            _device: self.clone(),
         });
+        drop(queue);
+        self.check_queue_health(QueueCheck::DeviceNeedsReset);
         Err(VirtioDeviceError::ProbeTimedOut)
     }
 
@@ -469,7 +472,7 @@ impl DeviceInner {
     }
 
     fn check_queue_health(&self, trigger: QueueCheck) {
-        let failed = {
+        let (failed, pending_serial) = {
             let _queue = self.queue.disable_irq().lock();
             let mut submissions = self.submissions.lock();
             if submissions.health == QueueHealth::Stopped {
@@ -497,8 +500,12 @@ impl DeviceInner {
             }
             submissions.health = QueueHealth::Stopped;
             self.poll_after.store(u64::MAX, Ordering::Relaxed);
-            core::mem::take(&mut submissions.requests)
+            (
+                core::mem::take(&mut submissions.requests),
+                self.pending_serial.lock().take(),
+            )
         };
+        drop(pending_serial);
         for (_, request) in failed {
             self.id_allocator.dealloc(request.id as usize);
             request.bio_request.complete(BioStatus::IoError);
@@ -699,6 +706,7 @@ impl DeviceInner {
 struct PendingSerial {
     token: u16,
     _stream: Arc<DmaStream>,
+    _device: Arc<DeviceInner>,
 }
 
 /// A submitted bio request for callback.
