@@ -88,7 +88,7 @@ fn network_device_ioctl(raw_ioctl: RawIoctl) -> Result<i32> {
         cmd @ GetIfName => {
             let mut ifreq = cmd.read()?;
             let iface = ifreq.get_iface_by_index()?;
-            ifreq.name = *iface.name();
+            ifreq.name = *iface.name().as_array();
             cmd.write(&ifreq)?;
             Ok(0)
         }
@@ -519,7 +519,7 @@ impl CIfConf {
         let ifreqs = iter_all_ifaces()
             .flat_map(config::ipv4_addresses)
             .map(|address| CIfReq {
-                name: *address.label(),
+                name: *address.label().as_array(),
                 data: CIfReqData::new_addr(CSocketAddr::new_ipv4(address.address())),
             });
 
@@ -551,7 +551,7 @@ impl CIfConf {
 #[repr(C)]
 #[derive(Clone, Copy, Pod)]
 pub(in crate::net::socket) struct CIfReq {
-    name: InterfaceName,
+    name: [u8; InterfaceName::MAX_BYTES_WITH_NUL],
     data: CIfReqData,
 }
 
@@ -653,7 +653,8 @@ impl CIfReq {
     }
 
     pub(in crate::net::socket) fn get_iface_by_name(&self) -> Result<&'static Arc<Iface>> {
-        let label = self.name.as_cstr().to_bytes();
+        let label = InterfaceName::from_bytes_until_nul(&self.name);
+        let label = label.as_bytes();
         let name = &label[..label.iter().position(|byte| *byte == b':').unwrap_or(label.len())];
         iter_all_ifaces()
             .find(|iface| iface.name().as_cstr().to_bytes() == name)
