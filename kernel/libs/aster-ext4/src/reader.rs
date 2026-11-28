@@ -442,51 +442,82 @@ pub fn extent_tree_from(
     Ok(extents)
 }
 
+/// A file's validated extent map for reading into caller-provided buffers.
+pub struct ExtentFileReader<'a> {
+    device: &'a dyn BlockReader,
+    block_size: u64,
+    size: u64,
+    extents: Vec<Extent>,
+}
+
+impl<'a> ExtentFileReader<'a> {
+    pub fn new(
+        device: &'a dyn BlockReader,
+        geom: &Geometry,
+        inode: &Inode,
+    ) -> Result<Self, ReaderError> {
+        if inode.flags & 0x1000_0000 != 0 {
+            return Err(ReaderError::BadBlockSize);
+        }
+        Ok(Self {
+            device,
+            block_size: geom.block_size as u64,
+            size: inode.size,
+            extents: extent_tree_from(device, geom, inode)?,
+        })
+    }
+
+    /// Reads up to EOF, filling holes and unwritten extents with zeros.
+    /// Bytes in the destination beyond EOF are left untouched.
+    pub fn read_at(&self, offset: u64, dest: &mut [u8]) -> Result<usize, ReaderError> {
+        let count = self.size.saturating_sub(offset).min(dest.len() as u64) as usize;
+        if count == 0 {
+            return Ok(0);
+        }
+        dest[..count].fill(0);
+        let end = offset + count as u64;
+        let first = self.extents.partition_point(|extent| {
+            (extent.logical_block + u64::from(extent.len)) * self.block_size <= offset
+        });
+        for extent in &self.extents[first..] {
+            let logical = extent.logical_block * self.block_size;
+            if logical >= end {
+                break;
+            }
+            if extent.unwritten {
+                continue;
+            }
+            let extent_end = logical + u64::from(extent.len) * self.block_size;
+            let mut cursor = logical.max(offset);
+            let copy_end = end.min(extent_end);
+            let physical = extent.physical_block.checked_mul(self.block_size)
+                .ok_or(ReaderError::Truncated)?;
+            while cursor < copy_end {
+                let within_block = cursor % self.block_size;
+                let len = (copy_end - cursor).min(self.block_size - within_block) as usize;
+                let src = physical.checked_add(cursor - logical).ok_or(ReaderError::Truncated)?;
+                let chunk = self.device.read_at(src, len)
+                    .filter(|bytes| bytes.len() == len)
+                    .ok_or(ReaderError::Truncated)?;
+                let dst = (cursor - offset) as usize;
+                dest[dst..dst + len].copy_from_slice(&chunk);
+                cursor += len as u64;
+            }
+        }
+        Ok(count)
+    }
+}
+
 /// Reads file data, materializing holes and unwritten extents as zeros.
 pub fn read_file_from(
     reader: &dyn BlockReader,
     geom: &Geometry,
     inode: &Inode,
 ) -> Result<Vec<u8>, ReaderError> {
-    if inode.flags & 0x1000_0000 != 0 {
-        return Err(ReaderError::BadBlockSize);
-    }
+    let file = ExtentFileReader::new(reader, geom, inode)?;
     let size = usize::try_from(inode.size).map_err(|_| ReaderError::Truncated)?;
     let mut data = vec![0u8; size];
-    let block_size = geom.block_size;
-    for extent in extent_tree_from(reader, geom, inode)? {
-        if extent.unwritten {
-            continue;
-        }
-        let logical = usize::try_from(extent.logical_block)
-            .map_err(|_| ReaderError::Truncated)?
-            .checked_mul(block_size)
-            .ok_or(ReaderError::Truncated)?;
-        let physical = extent
-            .physical_block
-            .checked_mul(block_size as u64)
-            .ok_or(ReaderError::Truncated)?;
-        let len = extent.len as usize;
-        for block in 0..len {
-            let block_offset = block
-                .checked_mul(block_size)
-                .ok_or(ReaderError::Truncated)?;
-            let dst = logical
-                .checked_add(block_offset)
-                .ok_or(ReaderError::Truncated)?;
-            if dst >= size {
-                break;
-            }
-            let src = physical
-                .checked_add(block_offset as u64)
-                .ok_or(ReaderError::Truncated)?;
-            let chunk = reader
-                .read_at(src, block_size)
-                .ok_or(ReaderError::Truncated)?;
-            let out = &mut data[dst..size.min(dst + block_size)];
-            out.copy_from_slice(&chunk[..out.len()]);
-        }
-    }
+    file.read_at(0, &mut data)?;
     Ok(data)
 }
 
@@ -671,6 +702,28 @@ mod tests {
             expected[block * geom.block_size] = b'0' + block as u8;
         }
         assert_eq!(data, expected);
+    }
+
+    #[test]
+    fn reads_ranges_across_holes_and_stops_at_eof() {
+        let image = fixture("fragmented");
+        let device = SliceReader::new(&image);
+        let geom = geometry_from(&device).unwrap();
+        let root = read_inode_from(&device, &geom, ROOT_INO).unwrap();
+        let ino = lookup_from(&device, &geom, &root, b"extents.bin").unwrap();
+        let mut inode = read_inode_from(&device, &geom, ino).unwrap();
+        let file = ExtentFileReader::new(&device, &geom, &inode).unwrap();
+
+        let mut bytes = [0xff; 4];
+        assert_eq!(file.read_at(2 * geom.block_size as u64 - 2, &mut bytes), Ok(4));
+        assert_eq!(bytes, [0, 0, b'2', 0]);
+        assert_eq!(file.read_at(inode.size - 1, &mut bytes), Ok(1));
+        assert_eq!(bytes, [b'8', 0, b'2', 0]);
+
+        inode.size = 1 << 40;
+        let file = ExtentFileReader::new(&device, &geom, &inode).unwrap();
+        assert_eq!(file.read_at(inode.size - 4, &mut bytes), Ok(4));
+        assert_eq!(bytes, [0; 4]);
     }
 
     #[test]

@@ -57,8 +57,8 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `kernel/core/comps/systree/src/utils.rs:427` (comment): In general, the `offset` for attribute write operations is ignored directly.
 - `kernel/core/comps/systree/src/utils.rs:577` (comment): In general, the `offset` for attribute write operations is ignored directly.
 - `kernel/core/comps/time/src/rtc/cmos.rs:83` (warn): warn!("CMOS RTC reports unexpected status, ignoring this device");
-- `kernel/core/comps/virtio/src/device/block/device.rs:290` (warn): ostd::warn!( "Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue" );
-- `kernel/core/comps/virtio/src/device/block/device.rs:534` (comment): This will be ignored if the device doesn't support the `VIRTIO_BLK_F_FLUSH` feature.
+- `kernel/core/comps/virtio/src/device/block/device.rs:299` (warn): ostd::warn!( "Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue" );
+- `kernel/core/comps/virtio/src/device/block/device.rs:517` (comment): This will be ignored if the device doesn't support the `VIRTIO_BLK_F_FLUSH` feature.
 - `kernel/core/comps/virtio/src/device/network/device.rs:67` (warn): warn!( "unsupported device features: {:?}", device_features.difference(supported_features) );
 - `kernel/core/comps/virtio/src/device/socket/queue.rs:240` (warn): ostd::warn!("unexpected event length {}, ignoring trailing garbage", len);
 - `kernel/core/comps/virtio/src/lib.rs:137` (warn): warn!("Found unimplemented device: {:?}", device_type);

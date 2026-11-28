@@ -14,8 +14,8 @@ use aster_ext4::{
     dir_edit,
     extent_edit::BlockAllocator,
     reader::{
-        BlockReader, BlockWriter, DirEntry, DiskEntryType, EXTENT_MAGIC, INODE_EXTENTS_FLAG,
-        Inode as RawInode,
+        BlockReader, BlockWriter, DirEntry, DiskEntryType, EXTENT_MAGIC, ExtentFileReader,
+        INODE_EXTENTS_FLAG, Inode as RawInode,
         block_bitmap_offset_from, fast_symlink, inode_bitmap_offset_from, inode_number_to_group,
         inode_offset_from, lookup_from, read_block_bitmap_from, read_dir_from, read_file_from,
         read_inode_bitmap_from, read_inode_from,
@@ -340,12 +340,33 @@ impl FileOps for Ext4Inode {
         writer: &mut VmWriter,
         _status_flags: StatusFlags,
     ) -> Result<usize> {
-        let data = self.read_all()?;
-        if offset >= data.len() {
+        if !writer.has_avail() {
             return Ok(0);
         }
-        let mut reader = VmReader::from(&data[offset..]);
-        Ok(writer.write_fallible(&mut reader)?)
+        let fs = self.fs()?;
+        let inode = Self::read_raw(&fs, self.number)?;
+        if offset as u64 >= inode.size {
+            return Ok(0);
+        }
+        let file = ExtentFileReader::new(fs.reader().as_ref(), fs.geometry(), &inode)
+            .map_err(|_| errno!(EIO, "failed to read ext4 extent map"))?;
+        let mut transferred = 0;
+        let mut buffer = vec![0u8; PAGE_SIZE.min(writer.avail())];
+        while writer.has_avail() {
+            let len = buffer.len().min(writer.avail());
+            let count = match file.read_at(offset as u64 + transferred as u64, &mut buffer[..len]) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(_) if transferred != 0 => break,
+                Err(_) => return Err(errno!(EIO, "failed to read ext4 file data")),
+            };
+            match writer.write_fallible(&mut VmReader::from(&buffer[..count])) {
+                Ok(written) => transferred += written,
+                Err((error, 0)) if transferred == 0 => return Err(error.into()),
+                Err((_, written)) => return Ok(transferred + written),
+            }
+        }
+        Ok(transferred)
     }
 
     fn write_at(
