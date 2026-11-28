@@ -72,6 +72,7 @@
 #define ERRORS_MSYNC_CASE_ID "errors.msync"
 #define BLOCK_IO_CASE_ID "block.partial-and-large-io"
 #define BLOCK_FLUSH_CASE_ID "block.flush-error"
+#define BLOCK_STALLED_CASE_ID "block.stalled-write"
 #define PERSISTENCE_SYNCED_CASE_ID "persistence.synced"
 #define PERSISTENCE_OMITTED_CASE_ID "persistence.omitted-sync"
 #define INPUT_PATH "/qual/input.txt"
@@ -1237,6 +1238,41 @@ static void run_block_case(const char *run_id, const char *nonce, const char *ma
     emit_final(run_id, nonce, manifest_hash, payload_hash,
                serial_ok && setup.cache_ok && setup.privilege_ok && write_ok &&
                flush_ok && size_ok && data_ok, 8, 8);
+}
+
+static void run_block_stalled_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    enum { BLOCK_SIZE = 4096, TEST_OFFSET = 15 * 1024 * 1024 };
+    struct storage_setup setup;
+    bool device_ready = setup_storage_device(&setup);
+    bool initial_read = false, write_failed = false, retry_consistent = false;
+    int fd = device_ready ? open(setup.device_path, O_RDWR | O_DIRECT) : -1;
+    if (fd >= 0) {
+        _Alignas(BLOCK_SIZE) unsigned char original[BLOCK_SIZE], replacement[BLOCK_SIZE];
+        initial_read = pread(fd, original, BLOCK_SIZE, TEST_OFFSET) == BLOCK_SIZE;
+        if (initial_read) {
+            for (size_t i = 0; i < sizeof(replacement); ++i) replacement[i] = original[i] ^ 0xff;
+            ssize_t written = pwrite(fd, replacement, BLOCK_SIZE, TEST_OFFSET);
+            int write_error = written < 0 ? errno : 0;
+            write_failed = written == -1 && write_error == EIO;
+            int flush_error = fsync(fd) == 0 ? 0 : errno;
+            ssize_t reread = pread(fd, replacement, BLOCK_SIZE, TEST_OFFSET);
+            int read_error = reread < 0 ? errno : 0;
+            retry_consistent = (flush_error == EIO && reread == -1 && read_error == EIO) ||
+                               (flush_error == 0 && reread == BLOCK_SIZE && memcmp(original, replacement, BLOCK_SIZE) == 0);
+            diagnostic("stalled write=%zd errno=%d later flush errno=%d read=%zd errno=%d",
+                       written, write_error, flush_error, reread, read_error);
+        }
+        close(fd);
+    }
+    bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "setup-disk-identity", "serial", setup.serial, serial_ok);
+    emit_text_named(run_id, nonce, manifest_hash, payload_hash, "setup-write-cache", "mode", setup.write_cache, setup.cache_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "setup-privilege", "uid", setup.uid, setup.privilege_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "initial-read", "ok", initial_read, initial_read);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "stalled-write", "eio", write_failed, write_failed);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "retry-state", "ok", retry_consistent, retry_consistent);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               serial_ok && setup.cache_ok && setup.privilege_ok && initial_read && write_failed && retry_consistent, 6, 6);
 }
 
 static void run_ext4_bad_root_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -2605,6 +2641,8 @@ int main(void) {
         run_ext4_read_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, BLOCK_IO_CASE_ID) == 0 || strcmp(active_case_id, BLOCK_FLUSH_CASE_ID) == 0) {
         run_block_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, BLOCK_STALLED_CASE_ID) == 0) {
+        run_block_stalled_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0 ||
                strcmp(active_case_id, EXT4_BAD_ROOT_CSUM_CASE_ID) == 0) {
         run_ext4_bad_root_case(run_id, nonce, manifest_hash, payload_hash);
