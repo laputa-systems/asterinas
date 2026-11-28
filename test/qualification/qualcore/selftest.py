@@ -822,9 +822,14 @@ def selftest_main() -> int:
     evaluate("panic-after-output-budget", panic_after_output_budget)
 
     def verbose_output_is_activity() -> tuple[bool, str]:
-        code = "import sys, time; end = time.time() + 0.4\nwhile time.time() < end:\n sys.stdout.write('x' * 100); sys.stdout.flush(); time.sleep(0.005)"
-        result = supervisor.run([python, "-c", code], timeout=3, output_budget=16, silence_timeout=0.1)
-        return result.outcome == "exit", f"outcome={result.outcome} bytes={result.stdout_bytes}"
+        code = (
+            "import os, time; end = time.monotonic() + 1.5\n"
+            "while time.monotonic() < end:\n"
+            " os.write(1, b'x' * 100); time.sleep(0.005)"
+        )
+        result = supervisor.run([python, "-c", code], timeout=5, output_budget=16, silence_timeout=0.75)
+        passed = result.outcome == "exit" and result.output_truncated and result.duration_seconds > 0.75
+        return passed, f"outcome={result.outcome} bytes={result.stdout_bytes}"
 
     evaluate("verbose-output-not-silence", verbose_output_is_activity)
 
