@@ -40,60 +40,6 @@ static NR_BLOCK_DEVICE: AtomicU32 = AtomicU32::new(0);
 const VIRTIO_BLK_ID_BYTES: usize = 20;
 const GET_ID_POLL_LIMIT: usize = 1 << 20;
 
-fn read_device_serial(
-    queue: &mut VirtQueue,
-    requests: &Arc<DmaStream>,
-    responses: &Arc<DmaStream>,
-) -> String {
-    let id_stream = match DmaStream::alloc(1, false) {
-        Ok(stream) => Arc::new(stream),
-        Err(_) => return String::new(),
-    };
-    let request = Slice::new(requests.clone(), 0..REQ_SIZE);
-    request
-        .write_val(
-            0,
-            &BlockReq {
-                type_: ReqType::GetId as _,
-                reserved: 0,
-                sector: 0,
-            },
-        )
-        .unwrap();
-    request.sync_to_device().unwrap();
-    let id = Slice::new(id_stream, 0..VIRTIO_BLK_ID_BYTES);
-    let response = Slice::new(responses.clone(), 0..RESP_SIZE);
-    response.write_val(0, &BlockResp::default()).unwrap();
-    response.sync_to_device().unwrap();
-
-    let token = match queue.add_dma_bufs(&[&request], &[&id, &response]) {
-        Ok(token) => token,
-        Err(_) => return String::new(),
-    };
-    if queue.should_notify() {
-        queue.notify();
-    }
-
-    for _ in 0..GET_ID_POLL_LIMIT {
-        if let Ok((returned, _)) = queue.pop_used()
-            && returned == token
-        {
-            id.sync_from_device().unwrap();
-            response.sync_from_device().unwrap();
-            let status: BlockResp = response.read_val(0).unwrap();
-            if !matches!(RespStatus::try_from(status.status), Ok(RespStatus::Ok)) {
-                return String::new();
-            }
-            let mut raw = [0u8; VIRTIO_BLK_ID_BYTES];
-            id.read_bytes(0, &mut raw).unwrap();
-            let length = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
-            return String::from_utf8_lossy(&raw[..length]).into_owned();
-        }
-        core::hint::spin_loop();
-    }
-    String::new()
-}
-
 #[derive(Debug)]
 pub struct BlockDevice {
     device: Arc<DeviceInner>,
@@ -101,6 +47,7 @@ pub struct BlockDevice {
     queue: BioRequestSingleQueue,
     id: DeviceId,
     name: String,
+    serial: String,
     identity: VirtioIdentity,
     transport_parent: Option<Arc<dyn AnyDevice>>,
     partition_manager: PartitionManager,
@@ -131,7 +78,7 @@ impl BlockDevice {
 
     /// The serial reported by the device through `VIRTIO_BLK_T_GET_ID`.
     pub fn serial(&self) -> &str {
-        &self.device.serial
+        &self.serial
     }
 
     /// The cache mode negotiated with the device.
@@ -150,6 +97,7 @@ impl BlockDevice {
     ) -> Result<(), VirtioDeviceError> {
         let transport_parent = device_transport.parent_device();
         let device = DeviceInner::init(device_transport)?;
+        let serial = device.read_serial()?;
 
         let index = NR_BLOCK_DEVICE.fetch_add(1, Ordering::Relaxed);
         let id = DeviceId::new(
@@ -164,6 +112,7 @@ impl BlockDevice {
             queue: BioRequestSingleQueue::with_max_nr_segments_per_bio(max_segments),
             id,
             name,
+            serial,
             identity,
             transport_parent,
             partition_manager: PartitionManager::new(),
@@ -235,7 +184,6 @@ impl aster_block::BlockDevice for BlockDevice {
 struct DeviceInner {
     config_manager: ConfigManager<VirtioBlockConfig>,
     features: BlockFeatures,
-    serial: String,
     queue: SpinLock<VirtQueue>,
     transport: SpinLock<DeviceTransport>,
     block_requests: Arc<DmaStream>,
@@ -243,12 +191,12 @@ struct DeviceInner {
     id_allocator: SyncIdAlloc,
     submitted_requests: SpinLock<BTreeMap<u16, SubmittedRequest>>,
     descriptor_waiters: WaitQueue,
+    pending_serial: SpinLock<Option<PendingSerial>>,
 }
 
 impl Debug for DeviceInner {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DeviceInner")
-            .field("serial", &self.serial)
             .field("features", &self.features)
             .finish_non_exhaustive()
     }
@@ -300,13 +248,12 @@ impl DeviceInner {
             );
         }
 
-        let mut queue = VirtQueue::new(0, Self::QUEUE_SIZE, device_transport.as_mut())?;
+        let queue = VirtQueue::new(0, Self::QUEUE_SIZE, device_transport.as_mut())?;
 
         let block_requests =
             Arc::new(DmaStream::alloc(1, false).map_err(VirtioDeviceError::ResourceAlloc)?);
         let block_responses =
             Arc::new(DmaStream::alloc(1, false).map_err(VirtioDeviceError::ResourceAlloc)?);
-        let serial = read_device_serial(&mut queue, &block_requests, &block_responses);
         const {
             assert!(Self::QUEUE_SIZE as usize * REQ_SIZE <= PAGE_SIZE);
             assert!(Self::QUEUE_SIZE as usize * RESP_SIZE <= PAGE_SIZE);
@@ -315,7 +262,6 @@ impl DeviceInner {
         let device = Arc::new(Self {
             config_manager,
             features,
-            serial,
             queue: SpinLock::new(queue),
             transport: SpinLock::new(device_transport),
             block_requests,
@@ -323,6 +269,7 @@ impl DeviceInner {
             id_allocator: SyncIdAlloc::with_capacity(Self::QUEUE_SIZE as usize),
             submitted_requests: SpinLock::new(BTreeMap::new()),
             descriptor_waiters: WaitQueue::new(),
+            pending_serial: SpinLock::new(None),
         });
 
         let cloned_device = device.clone();
@@ -345,6 +292,60 @@ impl DeviceInner {
         Ok(device)
     }
 
+    fn read_serial(&self) -> Result<String, VirtioDeviceError> {
+        const ID_END: usize = REQ_SIZE + VIRTIO_BLK_ID_BYTES;
+        let stream = Arc::new(DmaStream::alloc(1, false).map_err(VirtioDeviceError::ResourceAlloc)?);
+        let request = Slice::new(stream.clone(), 0..REQ_SIZE);
+        let id = Slice::new(stream.clone(), REQ_SIZE..ID_END);
+        let response = Slice::new(stream.clone(), ID_END..ID_END + RESP_SIZE);
+        request
+            .write_val(
+                0,
+                &BlockReq {
+                    type_: ReqType::GetId as _,
+                    reserved: 0,
+                    sector: 0,
+                },
+            )
+            .unwrap();
+        request.sync_to_device().unwrap();
+        response.write_val(0, &BlockResp::default()).unwrap();
+        response.sync_to_device().unwrap();
+
+        let mut queue = self.queue.disable_irq().lock();
+        let token = queue
+            .add_dma_bufs(&[&request], &[&id, &response])
+            .expect("serial probe uses an empty block queue");
+        if queue.should_notify() {
+            queue.notify();
+        }
+        for _ in 0..GET_ID_POLL_LIMIT {
+            if let Ok((returned, _)) = queue.pop_used()
+                && returned == token
+            {
+                drop(queue);
+                id.sync_from_device().unwrap();
+                response.sync_from_device().unwrap();
+                let status: BlockResp = response.read_val(0).unwrap();
+                if !matches!(RespStatus::try_from(status.status), Ok(RespStatus::Ok)) {
+                    return Ok(String::new());
+                }
+                let mut raw = [0u8; VIRTIO_BLK_ID_BYTES];
+                id.read_bytes(0, &mut raw).unwrap();
+                let length = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
+                return Ok(String::from_utf8_lossy(&raw[..length]).into_owned());
+            }
+            core::hint::spin_loop();
+        }
+
+        // The device still owns these DMA buffers until it returns the used descriptor.
+        *self.pending_serial.lock() = Some(PendingSerial {
+            token,
+            _stream: stream,
+        });
+        Err(VirtioDeviceError::ProbeTimedOut)
+    }
+
     /// Handles the IRQ issued from the device.
     fn handle_irq(&self) {
         debug!("block device handle IRQ");
@@ -358,6 +359,14 @@ impl DeviceInner {
                 let Ok((token, _)) = queue.pop_used_with_min_bytes(RESP_SIZE) else {
                     return;
                 };
+                let mut pending = self.pending_serial.lock();
+                if pending.as_ref().is_some_and(|request| request.token == token) {
+                    let request = pending.take();
+                    drop(pending);
+                    drop(queue);
+                    drop(request);
+                    continue;
+                }
                 self.submitted_requests.lock().remove(&token).unwrap()
             };
 
@@ -556,6 +565,11 @@ impl DeviceInner {
         let token = queue.add_dma_bufs(&[&req_slice], &[&resp_slice]).expect("add queue failed");
         self.publish_request(&mut queue, token, id, bio_request);
     }
+}
+
+struct PendingSerial {
+    token: u16,
+    _stream: Arc<DmaStream>,
 }
 
 /// A submitted bio request for callback.
