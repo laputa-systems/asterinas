@@ -43,10 +43,9 @@ Supported functionality in SCML:
 {{#include renameat2.scml}}
 ```
 
-Unsupported flags:
-* `RENAME_EXCHANGE`
-* `RENAME_NOREPLACE`
-* `RENAME_WHITEOUT`
+`RENAME_EXCHANGE` cannot be combined with the other flags.
+Only the experimental writable ext4 implements `RENAME_WHITEOUT`;
+other filesystems reject it with `EINVAL`.
 
 For more information,
 see [the man page](https://man7.org/linux/man-pages/man2/rename.2.html).

@@ -1,2 +1,11 @@
 // Rename a file, moving it between directories if required.
 renameat2(olddirfd, oldpath, newdirfd, newpath, 0);
+
+// Fail instead of replacing an existing destination.
+renameat2(olddirfd, oldpath, newdirfd, newpath, flags = RENAME_NOREPLACE);
+
+// Atomically exchange the source and destination.
+renameat2(olddirfd, oldpath, newdirfd, newpath, flags = RENAME_EXCHANGE);
+
+// Leave a whiteout at the source, optionally refusing to replace the destination.
+renameat2(olddirfd, oldpath, newdirfd, newpath, flags = RENAME_WHITEOUT | RENAME_NOREPLACE);

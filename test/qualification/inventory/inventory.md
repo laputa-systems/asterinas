@@ -35,7 +35,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 
 ## SCML rules
 
-- invocation rows: 327
+- invocation rows: 330
 - undispatched rule names: 2
 
 ## Unsupported-success paths

@@ -23312,7 +23312,7 @@
    "scml": {
     "coverage": "constrained",
     "scml_name": "renameat2",
-    "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:2",
+    "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:11",
     "via_alias": false
    },
    "source": "kernel/core/src/syscall/arch/generic.rs:410",
@@ -23331,7 +23331,7 @@
    "scml": {
     "coverage": "constrained",
     "scml_name": "renameat2",
-    "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:2",
+    "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:11",
     "via_alias": false
    },
    "source": "kernel/core/src/syscall/arch/x86.rs:430",
@@ -29211,7 +29211,40 @@
    "dispatched": true,
    "file": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml",
    "name": "renameat2",
+   "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:11",
+   "via_alias": false
+  },
+  {
+   "coverage": "constrained",
+   "dispatch_names": [
+    "renameat2"
+   ],
+   "dispatched": true,
+   "file": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml",
+   "name": "renameat2",
    "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:2",
+   "via_alias": false
+  },
+  {
+   "coverage": "constrained",
+   "dispatch_names": [
+    "renameat2"
+   ],
+   "dispatched": true,
+   "file": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml",
+   "name": "renameat2",
+   "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:5",
+   "via_alias": false
+  },
+  {
+   "coverage": "constrained",
+   "dispatch_names": [
+    "renameat2"
+   ],
+   "dispatched": true,
+   "file": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml",
+   "name": "renameat2",
+   "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:8",
    "via_alias": false
   },
   {
@@ -35795,7 +35828,7 @@
    "scml": {
     "coverage": "constrained",
     "scml_name": "renameat2",
-    "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:2",
+    "source": "book/src/kernel/linux-compatibility/syscall-flag-coverage/file-and-directory-operations/renameat2.scml:11",
     "via_alias": false
    },
    "source": "kernel/core/src/syscall/rename.rs:16",
