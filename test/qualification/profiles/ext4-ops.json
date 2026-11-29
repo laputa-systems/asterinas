@@ -4,7 +4,21 @@
   "inherits": [],
   "cases": [
     "ext4.ops-copy-fault",
-    "ext4.ops-acl"
+    "ext4.ops-acl",
+    "ext4.ops-capability",
+    "ext4.ops-mmap",
+    "ext4.ops-direct",
+    "ext4.ops-inode-enospc",
+    "ext4.ops-xattr-enospc",
+    "ext4.ops-dir-enospc",
+    "ext4.ops-readback-copy-fault",
+    "ext4.ops-readback-acl",
+    "ext4.ops-readback-capability",
+    "ext4.ops-readback-mmap",
+    "ext4.ops-readback-direct",
+    "ext4.ops-readback-inode-enospc",
+    "ext4.ops-readback-xattr-enospc",
+    "ext4.ops-readback-dir-enospc"
   ],
   "excludes": []
 }

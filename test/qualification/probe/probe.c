@@ -588,6 +588,10 @@ static bool is_ext4_ops_case(void) {
     return strncmp(active_case_id, "ext4.ops-", 9) == 0;
 }
 
+static bool is_ext4_ops_readback_case(void) {
+    return strncmp(active_case_id, "ext4.ops-readback-", 18) == 0;
+}
+
 static bool is_ext4_case(void) {
     return is_ext4_ops_case() || is_ext4_dir_matrix_case() || is_ext4_alloc_matrix_case() ||
            strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
@@ -644,7 +648,7 @@ static void setup_storage_volume(struct storage_setup *setup) {
     mkdir("/mnt", 0555);
     mkdir(ADAPTER_MOUNT_POINT, 0555);
     int mount_flags =
-        (is_ext4_case() && !is_ext4_ops_case() && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -1302,6 +1306,300 @@ static void run_ext4_dir_matrix_case(const char *run_id, const char *nonce, cons
 }
 
 #undef DIR_CHECK
+
+static void run_ext4_ops_readback_case(const char *run_id, const char *nonce,
+                                       const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const char *suffix = active_case_id + strlen("ext4.ops-readback-");
+    bool intact = false;
+    if (strcmp(suffix, "acl") == 0) {
+        struct acl_entry { uint16_t tag, perm; uint32_t id; };
+        struct acl_value { uint32_t version; struct acl_entry entry[5]; };
+        const struct acl_value expected = {2, {{1, 6, UINT32_MAX}, {2, 4, 65534},
+                                              {4, 0, UINT32_MAX}, {16, 4, UINT32_MAX},
+                                              {32, 0, UINT32_MAX}}};
+        struct acl_value data;
+        intact = getxattr(ADAPTER_MOUNT_POINT "/lc23-acl/inherited", "system.posix_acl_access", &data, sizeof(data)) == sizeof(data)
+                 && memcmp(&data, &expected, sizeof(data)) == 0;
+    } else if (strcmp(suffix, "capability") == 0) {
+        char value = 0;
+        int fd = open(ADAPTER_MOUNT_POINT "/lc23-capability", O_RDONLY);
+        bool content = fd >= 0 && read(fd, &value, 1) == 1 && value == 'x';
+        if (fd >= 0) close(fd);
+        bool cleared = getxattr(ADAPTER_MOUNT_POINT "/lc23-capability", "security.capability", &value, 1) < 0 && errno == ENODATA;
+        bool user = getxattr(ADAPTER_MOUNT_POINT "/lc23-capability", "user.lc23", &value, 1) == 1 && value == 'v';
+        bool trusted = getxattr(ADAPTER_MOUNT_POINT "/lc23-capability", "trusted.lc23", &value, 1) == 1 && value == 't';
+        intact = content && cleared && user && trusted;
+    } else if (strcmp(suffix, "mmap") == 0) {
+        char data[8];
+        int fd = open(ADAPTER_MOUNT_POINT "/lc23-mmap", O_RDONLY);
+        intact = fd >= 0 && read(fd, data, sizeof(data)) == sizeof(data) && memcmp(data, "map\0sys", 8) == 0;
+        if (fd >= 0) close(fd);
+    } else if (strcmp(suffix, "direct") == 0 || strcmp(suffix, "copy-fault") == 0) {
+        const bool direct = strcmp(suffix, "direct") == 0;
+        const char *path = direct ? ADAPTER_MOUNT_POINT "/lc23-direct" : ADAPTER_MOUNT_POINT "/lc23-copy-fault";
+        char data[4096];
+        int fd = open(path, O_RDONLY);
+        intact = fd >= 0 && read(fd, data, sizeof(data)) == sizeof(data);
+        if (intact) for (size_t i = 0; i < sizeof(data); i++) if (data[i] != (direct ? 'b' : 'q')) intact = false;
+        if (fd >= 0) close(fd);
+    } else {
+        struct stat st;
+        intact = stat(ADAPTER_MOUNT_POINT "/lc23-enospc/target", &st) == 0 && S_ISREG(st.st_mode);
+    }
+    bool unmounted = umount(ADAPTER_MOUNT_POINT) == 0;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "readback", "value", intact, intact);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "value", unmounted, unmounted);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, intact && unmounted, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
+static bool fill_ext4_volume(void) {
+    int fd = open(ADAPTER_MOUNT_POINT "/lc23-filler", O_CREAT | O_EXCL | O_WRONLY, 0600);
+    if (fd < 0) return false;
+    size_t size = 1024 * 1024;
+    char *data = malloc(size);
+    bool full = false;
+    if (data != NULL) {
+        memset(data, 'f', size);
+        for (int i = 0; i < 64; i++) {
+            ssize_t count = write(fd, data, size);
+            if (count < 0) {
+                full = errno == ENOSPC;
+                break;
+            }
+            if (count == 0) break;
+        }
+        free(data);
+    }
+    bool synced = fsync(fd) == 0;
+    close(fd);
+    return full && synced;
+}
+
+static void run_ext4_metadata_enospc_case(const char *run_id, const char *nonce,
+                                          const char *manifest_hash, const char *payload_hash) {
+    const char *dir = ADAPTER_MOUNT_POINT "/lc23-enospc";
+    const char *target = ADAPTER_MOUNT_POINT "/lc23-enospc/target";
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool setup_ok = mkdir(dir, 0755) == 0;
+    int fd = setup_ok ? open(target, O_CREAT | O_EXCL | O_RDWR, 0600) : -1;
+    if (fd >= 0) close(fd);
+    setup_ok = setup_ok && fd >= 0;
+    bool boundary = false;
+    bool preserved = false;
+    if (strcmp(active_case_id, "ext4.ops-inode-enospc") == 0) {
+        int created = 0;
+        int error = 0;
+        for (int i = 0; i < 10000 && setup_ok; i++) {
+            char path[128];
+            snprintf(path, sizeof(path), "%s/i%05d", dir, i);
+            fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0600);
+            if (fd < 0) { error = errno; break; }
+            close(fd);
+            created++;
+        }
+        boundary = created > 0 && error == ENOSPC;
+        struct stat st;
+        preserved = stat(target, &st) == 0 && S_ISREG(st.st_mode);
+    } else {
+        bool full = setup_ok && fill_ext4_volume();
+        if (strcmp(active_case_id, "ext4.ops-xattr-enospc") == 0) {
+            char value[3000];
+            memset(value, 'x', sizeof(value));
+            boundary = full && setxattr(target, "user.large", value, sizeof(value), 0) < 0 && errno == ENOSPC;
+            preserved = getxattr(target, "user.large", value, sizeof(value)) < 0 && errno == ENODATA;
+        } else {
+            int created = 0;
+            int error = 0;
+            for (int i = 0; i < 1000 && full; i++) {
+                char path[128];
+                snprintf(path, sizeof(path), "%s/d%05d", dir, i);
+                fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0600);
+                if (fd < 0) { error = errno; break; }
+                close(fd);
+                created++;
+            }
+            boundary = full && created > 0 && error == ENOSPC;
+            struct stat st;
+            preserved = stat(target, &st) == 0 && S_ISREG(st.st_mode);
+        }
+    }
+    if (!omit_final_sync) sync();
+    bool unmounted = umount(ADAPTER_MOUNT_POINT) == 0;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "setup", "value", setup_ok, setup_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "enospc", "value", boundary, boundary);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "preserved", "value", preserved, preserved);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "value", unmounted, unmounted);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, setup_ok && boundary && preserved && unmounted,
+               SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
+}
+
+static bool probe_sigbus(volatile char *address) {
+    pid_t child = fork();
+    if (child == 0) {
+        *address = 1;
+        _exit(1);
+    }
+    int status;
+    return child > 0 && waitpid(child, &status, 0) == child && WIFSIGNALED(status) && WTERMSIG(status) == SIGBUS;
+}
+
+static void run_ext4_mmap_case(const char *run_id, const char *nonce,
+                               const char *manifest_hash, const char *payload_hash) {
+    const char *path = ADAPTER_MOUNT_POINT "/lc23-mmap";
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    int fd = open(path, O_CREAT | O_EXCL | O_RDWR, 0600);
+    bool sized = fd >= 0 && ftruncate(fd, 8192) == 0;
+    char *shared = sized ? mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
+    char *private_map = sized ? mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+    bool mapped = shared != MAP_FAILED && private_map != MAP_FAILED;
+    char buffer[8] = {0};
+    bool map_to_read = false, write_to_map = false, sync_ok = false;
+    bool shared_bus = false, private_bus = false;
+    if (mapped) {
+        memcpy(shared, "map", 4);
+        map_to_read = pread(fd, buffer, 4, 0) == 4 && memcmp(buffer, "map", 4) == 0;
+        write_to_map = pwrite(fd, "sys", 4, 4) == 4 && memcmp(shared + 4, "sys", 4) == 0;
+        sync_ok = msync(shared, 4096, MS_SYNC) == 0 && fsync(fd) == 0;
+        if (ftruncate(fd, 4096) == 0) {
+            shared_bus = probe_sigbus(shared + 4096);
+            private_bus = probe_sigbus(private_map + 4096);
+        }
+    }
+    if (shared != MAP_FAILED) munmap(shared, 8192);
+    if (private_map != MAP_FAILED) munmap(private_map, 8192);
+    if (fd >= 0) close(fd);
+    if (!omit_final_sync) sync();
+    bool remount = umount(ADAPTER_MOUNT_POINT) == 0 &&
+                   mount(setup.device_path, ADAPTER_MOUNT_POINT, "ext4", 0, NULL) == 0;
+    fd = remount ? open(path, O_RDONLY) : -1;
+    memset(buffer, 0, sizeof(buffer));
+    bool persisted = fd >= 0 && read(fd, buffer, sizeof(buffer)) == sizeof(buffer) && memcmp(buffer, "map\0sys", 8) == 0;
+    if (fd >= 0) close(fd);
+    bool unmounted = remount && umount(ADAPTER_MOUNT_POINT) == 0;
+    struct { const char *name; long value; } observations[] = {
+        {"mapped", mapped}, {"mapping-to-read", map_to_read}, {"write-to-mapping", write_to_map},
+        {"msync", sync_ok}, {"shared-sigbus", shared_bus}, {"private-sigbus", private_bus},
+        {"remount-read", persisted}, {"unmount", unmounted},
+    };
+    bool passed = true;
+    for (size_t i = 0; i < sizeof(observations) / sizeof(observations[0]); i++) {
+        bool ok = observations[i].value == 1;
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, observations[i].name, "value", observations[i].value, ok);
+        passed = passed && ok;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 8, SETUP_ASSERTIONS + 8);
+}
+
+static void run_ext4_direct_case(const char *run_id, const char *nonce,
+                                 const char *manifest_hash, const char *payload_hash) {
+    const char *path = ADAPTER_MOUNT_POINT "/lc23-direct";
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    _Alignas(4096) char buffer[8192];
+    memset(buffer, 'd', sizeof(buffer));
+    int direct = open(path, O_CREAT | O_EXCL | O_RDWR | O_DIRECT, 0600);
+    int buffered = open(path, O_RDWR);
+    bool direct_write = direct >= 0 && pwrite(direct, buffer, 4096, 0) == 4096;
+    char check[4096];
+    bool buffered_read = buffered >= 0 && pread(buffered, check, 4096, 0) == 4096 && memcmp(buffer, check, 4096) == 0;
+    memset(check, 'b', sizeof(check));
+    bool buffered_write = buffered >= 0 && pwrite(buffered, check, 4096, 0) == 4096;
+    memset(buffer, 0, 4096);
+    bool direct_read = direct >= 0 && pread(direct, buffer, 4096, 0) == 4096 && memcmp(buffer, check, 4096) == 0;
+    bool misaligned_buffer = direct >= 0 && pread(direct, buffer + 1, 4096, 0) < 0 && errno == EINVAL;
+    bool misaligned_offset = direct >= 0 && pwrite(direct, buffer, 4096, 1) < 0 && errno == EINVAL;
+    bool synced = direct >= 0 && fsync(direct) == 0;
+    if (direct >= 0) close(direct);
+    if (buffered >= 0) close(buffered);
+    if (!omit_final_sync) sync();
+    bool unmounted = umount(ADAPTER_MOUNT_POINT) == 0;
+    struct { const char *name; long value; } observations[] = {
+        {"direct-write", direct_write}, {"buffered-read", buffered_read},
+        {"buffered-write", buffered_write}, {"direct-read", direct_read},
+        {"unaligned-buffer", misaligned_buffer}, {"unaligned-offset", misaligned_offset},
+        {"sync", synced}, {"unmount", unmounted},
+    };
+    bool passed = true;
+    for (size_t i = 0; i < sizeof(observations) / sizeof(observations[0]); i++) {
+        bool ok = observations[i].value == 1;
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, observations[i].name, "value", observations[i].value, ok);
+        passed = passed && ok;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 8, SETUP_ASSERTIONS + 8);
+}
+
+static void run_ext4_capability_case(const char *run_id, const char *nonce,
+                                     const char *manifest_hash, const char *payload_hash) {
+    const char *path = ADAPTER_MOUNT_POINT "/lc23-capability";
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    mode_t previous_umask = umask(0);
+    int fd = open(path, O_CREAT | O_EXCL | O_RDWR, 0666);
+    umask(previous_umask);
+    if (fd >= 0) close(fd);
+    struct vfs_cap_data capability = { .magic_etc = VFS_CAP_REVISION_2 | VFS_CAP_FLAGS_EFFECTIVE,
+                                       .data = {{.permitted = 1, .inheritable = 0}, {0, 0}} };
+    struct vfs_cap_data result;
+    bool cap_set = fd >= 0 && setxattr(path, "security.capability", &capability, sizeof(capability), 0) == 0;
+    bool cap_get = getxattr(path, "security.capability", &result, sizeof(result)) == sizeof(result)
+                   && memcmp(&capability, &result, sizeof(result)) == 0;
+    bool trusted_set = setxattr(path, "trusted.lc23", "t", 1, 0) == 0;
+    char value = 0;
+    bool trusted_get = getxattr(path, "trusted.lc23", &value, 1) == 1 && value == 't';
+    bool user_set = setxattr(path, "user.lc23", "u", 1, 0) == 0;
+    value = 0;
+    bool user_get = getxattr(path, "user.lc23", &value, 1) == 1 && value == 'u';
+    pid_t child = fork();
+    if (child == 0) {
+        if (setgid(65534) != 0 || setuid(65534) != 0) _exit(1);
+        bool user_ok = setxattr(path, "user.lc23", "v", 1, 0) == 0;
+        bool trusted_denied = setxattr(path, "trusted.lc23", "x", 1, 0) < 0 && errno == EPERM;
+        bool trusted_hidden = getxattr(path, "trusted.lc23", &value, 1) < 0 && errno == ENODATA;
+        bool security_denied = setxattr(path, "security.capability", &capability, sizeof(capability), 0) < 0 && errno == EPERM;
+        int writer = open(path, O_WRONLY);
+        bool wrote = writer >= 0 && write(writer, "x", 1) == 1;
+        if (writer >= 0) close(writer);
+        _exit(user_ok && trusted_denied && trusted_hidden && security_denied && wrote ? 0 : 1);
+    }
+    int status;
+    bool unprivileged = child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    bool cap_cleared = getxattr(path, "security.capability", &result, sizeof(result)) < 0 && errno == ENODATA;
+    if (!omit_final_sync) sync();
+    bool unmounted = umount(ADAPTER_MOUNT_POINT) == 0;
+    struct { const char *name; long value; } observations[] = {
+        {"capability-set", cap_set}, {"capability-get", cap_get},
+        {"trusted-set", trusted_set}, {"trusted-get", trusted_get},
+        {"user-set", user_set}, {"user-get", user_get},
+        {"unprivileged-rules-and-write", unprivileged}, {"capability-cleared", cap_cleared},
+        {"unmount", unmounted},
+    };
+    bool passed = true;
+    for (size_t i = 0; i < sizeof(observations) / sizeof(observations[0]); i++) {
+        bool ok = observations[i].value == 1;
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, observations[i].name, "value", observations[i].value, ok);
+        passed = passed && ok;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 9, SETUP_ASSERTIONS + 9);
+}
 
 static void run_ext4_acl_case(const char *run_id, const char *nonce,
                               const char *manifest_hash, const char *payload_hash) {
@@ -3119,6 +3417,18 @@ int main(void) {
         run_ext4_write_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_WRITE_READBACK_CASE_ID) == 0) {
         run_ext4_file_case(run_id, nonce, manifest_hash, payload_hash, "marker.txt", "bGMxOS1qb3VybmFsCg==", 13, false);
+    } else if (is_ext4_ops_readback_case()) {
+        run_ext4_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "ext4.ops-inode-enospc") == 0 ||
+               strcmp(active_case_id, "ext4.ops-xattr-enospc") == 0 ||
+               strcmp(active_case_id, "ext4.ops-dir-enospc") == 0) {
+        run_ext4_metadata_enospc_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "ext4.ops-mmap") == 0) {
+        run_ext4_mmap_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "ext4.ops-direct") == 0) {
+        run_ext4_direct_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "ext4.ops-capability") == 0) {
+        run_ext4_capability_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-acl") == 0) {
         run_ext4_acl_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-copy-fault") == 0) {

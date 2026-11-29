@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "5563d790b1899227409aafed4874936e85ffaaa1ea639e1d20a740d8e15db7db",
+    "recovery_disk_sha256": "18417e366c49fcd564d6cbefb812971b35b308d095dc9a3338a89001ed5f0f9a",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -31,14 +31,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "eadfad7a571c123ca5f9c0fb96a38f6e3901d72ddf608542fa43dad49dd407c3",
+    "kernel_sha256": "2dbbb893fe29375301ed9475682565a065b8f8445d937d46671739d134bdddf6",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "31fd7639961cc10ebe09d2b2995b698c0c9872c9e9d3db13d54dca717628f88b",
-    "source_tree_sha256": "dd74f61bba3bc3057f73b223fb47de1b6d019a60290ad4012c4024eacadfcdc2"
+    "rw_kernel_sha256": "6c74ce3f0ba21cd28c58fdc0f5789ccbe7f8d88ad533d5106c47ad99974c3ddb",
+    "source_tree_sha256": "94151c3f9372de2ff229ef2ab4d6c4790429c0543f210e7aacc2305f1b77114a"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -83,15 +83,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "519fd8eb98a7faef5e4d0210004688396a60b9ace12acf4491bd38d0c007a2e2",
+    "binary_sha256": "4fb8bfeac885ea4f87c8a67d09e1e9455e8e33746141622819c523c683f689a4",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "f78ac8e4b1bf8c9e4692c68e03a5b5fa1f5fd32ddee72df7dd9087ec26bf89f1",
+    "initramfs_sha256": "5a7a463ba9b303870494f8df67986ec402eb27497f2d6faf5a25dfb831959969",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "289ad078774ff2e102458977786e2e9311972cb29bc97a40876948424c793ec2"
+    "source_sha256": "3ad739da9547b2bbf1873a04d2dff1800e8cd0b93ea70fab463d7774fabe9801"
   },
   "python": {
     "minimum_version": "3.11"
@@ -503,7 +503,21 @@
     "ext4-ops": {
       "case_ids": [
         "ext4.ops-copy-fault",
-        "ext4.ops-acl"
+        "ext4.ops-acl",
+        "ext4.ops-capability",
+        "ext4.ops-mmap",
+        "ext4.ops-direct",
+        "ext4.ops-inode-enospc",
+        "ext4.ops-xattr-enospc",
+        "ext4.ops-dir-enospc",
+        "ext4.ops-readback-copy-fault",
+        "ext4.ops-readback-acl",
+        "ext4.ops-readback-capability",
+        "ext4.ops-readback-mmap",
+        "ext4.ops-readback-direct",
+        "ext4.ops-readback-inode-enospc",
+        "ext4.ops-readback-xattr-enospc",
+        "ext4.ops-readback-dir-enospc"
       ],
       "cases": [
         {
@@ -525,12 +539,152 @@
             "reference-contract",
             "e2fsprogs-marker-readback"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-capability-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-capability",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-mmap-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-mmap",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-direct-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-direct",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-metadata-enospc-r1",
+          "deadline_seconds": 3600.0,
+          "id": "ext4.ops-inode-enospc",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-metadata-enospc-r1",
+          "deadline_seconds": 600.0,
+          "id": "ext4.ops-xattr-enospc",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-metadata-enospc-r1",
+          "deadline_seconds": 600.0,
+          "id": "ext4.ops-dir-enospc",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-copy-fault",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-acl",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-capability",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-mmap",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-direct",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-inode-enospc",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-xattr-enospc",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-linux-readback-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-readback-dir-enospc",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "692cb058da4b23eedbf66b407caeb5e3efb4119479c58951af52cbac1fcb2dda",
+      "manifest_hash": "638b9a47fbc667b96fb8d09c1cbeec6133cea9741de82bac6e96459cde9efa26",
       "normalization_rules": [],
-      "payload_hash": "811921ba340ba0cb53f421059dbb719e76ea80dc6382692f805d6729e1ade377"
+      "payload_hash": "ba785cb7763753ae03c6bcf335a31e0ed76f4c96058b1d09e03c275643e94c64"
     },
     "ext4-orphan": {
       "case_ids": [
