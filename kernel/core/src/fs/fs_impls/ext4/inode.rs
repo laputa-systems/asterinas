@@ -31,6 +31,7 @@ use crate::{
             file_system::FileSystem,
             inode::{Extension, FallocMode, FileOps, Inode, Metadata, RenameMode, SymbolicLink},
             path::Dentry,
+            posix_acl::{self, AccessAclUpdate, PosixAcl},
             xattr::{XattrName, XattrNamespace, XattrSetFlags},
         },
     },
@@ -38,6 +39,40 @@ use crate::{
     process::{Gid, Uid},
     time::FileTime,
 };
+
+fn encode_disk_acl(wire: &[u8]) -> Vec<u8> {
+    let mut disk = Vec::with_capacity(wire.len());
+    disk.extend_from_slice(&1u32.to_le_bytes());
+    for entry in wire[4..].as_chunks::<8>().0 {
+        let tag = u16::from_le_bytes(entry[..2].try_into().unwrap());
+        disk.extend_from_slice(&entry[..if matches!(tag, 2 | 8) { 8 } else { 4 }]);
+    }
+    disk
+}
+
+fn decode_disk_acl(disk: &[u8]) -> Result<Option<PosixAcl>> {
+    if disk.len() < 4 || u32::from_le_bytes(disk[..4].try_into().unwrap()) != 1 {
+        return Err(errno!(EIO, "invalid ext4 ACL header"));
+    }
+    let mut wire = Vec::with_capacity(disk.len() * 2);
+    wire.extend_from_slice(&2u32.to_le_bytes());
+    let mut offset = 4;
+    while offset < disk.len() {
+        let entry = disk.get(offset..offset + 4).ok_or_else(|| errno!(EIO))?;
+        let tag = u16::from_le_bytes(entry[..2].try_into().unwrap());
+        wire.extend_from_slice(entry);
+        offset += 4;
+        match tag {
+            1 | 4 | 16 | 32 => wire.extend_from_slice(&u32::MAX.to_le_bytes()),
+            2 | 8 => {
+                wire.extend_from_slice(disk.get(offset..offset + 4).ok_or_else(|| errno!(EIO))?);
+                offset += 4;
+            }
+            _ => return Err(errno!(EIO, "invalid ext4 ACL tag")),
+        }
+    }
+    PosixAcl::decode(&wire).map_err(|_| errno!(EIO, "invalid ext4 ACL entries"))
+}
 
 pub(super) struct Ext4Inode {
     fs: Weak<Ext4>,
@@ -213,9 +248,11 @@ impl Ext4Inode {
             XattrNamespace::User => 1,
             XattrNamespace::Trusted => 4,
             XattrNamespace::Security => 6,
-            XattrNamespace::System => {
-                return Err(errno!(EOPNOTSUPP, "system ext4 xattrs are unsupported"));
-            }
+            XattrNamespace::System => match full {
+                posix_acl::ACCESS => return Ok((2, b"")),
+                posix_acl::DEFAULT => return Ok((3, b"")),
+                _ => return Err(errno!(EOPNOTSUPP, "system ext4 xattrs are unsupported")),
+            },
         };
         Ok((index, suffix.as_bytes()))
     }
@@ -226,11 +263,12 @@ impl Ext4Inode {
         ino: u32,
         block: Option<u64>,
         data: &[u8],
+        mode: Option<InodeMode>,
         failed: &mut bool,
     ) -> Result<()> {
         let geom = fs.geometry();
         let size = geom.block_size;
-        let empty = xattr_edit::names(data).map_err(|_| errno!(EIO, "invalid ext4 xattr block"))?.is_empty();
+        let empty = data.is_empty() || xattr_edit::names(data).map_err(|_| errno!(EIO, "invalid ext4 xattr block"))?.is_empty();
         let group = match block {
             Some(block) => usize::try_from(block.checked_sub(geom.first_data_block).ok_or_else(|| errno!(EIO))?
                 / geom.blocks_per_group as u64).map_err(|_| errno!(EIO))?,
@@ -284,6 +322,10 @@ impl Ext4Inode {
         let mut inode_block = fs.reader().read_at(inode_block_offset, size).ok_or_else(|| errno!(EIO))?;
         let start = (inode_offset - inode_block_offset) as usize;
         let raw = inode_block.get_mut(start..start + geom.inode_size).ok_or_else(|| errno!(EIO))?;
+        if let Some(mode) = mode {
+            let current = u16::from_le_bytes(raw[..2].try_into().unwrap());
+            raw[..2].copy_from_slice(&((current & !0o7777) | mode.bits()).to_le_bytes());
+        }
         let acl = u32::try_from(target.unwrap_or(0)).map_err(|_| errno!(EOPNOTSUPP))?;
         raw[0x68..0x6c].copy_from_slice(&acl.to_le_bytes());
         let sectors = u32::from_le_bytes(raw[0x1c..0x20].try_into().unwrap());
@@ -858,6 +900,10 @@ impl Inode for Ext4Inode {
         let mut writer = VmWriter::from(buf.as_mut_slice());
         let value_len = value_reader.read_fallible(&mut writer)?;
         buf.truncate(value_len);
+        if posix_acl::is_acl(name.full_name()) {
+            let acl = PosixAcl::decode(&buf)?.ok_or_else(|| errno!(EINVAL))?;
+            buf = encode_disk_acl(&acl.encode());
+        }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
         let (index, suffix) = Self::name_parts(&name)?;
@@ -881,7 +927,7 @@ impl Inode for Ext4Inode {
             xattr_edit::XattrError::Unsupported => errno!(EOPNOTSUPP, "ext4 xattr block cannot be edited"),
             _ => errno!(EIO, "corrupt ext4 xattr block"),
         })?;
-        self.save_xattr_block(&fs, self.number, block, &updated, &mut failed)
+        self.save_xattr_block(&fs, self.number, block, &updated, None, &mut failed)
     }
 
     fn get_xattr(&self, name: XattrName<'_>, value_writer: &mut VmWriter) -> Result<usize> {
@@ -892,6 +938,11 @@ impl Inode for Ext4Inode {
         let value = xattr_edit::get(&block.1, index, suffix)
             .map_err(|_| errno!(EIO, "corrupt ext4 xattr block"))?
             .ok_or_else(|| errno!(ENODATA, "ext4 xattr not found"))?;
+        let value = if posix_acl::is_acl(name.full_name()) {
+            decode_disk_acl(&value)?.ok_or_else(|| errno!(ENODATA))?.encode()
+        } else {
+            value
+        };
         let value_len = value.len();
         if value_writer.avail() == 0 {
             return Ok(value_len);
@@ -912,10 +963,12 @@ impl Inode for Ext4Inode {
             .map_err(|_| errno!(EIO, "corrupt ext4 xattr block"))?;
         let selected: Vec<Vec<u8>> = names
             .into_iter()
-            .filter(|(index, _)| namespace != XattrNamespace::User || *index == 1)
+            .filter(|(index, _)| namespace != XattrNamespace::User || matches!(*index, 1 | 2 | 3))
             .filter_map(|(index, name)| {
                 let prefix = match index {
                     1 => "user.",
+                    2 => posix_acl::ACCESS,
+                    3 => posix_acl::DEFAULT,
                     4 => "trusted.",
                     6 => "security.",
                     _ => return None,
@@ -958,7 +1011,40 @@ impl Inode for Ext4Inode {
                 xattr_edit::XattrError::Unsupported => errno!(EOPNOTSUPP, "ext4 xattr block cannot be edited"),
                 _ => errno!(EIO, "invalid ext4 xattr block"),
             })?;
-        self.save_xattr_block(&fs, self.number, Some(block), &updated, &mut failed)
+        self.save_xattr_block(&fs, self.number, Some(block), &updated, None, &mut failed)
+    }
+
+    fn access_acl(&self) -> Result<Option<PosixAcl>> {
+        posix_acl::read_stored_acl(self)
+    }
+
+    fn update_access_acl(&self, _self_dentry: &Dentry, update: AccessAclUpdate) -> Result<()> {
+        let fs = self.fs()?;
+        if !fs.writable() { return Err(errno!(EROFS)); }
+        let mut failed = fs.write_failed.lock();
+        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        let (block, current) = match Self::xattr_block(&fs, self.number)? {
+            Some((block, data)) => (Some(block), data),
+            None => (None, Vec::new()),
+        };
+        let updated = if let Some(value) = update.value() {
+            xattr_edit::set(&current, 2, b"", &encode_disk_acl(value), fs.geometry().block_size, false, false)
+                .map_err(|error| match error {
+                    xattr_edit::XattrError::TooLarge => errno!(ENOSPC),
+                    xattr_edit::XattrError::Unsupported => errno!(EOPNOTSUPP),
+                    _ => errno!(EIO),
+                })?
+        } else if current.is_empty() {
+            current
+        } else {
+            match xattr_edit::remove(&current, 2, b"", fs.geometry().block_size) {
+                Ok(data) => data,
+                Err(xattr_edit::XattrError::NotFound) => current,
+                Err(xattr_edit::XattrError::Unsupported) => return Err(errno!(EOPNOTSUPP)),
+                Err(_) => return Err(errno!(EIO)),
+            }
+        };
+        self.save_xattr_block(&fs, self.number, block, &updated, Some(update.mode()), &mut failed)
     }
 
     fn sync(&self, _mode: SyncMode) -> Result<()> {

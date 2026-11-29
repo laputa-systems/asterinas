@@ -3,7 +3,8 @@
   "name": "ext4-ops",
   "inherits": [],
   "cases": [
-    "ext4.ops-copy-fault"
+    "ext4.ops-copy-fault",
+    "ext4.ops-acl"
   ],
   "excludes": []
 }

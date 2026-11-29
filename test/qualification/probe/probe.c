@@ -19,6 +19,7 @@
 #include <signal.h>
 #include <sys/mman.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1301,6 +1302,71 @@ static void run_ext4_dir_matrix_case(const char *run_id, const char *nonce, cons
 }
 
 #undef DIR_CHECK
+
+static void run_ext4_acl_case(const char *run_id, const char *nonce,
+                              const char *manifest_hash, const char *payload_hash) {
+    struct acl_entry { uint16_t tag, perm; uint32_t id; };
+    struct acl_value { uint32_t version; struct acl_entry entry[5]; };
+    const struct acl_value acl = {2, {{1, 6, UINT32_MAX}, {2, 4, 65534},
+                                      {4, 0, UINT32_MAX}, {16, 4, UINT32_MAX},
+                                      {32, 0, UINT32_MAX}}};
+    const char *dir = ADAPTER_MOUNT_POINT "/lc23-acl";
+    const char *file = ADAPTER_MOUNT_POINT "/lc23-acl/file";
+    const char *inherited = ADAPTER_MOUNT_POINT "/lc23-acl/inherited";
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool made_dir = mkdir(dir, 0755) == 0;
+    int fd = made_dir ? open(file, O_CREAT | O_EXCL | O_RDWR, 0660) : -1;
+    if (fd >= 0) close(fd);
+    bool set_access = fd >= 0 && setxattr(file, "system.posix_acl_access", &acl, sizeof(acl), 0) == 0;
+    struct acl_value result;
+    bool get_access = getxattr(file, "system.posix_acl_access", &result, sizeof(result)) == sizeof(result)
+                      && memcmp(&acl, &result, sizeof(acl)) == 0;
+    bool enforced = false;
+    pid_t child = fork();
+    if (child == 0) {
+        if (setgid(65534) != 0 || setuid(65534) != 0) _exit(1);
+        int readable = open(file, O_RDONLY);
+        int writable = open(file, O_WRONLY);
+        int saved_errno = errno;
+        if (readable >= 0) close(readable);
+        if (writable >= 0) close(writable);
+        _exit(readable >= 0 && writable < 0 && saved_errno == EACCES ? 0 : 1);
+    }
+    int status;
+    if (child > 0 && waitpid(child, &status, 0) == child)
+        enforced = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    bool set_default = made_dir && setxattr(dir, "system.posix_acl_default", &acl, sizeof(acl), 0) == 0;
+    bool get_default = getxattr(dir, "system.posix_acl_default", &result, sizeof(result)) == sizeof(result)
+                       && memcmp(&acl, &result, sizeof(acl)) == 0;
+    fd = open(inherited, O_CREAT | O_EXCL | O_RDWR, 0666);
+    if (fd >= 0) close(fd);
+    bool inherited_acl = fd >= 0 && getxattr(inherited, "system.posix_acl_access", &result, sizeof(result)) == sizeof(result)
+                         && memcmp(&acl, &result, sizeof(acl)) == 0;
+    bool remove_access = removexattr(file, "system.posix_acl_access") == 0;
+    bool remove_default = removexattr(dir, "system.posix_acl_default") == 0;
+    bool access_gone = getxattr(file, "system.posix_acl_access", &result, sizeof(result)) < 0 && errno == ENODATA;
+    bool default_gone = getxattr(dir, "system.posix_acl_default", &result, sizeof(result)) < 0 && errno == ENODATA;
+    if (!omit_final_sync) sync();
+    bool unmounted = umount(ADAPTER_MOUNT_POINT) == 0;
+    struct { const char *name; long value; long expected; } observations[] = {
+        {"access-set", set_access, 1}, {"access-get", get_access, 1},
+        {"access-enforced", enforced, 1}, {"default-set", set_default, 1},
+        {"default-get", get_default, 1}, {"default-inherited", inherited_acl, 1},
+        {"access-remove", remove_access && access_gone, 1},
+        {"default-remove", remove_default && default_gone, 1}, {"unmount", unmounted, 1},
+    };
+    bool passed = true;
+    for (size_t i = 0; i < sizeof(observations) / sizeof(observations[0]); i++) {
+        bool ok = observations[i].value == observations[i].expected;
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, observations[i].name, "value", observations[i].value, ok);
+        passed = passed && ok;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 9, SETUP_ASSERTIONS + 9);
+}
 
 static void run_ext4_copy_fault_case(const char *run_id, const char *nonce,
                                      const char *manifest_hash, const char *payload_hash) {
@@ -3053,6 +3119,8 @@ int main(void) {
         run_ext4_write_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_WRITE_READBACK_CASE_ID) == 0) {
         run_ext4_file_case(run_id, nonce, manifest_hash, payload_hash, "marker.txt", "bGMxOS1qb3VybmFsCg==", 13, false);
+    } else if (strcmp(active_case_id, "ext4.ops-acl") == 0) {
+        run_ext4_acl_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-copy-fault") == 0) {
         run_ext4_copy_fault_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_ALLOC_CASE_ID) == 0) {

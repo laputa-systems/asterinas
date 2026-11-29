@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "ae4ee7a0650d5e2c5ac6a92546e366997bbe600148bf766b7c918df2f6f34b55",
+    "recovery_disk_sha256": "5563d790b1899227409aafed4874936e85ffaaa1ea639e1d20a740d8e15db7db",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -31,14 +31,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "a217395774ba650267b11b6c1ab0e0e878d27f653abad3f8c08051da258225da",
+    "kernel_sha256": "eadfad7a571c123ca5f9c0fb96a38f6e3901d72ddf608542fa43dad49dd407c3",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "ff1bcb74cf6bcc1d89f7b940d381832c8506496e9ae4b91b332cff0d0c5c3df7",
-    "source_tree_sha256": "7d81e34b2af2bd3bf5089f91e43c520b07db6772bd5717cca8a2bfd068d59fc5"
+    "rw_kernel_sha256": "31fd7639961cc10ebe09d2b2995b698c0c9872c9e9d3db13d54dca717628f88b",
+    "source_tree_sha256": "dd74f61bba3bc3057f73b223fb47de1b6d019a60290ad4012c4024eacadfcdc2"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -83,15 +83,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "00f2e8b4d00fa8a6807ca23bc2d453155972e42317eb205fcda34bb8684ce780",
+    "binary_sha256": "519fd8eb98a7faef5e4d0210004688396a60b9ace12acf4491bd38d0c007a2e2",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "688375a873ed13e4a3b1352f75d68234a33273dd6a64da6649b4c0b73946f273",
+    "initramfs_sha256": "f78ac8e4b1bf8c9e4692c68e03a5b5fa1f5fd32ddee72df7dd9087ec26bf89f1",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "0294b0e01fdfa1d6021066c76534fbb83937f868348ab6d84a555b413bf291bc"
+    "source_sha256": "289ad078774ff2e102458977786e2e9311972cb29bc97a40876948424c793ec2"
   },
   "python": {
     "minimum_version": "3.11"
@@ -502,7 +502,8 @@
     },
     "ext4-ops": {
       "case_ids": [
-        "ext4.ops-copy-fault"
+        "ext4.ops-copy-fault",
+        "ext4.ops-acl"
       ],
       "cases": [
         {
@@ -514,12 +515,22 @@
             "reference-contract",
             "e2fsprogs-marker-readback"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc23-ext4-acl-r1",
+          "deadline_seconds": 120.0,
+          "id": "ext4.ops-acl",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "536345de42cc7a06d4b1bd0aa0895685d109e36eae5dd15eb3602a56583cb9f0",
+      "manifest_hash": "692cb058da4b23eedbf66b407caeb5e3efb4119479c58951af52cbac1fcb2dda",
       "normalization_rules": [],
-      "payload_hash": "15df9f54f82415680117c8035955ffd1c705667943a5bf5635605a6e7a37075c"
+      "payload_hash": "811921ba340ba0cb53f421059dbb719e76ea80dc6382692f805d6729e1ade377"
     },
     "ext4-orphan": {
       "case_ids": [
