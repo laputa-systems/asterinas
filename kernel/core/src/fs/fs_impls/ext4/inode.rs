@@ -13,7 +13,7 @@ use aster_ext4::{
     dir_edit,
     extent_edit::BlockAllocator,
     reader::{
-        BlockReader, BlockWriter, DirEntry, DiskEntryType, EXTENT_MAGIC, ExtentFileReader,
+        BlockReader, DirEntry, DiskEntryType, EXTENT_MAGIC, ExtentFileReader,
         INODE_EXTENTS_FLAG, Inode as RawInode,
         block_bitmap_offset_from, extent_tree_from, fast_symlink, inode_bitmap_offset_from, inode_number_to_group,
         inode_offset_from, lookup_from, read_block_bitmap_from, read_dir_from, read_file_from,
@@ -250,59 +250,6 @@ impl Ext4Inode {
             .map_err(|_| { *failed = true; errno!(EIO, "ext4 journal publication failed") })?;
         self.refresh(&Self::read_raw(fs, self.number)?);
         Ok(ino)
-    }
-
-    fn write_inode_data(fs: &Ext4, ino: u32, data: &[u8]) -> Result<()> {
-        let mut failed = fs.write_failed.lock();
-        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
-        let raw = Self::read_raw(fs, ino)?;
-        let (group, _) = inode_number_to_group(fs.geometry(), ino);
-        let engine = WriteEngine::new(
-            fs.reader().as_ref(),
-            fs.reader().as_ref(),
-            fs.geometry(),
-            &raw,
-            group,
-        );
-        engine
-            .write_all_published(0, data, fs.reader().as_ref())
-            .map_err(|error| {
-                if error == WriteError::PublicationFailed { *failed = true; }
-                errno!(EIO, "failed to write ext4 inode data")
-            })?;
-        Ok(())
-    }
-
-    fn rewrite_dir(&self, fs: &Ext4, data: &[u8]) -> Result<()> {
-        Self::write_inode_data(fs, self.number, data)?;
-        self.refresh(&Self::read_raw(fs, self.number)?);
-        Ok(())
-    }
-
-    fn adjust_links(fs: &Ext4, ino: u32, delta: i16) -> Result<()> {
-        let geom = fs.geometry();
-        let offset = inode_offset_from(fs.reader().as_ref(), geom, ino)
-            .map_err(|_| errno!(EIO, "ext4 inode is out of range"))?;
-        let mut raw = fs
-            .reader()
-            .read_at(offset, geom.inode_size)
-            .ok_or_else(|| errno!(EIO, "failed to read ext4 inode"))?;
-        let current = u16::from_le_bytes(
-            raw.get(0x1A..0x1C)
-                .ok_or_else(|| errno!(EIO, "short ext4 inode"))?
-                .try_into()
-                .unwrap(),
-        );
-        let updated = if delta < 0 {
-            current.saturating_sub(delta.unsigned_abs())
-        } else {
-            current.saturating_add(delta as u16)
-        };
-        raw[0x1A..0x1C].copy_from_slice(&updated.to_le_bytes());
-        fs.reader()
-            .write_at(offset, &raw)
-            .ok_or_else(|| errno!(EIO, "failed to update ext4 link count"))?;
-        Ok(())
     }
 
     fn dirent_type(type_: InodeType) -> u8 {
@@ -884,54 +831,20 @@ impl Inode for Ext4Inode {
             return Ok(());
         }
 
-        if self.number == new_dir.number {
-            let data = self.read_all()?;
-            let renamed = if old_name == new_name {
-                data
-            } else {
-                dir_edit::rename_entry(&data, &old_name, new_name, fs.geometry().block_size)
-                    .map_err(|_| errno!(EEXIST, "ext4 directory entry already exists"))?
-            };
-            self.rewrite_dir(&fs, &renamed)?;
-        } else {
-            if child.type_() == InodeType::Dir {
-                let parent = u32::try_from(new_dir.number).map_err(|_| errno!(EINVAL))?;
-                let child_data = child.read_all()?;
-                let without_parent =
-                    dir_edit::remove(&child_data, b"..", fs.geometry().block_size)
-                        .map_err(|_| errno!(EIO, "corrupt ext4 directory"))?;
-                let updated_child = dir_edit::add(
-                    &without_parent,
-                    parent,
-                    b"..",
-                    Self::dirent_type(InodeType::Dir),
-                    fs.geometry().block_size,
-                )
-                .map_err(|_| errno!(EIO, "failed to update ext4 parent entry"))?;
-                Self::write_inode_data(&fs, child.number, &updated_child)?;
+        let mut failed = fs.write_failed.lock();
+        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        aster_ext4::orphan_tx::rename_move(
+            fs.reader().as_ref(), self.number, &old_name, new_dir.number, new_name, child.number,
+        ).map_err(|error| {
+            match error {
+                aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
+                aster_ext4::orphan_tx::Error::NameExists => errno!(EEXIST, "ext4 directory entry already exists"),
+                aster_ext4::orphan_tx::Error::NotFound => errno!(ENOENT, "ext4 directory entry not found"),
+                _ => errno!(EIO, "failed to move ext4 directory entry"),
             }
-
-            let old_data = self.read_all()?;
-            let removed = dir_edit::remove(&old_data, &old_name, fs.geometry().block_size)
-                .map_err(|_| errno!(ENOENT, "ext4 directory entry not found"))?;
-            self.rewrite_dir(&fs, &removed)?;
-            let new_data = new_dir.read_all()?;
-            let added = dir_edit::add(
-                &new_data,
-                child.number,
-                new_name,
-                Self::dirent_type(child.type_()),
-                fs.geometry().block_size,
-            )
-            .map_err(|_| errno!(EEXIST, "ext4 directory entry already exists"))?;
-            new_dir.rewrite_dir(&fs, &added)?;
-            if child.type_() == InodeType::Dir {
-                Self::adjust_links(&fs, self.number, -1)?;
-                Self::adjust_links(&fs, new_dir.number, 1)?;
-                self.refresh(&Self::read_raw(&fs, self.number)?);
-                new_dir.refresh(&Self::read_raw(&fs, new_dir.number)?);
-            }
-        }
+        })?;
+        self.refresh(&Self::read_raw(&fs, self.number)?);
+        if self.number != new_dir.number { new_dir.refresh(&Self::read_raw(&fs, new_dir.number)?); }
         Ok(())
     }
 
