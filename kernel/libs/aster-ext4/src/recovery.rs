@@ -353,6 +353,14 @@ pub fn replay_internal_journal(device: &dyn RecoveryDevice) -> Result<usize, Rep
     replay_internal_journal_with_buffer(device, Vec::new(), None)
 }
 
+fn write_pending_blocks(device: &dyn RecoveryDevice, offset: &mut Option<u64>, data: &mut Vec<u8>) -> Result<(), u64> {
+    if let Some(start) = offset.take() {
+        device.write_at(start, data).ok_or(start)?;
+        data.clear();
+    }
+    Ok(())
+}
+
 fn replay_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec<u8>, hint: Option<&PublicationHint<'_>>) -> Result<usize, ReplayError> {
     let plan = prepare_internal_replay_with_buffer(device, journal, hint)?;
     for (offset, block) in plan.writes() {
@@ -384,9 +392,12 @@ fn replay_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec
         return Err(ReplayError::RecoveryMetadataChanged(plan.recovery_metadata[1].start));
     }
     if let Some((checkpoint_offset, checkpoint)) = &plan.checkpoint {
+        let mut batch = Vec::new();
+        let mut batch_offset: Option<u64> = None;
         for (offset, block) in plan.writes() {
             let sb_start = SUPER_BLOCK_OFFSET as u64;
             if offset <= sb_start && sb_start + FILESYSTEM_SUPERBLOCK_SIZE as u64 <= offset + block.len() as u64 {
+                write_pending_blocks(device, &mut batch_offset, &mut batch).map_err(ReplayError::HomeWriteFailed)?;
                 let mut adjusted = block.to_vec();
                 let start = (sb_start - offset) as usize;
                 let sb = &mut adjusted[start..start + FILESYSTEM_SUPERBLOCK_SIZE];
@@ -399,9 +410,14 @@ fn replay_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec
                 let superblock: &[u8; FILESYSTEM_SUPERBLOCK_SIZE] = (&*sb).try_into().map_err(|_| ReplayError::Read(ReaderError::Truncated))?;
                 device.write_recovered_superblock(superblock).ok_or(ReplayError::HomeWriteFailed(sb_start))?;
             } else {
-                device.write_at(offset, block).ok_or(ReplayError::HomeWriteFailed(offset))?;
+                if let Some(start) = batch_offset && start.checked_add(batch.len() as u64) != Some(offset) {
+                    write_pending_blocks(device, &mut batch_offset, &mut batch).map_err(ReplayError::HomeWriteFailed)?;
+                }
+                if batch_offset.is_none() { batch_offset = Some(offset); }
+                batch.extend_from_slice(block);
             }
         }
+        write_pending_blocks(device, &mut batch_offset, &mut batch).map_err(ReplayError::HomeWriteFailed)?;
         device.flush().ok_or(ReplayError::HomeFlushFailed)?;
         device.write_checkpoint_sector(*checkpoint_offset, checkpoint)
             .ok_or(ReplayError::CheckpointWriteFailed)?;
@@ -617,16 +633,12 @@ pub fn publish_internal_transaction(
     let mut batch_offset: Option<u64> = None;
     for (&(_, offset), block) in positions.iter().zip(blocks.iter().map(Vec::as_slice).chain(core::iter::once(zero.as_slice()))) {
         if let Some(start) = batch_offset && start.checked_add(batch.len() as u64) != Some(offset) {
-            device.write_at(start, &batch).ok_or(ReplayError::PublicationWriteFailed(start))?;
-            batch.clear();
-            batch_offset = None;
+            write_pending_blocks(device, &mut batch_offset, &mut batch).map_err(ReplayError::PublicationWriteFailed)?;
         }
         if batch_offset.is_none() { batch_offset = Some(offset); }
         batch.extend_from_slice(block);
     }
-    if let Some(start) = batch_offset {
-        device.write_at(start, &batch).ok_or(ReplayError::PublicationWriteFailed(start))?;
-    }
+    write_pending_blocks(device, &mut batch_offset, &mut batch).map_err(ReplayError::PublicationWriteFailed)?;
     device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
     device.write_checkpoint_sector(journal_start, sector).ok_or(ReplayError::CheckpointWriteFailed)?;
     device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
@@ -1440,6 +1452,38 @@ mod tests {
             block[SUPER_BLOCK_OFFSET + offset] ^= 1;
             assert!(!valid_superblock_change(&reader, &[(0, &block)]));
             block[SUPER_BLOCK_OFFSET + offset] ^= 1;
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn recovers_partially_written_adjacent_home_blocks() {
+        let image = fixture("candidate-journal-recovered");
+        let block_size = 4096;
+        let first = 1195usize * block_size;
+        let second = first + block_size;
+        let mut first_data = image[first..second].to_vec();
+        let mut second_data = image[second..second + block_size].to_vec();
+        first_data[0] ^= 0x5a;
+        second_data[0] ^= 0xa5;
+        let metadata = [
+            internal::MetadataBlock { fs_block: 1195, data: &first_data },
+            internal::MetadataBlock { fs_block: 1196, data: &second_data },
+        ];
+        let successful = ReplayImage::new(&image, None);
+        publish_internal_transaction(&successful, &[], &metadata).unwrap();
+        let operations = successful.operations.borrow();
+        let home_write = operations.iter().position(|op| *op == Operation::Write(first as u64)).unwrap();
+        assert!(!operations.contains(&Operation::Write(second as u64)));
+        for prefix in (0..=2 * block_size).step_by(512) {
+            let mut device = ReplayImage::new(&image, Some(home_write));
+            device.failed_write_prefix = Some(prefix);
+            assert!(publish_internal_transaction(&device, &[], &metadata).is_err());
+            let retry = ReplayImage::new(&device.durable.borrow(), None);
+            assert!(recover_internal_journal(&retry).is_ok(), "home prefix {prefix}");
+            let durable = retry.durable.borrow();
+            assert_eq!(&durable[first..second], first_data);
+            assert_eq!(&durable[second..second + block_size], second_data);
         }
     }
 
