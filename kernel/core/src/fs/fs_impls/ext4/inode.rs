@@ -21,6 +21,8 @@ use aster_ext4::{
     xattr_edit,
     write::{AllocationSize, WriteEngine, WriteError},
 };
+use io_util::batch::IoBatch;
+use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
 
 use super::{device::DeviceReader, fs::Ext4};
 use crate::{
@@ -38,6 +40,8 @@ use crate::{
     prelude::*,
     process::{Gid, Uid},
     time::FileTime,
+    util::ReadWithLen,
+    vm::page_cache::{LockedCachePage, PageCache, PageCacheBackend, Vmo},
 };
 
 fn encode_disk_acl(wire: &[u8]) -> Vec<u8> {
@@ -74,13 +78,21 @@ fn decode_disk_acl(disk: &[u8]) -> Result<Option<PosixAcl>> {
     PosixAcl::decode(&wire).map_err(|_| errno!(EIO, "invalid ext4 ACL entries"))
 }
 
+enum DataWrite {
+    Partial,
+    Entire,
+}
+
 pub(super) struct Ext4Inode {
     fs: Weak<Ext4>,
+    page_backend: Arc<Ext4PageBackend>,
+    io_lock: Mutex<()>,
+    page_cache: Mutex<Option<PageCache>>,
     number: u32,
     mode: AtomicU16,
     uid: AtomicU32,
     gid: AtomicU32,
-    size: AtomicU64,
+    size: Arc<AtomicU64>,
     links: AtomicU16,
     blocks: AtomicU32,
     flags: AtomicU32,
@@ -91,9 +103,21 @@ pub(super) struct Ext4Inode {
     extension: Extension,
 }
 
+struct Ext4PageBackend {
+    fs: Weak<Ext4>,
+    inode: Weak<Ext4Inode>,
+    number: u32,
+    size: Arc<AtomicU64>,
+}
+
 impl Drop for Ext4Inode {
     fn drop(&mut self) {
         let Some(fs) = self.fs.upgrade() else { return };
+        if let Some(cache) = self.page_cache.lock().as_ref() {
+            if let Err(error) = cache.flush_range(0..cache.size()) {
+                error!("ext4: failed to flush inode {} on release: {:?}", self.number, error);
+            }
+        }
         let mut failed = fs.write_failed.lock();
         {
             let mut cache = fs.inode_cache.lock();
@@ -133,19 +157,26 @@ impl Ext4Inode {
         if let Some(inode) = cache.get(&ino).and_then(Weak::upgrade) {
             return Ok(inode);
         }
-        let inode = Arc::new(Self::from_raw(Arc::downgrade(&fs), raw));
+        let inode = Arc::new_cyclic(|weak| Self::from_raw(Arc::downgrade(&fs), weak.clone(), raw));
         cache.insert(ino, Arc::downgrade(&inode));
         Ok(inode)
     }
 
-    pub(super) fn from_raw(fs: Weak<Ext4>, raw: RawInode) -> Self {
+    pub(super) fn from_raw(fs: Weak<Ext4>, weak_self: Weak<Self>, raw: RawInode) -> Self {
+        let size = Arc::new(AtomicU64::new(raw.size));
+        let page_backend = Arc::new(Ext4PageBackend {
+            fs: fs.clone(), inode: weak_self, number: raw.number, size: size.clone(),
+        });
         Self {
             fs,
+            page_backend,
+            io_lock: Mutex::new(()),
+            page_cache: Mutex::new(None),
             number: raw.number,
             mode: AtomicU16::new(raw.mode),
             uid: AtomicU32::new(raw.uid),
             gid: AtomicU32::new(raw.gid),
-            size: AtomicU64::new(raw.size),
+            size,
             links: AtomicU16::new(raw.links),
             blocks: AtomicU32::new(raw.blocks),
             flags: AtomicU32::new(raw.flags),
@@ -404,6 +435,77 @@ impl Ext4Inode {
     fn file_time(seconds: u32) -> FileTime {
         FileTime::new(i64::from(seconds), 0)
     }
+
+    pub(super) fn flush_cached_data(&self) -> Result<()> {
+        let _io = self.io_lock.lock();
+        if let Some(cache) = self.page_cache.lock().as_ref() { cache.flush_range(0..cache.size())?; }
+        Ok(())
+    }
+
+    fn publish_data(&self, offset: usize, data: &[u8], completion: DataWrite) -> Result<usize> {
+        let fs = self.fs()?;
+        let (count, raw) = Self::publish_data_on(&fs, self.number, offset, data, completion)?;
+        self.refresh(&raw);
+        Ok(count)
+    }
+
+    fn publish_data_on(fs: &Ext4, number: u32, offset: usize, data: &[u8], completion: DataWrite) -> Result<(usize, RawInode)> {
+        if !fs.writable() { return Err(errno!(EROFS, "ext4 mounts are read-only")); }
+        let mut failed = fs.write_failed.lock();
+        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        let raw = Self::read_raw(fs, number)?;
+        let (group, _) = inode_number_to_group(fs.geometry(), number);
+        let engine = WriteEngine::new(fs.reader().as_ref(), fs.reader().as_ref(), fs.geometry(), &raw, group);
+        let result = match completion {
+            DataWrite::Partial => engine.write_at_published(offset, data, fs.reader().as_ref()),
+            DataWrite::Entire => engine.write_all_published(offset, data, fs.reader().as_ref()).map(|()| data.len()),
+        };
+        match result {
+            Ok(count) => Ok((count, Self::read_raw(fs, number)?)),
+            Err(WriteError::PublicationFailed) => {
+                *failed = true;
+                Err(errno!(EIO, "ext4 journal publication failed"))
+            }
+            Err(WriteError::NoSpace) => Err(errno!(ENOSPC, "ext4 journal or data space exhausted")),
+            Err(WriteError::TooLarge) => Err(errno!(EFBIG, "ext4 write exceeds the supported size")),
+            Err(_) => Err(errno!(EIO, "ext4 write failed")),
+        }
+    }
+}
+
+impl PageCacheBackend for Ext4PageBackend {
+    fn read_page_async(&self, idx: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
+        let offset = idx.checked_mul(PAGE_SIZE).ok_or_else(|| errno!(EINVAL))?;
+        if offset as u64 >= self.size.load(Ordering::Acquire) { return Err(errno!(EINVAL)); }
+        let fs = self.fs.upgrade().ok_or_else(|| errno!(EIO))?;
+        let _write = fs.write_failed.lock();
+        let inode = Ext4Inode::read_raw(&fs, self.number)?;
+        let file = ExtentFileReader::new(fs.reader().as_ref(), fs.geometry(), &inode)
+            .map_err(|_| errno!(EIO, "failed to read ext4 extent map"))?;
+        let mut data = vec![0u8; PAGE_SIZE];
+        file.read_at(offset as u64, &mut data)
+            .map_err(|_| errno!(EIO, "failed to read ext4 page"))?;
+        page.writer().write(&mut VmReader::from(data.as_slice()));
+        page.set_up_to_date();
+        Ok(())
+    }
+
+    fn write_page_async(&self, idx: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
+        let Some(offset) = idx.checked_mul(PAGE_SIZE) else { page.set_dirty(); return Err(errno!(EINVAL)); };
+        let size = usize::try_from(self.size.load(Ordering::Acquire)).unwrap_or(usize::MAX);
+        if offset >= size { page.set_dirty(); return Err(errno!(EINVAL)); }
+        let mut data = vec![0u8; PAGE_SIZE.min(size - offset)];
+        page.reader().read(&mut VmWriter::from(data.as_mut_slice()));
+        let Some(fs) = self.fs.upgrade() else { page.set_dirty(); return Err(errno!(EIO)); };
+        match Ext4Inode::publish_data_on(&fs, self.number, offset, &data, DataWrite::Entire) {
+            Ok((count, raw)) if count == data.len() => {
+                if let Some(inode) = self.inode.upgrade() { inode.refresh(&raw); }
+                Ok(())
+            }
+            Ok(_) => { page.set_dirty(); Err(errno!(ENOSPC)) }
+            Err(error) => { page.set_dirty(); Err(error) }
+        }
+    }
 }
 
 impl FileOps for Ext4Inode {
@@ -420,6 +522,19 @@ impl FileOps for Ext4Inode {
         }
         if !writer.has_avail() {
             return Ok(0);
+        }
+        let _io = self.io_lock.lock();
+        let cache = self.page_cache.lock();
+        if let Some(cache) = cache.as_ref() {
+            if status_flags.contains(StatusFlags::O_DIRECT) {
+                cache.flush_range(0..cache.size())?;
+            } else {
+                let size = self.size();
+                if offset >= size { return Ok(0); }
+                let len = writer.avail().min(size - offset);
+                cache.read_with_len(offset, writer, len)?;
+                return Ok(len);
+            }
         }
         let fs = self.fs()?;
         let inode = Self::read_raw(&fs, self.number)?;
@@ -470,31 +585,17 @@ impl FileOps for Ext4Inode {
         };
         data.truncate(written);
 
-        let mut failed = fs.write_failed.lock();
-        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
-        let raw = Self::read_raw(&fs, self.number)?;
-        let (group, _) = inode_number_to_group(fs.geometry(), self.number);
-        let engine = WriteEngine::new(
-            fs.reader().as_ref(),
-            fs.reader().as_ref(),
-            fs.geometry(),
-            &raw,
-            group,
-        );
-        let result = engine.write_at_published(offset, &data, fs.reader().as_ref());
-        match result {
-            Ok(count) => {
-                self.refresh(&Self::read_raw(&fs, self.number)?);
-                Ok(count)
-            }
-            Err(WriteError::PublicationFailed) => {
-                *failed = true;
-                Err(errno!(EIO, "ext4 journal publication failed"))
-            }
-            Err(WriteError::NoSpace) => Err(errno!(ENOSPC, "ext4 journal or data space exhausted")),
-            Err(WriteError::TooLarge) => Err(errno!(EFBIG, "ext4 write exceeds the supported size")),
-            Err(_) => Err(errno!(EIO, "ext4 write failed")),
+        let _io = self.io_lock.lock();
+        let mut cache = self.page_cache.lock();
+        let old_size = self.size();
+        if let Some(cache) = cache.as_ref() { cache.flush_range(0..cache.size())?; }
+        let count = self.publish_data(offset, &data, DataWrite::Partial)?;
+        if let Some(cache) = cache.as_mut() {
+            let new_size = self.size();
+            if new_size != old_size { cache.resize(new_size, old_size)?; }
+            if count != 0 { cache.write(offset, &mut VmReader::from(&data[..count]).to_fallible())?; }
         }
+        Ok(count)
     }
 
     fn readdir_at(&self, offset: usize, visitor: &mut dyn DirentVisitor) -> Result<usize> {
@@ -542,7 +643,19 @@ impl Inode for Ext4Inode {
     }
 
     fn resize(&self, _self_dentry: &Dentry, new_size: usize) -> Result<()> {
-        self.mutate_file(|engine, fs| engine.resize_published(new_size, fs.reader().as_ref()))
+        let _io = self.io_lock.lock();
+        let mut cache = self.page_cache.lock();
+        let old_size = self.size();
+        if let Some(cache) = cache.as_mut() {
+            cache.flush_range(0..cache.size())?;
+            if new_size < old_size { cache.resize(new_size, old_size)?; }
+        }
+        let result = self.mutate_file(|engine, fs| engine.resize_published(new_size, fs.reader().as_ref()));
+        if let Some(cache) = cache.as_mut() {
+            if result.is_err() && new_size < old_size { cache.resize(old_size, new_size)?; }
+            if result.is_ok() && new_size > old_size { cache.resize(new_size, old_size)?; }
+        }
+        result
     }
 
     fn fallocate(&self, mode: FallocMode, offset: usize, len: usize) -> Result<()> {
@@ -551,7 +664,25 @@ impl Inode for Ext4Inode {
             FallocMode::AllocateKeepSize => AllocationSize::Keep,
             _ => return Err(errno!(EOPNOTSUPP, "unsupported ext4 fallocate mode")),
         };
-        self.mutate_file(|engine, fs| engine.allocate_published(offset, len, size_policy, fs.reader().as_ref()))
+        let _io = self.io_lock.lock();
+        let mut cache = self.page_cache.lock();
+        let old_size = self.size();
+        if let Some(cache) = cache.as_ref() { cache.flush_range(0..cache.size())?; }
+        self.mutate_file(|engine, fs| engine.allocate_published(offset, len, size_policy, fs.reader().as_ref()))?;
+        let new_size = self.size();
+        if let Some(cache) = cache.as_mut() && old_size != new_size { cache.resize(new_size, old_size)?; }
+        Ok(())
+    }
+
+    fn page_cache(&self) -> Option<Arc<Vmo>> {
+        if self.file_type().ok()? != InodeType::File { return None; }
+        let _io = self.io_lock.lock();
+        let mut cache = self.page_cache.lock();
+        if cache.is_none() {
+            let backend: Weak<dyn PageCacheBackend> = Arc::downgrade(&self.page_backend) as _;
+            *cache = Some(PageCache::new_with_backend(self.size(), backend).ok()?);
+        }
+        Some(cache.as_ref()?.as_vmo().clone())
     }
 
     fn metadata(&self) -> Result<Metadata> {
@@ -1061,7 +1192,8 @@ impl Inode for Ext4Inode {
     }
 
     fn sync(&self, _mode: SyncMode) -> Result<()> {
-        self.fs()?.sync()
+        self.flush_cached_data()?;
+        self.fs()?.sync_device()
     }
 
     fn fs(&self) -> Arc<dyn FileSystem> {

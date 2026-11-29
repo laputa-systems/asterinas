@@ -79,7 +79,7 @@ impl Ext4 {
         }
 
         Ok(Arc::new_cyclic(|fs| {
-            let root_inode = Arc::new(Ext4Inode::from_raw(fs.clone(), raw_root));
+            let root_inode = Arc::new_cyclic(|weak| Ext4Inode::from_raw(fs.clone(), weak.clone(), raw_root));
             let mut inode_cache = BTreeMap::new();
             inode_cache.insert(ROOT_INO, Arc::downgrade(&root_inode));
             Self {
@@ -121,6 +121,12 @@ impl Ext4 {
         self.info.metadata_checksum_seed
     }
 
+    pub(super) fn sync_device(&self) -> Result<()> {
+        if self.device.sync()? != BioStatus::Complete {
+            return Err(errno!(EIO, "failed to flush block device"));
+        }
+        Ok(())
+    }
 
 }
 
@@ -163,10 +169,9 @@ impl FileSystem for Ext4 {
     }
 
     fn sync(&self) -> Result<()> {
-        if self.device.sync()? != BioStatus::Complete {
-            return Err(errno!(EIO, "failed to flush block device"));
-        }
-        Ok(())
+        let inodes: Vec<_> = self.inode_cache.lock().values().filter_map(Weak::upgrade).collect();
+        for inode in inodes { inode.flush_cached_data()?; }
+        self.sync_device()
     }
 
     fn root_inode(&self) -> Arc<dyn Inode> {
