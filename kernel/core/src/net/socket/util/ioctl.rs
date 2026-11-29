@@ -248,13 +248,14 @@ fn set_iface_address(ifreq: &CIfReq) -> Result<()> {
         RT_SCOPE_UNIVERSE
     };
 
+    let label = ifreq.name();
     config::replace_labeled_ipv4_address(
         iface,
-        &ifreq.name,
+        &label,
         config::NewAddress {
             cidr,
             broadcast,
-            label: Some(ifreq.name),
+            label: Some(label),
             scope,
             lifetimes: config::Ipv4AddressLifetimes::PERMANENT,
         },
@@ -267,16 +268,17 @@ fn set_iface_netmask(ifreq: &CIfReq) -> Result<()> {
     let ifreq = *ifreq;
     let mask = ifreq.data.netmask().ipv4()?;
     let iface = ifreq.get_iface_by_name()?;
+    let label = ifreq.name();
     if !config::ipv4_addresses(iface)
         .iter()
-        .any(|address| address.label() == &ifreq.name)
+        .any(|address| address.label() == &label)
     {
         return Err(errno!(EADDRNOTAVAIL, "the interface does not have the address"));
     }
     let prefix_len = mask_prefix_len(mask)
         .ok_or_else(|| errno!(EINVAL, "the netmask is not contiguous"))?;
 
-    config::set_labeled_ipv4_netmask(iface, &ifreq.name, prefix_len, RequestOrigin::KERNEL)
+    config::set_labeled_ipv4_netmask(iface, &label, prefix_len, RequestOrigin::KERNEL)
 }
 
 /// The classful prefix length of an address, as `inet_abc_len` computes for `SIOCSIFADDR`.
@@ -652,8 +654,12 @@ impl CIfReq {
         self.data = CIfReqData::new_addr(socket_addr);
     }
 
+    fn name(&self) -> InterfaceName {
+        InterfaceName::from_bytes_until_nul(&self.name)
+    }
+
     pub(in crate::net::socket) fn get_iface_by_name(&self) -> Result<&'static Arc<Iface>> {
-        let label = InterfaceName::from_bytes_until_nul(&self.name);
+        let label = self.name();
         let label = label.as_bytes();
         let name = &label[..label.iter().position(|byte| *byte == b':').unwrap_or(label.len())];
         iter_all_ifaces()
