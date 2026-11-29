@@ -39,10 +39,20 @@ impl DeviceReader {
 
 impl BlockReader for DeviceReader {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        usize::try_from(offset).ok()?.checked_add(len)?;
+        let mut buffer = Vec::new();
+        buffer.try_reserve_exact(len).ok()?;
+        buffer.resize(len, 0);
+        self.read_into(offset, &mut buffer)?;
+        Some(buffer)
+    }
+
+    fn read_into(&self, offset: u64, buffer: &mut [u8]) -> Option<()> {
         let offset = usize::try_from(offset).ok()?;
+        let len = buffer.len();
         let end = offset.checked_add(len)?;
         if len == 0 {
-            return Some(Vec::new());
+            return Some(());
         }
         let first = offset / BLOCK_SIZE;
         let last = end.div_ceil(BLOCK_SIZE);
@@ -60,15 +70,14 @@ impl BlockReader for DeviceReader {
             return None;
         }
 
-        let mut buffer = vec![0u8; nblocks * BLOCK_SIZE];
         let mut reader = segment.reader().ok()?;
-        let mut writer = VmWriter::from(buffer.as_mut_slice());
-        if reader.read(&mut writer) != buffer.len() {
+        reader.skip(offset - first * BLOCK_SIZE);
+        let mut writer = VmWriter::from(buffer);
+        if reader.read(&mut writer) != len {
             return None;
         }
 
-        let inner = offset - first * BLOCK_SIZE;
-        buffer.get(inner..inner.checked_add(len)?).map(|s| s.to_vec())
+        Some(())
     }
 }
 

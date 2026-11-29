@@ -138,10 +138,10 @@ pub fn prepare_internal_replay(
     let mut journal = Vec::with_capacity(inode.size as usize);
     for extent in extents {
         let len = extent.len as usize * size;
-        let bytes = reader.read_at(extent.physical_block * size as u64, len)
-            .filter(|bytes| bytes.len() == len)
+        let start = journal.len();
+        journal.resize(start + len, 0);
+        reader.read_into(extent.physical_block * size as u64, &mut journal[start..])
             .ok_or(ReplayError::Read(ReaderError::Truncated))?;
-        journal.extend_from_slice(&bytes);
     }
     let sb = jbd2::parse_internal_superblock(&journal, inode.size, &uuid)
         .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
@@ -416,10 +416,10 @@ pub fn publish_internal_transaction(
         let start = extent.physical_block * size as u64;
         let end = start + u64::from(extent.len) * size as u64;
         journal_ranges.push(start..end);
-        let bytes = device.read_at(start, (end - start) as usize)
-            .filter(|bytes| bytes.len() == (end - start) as usize)
+        let offset = journal.len();
+        journal.resize(offset + (end - start) as usize, 0);
+        device.read_into(start, &mut journal[offset..])
             .ok_or(ReplayError::Read(ReaderError::Truncated))?;
-        journal.extend_from_slice(&bytes);
     }
     journal_ranges.sort_unstable_by_key(|range| range.start);
     if logical_end != inode.size / size as u64

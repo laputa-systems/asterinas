@@ -31,6 +31,14 @@ const MAX_EXTENT_NODES: usize = 256;
 /// observe bytes outside the requested range.
 pub trait BlockReader {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>>;
+
+    /// Reads exactly `buffer.len()` bytes, or returns `None` if the read fails.
+    fn read_into(&self, offset: u64, buffer: &mut [u8]) -> Option<()> {
+        let bytes = self.read_at(offset, buffer.len())?;
+        if bytes.len() != buffer.len() { return None; }
+        buffer.copy_from_slice(&bytes);
+        Some(())
+    }
 }
 
 /// A bounded destination for ext4 metadata and data bytes.
@@ -667,6 +675,21 @@ pub fn lookup(image: &[u8], geom: &Geometry, dir: &Inode, name: &[u8]) -> Option
 mod tests {
     use super::*;
     use std::{fs, path::PathBuf};
+
+    #[test]
+    fn read_into_rejects_short_backend_reads() {
+        struct ShortReader;
+        impl BlockReader for ShortReader {
+            fn read_at(&self, _offset: u64, len: usize) -> Option<Vec<u8>> {
+                Some(vec![1; len.saturating_sub(1)])
+            }
+        }
+        let mut buffer = [7; 4];
+        assert_eq!(ShortReader.read_into(0, &mut buffer), None);
+        assert_eq!(buffer, [7; 4]);
+        assert_eq!(SliceReader::new(b"abcde").read_into(1, &mut buffer), Some(()));
+        assert_eq!(&buffer, b"bcde");
+    }
 
     fn fixture(name: &str) -> Vec<u8> {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
