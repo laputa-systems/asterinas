@@ -65,7 +65,12 @@ impl TaskDirOps {
     }
 
     fn process(&self) -> Option<Arc<Process>> {
-        Some(self.0.clone())
+        let viewer = current!();
+        let viewer_pid_ns = viewer.active_pid_ns();
+        self.0
+            .pid_in(viewer_pid_ns)
+            .and_then(|pid| viewer_pid_ns.lookup_process(pid))
+            .filter(|target| Arc::ptr_eq(target, &self.0))
     }
 }
 
@@ -104,6 +109,9 @@ impl TidDirOps {
     }
 
     pub(in procfs) fn thread(&self) -> Option<Arc<Thread>> {
+        if !self.is_valid() {
+            return None;
+        }
         Some(
             self.thread
                 .clone()
@@ -260,7 +268,11 @@ impl ProcDirOps for TaskDirOps {
 
         for task in process.tasks().lock().as_slice() {
             let thread = task.as_thread().unwrap();
-            if thread.as_posix_thread().unwrap().tid_in(viewer_pid_ns) != Some(tid) {
+            if thread.as_posix_thread().unwrap().tid_in(viewer_pid_ns) != Some(tid)
+                || !viewer_pid_ns
+                    .lookup_thread(tid)
+                    .is_some_and(|target| Arc::ptr_eq(&target, thread))
+            {
                 continue;
             }
             return Ok(TidDirOps::new_inode(

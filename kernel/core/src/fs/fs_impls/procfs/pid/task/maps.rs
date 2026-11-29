@@ -80,6 +80,9 @@ impl FileOps for MapsFileHandle {
     ) -> Result<usize> {
         let mut printer = VmPrinter::new_skip(writer, offset);
 
+        if !self.0.is_valid() {
+            return Err(errno!(ESRCH, "the thread or the process does not exist"));
+        }
         let process = self.0.process().clone();
         let vmar_guard = process.lock_vmar();
         if !vmar_guard.is_same_as(&self.1) {
