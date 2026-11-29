@@ -119,6 +119,16 @@ impl<'a> Transaction<'a> {
         Err(Error::NoSpace)
     }
 
+    fn allocate_directory_block(&mut self, preferred_group: usize) -> Result<u64, Error> {
+        let geometry = self.geometry;
+        let field = self.edit(SUPER_BLOCK_OFFSET as u64 + 12, 4)?;
+        let free = u32::from_le_bytes(field.try_into().map_err(|_| Error::Invalid)?);
+        if !crate::write::data_block_available(&geometry, free) {
+            return Err(Error::NoSpace);
+        }
+        self.allocate_block(preferred_group)
+    }
+
     fn allocate_inode(&mut self, preferred_group: usize, mode: u16, uid: u32, gid: u32) -> Result<(u32, usize), Error> {
         let geom = self.geometry;
         if geom.inodes_per_group == 0 || geom.inodes_per_group > geom.block_size * 8 { return Err(Error::Invalid); }
@@ -163,7 +173,7 @@ impl<'a> Transaction<'a> {
         let mut editor = crate::extent_edit::ExtentEditor::from_extents(extents, u64::from(u32::MAX) + 1).map_err(|_| Error::Invalid)?;
         let mut allocated = 0i64;
         for logical in old.len() / geom.block_size..updated.len() / geom.block_size {
-            let physical = self.allocate_block(group)?;
+            let physical = self.allocate_directory_block(group)?;
             editor.insert(logical as u64, physical, 1, false).map_err(|_| Error::Invalid)?;
             allocated += 1;
         }

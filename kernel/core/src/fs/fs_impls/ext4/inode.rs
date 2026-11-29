@@ -347,6 +347,9 @@ impl Ext4Inode {
             superblock = fs.reader().read_at((superblock_block * size) as u64, size).ok_or_else(|| errno!(EIO))?;
             let start = aster_ext4::SUPER_BLOCK_OFFSET % size + 12;
             let free = u32::from_le_bytes(superblock[start..start + 4].try_into().unwrap());
+            if delta > 0 && !aster_ext4::write::data_block_available(geom, free) {
+                return Err(errno!(ENOSPC, "ext4 metadata reserve reached"));
+            }
             let free = if delta > 0 { free.checked_sub(1) } else { free.checked_add(1) }.ok_or_else(|| errno!(EIO))?;
             superblock[start..start + 4].copy_from_slice(&free.to_le_bytes());
         }
