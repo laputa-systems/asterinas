@@ -408,8 +408,13 @@ impl FileOps for Ext4Inode {
         &self,
         offset: usize,
         writer: &mut VmWriter,
-        _status_flags: StatusFlags,
+        status_flags: StatusFlags,
     ) -> Result<usize> {
+        if status_flags.contains(StatusFlags::O_DIRECT) && writer.has_avail()
+            && (offset % 512 != 0 || writer.avail() % 512 != 0 || writer.cursor().addr() % 512 != 0)
+        {
+            return Err(errno!(EINVAL, "unaligned direct I/O"));
+        }
         if !writer.has_avail() {
             return Ok(0);
         }
@@ -443,8 +448,13 @@ impl FileOps for Ext4Inode {
         &self,
         offset: usize,
         reader: &mut VmReader,
-        _status_flags: StatusFlags,
+        status_flags: StatusFlags,
     ) -> Result<usize> {
+        if status_flags.contains(StatusFlags::O_DIRECT) && reader.has_remain()
+            && (offset % 512 != 0 || reader.remain() % 512 != 0 || reader.cursor().addr() % 512 != 0)
+        {
+            return Err(errno!(EINVAL, "unaligned direct I/O"));
+        }
         let fs = self.fs()?;
         if !fs.writable() {
             return Err(errno!(EROFS, "ext4 mounts are read-only"));

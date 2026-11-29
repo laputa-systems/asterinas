@@ -799,7 +799,7 @@
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
       },
-      "procedure": "Check shared mapping coherence, persistence and SIGBUS after truncation.",
+      "procedure": "Check shared mapping coherence with read and write, persistence after msync and remount, and SIGBUS after truncation for shared mappings and private pages not faulted before truncation. Already-faulted private copy-on-write pages are excluded.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
       "seed": 0,
       "source": {

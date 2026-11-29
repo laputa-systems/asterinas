@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "18417e366c49fcd564d6cbefb812971b35b308d095dc9a3338a89001ed5f0f9a",
+    "recovery_disk_sha256": "84be43dc9ee5899b1b00ddc717a23ef48ee6c7f6dcf4279ec8c78577c013cb3d",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -31,14 +31,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "2dbbb893fe29375301ed9475682565a065b8f8445d937d46671739d134bdddf6",
+    "kernel_sha256": "89d6600fc4422acc1b563218fd0a02d0ae412dde6dd16d483ef5b2684e83dabf",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "6c74ce3f0ba21cd28c58fdc0f5789ccbe7f8d88ad533d5106c47ad99974c3ddb",
-    "source_tree_sha256": "94151c3f9372de2ff229ef2ab4d6c4790429c0543f210e7aacc2305f1b77114a"
+    "rw_kernel_sha256": "62a863c14117bf93dea56fc1fc90c4c9c91063a673b0e296250e66ccd629a3b7",
+    "source_tree_sha256": "d7b46ccc8e9c0d1d3d32e52675f18280fc04e14195519cee1ef9da7d96172ace"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -682,7 +682,7 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "638b9a47fbc667b96fb8d09c1cbeec6133cea9741de82bac6e96459cde9efa26",
+      "manifest_hash": "7262ab9f3f2b553a0305a058ab5ad749580b75ffb53d781ba7b87b8e643e483a",
       "normalization_rules": [],
       "payload_hash": "ba785cb7763753ae03c6bcf335a31e0ed76f4c96058b1d09e03c275643e94c64"
     },
