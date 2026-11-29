@@ -39,6 +39,13 @@ pub trait BlockReader {
         buffer.copy_from_slice(&bytes);
         Some(())
     }
+
+    /// Reads the entire source range and returns only the requested byte windows.
+    fn read_windows(&self, offset: u64, len: usize, windows: &[core::ops::Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        let bytes = self.read_at(offset, len)?;
+        if bytes.len() != len { return None; }
+        windows.iter().map(|window| bytes.get(window.clone()).map(|part| part.to_vec())).collect()
+    }
 }
 
 /// A bounded destination for ext4 metadata and data bytes.
@@ -689,6 +696,15 @@ mod tests {
         assert_eq!(buffer, [7; 4]);
         assert_eq!(SliceReader::new(b"abcde").read_into(1, &mut buffer), Some(()));
         assert_eq!(&buffer, b"bcde");
+    }
+
+    #[test]
+    fn read_windows_requires_the_entire_source_range() {
+        let reader = SliceReader::new(b"abcdef");
+        assert_eq!(reader.read_windows(1, 5, &[0..2, 3..5]), Some(vec![b"bc".to_vec(), b"ef".to_vec()]));
+        assert_eq!(reader.read_windows(1, 6, &[0..2]), None);
+        assert_eq!(reader.read_windows(1, 6, &[]), None);
+        assert_eq!(reader.read_windows(1, 5, &[4..6]), None);
     }
 
     fn fixture(name: &str) -> Vec<u8> {

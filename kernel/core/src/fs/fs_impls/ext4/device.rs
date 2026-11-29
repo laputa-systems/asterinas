@@ -25,6 +25,19 @@ impl DeviceReader {
         Self { device }
     }
 
+    fn read_segment(&self, offset: u64, len: usize) -> Option<(BioSegment, usize)> {
+        let offset = usize::try_from(offset).ok()?;
+        let end = offset.checked_add(len)?;
+        let first = offset / BLOCK_SIZE;
+        let last = end.div_ceil(BLOCK_SIZE);
+        let nblocks = last.checked_sub(first)?;
+        if nblocks == 0 { return None; }
+        let segment = BioSegment::alloc(nblocks, BioDirection::FromDevice).ok()?;
+        let status = self.device.read_blocks(Bid::new(first as u64), vec![segment.clone()]).ok()?;
+        if status != BioStatus::Complete { return None; }
+        Some((segment, offset - first * BLOCK_SIZE))
+    }
+
     pub(super) fn recover(&self) -> Result<()> {
         if !self.device.supports_atomic_write(Sid::from_offset(SUPER_BLOCK_OFFSET), 2) {
             return Err(errno!(EOPNOTSUPP, "device cannot atomically replace the ext4 superblock"));
@@ -48,35 +61,35 @@ impl BlockReader for DeviceReader {
     }
 
     fn read_into(&self, offset: u64, buffer: &mut [u8]) -> Option<()> {
-        let offset = usize::try_from(offset).ok()?;
         let len = buffer.len();
-        let end = offset.checked_add(len)?;
+        usize::try_from(offset).ok()?.checked_add(len)?;
         if len == 0 {
             return Some(());
         }
-        let first = offset / BLOCK_SIZE;
-        let last = end.div_ceil(BLOCK_SIZE);
-        let nblocks = last.checked_sub(first)?;
-        if nblocks == 0 {
-            return None;
-        }
-
-        let segment = BioSegment::alloc(nblocks, BioDirection::FromDevice).ok()?;
-        let status = self
-            .device
-            .read_blocks(Bid::new(first as u64), vec![segment.clone()])
-            .ok()?;
-        if status != BioStatus::Complete {
-            return None;
-        }
-
+        let (segment, inner) = self.read_segment(offset, len)?;
         let mut reader = segment.reader().ok()?;
-        reader.skip(offset - first * BLOCK_SIZE);
+        reader.skip(inner);
         if reader.read(&mut VmWriter::from(buffer)) != len {
             return None;
         }
 
         Some(())
+    }
+
+    fn read_windows(&self, offset: u64, len: usize, windows: &[core::ops::Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        usize::try_from(offset).ok()?.checked_add(len)?;
+        if windows.iter().any(|window| window.start > window.end || window.end > len) { return None; }
+        if len == 0 { return Some(windows.iter().map(|_| Vec::new()).collect()); }
+        let (segment, inner) = self.read_segment(offset, len)?;
+        let mut result = Vec::with_capacity(windows.len());
+        for window in windows {
+            let mut bytes = vec![0; window.len()];
+            let mut reader = segment.reader().ok()?;
+            reader.skip(inner.checked_add(window.start)?);
+            if reader.read(&mut VmWriter::from(bytes.as_mut_slice())) != bytes.len() { return None; }
+            result.push(bytes);
+        }
+        Some(result)
     }
 }
 
