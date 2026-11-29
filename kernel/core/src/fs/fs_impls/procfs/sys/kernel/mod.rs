@@ -13,6 +13,7 @@ use crate::{
                 overflow_uid::OverflowUidFileOps,
                 pid_max::PidMaxFileOps,
                 random::RandomDirOps,
+                dmesg_restrict::DmesgRestrictFileOps,
                 tainted::TaintedFileOps,
                 uts::{DomainnameFileOps, HostnameFileOps, OsReleaseFileOps, VersionFileOps},
                 yama::YamaDirOps,
@@ -29,6 +30,7 @@ use crate::{
 };
 
 mod cap_last_cap;
+mod dmesg_restrict;
 mod overflow_gid;
 mod overflow_uid;
 mod pid_max;
@@ -69,6 +71,7 @@ impl KernelDirOps {
         ),
         ("pid_max", InodeType::File, PidMaxFileOps::new_inode),
         ("random", InodeType::Dir, RandomDirOps::new_inode),
+        ("dmesg_restrict", InodeType::File, DmesgRestrictFileOps::new_inode),
         ("tainted", InodeType::File, TaintedFileOps::new_inode),
         ("version", InodeType::File, VersionFileOps::new_inode),
     ];

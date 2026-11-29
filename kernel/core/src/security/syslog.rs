@@ -5,6 +5,8 @@
 //! Reference: <https://elixir.bootlin.com/linux/v6.16.5/source/kernel/printk/printk.c#L1260>
 //! (`check_syslog_permissions`).
 
+use core::sync::atomic::{AtomicBool, Ordering};
+
 use crate::{
     prelude::*,
     process::{UserNamespace, credentials::capabilities::CapSet, posix_thread::AsPosixThread},
@@ -17,12 +19,17 @@ pub(crate) const SYSLOG_ACTION_READ_ALL: i32 = 3;
 /// `SYSLOG_ACTION_SIZE_BUFFER`: returns the capacity of the buffer.
 pub(crate) const SYSLOG_ACTION_SIZE_BUFFER: i32 = 10;
 
-/// Linux's default when `CONFIG_SECURITY_DMESG_RESTRICT` is unset.
-const DMESG_RESTRICT: bool = false;
+/// Starts clear, Linux's default when `CONFIG_SECURITY_DMESG_RESTRICT` is unset.
+static DMESG_RESTRICT: AtomicBool = AtomicBool::new(false);
 
 /// Returns whether reading the kernel message buffer needs `CAP_SYSLOG`.
 pub(crate) fn dmesg_restrict() -> bool {
-    DMESG_RESTRICT
+    DMESG_RESTRICT.load(Ordering::Relaxed)
+}
+
+/// Sets whether reading the kernel message buffer needs `CAP_SYSLOG`.
+pub(crate) fn set_dmesg_restrict(restrict: bool) {
+    DMESG_RESTRICT.store(restrict, Ordering::Relaxed);
 }
 
 /// Checks whether the current thread may perform the `syslog` action `action`.

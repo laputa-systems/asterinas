@@ -28,6 +28,19 @@ static int dmesg_is_restricted(void)
 	return value[0] != '0';
 }
 
+static int write_dmesg_restrict(const char *value)
+{
+	int fd = open("/proc/sys/kernel/dmesg_restrict", O_WRONLY);
+	ssize_t written;
+
+	if (fd < 0) {
+		return -1;
+	}
+	written = write(fd, value, strlen(value));
+	CHECK(close(fd));
+	return written == (ssize_t)strlen(value) ? 0 : -1;
+}
+
 static int holds_cap_syslog(void)
 {
 	struct __user_cap_data_struct cap_data[2] = {};
@@ -45,7 +58,11 @@ FN_TEST(unprivileged_reader_is_refused)
 {
 	int status;
 	pid_t pid;
+	int restore = 0;
 
+	if (!dmesg_is_restricted() && write_dmesg_restrict("1") == 0) {
+		restore = 1;
+	}
 	SKIP_TEST_IF(!dmesg_is_restricted());
 
 	pid = TEST_SUCC(fork());
@@ -82,6 +99,10 @@ FN_TEST(unprivileged_reader_is_refused)
 	TEST_RES(waitpid(pid, &status, 0),
 		 _ret == pid && WIFEXITED(status) &&
 			 WEXITSTATUS(status) == EXIT_SUCCESS);
+	if (restore) {
+		TEST_SUCC(write_dmesg_restrict("0"));
+		TEST_RES(dmesg_is_restricted(), _ret == 0);
+	}
 }
 END_TEST()
 
