@@ -255,6 +255,12 @@ impl<'a> Transaction<'a> {
 }
 
 /// Creates a file or directory and its parent entry in one transaction.
+///
+/// The caller must serialize mutations on the device.
+///
+/// # Errors
+/// Returns an error for invalid metadata or names, insufficient space, I/O failure,
+/// or failed publication.
 pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewInode) -> Result<u32, Error> {
     let mut tx = Transaction::new(device)?;
     let geom = tx.geometry;
@@ -348,6 +354,12 @@ pub fn remove_directory(device: &dyn RecoveryDevice, parent: u32, name: &[u8], c
 }
 
 /// Atomically moves an entry to an absent destination.
+///
+/// The caller must serialize mutations on the device.
+///
+/// # Errors
+/// Returns an error if an entry is missing or conflicts, metadata is invalid,
+/// space is exhausted, I/O fails, or publication fails.
 pub fn rename_move(
     device: &dyn RecoveryDevice, old_parent: u32, old_name: &[u8],
     new_parent: u32, new_name: &[u8], child: u32,
@@ -386,6 +398,13 @@ pub fn rename_move(
 }
 
 /// Atomically exchanges two directory entries.
+///
+/// The caller must serialize mutations on the device, and the inode numbers
+/// must identify the named entries.
+///
+/// # Errors
+/// Returns an error if an entry is missing, metadata is invalid, space is
+/// exhausted, I/O fails, or publication fails.
 pub fn exchange(
     device: &dyn RecoveryDevice, old_parent: u32, old_name: &[u8], child: u32,
     new_parent: u32, new_name: &[u8], target: u32,
@@ -436,6 +455,13 @@ pub fn exchange(
 }
 
 /// Atomically moves an entry and creates a character-device whiteout at its former name.
+///
+/// The caller must serialize mutations on the device, and the inode numbers
+/// must identify the named entries.
+///
+/// # Errors
+/// Returns an error if the names or inode types conflict, metadata is invalid,
+/// space is exhausted, I/O fails, or publication fails.
 pub fn rename_whiteout(
     device: &dyn RecoveryDevice, old_parent: u32, old_name: &[u8],
     new_parent: u32, new_name: &[u8], child: u32, replaced: Option<u32>, owner: WhiteoutOwner,
