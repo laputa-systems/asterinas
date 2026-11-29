@@ -128,6 +128,50 @@ pub fn encode_v3_transaction(
     Ok(blocks)
 }
 
+/// Encodes a transaction for an internal journal without checksums.
+///
+/// # Errors
+/// Rejects invalid blocks, target addresses and transactions that exceed the descriptor.
+pub fn encode_unchecked_transaction(
+    block_size: usize, uuid: &[u8; 16], sequence: u32, filesystem_blocks: u64,
+    target_width: TargetWidth, metadata: &[MetadataBlock<'_>],
+) -> Result<Vec<Vec<u8>>, Error> {
+    if !(1024..=crate::MAX_BLOCK_SIZE).contains(&block_size) || !block_size.is_power_of_two()
+        || metadata.is_empty() { return Err(Error::Invalid); }
+    let width = if target_width == TargetWidth::Bits64 { 12 } else { 8 };
+    if metadata.len() > MAX_TAGS || metadata.len() + 2 > MAX_TRANSACTION_BLOCKS
+        || 12 + metadata.len() * width + 16 > block_size { return Err(Error::LimitExceeded); }
+    let mut descriptor = super::alloc::vec![0; block_size];
+    descriptor[..4].copy_from_slice(&JBD2_MAGIC.to_be_bytes());
+    descriptor[4..8].copy_from_slice(&1u32.to_be_bytes());
+    descriptor[8..12].copy_from_slice(&sequence.to_be_bytes());
+    let mut blocks = Vec::with_capacity(metadata.len() + 2);
+    for (index, entry) in metadata.iter().enumerate() {
+        if entry.data.len() != block_size || entry.fs_block >= filesystem_blocks
+            || (target_width == TargetWidth::Bits32 && entry.fs_block > u64::from(u32::MAX)) {
+            return Err(Error::Invalid);
+        }
+        let mut payload = entry.data.to_vec();
+        let escaped = payload[..4] == JBD2_MAGIC.to_be_bytes();
+        if escaped { payload[..4].fill(0); }
+        let flags = u16::from(escaped) | if index == 0 { 0 } else { 2 }
+            | if index + 1 == metadata.len() { 8 } else { 0 };
+        let offset = 12 + index * width + if index == 0 { 0 } else { 16 };
+        descriptor[offset..offset + 4].copy_from_slice(&(entry.fs_block as u32).to_be_bytes());
+        descriptor[offset + 6..offset + 8].copy_from_slice(&flags.to_be_bytes());
+        if width == 12 { descriptor[offset + 8..offset + 12].copy_from_slice(&((entry.fs_block >> 32) as u32).to_be_bytes()); }
+        if index == 0 { descriptor[offset + width..offset + width + 16].copy_from_slice(uuid); }
+        blocks.push(payload);
+    }
+    blocks.insert(0, descriptor);
+    let mut commit = super::alloc::vec![0; block_size];
+    commit[..4].copy_from_slice(&JBD2_MAGIC.to_be_bytes());
+    commit[4..8].copy_from_slice(&2u32.to_be_bytes());
+    commit[8..12].copy_from_slice(&sequence.to_be_bytes());
+    blocks.push(commit);
+    Ok(blocks)
+}
+
 /// Validates and returns the first committed transaction in an internal journal.
 /// The caller must account for later transactions and revokes before replaying writes.
 /// Escaped writes require restoring the JBD2 magic at the start of the payload.
@@ -250,9 +294,7 @@ fn select_writes(transactions: Vec<Transaction>) -> Vec<Write> {
 
 fn checked_superblock(journal: &[u8], uuid: &[u8; 16]) -> Result<InternalJournalSuperblock, Error> {
     let sb = parse_internal_superblock(journal, journal.len() as u64, uuid).map_err(Error::Superblock)?;
-    if sb.errno != 0 || sb.feature_incompat & 8 != 0
-        || (sb.feature_compat & 1 == 0 && sb.feature_incompat & 16 == 0)
-    {
+    if sb.errno != 0 || sb.feature_incompat & 8 != 0 {
         return Err(Error::Unsupported);
     }
     Ok(sb)
@@ -381,7 +423,7 @@ fn parse_transaction(
                 let expected = read_u32(current, 16).ok_or(Error::Truncated)?;
                 if v3 {
                     if current[12] != 0 || current[13] != 0 || expected != checksum_block(seed, current, 16) { return Err(Error::Checksum); }
-                } else if current[12] != 1 || current[13] != 4 || expected != old_crc { return Err(Error::Checksum); }
+                } else if sb.feature_compat & 1 != 0 && (current[12] != 1 || current[13] != 4 || expected != old_crc) { return Err(Error::Checksum); }
                 return Ok(Some((Transaction { sequence, writes, revokes }, next(position), consumed)));
             }
             _ => return Err(Error::Invalid),
@@ -647,6 +689,67 @@ mod encoder_tests {
         assert_eq!(encode_v3_transaction(1024, &uuid, 9, 10, TargetWidth::Bits32, &[entry]).unwrap_err(), Error::Invalid);
         let entries: Vec<_> = (0..63).map(|_| MetadataBlock { fs_block: 1, data: &data }).collect();
         assert_eq!(encode_v3_transaction(1024, &uuid, 9, 10, TargetWidth::Bits32, &entries).unwrap_err(), Error::LimitExceeded);
+    }
+
+    #[test]
+    fn unchecked_tags_round_trip_for_both_widths() {
+        for width in [TargetWidth::Bits32, TargetWidth::Bits64] {
+            let uuid = [4; 16];
+            let size = 1024usize;
+            let mut journal = super::super::alloc::vec![0; size * 8];
+            for (offset, value) in [(0, JBD2_MAGIC), (4, 4), (0x0c, size as u32),
+                (0x10, 8), (0x14, 1), (0x18, 3), (0x1c, 1), (0x40, 1)] {
+                journal[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+            }
+            journal[0x30..0x40].copy_from_slice(&uuid);
+            if width == TargetWidth::Bits64 { journal[0x28..0x2c].copy_from_slice(&2u32.to_be_bytes()); }
+            let mut first = [1; 1024];
+            first[..4].copy_from_slice(&JBD2_MAGIC.to_be_bytes());
+            let second = [2; 1024];
+            let target = if width == TargetWidth::Bits64 { (1u64 << 32) + 7 } else { 7 };
+            let entries = [MetadataBlock { fs_block: 6, data: &first }, MetadataBlock { fs_block: target, data: &second }];
+            let blocks = encode_unchecked_transaction(size, &uuid, 3, target + 1, width, &entries).unwrap();
+            for (index, data) in blocks.iter().enumerate() {
+                journal[(index + 1) * size..(index + 2) * size].copy_from_slice(data);
+            }
+            let tx = first_transaction(&journal, &uuid, target + 1).unwrap();
+            assert_eq!(tx.writes, [Write { journal_block: 2, fs_block: 6, escaped: true },
+                Write { journal_block: 3, fs_block: target, escaped: false }]);
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the checked journal-v1.ext4 fixture"]
+    fn emit_unchecked_fixture_for_independent_replay() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let input = root.join("target/qualification/inputs/ext4");
+        let mut image = fs::read(input.join("journal-v1.ext4")).unwrap();
+        let uuid: [u8; 16] = image[0x468..0x478].try_into().unwrap();
+        let geometry = crate::reader::geometry(&image).unwrap();
+        let inode = crate::reader::read_inode(&image, &geometry, 8).unwrap();
+        let mut journal = crate::reader::read_file(&image, &geometry, &inode).unwrap();
+        let sb = parse_internal_superblock(&journal, journal.len() as u64, &uuid).unwrap();
+        let target = first_transaction(&journal, &uuid, geometry.blocks_count).unwrap().writes[0].fs_block;
+        let size = geometry.block_size;
+        let mut payload = image[target as usize * size..(target as usize + 1) * size].to_vec();
+        payload[0] = b'Q';
+        journal[0x24..0x28].fill(0);
+        let blocks = encode_unchecked_transaction(size, &uuid, sb.sequence, geometry.blocks_count,
+            TargetWidth::Bits32, &[MetadataBlock { fs_block: target, data: &payload }]).unwrap();
+        for (index, data) in blocks.iter().enumerate() {
+            let start = (sb.start as usize + index) * size;
+            journal[start..start + size].copy_from_slice(data);
+        }
+        assert_eq!(first_transaction(&journal, &uuid, geometry.blocks_count).unwrap().writes[0].fs_block, target);
+        let extents = crate::reader::extent_tree(&image, &geometry, &inode).unwrap();
+        for logical in 0..=u64::from(sb.start) + blocks.len() as u64 {
+            let extent = extents.iter().find(|extent| !extent.unwritten && logical >= extent.logical_block
+                && logical < extent.logical_block + u64::from(extent.len)).unwrap();
+            let physical = extent.physical_block + logical - extent.logical_block;
+            let dest = physical as usize * size;
+            image[dest..dest + size].copy_from_slice(&journal[logical as usize * size..(logical as usize + 1) * size]);
+        }
+        fs::write(input.join("encoded-journal-unchecked.ext4"), image).unwrap();
     }
 
     #[test]

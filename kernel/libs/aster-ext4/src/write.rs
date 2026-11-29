@@ -13,12 +13,10 @@ use alloc::{vec, vec::Vec};
 
 use crate::{
     extent_edit::BlockAllocator,
-    jbd2::JOURNAL_BLOCK_SIZE,
     reader::{
         BlockReader, BlockWriter, EXTENT_MAGIC, Geometry, Inode, block_bitmap_offset_from,
-        inode_offset_from, read_block_bitmap_from, read_file_from,
+        inode_offset_from, read_block_bitmap_from, read_file_from, extent_tree_from,
     },
-    transaction::Transaction,
 };
 
 const MAX_FILE_SIZE: usize = 128 * 1024 * 1024;
@@ -30,6 +28,7 @@ pub enum WriteError {
     NoSpace,
     Io,
     BadGeometry,
+    PublicationFailed,
 }
 
 pub struct WriteEngine<'a, R: BlockReader, W: BlockWriter> {
@@ -155,56 +154,100 @@ impl<'a, R: BlockReader, W: BlockWriter> WriteEngine<'a, R, W> {
         self.apply(&prepared)
     }
 
-    /// Writes the data through a JBD2 transaction whose descriptor/data/commit
-    /// records are emitted into `journal`. The journal record is parseable by
-    /// `jbd2::recovery_plan`, giving the write path one on-disk contract with
-    /// recovery.
-    fn journal_prepared(&self, prepared: &Prepared, journal: &mut [u8]) -> Result<(), WriteError> {
-        let total = journal.len() / JOURNAL_BLOCK_SIZE;
-        let mut tx = Transaction::begin(self.inode.generation, total);
-        tx.reserve_credits(prepared.physical.len() as u32 + 2)
-            .map_err(|_| WriteError::NoSpace)?;
-        let block_size = self.geom.block_size;
-        for (index, block) in prepared.physical.iter().enumerate() {
-            let mut buffer = vec![0u8; block_size];
-            let begin = index * block_size;
-            let stop = (begin + block_size).min(prepared.content.len());
-            buffer[..stop - begin].copy_from_slice(&prepared.content[begin..stop]);
-            tx.add_ordered_data(*block, buffer)
-                .map_err(|_| WriteError::NoSpace)?;
+    pub fn write_at_published(
+        &self, offset: usize, data: &[u8], device: &dyn crate::recovery::RecoveryDevice,
+    ) -> Result<(), WriteError> {
+        if data.is_empty() { return Ok(()); }
+        let end = offset.checked_add(data.len()).ok_or(WriteError::TooLarge)?;
+        if end > MAX_FILE_SIZE { return Err(WriteError::TooLarge); }
+        let size = self.geom.block_size;
+        let mut content = read_file_from(self.reader, self.geom, self.inode).map_err(|_| WriteError::Io)?;
+        if content.len() < end { content.resize(end, 0); }
+        content[offset..end].copy_from_slice(data);
+        let count = content.len().div_ceil(size);
+        if count > 1024 { return Err(WriteError::TooLarge); }
+        if self.inode.block_ptrs[6..8] != [0, 0] { return Err(WriteError::BadGeometry); }
+        let extents = extent_tree_from(self.reader, self.geom, self.inode).map_err(|_| WriteError::Io)?;
+        let mut physical = vec![None; count];
+        for extent in extents {
+            if extent.unwritten { return Err(WriteError::BadGeometry); }
+            for index in 0..u64::from(extent.len) {
+                let logical = usize::try_from(extent.logical_block + index).map_err(|_| WriteError::TooLarge)?;
+                let slot = physical.get_mut(logical).ok_or(WriteError::BadGeometry)?;
+                if slot.replace(extent.physical_block + index).is_some() { return Err(WriteError::BadGeometry); }
+            }
         }
-        tx.commit(journal).map_err(|_| WriteError::NoSpace)?;
+        let mut bitmap = read_block_bitmap_from(self.reader, self.geom, self.group).map_err(|_| WriteError::Io)?;
+        let mut allocator = BlockAllocator::from_bitmap(&bitmap, self.geom.usable_blocks(self.group));
+        let group_start = self.geom.first_data_block + self.group as u64 * self.geom.blocks_per_group as u64;
+        let mut allocated = 0u32;
+        for slot in &mut physical {
+            if slot.is_none() {
+                let bit = allocator.allocate().ok_or(WriteError::NoSpace)?;
+                bitmap[bit as usize / 8] |= 1 << (bit % 8);
+                *slot = Some(group_start + bit);
+                allocated += 1;
+            }
+        }
+        let physical: Vec<u64> = physical.into_iter().map(Option::unwrap).collect();
+        let inode_offset = inode_offset_from(self.reader, self.geom, self.inode.number).map_err(|_| WriteError::Io)?;
+        let inode_block_offset = inode_offset / size as u64 * size as u64;
+        let mut inode_block = self.reader.read_at(inode_block_offset, size).ok_or(WriteError::Io)?;
+        let inode_start = (inode_offset - inode_block_offset) as usize;
+        let raw = inode_block.get_mut(inode_start..inode_start + self.geom.inode_size).ok_or(WriteError::BadGeometry)?;
+        let length = content.len() as u64;
+        raw[4..8].copy_from_slice(&(length as u32).to_le_bytes());
+        raw[0x6c..0x70].copy_from_slice(&((length >> 32) as u32).to_le_bytes());
+        raw[0x1c..0x20].copy_from_slice(&((count * (size / 512)) as u32).to_le_bytes());
+        let tree = &mut raw[0x28..0x64];
+        tree.fill(0);
+        tree[0..2].copy_from_slice(&EXTENT_MAGIC.to_le_bytes());
+        tree[4..6].copy_from_slice(&4u16.to_le_bytes());
+        tree[8..12].copy_from_slice(&self.inode.generation.to_le_bytes());
+        let mut extents = 0usize;
+        let mut logical = 0usize;
+        while logical < count {
+            let mut length = 1usize;
+            while logical + length < count && length < 32768 && physical[logical + length] == physical[logical] + length as u64 { length += 1; }
+            if extents == 4 || physical[logical] >= 1u64 << 48 { return Err(WriteError::NoSpace); }
+            let entry = EXTENT_HEADER_LEN + extents * 12;
+            tree[entry..entry + 4].copy_from_slice(&(logical as u32).to_le_bytes());
+            tree[entry + 4..entry + 6].copy_from_slice(&(length as u16).to_le_bytes());
+            tree[entry + 6..entry + 8].copy_from_slice(&((physical[logical] >> 32) as u16).to_le_bytes());
+            tree[entry + 8..entry + 12].copy_from_slice(&(physical[logical] as u32).to_le_bytes());
+            logical += length;
+            extents += 1;
+        }
+        tree[2..4].copy_from_slice(&(extents as u16).to_le_bytes());
+        let mut descriptor = Vec::new();
+        let mut descriptor_offset = 0u64;
+        let bitmap_offset = block_bitmap_offset_from(self.reader, self.geom, self.group).map_err(|_| WriteError::Io)?;
+        if allocated != 0 {
+            let desc_offset = self.geom.group_desc_table + self.group * self.geom.group_desc_size;
+            descriptor_offset = (desc_offset / size * size) as u64;
+            descriptor = self.reader.read_at(descriptor_offset, size).ok_or(WriteError::Io)?;
+            let index = desc_offset % size;
+            let desc = descriptor.get_mut(index..index + self.geom.group_desc_size).ok_or(WriteError::BadGeometry)?;
+            let free = u16::from_le_bytes([desc[12], desc[13]]);
+            let free = u32::from(free).checked_sub(allocated).ok_or(WriteError::BadGeometry)?;
+            desc[12..14].copy_from_slice(&(free as u16).to_le_bytes());
+        }
+        let data_blocks: Vec<Vec<u8>> = content.chunks(size).map(|chunk| {
+            let mut block = vec![0; size];
+            block[..chunk.len()].copy_from_slice(chunk);
+            block
+        }).collect();
+        let ordered: Vec<_> = physical.iter().zip(&data_blocks).map(|(&fs_block, data)|
+            crate::recovery::OrderedBlock { fs_block, data }).collect();
+        let mut metadata = vec![crate::jbd2::internal::MetadataBlock { fs_block: inode_block_offset / size as u64, data: &inode_block }];
+        if allocated != 0 {
+            metadata.push(crate::jbd2::internal::MetadataBlock { fs_block: bitmap_offset / size as u64, data: &bitmap });
+            metadata.push(crate::jbd2::internal::MetadataBlock { fs_block: descriptor_offset / size as u64, data: &descriptor });
+        }
+        crate::recovery::publish_internal_transaction(device, &ordered, &metadata).map_err(|_| WriteError::PublicationFailed)?;
         Ok(())
     }
 
-    pub fn write_at_journaled(
-        &self,
-        offset: usize,
-        data: &[u8],
-        journal: &mut [u8],
-    ) -> Result<(), WriteError> {
-        let prepared = self.prepare(offset, data)?;
-        self.journal_prepared(&prepared, journal)?;
-        self.apply(&prepared)
-    }
-
-    /// Emits the journal record and writes it to a journal region before
-    /// applying the data and metadata updates.
-    pub fn write_at_journaled_to(
-        &self,
-        offset: usize,
-        data: &[u8],
-        journal: &mut [u8],
-        journal_writer: &dyn BlockWriter,
-        journal_start: u64,
-    ) -> Result<(), WriteError> {
-        let prepared = self.prepare(offset, data)?;
-        self.journal_prepared(&prepared, journal)?;
-        journal_writer
-            .write_at(journal_start, journal)
-            .ok_or(WriteError::Io)?;
-        self.apply(&prepared)
-    }
 }
 
 struct Prepared {
@@ -268,28 +311,6 @@ mod tests {
         assert_eq!(new_inode.size, inode.size);
         let data = crate::reader::read_file(&updated, &geom, &new_inode).unwrap();
         assert_eq!(&data[..16], b"written-by-lc20\n");
-    }
-
-    #[test]
-    fn journaled_write_round_trips_through_recovery() {
-        let image = fixture("basic");
-        let device = MemoryDevice { bytes: Mutex::new(image.clone()) };
-        let geom = crate::reader::geometry(&image).unwrap();
-        let inode = crate::reader::read_inode(&image, &geom, crate::reader::ROOT_INO).unwrap();
-        let mut journal = vec![0u8; 8 * JOURNAL_BLOCK_SIZE];
-
-        let engine = WriteEngine::new(&device, &device, &geom, &inode, 0);
-        engine
-            .write_at_journaled(0, b"journaled-write\n", &mut journal)
-            .unwrap();
-
-        let sb = crate::jbd2::parse_superblock(&journal).unwrap();
-        let plan = crate::jbd2::recovery_plan(&journal, &sb).unwrap();
-        assert_eq!(plan.actions.len(), 1);
-        let updated = device.bytes.lock().unwrap().clone();
-        let new_inode = crate::reader::read_inode(&updated, &geom, inode.number).unwrap();
-        let data = crate::reader::read_file(&updated, &geom, &new_inode).unwrap();
-        assert_eq!(&data[..16], b"journaled-write\n");
     }
 
     #[test]

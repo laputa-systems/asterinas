@@ -66,6 +66,14 @@ for profile in v1 v3 v3-stream v3-revoke v3-torn-revoke v3-rewrite; do
     fi
 done
 
+cargo test -p aster-ext4 jbd2::internal::encoder_tests::emit_unchecked_fixture_for_independent_replay -- --exact --ignored
+cp "$directory/encoded-journal-unchecked.ext4" "$scratch/unchecked-recovery.ext4"
+"$tools/bin/e2fsck" -p -E journal_only "$scratch/unchecked-recovery.ext4"
+"$tools/bin/e2fsck" -fn "$scratch/unchecked-recovery.ext4"
+unchecked_marker=$("$tools/bin/debugfs" -R 'cat /marker.txt' "$scratch/unchecked-recovery.ext4")
+test "$unchecked_marker" = Qc14-basic
+printf 'unchecked marker: %s\n' "$unchecked_marker"
+
 cargo test -p aster-ext4 jbd2::internal::encoder_tests::emit_v3_fixture_for_independent_replay -- --exact --ignored
 encoded="$directory/encoded-journal-v3.ext4"
 sha256sum "$encoded"

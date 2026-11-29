@@ -199,6 +199,66 @@ pub trait ReplayDevice: BlockReader + BlockWriter {
     ) -> Option<()>;
 }
 
+struct Overlay<'a> {
+    reader: &'a dyn BlockReader,
+    blocks: &'a [(u64, &'a [u8])],
+}
+
+impl BlockReader for Overlay<'_> {
+    fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        let mut data = self.reader.read_at(offset, len).filter(|data| data.len() == len)?;
+        let end = offset.checked_add(len as u64)?;
+        for &(start, block) in self.blocks {
+            let block_end = start.checked_add(block.len() as u64)?;
+            let begin = offset.max(start);
+            let finish = end.min(block_end);
+            if begin < finish {
+                data[(begin - offset) as usize..(finish - offset) as usize]
+                    .copy_from_slice(&block[(begin - start) as usize..(finish - start) as usize]);
+            }
+        }
+        Some(data)
+    }
+}
+
+fn valid_descriptors(
+    reader: &dyn BlockReader, blocks: &[(u64, &[u8])],
+    geometry: &crate::reader::Geometry, info: &crate::Info,
+) -> bool {
+    let overlay = Overlay { reader, blocks };
+    if validate_superblock(&overlay, Admission::InspectJournal).is_err() { return false; }
+    for group in 0..info.group_count {
+        let start = (geometry.group_desc_table + group * geometry.group_desc_size) as u64;
+        let Some(old) = reader.read_at(start, geometry.group_desc_size) else { return false };
+        let Some(new) = overlay.read_at(start, geometry.group_desc_size) else { return false };
+        if old.len() != geometry.group_desc_size || new.len() != geometry.group_desc_size
+            || old[..12] != new[..12] || old[20..24] != new[20..24]
+            || (geometry.group_desc_size >= 64 && (old[32..44] != new[32..44]
+                || old[52..56] != new[52..56] || old[60..] != new[60..])) {
+            return false;
+        }
+        if let Some(seed) = info.metadata_checksum_seed {
+            let flags = u16::from_le_bytes([new[18], new[19]]);
+            for (field, high, len, uninit) in [(24, 56, geometry.blocks_per_group.div_ceil(8), 2),
+                (26, 58, geometry.inodes_per_group.div_ceil(8), 1)] {
+                if flags & uninit != 0 { continue; }
+                let address = if field == 24 { 0 } else { 4 };
+                let low = u32::from_le_bytes(new[address..address + 4].try_into().unwrap());
+                let upper = if geometry.group_desc_size >= 64 {
+                    u32::from_le_bytes(new[address + 32..address + 36].try_into().unwrap())
+                } else { 0 };
+                let Some(offset) = (u64::from(low) | (u64::from(upper) << 32)).checked_mul(geometry.block_size as u64) else { return false };
+                let Some(bitmap) = overlay.read_at(offset, len) else { return false };
+                let expected = u32::from(u16::from_le_bytes(new[field..field + 2].try_into().unwrap()))
+                    | if geometry.group_desc_size >= 64 { u32::from(u16::from_le_bytes(new[high..high + 2].try_into().unwrap())) << 16 } else { 0 };
+                let actual = ext4_crc32c(seed, &bitmap);
+                if (if geometry.group_desc_size >= 64 { actual } else { actual & 0xffff }) != expected { return false; }
+            }
+        }
+    }
+    true
+}
+
 /// Persists the committed home blocks, then checkpoints the internal journal.
 /// The caller must hold exclusive access to the device. The ext4 recovery flag
 /// stays set for the subsequent filesystem recovery phases.
@@ -211,7 +271,7 @@ pub trait ReplayDevice: BlockReader + BlockWriter {
 pub fn replay_internal_journal(device: &dyn ReplayDevice) -> Result<usize, ReplayError> {
     let plan = prepare_internal_replay(device)?;
     for (offset, block) in plan.writes() {
-        for protected in &plan.recovery_metadata {
+        for protected in [&plan.recovery_metadata[0], &plan.recovery_metadata[2]] {
             let start = offset.max(protected.start);
             let end = (offset + block.len() as u64).min(protected.end);
             if start >= end {
@@ -223,6 +283,12 @@ pub fn replay_internal_journal(device: &dyn ReplayDevice) -> Result<usize, Repla
                 return Err(ReplayError::RecoveryMetadataChanged(start));
             }
         }
+    }
+    let (info, _) = validate_superblock(device, Admission::InspectJournal).map_err(ReplayError::Filesystem)?;
+    let geometry = geometry_from(device).map_err(ReplayError::Read)?;
+    let writes: Vec<_> = plan.writes().collect();
+    if !valid_descriptors(device, &writes, &geometry, &info) {
+        return Err(ReplayError::RecoveryMetadataChanged(plan.recovery_metadata[1].start));
     }
     if let Some((checkpoint_offset, checkpoint)) = &plan.checkpoint {
         for (offset, block) in plan.writes() {
@@ -319,7 +385,7 @@ pub fn publish_internal_transaction(
     let sb = jbd2::parse_internal_superblock(&journal, inode.size, &uuid)
         .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
     if sb.start != 0 || sb.errno != 0 || sb.block_size as usize != size
-        || sb.feature_compat != 0 || sb.feature_incompat & !3 != 16
+        || sb.feature_compat != 0 || !matches!(sb.feature_incompat & !2, 0 | 16)
     {
         return Err(ReplayError::UnsupportedJournalLayout);
     }
@@ -328,8 +394,11 @@ pub fn publish_internal_transaction(
     } else {
         internal::TargetWidth::Bits32
     };
-    let blocks = internal::encode_v3_transaction(size, &uuid, sb.sequence, geometry.blocks_count, width, metadata)
-        .map_err(ReplayError::Journal)?;
+    let blocks = if sb.feature_incompat & 16 != 0 {
+        internal::encode_v3_transaction(size, &uuid, sb.sequence, geometry.blocks_count, width, metadata)
+    } else {
+        internal::encode_unchecked_transaction(size, &uuid, sb.sequence, geometry.blocks_count, width, metadata)
+    }.map_err(ReplayError::Journal)?;
     let ring_len = (sb.max_len - sb.first) as usize;
     if blocks.len() + 1 > ring_len {
         return Err(ReplayError::UnsupportedJournalLayout);
@@ -340,12 +409,12 @@ pub fn publish_internal_transaction(
         .ok_or(ReplayError::UnsupportedJournalLayout)?;
     let inode_start = inode_offset_from(device, &geometry, info.journal_inum)
         .map_err(ReplayError::Read)?;
+    let journal_inode = inode_start..inode_start + geometry.inode_size as u64;
     let mut protected = alloc::vec![
         SUPER_BLOCK_OFFSET as u64..SUPER_BLOCK_OFFSET as u64 + 1024,
-        descriptor_start..descriptor_end,
-        inode_start..inode_start + geometry.inode_size as u64,
     ];
-    if protected.iter().any(|range| journal_ranges.iter().any(|journal|
+    if protected.iter().chain([&(descriptor_start..descriptor_end), &journal_inode])
+        .any(|range| journal_ranges.iter().any(|journal|
         range.start < journal.end && journal.start < range.end)) {
         return Err(ReplayError::UnsupportedJournalLayout);
     }
@@ -367,6 +436,34 @@ pub fn publish_internal_transaction(
             .ok_or(ReplayError::Read(ReaderError::Truncated))?;
         targets.push(fs_block);
     }
+    for entry in ordered {
+        let start = entry.fs_block * size as u64;
+        if start < journal_inode.end && journal_inode.start < start + size as u64 {
+            return Err(ReplayError::InvalidPublicationTarget(entry.fs_block));
+        }
+    }
+    for entry in metadata {
+        let start = entry.fs_block * size as u64;
+        let begin = start.max(journal_inode.start);
+        let end = (start + size as u64).min(journal_inode.end);
+        if begin < end {
+            let original = device.read_at(begin, (end - begin) as usize)
+                .filter(|bytes| bytes.len() == (end - begin) as usize)
+                .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+            if original != entry.data[(begin - start) as usize..(end - start) as usize] {
+                return Err(ReplayError::InvalidPublicationTarget(entry.fs_block));
+            }
+        }
+    }
+    let descriptor_range = descriptor_start..descriptor_end;
+    if ordered.iter().any(|entry| {
+        let start = entry.fs_block * size as u64;
+        start < descriptor_range.end && descriptor_range.start < start + size as u64
+    }) { return Err(ReplayError::InvalidPublicationTarget(descriptor_start / size as u64)); }
+    let writes: Vec<_> = metadata.iter().map(|entry| (entry.fs_block * size as u64, entry.data)).collect();
+    if !valid_descriptors(device, &writes, &geometry, &info) {
+        return Err(ReplayError::InvalidPublicationTarget(descriptor_start / size as u64));
+    }
     let mut fs_superblock: [u8; FILESYSTEM_SUPERBLOCK_SIZE] = device
         .read_at(SUPER_BLOCK_OFFSET as u64, FILESYSTEM_SUPERBLOCK_SIZE)
         .and_then(|bytes| bytes.try_into().ok())
@@ -380,9 +477,11 @@ pub fn publish_internal_transaction(
     let mut header = journal[..1024].to_vec();
     let start = sb.max_len - 1;
     header[0x1c..0x20].copy_from_slice(&start.to_be_bytes());
-    header[0xfc..0x100].fill(0);
-    let checksum = ext4_crc32c(!0, &header);
-    header[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+    if sb.feature_incompat & 16 != 0 {
+        header[0xfc..0x100].fill(0);
+        let checksum = ext4_crc32c(!0, &header);
+        header[0xfc..0x100].copy_from_slice(&checksum.to_be_bytes());
+    }
     let sector: &[u8; CHECKPOINT_SECTOR_SIZE] = header[..CHECKPOINT_SECTOR_SIZE].try_into().unwrap();
     let mut positions = Vec::with_capacity(blocks.len() + 1);
     let mut position = start;
@@ -820,6 +919,50 @@ mod tests {
         ) -> Option<()> {
             self.atomic_replace(SUPER_BLOCK_OFFSET as u64, data, Operation::CleanSuperblock)
         }
+    }
+
+    #[test]
+    #[ignore = "requires the adapter image generated by qualification lock --update"]
+    fn publication_fails_before_writes_when_atomic_superblock_replacement_is_unavailable() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/cache/adapter-disk.ext4");
+        let image = fs::read(path).unwrap();
+        let source = crate::reader::SliceReader::new(&image);
+        let geometry = geometry_from(&source).unwrap();
+        let offset = inode_offset_from(&source, &geometry, 13).unwrap();
+        let block_offset = offset / geometry.block_size as u64 * geometry.block_size as u64;
+        let block = source.read_at(block_offset, geometry.block_size).unwrap();
+        let metadata = [internal::MetadataBlock { fs_block: block_offset / geometry.block_size as u64, data: &block }];
+        let device = ReplayImage::new(&image, Some(0));
+        assert_eq!(publish_internal_transaction(&device, &[], &metadata),
+            Err(ReplayError::PublicationSuperblockWriteFailed));
+        assert_eq!(*device.operations.borrow(), [Operation::CleanSuperblock]);
+        assert_eq!(*device.durable.borrow(), image);
+    }
+
+    #[test]
+    fn publishes_other_inodes_in_the_journal_inode_block_without_changing_the_journal_inode() {
+        let image = fixture("basic");
+        let source = crate::reader::SliceReader::new(&image);
+        let (info, _) = validate_superblock(&source, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&source).unwrap();
+        let inode_offset = inode_offset_from(&source, &geometry, info.journal_inum).unwrap();
+        let block_size = geometry.block_size;
+        let block_offset = inode_offset / block_size as u64 * block_size as u64;
+        let mut block = source.read_at(block_offset, block_size).unwrap();
+        let journal_index = (inode_offset - block_offset) as usize;
+        let neighbor = journal_index + geometry.inode_size;
+        assert!(neighbor + geometry.inode_size <= block_size);
+        block[neighbor + 0x64] ^= 1;
+        let device = ReplayImage::new(&image, None);
+        let metadata = [internal::MetadataBlock { fs_block: block_offset / block_size as u64, data: &block }];
+        assert!(publish_internal_transaction(&device, &[], &metadata).is_ok());
+        block[journal_index + 0x64] ^= 1;
+        let device = ReplayImage::new(&image, None);
+        let metadata = [internal::MetadataBlock { fs_block: block_offset / block_size as u64, data: &block }];
+        assert_eq!(publish_internal_transaction(&device, &[], &metadata),
+            Err(ReplayError::InvalidPublicationTarget(block_offset / block_size as u64)));
+        assert!(device.operations.borrow().is_empty());
     }
 
     #[test]

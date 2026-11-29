@@ -9,10 +9,8 @@ use aster_block::{
 };
 use aster_ext4::{
     MAGIC as EXT4_MAGIC, check_writable_feature_policy,
-    reader::{ROOT_INO, extent_tree_from, geometry_from, read_inode_from, read_inode_with_checksum_from},
+    reader::{ROOT_INO, geometry_from, read_inode_with_checksum_from},
 };
-
-pub(super) const EXPERIMENTAL_JOURNAL_BLOCKS: usize = 8;
 
 use super::{device::DeviceReader, inode::Ext4Inode};
 use crate::{
@@ -34,7 +32,7 @@ pub(super) struct Ext4 {
     geometry: aster_ext4::reader::Geometry,
     flags: FsFlags,
     writable: bool,
-    journal_start: u64,
+    pub(super) write_failed: Mutex<bool>,
     fs_event_subscriber_stats: FsEventSubscriberStats,
     root_inode: Arc<Ext4Inode>,
     _block_access: BlockAccessGuard,
@@ -74,24 +72,10 @@ impl Ext4 {
         {
             return Err(errno!(EINVAL, "invalid ext4 root directory"));
         }
-        let journal_start = if writable {
+        if writable {
             check_writable_feature_policy(&info)
                 .map_err(|_| errno!(EOPNOTSUPP, "unsupported experimental ext4 writable features"))?;
-            let journal_inode = read_inode_from(reader.as_ref(), &geometry, info.journal_inum)
-                .map_err(|_| errno!(EINVAL, "cannot read ext4 journal inode"))?;
-            let extents = extent_tree_from(reader.as_ref(), &geometry, &journal_inode)
-                .map_err(|_| errno!(EINVAL, "cannot read ext4 journal extents"))?;
-            let first = extents.first().filter(|extent| {
-                extent.logical_block == 0 && !extent.unwritten
-                    && usize::from(extent.len) >= EXPERIMENTAL_JOURNAL_BLOCKS
-            }).ok_or_else(|| errno!(EINVAL, "ext4 journal prefix is not contiguous"))?;
-            first
-                .physical_block
-                .checked_mul(block_size as u64)
-                .ok_or_else(|| errno!(EINVAL, "ext4 journal offset overflow"))?
-        } else {
-            0
-        };
+        }
 
         Ok(Arc::new_cyclic(|fs| Self {
             device,
@@ -104,7 +88,7 @@ impl Ext4 {
                 FsFlags::RDONLY
             },
             writable,
-            journal_start,
+            write_failed: Mutex::new(false),
             fs_event_subscriber_stats: FsEventSubscriberStats::new(),
             root_inode: Arc::new(Ext4Inode::from_raw(fs.clone(), raw_root)),
             _block_access: block_access,
@@ -131,9 +115,7 @@ impl Ext4 {
         self.info.metadata_checksum_seed
     }
 
-    pub(super) fn journal_start(&self) -> u64 {
-        self.journal_start
-    }
+
 }
 
 fn analyze_device(reader: &DeviceReader) -> Result<aster_ext4::Info> {
