@@ -332,6 +332,7 @@ impl ProcDirOps for TaskDirOps {
             .as_ref()
             .and_then(|thread| thread.as_posix_thread().unwrap().tid_in(viewer_pid_ns))
             == Some(tid)
+            && child_ops.is_valid()
     }
 
     fn revalidate_absent(&self, name: &str) -> bool {
