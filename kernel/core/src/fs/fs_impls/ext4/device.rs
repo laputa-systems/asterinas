@@ -72,12 +72,7 @@ impl BlockReader for DeviceReader {
 
         let mut reader = segment.reader().ok()?;
         reader.skip(offset - first * BLOCK_SIZE);
-        let (words, tail) = buffer.as_chunks_mut::<8>();
-        for word in words {
-            *word = reader.read_val::<u64>().ok()?.to_ne_bytes();
-        }
-        let tail_len = tail.len();
-        if reader.read(&mut VmWriter::from(tail)) != tail_len {
+        if reader.read(&mut VmWriter::from(buffer)) != len {
             return None;
         }
 
