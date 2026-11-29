@@ -1,0 +1,14 @@
+..................F...............
+======================================================================
+FAIL: test_ltp_ordinary_comment_scopes_only_to_next_case (__main__.InventoryTest.test_ltp_ordinary_comment_scopes_only_to_next_case)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/inventory/test_inventory.py", line 802, in test_ltp_ordinary_comment_scopes_only_to_next_case
+    self.assertIsNone(rows[1]["reason"])
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 'Flaky on this lane.' is not None
+
+----------------------------------------------------------------------
+Ran 34 tests in 0.967s
+
+FAILED (failures=1)

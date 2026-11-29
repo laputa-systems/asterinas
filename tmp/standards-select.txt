@@ -1,0 +1,2 @@
+rust-api	/Users/josh/usr/dotfiles/base/.agents/standards/rust-api.md	kernel/core/comps/virtio/src/device/block/device.rs: trigger 1: paths *.rs, content ^\s*pub\s+((async|const|unsafe|extern\s+"[^"]+")\s+)*(fn|struct|enum|trait|type|const|static|mod|use|union|macro)\b
+rust	/Users/josh/usr/dotfiles/base/.agents/standards/rust.md	kernel/core/comps/virtio/src/device/block/device.rs: trigger 1: paths *.rs (+4 more)

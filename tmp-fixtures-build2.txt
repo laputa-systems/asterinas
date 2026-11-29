@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/run.py", line 149, in <module>
+    raise SystemExit(main(sys.argv[1:]))
+                     ~~~~^^^^^^^^^^^^^^
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/run.py", line 120, in main
+    from fixtures import ext4 as ext4_fixtures
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/fixtures/ext4.py", line 17, in <module>
+    from ..qualcore.lock import DEV_IMAGE
+ImportError: attempted relative import beyond top-level package

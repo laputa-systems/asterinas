@@ -1,0 +1,52 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+error[E0425]: cannot find value `BLOCK_SIZE` in the crate root
+   --> kernel/libs/aster-ext4/src/jbd2.rs:265:23
+    |
+265 |     let size = crate::BLOCK_SIZE;
+    |                       ^^^^^^^^^^ not found in the crate root
+
+error[E0277]: the `?` operator can only be used on `Option`s, not `Result`s, in a function that returns `Option`
+  --> kernel/libs/aster-ext4/src/jbd2.rs:99:37
+   |
+97 | fn header(block: &[u8]) -> Option<(u32, u32)> {
+   | --------------------------------------------- this function returns an `Option`
+98 |     Some((
+99 |         read_u32(block, 0).ok_or(())?,
+   |                                     ^ use `.ok()?` if you want to discard the `Result<Infallible, ()>` error information
+
+error[E0277]: the `?` operator can only be used on `Option`s, not `Result`s, in a function that returns `Option`
+   --> kernel/libs/aster-ext4/src/jbd2.rs:100:37
+    |
+ 97 | fn header(block: &[u8]) -> Option<(u32, u32)> {
+    | --------------------------------------------- this function returns an `Option`
+...
+100 |         read_u32(block, 4).ok_or(())?,
+    |                                     ^ use `.ok()?` if you want to discard the `Result<Infallible, ()>` error information
+
+error[E0606]: casting `&u32` as `usize` is invalid
+   --> kernel/libs/aster-ext4/src/jbd2.rs:273:25
+    |
+273 |             let start = (journal_block as usize).checked_mul(size);
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: dereference the expression
+    |
+273 |             let start = (*journal_block as usize).checked_mul(size);
+    |                          +
+
+error[E0606]: casting `&u64` as `usize` is invalid
+   --> kernel/libs/aster-ext4/src/jbd2.rs:274:24
+    |
+274 |             let dest = (fs_block as usize).checked_mul(size);
+    |                        ^^^^^^^^^^^^^^^^^^^
+    |
+help: dereference the expression
+    |
+274 |             let dest = (*fs_block as usize).checked_mul(size);
+    |                         +
+
+Some errors have detailed explanations: E0277, E0425, E0606.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `aster-ext4` (lib) due to 5 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `aster-ext4` (lib test) due to 5 previous errors

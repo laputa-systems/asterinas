@@ -1,0 +1,1124 @@
+info: syncing channel updates for nightly-2026-07-21-aarch64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+  Installing cargo-osdk v0.19.0 (/root/asterinas/osdk)
+warning: default toolchain implicitly overridden with `nightly-2026-07-21-aarch64-unknown-linux-gnu` by rustup toolchain file
+  |
+  = help: use `cargo +stable install` if you meant to use the stable toolchain
+  = note: rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+    Updating `mycrates-mirror` index
+     Locking 153 packages to latest Rust 1.99.0-nightly compatible versions
+      Adding indicatif v0.17.11 (available: v0.18.6)
+      Adding js-sys v0.3.104 (available: v0.3.107)
+      Adding libredox v0.1.14 (available: v0.1.25)
+      Adding shlex v1.3.0 (available: v2.0.1)
+      Adding signal-hook v0.3.18 (available: v0.4.6)
+      Adding syn v2.0.119 (available: v3.0.10)
+      Adding toml v0.8.23 (available: v1.2.1+spec-1.1.0)
+      Adding wasm-bindgen v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro-support v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-shared v0.2.127 (available: v0.2.130)
+ Downloading crates ...
+  Downloaded bitflags v2.13.2 (registry `mycrates-mirror`)
+  Downloaded clap_derive v4.6.7 (registry `mycrates-mirror`)
+  Downloaded console v0.15.11 (registry `mycrates-mirror`)
+  Downloaded crc32fast v1.5.5 (registry `mycrates-mirror`)
+  Downloaded env_filter v2.0.0 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.3 (registry `mycrates-mirror`)
+  Downloaded fastrand v2.5.0 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.3.4 (registry `mycrates-mirror`)
+  Downloaded indicatif v0.17.11 (registry `mycrates-mirror`)
+  Downloaded itoa v1.0.19 (registry `mycrates-mirror`)
+  Downloaded lock_api v0.4.14 (registry `mycrates-mirror`)
+  Downloaded anstream v1.0.0 (registry `mycrates-mirror`)
+  Downloaded anstyle v1.0.14 (registry `mycrates-mirror`)
+  Downloaded clap_lex v1.1.1 (registry `mycrates-mirror`)
+  Downloaded clap v4.6.7 (registry `mycrates-mirror`)
+  Downloaded dashmap v6.2.1 (registry `mycrates-mirror`)
+  Downloaded arrayvec v0.7.8 (registry `mycrates-mirror`)
+  Downloaded crossbeam-channel v0.5.17 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.2 (registry `mycrates-mirror`)
+  Downloaded log v0.4.35 (registry `mycrates-mirror`)
+  Downloaded rev_buf_reader v0.3.0 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.229 (registry `mycrates-mirror`)
+  Downloaded toml_datetime v0.6.11 (registry `mycrates-mirror`)
+  Downloaded toml_write v0.1.2 (registry `mycrates-mirror`)
+  Downloaded errno v0.3.15 (registry `mycrates-mirror`)
+  Downloaded is_terminal_polyfill v1.70.2 (registry `mycrates-mirror`)
+  Downloaded memchr v2.8.3 (registry `mycrates-mirror`)
+  Downloaded number_prefix v0.4.0 (registry `mycrates-mirror`)
+  Downloaded parking_lot_core v0.9.12 (registry `mycrates-mirror`)
+  Downloaded scopeguard v1.2.0 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.229 (registry `mycrates-mirror`)
+  Downloaded shlex v1.3.0 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.27 (registry `mycrates-mirror`)
+  Downloaded whoami v1.6.1 (registry `mycrates-mirror`)
+  Downloaded aho-corasick v1.1.5 (registry `mycrates-mirror`)
+  Downloaded bytemuck v1.25.2 (registry `mycrates-mirror`)
+  Downloaded env_logger v0.11.11 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.47 (registry `mycrates-mirror`)
+  Downloaded serde_spanned v0.6.9 (registry `mycrates-mirror`)
+  Downloaded signal-hook-registry v1.4.8 (registry `mycrates-mirror`)
+  Downloaded tempfile v3.27.0 (registry `mycrates-mirror`)
+  Downloaded utf8parse v0.2.2 (registry `mycrates-mirror`)
+  Downloaded version_check v0.9.5 (registry `mycrates-mirror`)
+  Downloaded which v8.0.5 (registry `mycrates-mirror`)
+  Downloaded xmas-elf v0.10.0 (registry `mycrates-mirror`)
+  Downloaded zmij v1.0.23 (registry `mycrates-mirror`)
+  Downloaded adler2 v2.0.1 (registry `mycrates-mirror`)
+  Downloaded anstyle-parse v1.0.0 (registry `mycrates-mirror`)
+  Downloaded autocfg v1.5.1 (registry `mycrates-mirror`)
+  Downloaded colorchoice v1.0.5 (registry `mycrates-mirror`)
+  Downloaded crossbeam-utils v0.8.23 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.4.3 (registry `mycrates-mirror`)
+  Downloaded iana-time-zone v0.1.65 (registry `mycrates-mirror`)
+  Downloaded num-format v0.4.4 (registry `mycrates-mirror`)
+  Downloaded num-traits v0.2.19 (registry `mycrates-mirror`)
+  Downloaded portable-atomic v1.15.0 (registry `mycrates-mirror`)
+  Downloaded rgb v0.8.53 (registry `mycrates-mirror`)
+  Downloaded rustc_version v0.4.1 (registry `mycrates-mirror`)
+  Downloaded signal-hook v0.3.18 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.16.6 (registry `mycrates-mirror`)
+  Downloaded str_stack v0.1.0 (registry `mycrates-mirror`)
+  Downloaded strsim v0.11.1 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.22.27 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.63 (registry `mycrates-mirror`)
+  Downloaded ahash v0.8.12 (registry `mycrates-mirror`)
+  Downloaded clap_builder v4.6.7 (registry `mycrates-mirror`)
+  Downloaded inferno v0.11.21 (registry `mycrates-mirror`)
+  Downloaded miniz_oxide v0.8.9 (registry `mycrates-mirror`)
+  Downloaded semver v1.0.28 (registry `mycrates-mirror`)
+  Downloaded serde_json v1.0.154 (registry `mycrates-mirror`)
+  Downloaded zero v0.1.3 (registry `mycrates-mirror`)
+  Downloaded anstyle-query v1.1.5 (registry `mycrates-mirror`)
+  Downloaded cfg-if v1.0.5 (registry `mycrates-mirror`)
+  Downloaded chrono v0.4.45 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.17.1 (registry `mycrates-mirror`)
+  Downloaded heck v0.5.0 (registry `mycrates-mirror`)
+  Downloaded is-terminal v0.4.17 (registry `mycrates-mirror`)
+  Downloaded once_cell v1.21.4 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.107 (registry `mycrates-mirror`)
+  Downloaded quick-xml v0.26.0 (registry `mycrates-mirror`)
+  Downloaded regex v1.13.2 (registry `mycrates-mirror`)
+  Downloaded serde_derive v1.0.229 (registry `mycrates-mirror`)
+  Downloaded toml v0.8.23 (registry `mycrates-mirror`)
+  Downloaded unicode-width v0.2.3 (registry `mycrates-mirror`)
+  Downloaded winnow v0.7.15 (registry `mycrates-mirror`)
+  Downloaded jiff-core v0.1.8 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.119 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.14.5 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.63 (registry `mycrates-mirror`)
+  Downloaded syn v3.0.10 (registry `mycrates-mirror`)
+  Downloaded regex-syntax v0.8.12 (registry `mycrates-mirror`)
+  Downloaded rustix v1.1.6 (registry `mycrates-mirror`)
+  Downloaded regex-automata v0.4.19 (registry `mycrates-mirror`)
+  Downloaded jiff v0.2.46 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.191 (registry `mycrates-mirror`)
+  Downloaded linux-raw-sys v0.12.1 (registry `mycrates-mirror`)
+    Finished `release` profile [optimized] target(s) in 8.54s
+  Installing /root/.cargo/bin/cargo-osdk
+   Installed package `cargo-osdk v0.19.0 (/root/asterinas/osdk)` (executable `cargo-osdk`)
+Checking default workspace members
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+ Downloading crates ...
+  Downloaded cfg-if v1.0.4 (registry `mycrates-mirror`)
+  Downloaded cobs v0.3.0 (registry `mycrates-mirror`)
+  Downloaded const_fn v0.4.12 (registry `mycrates-mirror`)
+  Downloaded ident_case v1.0.1 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.16.1 (registry `mycrates-mirror`)
+  Downloaded thiserror v2.0.18 (registry `mycrates-mirror`)
+  Downloaded time-core v0.1.9 (registry `mycrates-mirror`)
+  Downloaded defmt-parser v1.0.0 (registry `mycrates-mirror`)
+  Downloaded font8x8 v0.2.7 (registry `mycrates-mirror`)
+  Downloaded funty v2.0.0 (registry `mycrates-mirror`)
+  Downloaded aes-gcm v0.9.4 (registry `mycrates-mirror`)
+  Downloaded darling_core v0.13.4 (registry `mycrates-mirror`)
+  Downloaded ext-trait v1.0.1 (registry `mycrates-mirror`)
+  Downloaded fnv v1.0.7 (registry `mycrates-mirror`)
+  Downloaded intrusive-collections v0.9.7 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.0 (registry `mycrates-mirror`)
+  Downloaded ghash v0.4.4 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.0 (registry `mycrates-mirror`)
+  Downloaded lazy_static v1.5.0 (registry `mycrates-mirror`)
+  Downloaded nougat v0.2.4 (registry `mycrates-mirror`)
+  Downloaded ctr v0.8.0 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute v0.1.3 (registry `mycrates-mirror`)
+  Downloaded itertools v0.10.5 (registry `mycrates-mirror`)
+  Downloaded paste v1.0.15 (registry `mycrates-mirror`)
+  Downloaded ptr_meta_derive v0.3.1 (registry `mycrates-mirror`)
+  Downloaded rand_chacha v0.9.0 (registry `mycrates-mirror`)
+  Downloaded rustversion v1.0.23 (registry `mycrates-mirror`)
+  Downloaded nougat-proc_macros v0.2.4 (registry `mycrates-mirror`)
+  Downloaded powerfmt v0.2.0 (registry `mycrates-mirror`)
+  Downloaded heapless v0.7.17 (registry `mycrates-mirror`)
+  Downloaded const_format v0.2.36 (registry `mycrates-mirror`)
+  Downloaded extension-traits v1.0.1 (registry `mycrates-mirror`)
+  Downloaded cpufeatures v0.2.17 (registry `mycrates-mirror`)
+  Downloaded darling_macro v0.13.4 (registry `mycrates-mirror`)
+  Downloaded deranged v0.5.8 (registry `mycrates-mirror`)
+  Downloaded memoffset v0.9.1 (registry `mycrates-mirror`)
+  Downloaded rand v0.9.5 (registry `mycrates-mirror`)
+  Downloaded allocator-api2 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded bitflags v1.3.2 (registry `mycrates-mirror`)
+  Downloaded defmt-macros v1.1.1 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.2 (registry `mycrates-mirror`)
+  Downloaded ext-trait-proc_macros v1.0.1 (registry `mycrates-mirror`)
+  Downloaded foldhash v0.2.0 (registry `mycrates-mirror`)
+  Downloaded getset v0.1.7 (registry `mycrates-mirror`)
+  Downloaded inherit-methods-macro v0.1.0 (registry `mycrates`)
+  Downloaded log v0.4.33 (registry `mycrates-mirror`)
+  Downloaded managed v0.8.0 (registry `mycrates-mirror`)
+  Downloaded opaque-debug v0.3.1 (registry `mycrates-mirror`)
+  Downloaded owo-colors v4.3.0 (registry `mycrates-mirror`)
+  Downloaded ppv-lite86 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.46 (registry `mycrates-mirror`)
+  Downloaded radium v0.7.0 (registry `mycrates-mirror`)
+  Downloaded stable_deref_trait v1.2.1 (registry `mycrates-mirror`)
+  Downloaded subtle v2.4.1 (registry `mycrates-mirror`)
+  Downloaded aead v0.4.3 (registry `mycrates-mirror`)
+  Downloaded lru v0.16.4 (registry `mycrates-mirror`)
+  Downloaded num-conv v0.2.2 (registry `mycrates-mirror`)
+  Downloaded cipher v0.3.0 (registry `mycrates-mirror`)
+  Downloaded inventory v0.3.24 (registry `mycrates-mirror`)
+  Downloaded konst v0.2.20 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.15.2 (registry `mycrates-mirror`)
+  Downloaded konst_macro_rules v0.2.19 (registry `mycrates-mirror`)
+  Downloaded lending-iterator v0.1.7 (registry `mycrates-mirror`)
+  Downloaded postcard v1.1.3 (registry `mycrates-mirror`)
+  Downloaded ptr_meta v0.3.1 (registry `mycrates-mirror`)
+  Downloaded rand_core v0.9.5 (registry `mycrates-mirror`)
+  Downloaded syn v1.0.109 (registry `mycrates-mirror`)
+  Downloaded heapless v0.8.0 (registry `mycrates-mirror`)
+  Downloaded bittle v0.5.7 (registry `mycrates-mirror`)
+  Downloaded defmt v0.3.100 (registry `mycrates-mirror`)
+  Downloaded defmt v1.1.1 (registry `mycrates-mirror`)
+  Downloaded generic-array v0.14.9 (registry `mycrates-mirror`)
+  Downloaded json v0.12.4 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute-proc_macro v0.1.3 (registry `mycrates-mirror`)
+  Downloaded multiboot2 v0.24.1 (registry `mycrates-mirror`)
+  Downloaded polonius-the-crab v0.2.1 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.228 (registry `mycrates-mirror`)
+  Downloaded strsim v0.10.0 (registry `mycrates-mirror`)
+  Downloaded bit_field v0.10.3 (registry `mycrates-mirror`)
+  Downloaded hash32 v0.2.1 (registry `mycrates-mirror`)
+  Downloaded hash32 v0.3.1 (registry `mycrates-mirror`)
+  Downloaded polyval v0.5.3 (registry `mycrates-mirror`)
+  Downloaded raw-cpuid v10.7.0 (registry `mycrates-mirror`)
+  Downloaded serde_derive v1.0.228 (registry `mycrates-mirror`)
+  Downloaded spin v0.9.9 (registry `mycrates-mirror`)
+  Downloaded bitvec v1.1.1 (registry `mycrates-mirror`)
+  Downloaded const_format_proc_macros v0.2.34 (registry `mycrates-mirror`)
+  Downloaded lending-iterator-proc_macros v0.1.7 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.106 (registry `mycrates-mirror`)
+  Downloaded byteorder v1.5.0 (registry `mycrates-mirror`)
+  Downloaded darling v0.13.4 (registry `mycrates-mirror`)
+  Downloaded either v1.16.0 (registry `mycrates-mirror`)
+  Downloaded never-say-never v6.6.666 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.228 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.118 (registry `mycrates-mirror`)
+  Downloaded acpi v5.2.0 (registry `mycrates-mirror`)
+  Downloaded aes v0.7.5 (registry `mycrates-mirror`)
+  Downloaded gimli v0.34.0 (registry `mycrates-mirror`)
+  Downloaded gimli v0.28.1 (registry `mycrates-mirror`)
+  Downloaded x86_64 v0.15.5 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.186 (registry `mycrates-mirror`)
+  Downloaded multiboot2-common v0.3.0 (registry `mycrates-mirror`)
+  Downloaded iced-x86 v1.21.0 (registry `mycrates-mirror`)
+  Downloaded tdx-guest v0.5.0 (registry `mycrates-mirror`)
+  Downloaded thiserror-impl v2.0.18 (registry `mycrates-mirror`)
+  Downloaded toml v0.7.8 (registry `mycrates-mirror`)
+  Downloaded typenum v1.20.1 (registry `mycrates-mirror`)
+  Downloaded wyz v0.5.1 (registry `mycrates-mirror`)
+  Downloaded takeable v0.2.2 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.12.0 (registry `mycrates-mirror`)
+  Downloaded uguid v2.2.1 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.24 (registry `mycrates-mirror`)
+  Downloaded universal-hash v0.4.1 (registry `mycrates-mirror`)
+  Downloaded unwinding v0.2.10 (registry `mycrates-mirror`)
+  Downloaded volatile v0.4.6 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.54 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.19.15 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.14.0 (registry `mycrates-mirror`)
+  Downloaded unicode-xid v0.2.6 (registry `mycrates-mirror`)
+  Downloaded tap v1.0.1 (registry `mycrates-mirror`)
+  Downloaded volatile v0.6.1 (registry `mycrates-mirror`)
+  Downloaded winnow v0.5.40 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.54 (registry `mycrates-mirror`)
+  Downloaded time v0.3.53 (registry `mycrates-mirror`)
+  Downloaded x86 v0.52.0 (registry `mycrates-mirror`)
+    Updating `mycrates-mirror` index
+ Downloading crates ...
+  Downloaded getopts v0.2.24 (registry `mycrates-mirror`)
+  Downloaded rustc-literal-escaper v0.0.8 (registry `mycrates-mirror`)
+  Downloaded rustc-demangle v0.1.28 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.185 (registry `mycrates-mirror`)
+   Compiling compiler_builtins v0.1.160 (/root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling zerocopy v0.8.54
+   Compiling libc v0.2.186
+   Compiling thiserror v2.0.18
+   Compiling serde_core v1.0.228
+   Compiling radium v0.7.0
+   Compiling num-traits v0.2.19
+   Compiling x86 v0.52.0
+   Compiling serde v1.0.228
+   Compiling either v1.16.0
+   Compiling equivalent v1.0.2
+   Compiling memoffset v0.9.1
+   Compiling heapless v0.8.0
+   Compiling generic-array v0.14.9
+   Compiling smoltcp v0.11.0 (/root/asterinas/vendor/smoltcp)
+   Compiling owo-colors v4.3.0
+   Compiling ahash v0.8.12
+   Compiling heapless v0.7.17
+   Compiling indexmap v2.14.0
+   Compiling itertools v0.10.5
+   Compiling syn v2.0.118
+   Compiling syn v1.0.109
+   Compiling const_format_proc_macros v0.2.34
+   Compiling getrandom v0.3.4
+   Compiling rand_core v0.9.5
+   Compiling serde_spanned v0.6.9
+   Compiling toml_datetime v0.6.11
+   Compiling toml_edit v0.19.15
+   Compiling ppv-lite86 v0.2.21
+   Compiling darling_core v0.13.4
+   Compiling rand_chacha v0.9.0
+   Compiling rand v0.9.5
+   Compiling zerocopy-derive v0.8.54
+   Compiling thiserror-impl v2.0.18
+   Compiling ptr_meta_derive v0.3.1
+   Compiling int-to-c-enum-derive v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum/derive)
+   Compiling padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+   Compiling ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+   Compiling typeflags v0.1.0 (/root/asterinas/kernel/libs/typeflags)
+   Compiling aster-rights-proc v0.1.0 (/root/asterinas/kernel/libs/aster-rights-proc)
+   Compiling serde_derive v1.0.228
+   Compiling short-vis-path v0.1.0 (/root/asterinas/kernel/libs/short-vis-path)
+   Compiling getset v0.1.7
+   Compiling ostd-macros v0.19.0 (/root/asterinas/ostd/libs/ostd-macros)
+   Compiling atomic-integer-wrapper v0.1.0 (/root/asterinas/kernel/libs/atomic-integer-wrapper)
+   Compiling toml v0.7.8
+   Compiling ext-trait-proc_macros v1.0.1
+   Compiling nougat-proc_macros v0.2.4
+   Compiling lending-iterator-proc_macros v0.1.7
+   Compiling darling_macro v0.13.4
+   Compiling component-macro v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component-macro)
+   Compiling darling v0.13.4
+   Compiling inherit-methods-macro v0.1.0 (registry `mycrates`)
+   Compiling alloc v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking bitflags v2.13.0
+    Checking log v0.4.33
+    Checking uguid v2.2.1
+    Checking bit_field v0.10.3
+    Checking bitflags v1.3.2
+    Checking tap v1.0.1
+    Checking funty v2.0.0
+    Checking ptr_meta v0.3.1
+    Checking volatile v0.4.6
+    Checking smallvec v1.15.2
+    Checking gimli v0.34.0
+    Checking int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+    Checking lock_api v0.4.14
+    Checking linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+    Checking multiboot2-common v0.3.0
+    Checking raw-cpuid v10.7.0
+    Checking gimli v0.28.1
+    Checking wyz v0.5.1
+    Checking volatile v0.6.1
+    Checking ostd-test v0.19.0 (/root/asterinas/ostd/libs/ostd-test)
+    Checking align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+    Checking inventory v0.3.24
+    Checking typeflags-util v0.1.0 (/root/asterinas/kernel/libs/typeflags-util)
+    Checking cfg-if v1.0.4
+    Checking x86_64 v0.15.5
+    Checking uefi-raw v0.12.0
+    Checking uefi-raw v0.14.0
+    Checking acpi v5.2.0
+    Checking component v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component)
+    Checking byteorder v1.5.0
+    Checking spin v0.9.9
+    Checking aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+    Checking stable_deref_trait v1.2.1
+    Checking bitvec v1.1.1
+    Checking typenum v1.20.1
+    Checking intrusive-collections v0.9.7
+    Checking io-util v0.1.0 (/root/asterinas/kernel/libs/io-util)
+    Checking hash32 v0.3.1
+    Checking macro_rules_attribute v0.1.3
+    Checking lazy_static v1.5.0
+    Checking managed v0.8.0
+    Checking ext-trait v1.0.1
+    Checking allocator-api2 v0.2.21
+    Checking nougat v0.2.4
+    Checking iced-x86 v1.21.0
+    Checking extension-traits v1.0.1
+    Checking never-say-never v6.6.666
+    Checking once_cell v1.21.4
+    Checking polonius-the-crab v0.2.1
+    Checking jhash v0.1.0 (/root/asterinas/kernel/libs/jhash)
+    Checking takeable v0.2.2
+    Checking foldhash v0.2.0
+    Checking unwinding v0.2.10
+    Checking lending-iterator v0.1.7
+    Checking konst_macro_rules v0.2.19
+    Checking chrono v0.4.45
+    Checking powerfmt v0.2.0
+    Checking zero v0.1.3
+    Checking hashbrown v0.16.1
+    Checking deranged v0.5.8
+    Checking konst v0.2.20
+    Checking num-conv v0.2.2
+    Checking font8x8 v0.2.7
+    Checking adler2 v2.0.1
+    Checking time-core v0.1.9
+    Checking cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+    Checking miniz_oxide v0.8.9
+    Checking const_format v0.2.36
+    Checking xmas-elf v0.10.0
+    Checking sparse-id-alloc v0.1.0 (/root/asterinas/kernel/libs/sparse-id-alloc)
+    Checking logo-ascii-art v0.1.0 (/root/asterinas/kernel/libs/logo-ascii-art)
+    Checking keyable-arc v0.1.0 (/root/asterinas/kernel/libs/keyable-arc)
+    Checking opaque-debug v0.3.1
+    Checking cpufeatures v0.2.17
+    Checking subtle v2.4.1
+    Checking lru v0.16.4
+    Checking cipher v0.3.0
+    Checking hash32 v0.2.1
+    Checking aead v0.4.3
+    Checking cobs v0.3.0
+    Checking bittle v0.5.7
+    Checking multiboot2 v0.24.1
+    Checking fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util)
+    Checking universal-hash v0.4.1
+    Checking id-alloc v0.1.0 (/root/asterinas/ostd/libs/id-alloc)
+    Checking aes v0.7.5
+    Checking ctr v0.8.0
+    Checking time v0.3.53
+    Checking polyval v0.5.3
+    Checking ghash v0.4.4
+    Checking aes-gcm v0.9.4
+    Checking ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+    Checking postcard v1.1.3
+    Checking hashbrown v0.14.5
+    Checking tdx-guest v0.5.0
+    Checking ostd v0.19.0 (/root/asterinas/ostd)
+    Checking osdk-heap-allocator v0.19.0 (/root/asterinas/osdk/deps/heap-allocator)
+    Checking aster-console v0.1.0 (/root/asterinas/kernel/core/comps/console)
+    Checking aster-cmdline v0.1.0 (/root/asterinas/kernel/core/comps/cmdline)
+    Checking aster-fuse v0.1.0 (/root/asterinas/kernel/libs/aster-fuse)
+    Checking aster-input v0.1.0 (/root/asterinas/kernel/core/comps/input)
+    Checking aster-framebuffer v0.1.0 (/root/asterinas/kernel/core/comps/framebuffer)
+    Checking osdk-frame-allocator v0.19.0 (/root/asterinas/osdk/deps/frame-allocator)
+    Checking xarray v0.1.0 (/root/asterinas/kernel/libs/xarray)
+    Checking ring-buffer v0.1.0 (/root/asterinas/kernel/libs/ring-buffer)
+    Checking osdk-test-kernel v0.19.0 (/root/asterinas/osdk/deps/test-kernel)
+    Checking aster-logger v0.1.0 (/root/asterinas/kernel/core/comps/logger)
+    Checking aster-uart v0.1.0 (/root/asterinas/kernel/comps/uart)
+    Checking aster-util v0.1.0 (/root/asterinas/kernel/libs/aster-util)
+    Checking aster-softirq v0.1.0 (/root/asterinas/kernel/core/comps/softirq)
+    Checking device-id v0.1.0 (/root/asterinas/kernel/libs/device-id)
+    Checking aster-systree v0.1.0 (/root/asterinas/kernel/core/comps/systree)
+    Checking aster-time v0.1.0 (/root/asterinas/kernel/core/comps/time)
+    Checking dma-pool v0.1.0 (/root/asterinas/kernel/libs/dma-pool)
+    Checking aster-device v0.1.0 (/root/asterinas/kernel/core/comps/device)
+    Checking aster-block v0.1.0 (/root/asterinas/kernel/core/comps/block)
+    Checking aster-bigtcp v0.1.0 (/root/asterinas/kernel/libs/aster-bigtcp)
+    Checking aster-pci v0.1.0 (/root/asterinas/kernel/core/comps/pci)
+    Checking aster-mlsdisk v0.1.0 (/root/asterinas/kernel/core/comps/mlsdisk)
+    Checking aster-nvme v0.1.0 (/root/asterinas/kernel/core/comps/nvme)
+    Checking aster-network v0.1.0 (/root/asterinas/kernel/core/comps/network)
+    Checking aster-virtio v0.1.0 (/root/asterinas/kernel/core/comps/virtio)
+    Checking aster-core v0.1.0 (/root/asterinas/kernel/core)
+    Checking aster-drm v0.1.0 (/root/asterinas/kernel/comps/drm)
+    Checking aster-i8042 v0.1.0 (/root/asterinas/kernel/comps/i8042)
+    Checking aster-simpledrm v0.1.0 (/root/asterinas/kernel/comps/simpledrm)
+    Checking asterinas v0.1.0 (/root/asterinas/kernel)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.78s
+   Compiling compiler_builtins v0.1.160 (/root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling zerocopy v0.8.54
+   Compiling thiserror v2.0.18
+   Compiling radium v0.7.0
+   Compiling num-traits v0.2.19
+   Compiling x86 v0.52.0
+   Compiling memoffset v0.9.1
+   Compiling serde_core v1.0.228
+   Compiling generic-array v0.14.9
+   Compiling heapless v0.8.0
+   Compiling serde v1.0.228
+   Compiling smoltcp v0.11.0 (/root/asterinas/vendor/smoltcp)
+   Compiling owo-colors v4.3.0
+   Compiling ahash v0.8.12
+   Compiling heapless v0.7.17
+   Compiling alloc v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking bitflags v2.13.0
+    Checking log v0.4.33
+    Checking uguid v2.2.1
+    Checking bit_field v0.10.3
+    Checking bitflags v1.3.2
+    Checking tap v1.0.1
+    Checking funty v2.0.0
+    Checking volatile v0.4.6
+    Checking ptr_meta v0.3.1
+    Checking int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+    Checking gimli v0.34.0
+    Checking smallvec v1.15.2
+    Checking lock_api v0.4.14
+    Checking ostd-test v0.19.0 (/root/asterinas/ostd/libs/ostd-test)
+    Checking raw-cpuid v10.7.0
+    Checking multiboot2-common v0.3.0
+    Checking volatile v0.6.1
+    Checking linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+    Checking gimli v0.28.1
+    Checking wyz v0.5.1
+    Checking uefi-raw v0.14.0
+    Checking x86_64 v0.15.5
+    Checking uefi-raw v0.12.0
+    Checking acpi v5.2.0
+    Checking align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+    Checking inventory v0.3.24
+    Checking typeflags-util v0.1.0 (/root/asterinas/kernel/libs/typeflags-util)
+    Checking cfg-if v1.0.4
+    Checking byteorder v1.5.0
+    Checking spin v0.9.9
+    Checking stable_deref_trait v1.2.1
+    Checking bitvec v1.1.1
+    Checking component v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component)
+    Checking typenum v1.20.1
+    Checking io-util v0.1.0 (/root/asterinas/kernel/libs/io-util)
+    Checking aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+    Checking intrusive-collections v0.9.7
+    Checking hash32 v0.3.1
+    Checking lazy_static v1.5.0
+    Checking macro_rules_attribute v0.1.3
+    Checking ext-trait v1.0.1
+    Checking allocator-api2 v0.2.21
+    Checking iced-x86 v1.21.0
+    Checking managed v0.8.0
+    Checking nougat v0.2.4
+    Checking extension-traits v1.0.1
+    Checking never-say-never v6.6.666
+    Checking unwinding v0.2.10
+    Checking equivalent v1.0.2
+    Checking jhash v0.1.0 (/root/asterinas/kernel/libs/jhash)
+    Checking once_cell v1.21.4
+    Checking polonius-the-crab v0.2.1
+    Checking foldhash v0.2.0
+    Checking takeable v0.2.2
+    Checking konst_macro_rules v0.2.19
+    Checking rand_core v0.9.5
+    Checking chrono v0.4.45
+    Checking deranged v0.5.8
+    Checking lending-iterator v0.1.7
+    Checking font8x8 v0.2.7
+    Checking hashbrown v0.16.1
+    Checking num-conv v0.2.2
+    Checking konst v0.2.20
+    Checking adler2 v2.0.1
+    Checking zero v0.1.3
+    Checking time-core v0.1.9
+    Checking powerfmt v0.2.0
+    Checking cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+    Checking const_format v0.2.36
+    Checking miniz_oxide v0.8.9
+    Checking multiboot2 v0.24.1
+    Checking xmas-elf v0.10.0
+    Checking logo-ascii-art v0.1.0 (/root/asterinas/kernel/libs/logo-ascii-art)
+    Checking subtle v2.4.1
+    Checking lru v0.16.4
+    Checking keyable-arc v0.1.0 (/root/asterinas/kernel/libs/keyable-arc)
+    Checking opaque-debug v0.3.1
+    Checking cpufeatures v0.2.17
+    Checking id-alloc v0.1.0 (/root/asterinas/ostd/libs/id-alloc)
+    Checking sparse-id-alloc v0.1.0 (/root/asterinas/kernel/libs/sparse-id-alloc)
+    Checking cipher v0.3.0
+    Checking hash32 v0.2.1
+    Checking universal-hash v0.4.1
+    Checking aead v0.4.3
+    Checking cobs v0.3.0
+    Checking bittle v0.5.7
+    Checking time v0.3.53
+    Checking fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util)
+    Checking polyval v0.5.3
+    Checking aes v0.7.5
+    Checking ctr v0.8.0
+    Checking ghash v0.4.4
+    Checking aes-gcm v0.9.4
+    Checking ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+    Checking ppv-lite86 v0.2.21
+    Checking postcard v1.1.3
+    Checking hashbrown v0.14.5
+    Checking rand_chacha v0.9.0
+    Checking rand v0.9.5
+    Checking tdx-guest v0.5.0
+    Checking ostd v0.19.0 (/root/asterinas/ostd)
+    Checking osdk-heap-allocator v0.19.0 (/root/asterinas/osdk/deps/heap-allocator)
+    Checking aster-console v0.1.0 (/root/asterinas/kernel/core/comps/console)
+    Checking aster-fuse v0.1.0 (/root/asterinas/kernel/libs/aster-fuse)
+    Checking aster-cmdline v0.1.0 (/root/asterinas/kernel/core/comps/cmdline)
+    Checking aster-input v0.1.0 (/root/asterinas/kernel/core/comps/input)
+    Checking aster-framebuffer v0.1.0 (/root/asterinas/kernel/core/comps/framebuffer)
+    Checking osdk-frame-allocator v0.19.0 (/root/asterinas/osdk/deps/frame-allocator)
+    Checking ring-buffer v0.1.0 (/root/asterinas/kernel/libs/ring-buffer)
+    Checking xarray v0.1.0 (/root/asterinas/kernel/libs/xarray)
+    Checking osdk-test-kernel v0.19.0 (/root/asterinas/osdk/deps/test-kernel)
+    Checking aster-logger v0.1.0 (/root/asterinas/kernel/core/comps/logger)
+    Checking aster-uart v0.1.0 (/root/asterinas/kernel/comps/uart)
+    Checking aster-util v0.1.0 (/root/asterinas/kernel/libs/aster-util)
+    Checking aster-softirq v0.1.0 (/root/asterinas/kernel/core/comps/softirq)
+    Checking device-id v0.1.0 (/root/asterinas/kernel/libs/device-id)
+    Checking aster-systree v0.1.0 (/root/asterinas/kernel/core/comps/systree)
+    Checking aster-time v0.1.0 (/root/asterinas/kernel/core/comps/time)
+    Checking dma-pool v0.1.0 (/root/asterinas/kernel/libs/dma-pool)
+    Checking aster-device v0.1.0 (/root/asterinas/kernel/core/comps/device)
+    Checking aster-block v0.1.0 (/root/asterinas/kernel/core/comps/block)
+    Checking aster-bigtcp v0.1.0 (/root/asterinas/kernel/libs/aster-bigtcp)
+    Checking aster-mlsdisk v0.1.0 (/root/asterinas/kernel/core/comps/mlsdisk)
+    Checking aster-pci v0.1.0 (/root/asterinas/kernel/core/comps/pci)
+    Checking aster-nvme v0.1.0 (/root/asterinas/kernel/core/comps/nvme)
+    Checking aster-network v0.1.0 (/root/asterinas/kernel/core/comps/network)
+    Checking aster-virtio v0.1.0 (/root/asterinas/kernel/core/comps/virtio)
+    Checking aster-core v0.1.0 (/root/asterinas/kernel/core)
+    Checking aster-drm v0.1.0 (/root/asterinas/kernel/comps/drm)
+    Checking aster-i8042 v0.1.0 (/root/asterinas/kernel/comps/i8042)
+    Checking aster-simpledrm v0.1.0 (/root/asterinas/kernel/comps/simpledrm)
+    Checking asterinas v0.1.0 (/root/asterinas/kernel)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 29.96s
+warning: duplicate package mentioned in toml bit_field v0.10.3. bit_field
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum). int-to-c-enum
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml uefi-raw v0.14.0. uefi-raw
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml ostd v0.19.0 (/root/asterinas/ostd). ostd
+warning: duplicate package mentioned in toml ostd v0.19.0 (/root/asterinas/ostd). ostd
+warning: duplicate package mentioned in toml chrono v0.4.45. chrono
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling syn v1.0.109
+   Compiling autocfg v1.5.1
+   Compiling zerocopy v0.8.54
+   Compiling libc v0.2.186
+    Checking scopeguard v1.2.0
+    Checking bitflags v2.13.0
+   Compiling thiserror v2.0.18
+   Compiling getrandom v0.3.4
+    Checking log v0.4.33
+   Compiling cfg-if v1.0.4
+   Compiling strsim v0.10.0
+   Compiling radium v0.7.0
+   Compiling const_fn v0.4.12
+    Checking bit_field v0.10.3
+    Checking lock_api v0.4.14
+    Checking bitflags v1.3.2
+    Checking uguid v2.2.1
+   Compiling fnv v1.0.7
+   Compiling rustversion v1.0.23
+   Compiling ident_case v1.0.1
+    Checking spin v0.9.9
+    Checking tap v1.0.1
+    Checking raw-cpuid v10.7.0
+    Checking funty v2.0.0
+   Compiling x86 v0.52.0
+    Checking volatile v0.4.6
+    Checking wyz v0.5.1
+    Checking uefi-raw v0.14.0
+    Checking lazy_static v1.5.0
+   Compiling num-traits v0.2.19
+    Checking uefi-raw v0.12.0
+    Checking smallvec v1.15.2
+    Checking iced-x86 v1.21.0
+    Checking gimli v0.34.0
+    Checking bitvec v1.1.1
+    Checking acpi v5.2.0
+    Checking linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+    Checking gimli v0.28.1
+    Checking volatile v0.6.1
+   Compiling serde_core v1.0.228
+    Checking align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+    Checking ostd-test v0.19.0 (/root/asterinas/ostd/libs/ostd-test)
+   Compiling serde v1.0.228
+   Compiling either v1.16.0
+   Compiling hashbrown v0.17.1
+   Compiling itertools v0.10.5
+   Compiling equivalent v1.0.2
+    Checking unwinding v0.2.10
+   Compiling syn v2.0.118
+   Compiling rand_core v0.9.5
+    Checking x86_64 v0.15.5
+   Compiling winnow v0.5.40
+   Compiling json v0.12.4
+    Checking inventory v0.3.24
+   Compiling indexmap v2.14.0
+   Compiling version_check v0.9.5
+    Checking typeflags-util v0.1.0 (/root/asterinas/kernel/libs/typeflags-util)
+   Compiling memoffset v0.9.1
+    Checking byteorder v1.5.0
+    Checking id-alloc v0.1.0 (/root/asterinas/ostd/libs/id-alloc)
+    Checking stable_deref_trait v1.2.1
+   Compiling paste v1.0.15
+   Compiling heapless v0.8.0
+    Checking hash32 v0.3.1
+   Compiling generic-array v0.14.9
+   Compiling macro_rules_attribute-proc_macro v0.1.3
+   Compiling smoltcp v0.11.0 (/root/asterinas/vendor/smoltcp)
+    Checking typenum v1.20.1
+   Compiling ahash v0.8.12
+    Checking intrusive-collections v0.9.7
+    Checking io-util v0.1.0 (/root/asterinas/kernel/libs/io-util)
+    Checking tdx-guest v0.5.0
+   Compiling owo-colors v4.3.0
+    Checking managed v0.8.0
+    Checking allocator-api2 v0.2.21
+    Checking takeable v0.2.2
+    Checking foldhash v0.2.0
+    Checking jhash v0.1.0 (/root/asterinas/kernel/libs/jhash)
+    Checking never-say-never v6.6.666
+    Checking polonius-the-crab v0.2.1
+    Checking once_cell v1.21.4
+    Checking konst_macro_rules v0.2.19
+   Compiling unicode-xid v0.2.6
+    Checking chrono v0.4.45
+   Compiling ppv-lite86 v0.2.21
+    Checking macro_rules_attribute v0.1.3
+    Checking hashbrown v0.16.1
+    Checking powerfmt v0.2.0
+    Checking zero v0.1.3
+   Compiling semver v1.0.28
+   Compiling const_format_proc_macros v0.2.34
+    Checking time-core v0.1.9
+   Compiling rand_chacha v0.9.0
+    Checking konst v0.2.20
+    Checking adler2 v2.0.1
+    Checking num-conv v0.2.2
+    Checking deranged v0.5.8
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling rand v0.9.5
+    Checking font8x8 v0.2.7
+    Checking miniz_oxide v0.8.9
+   Compiling rustc_version v0.4.1
+    Checking xmas-elf v0.10.0
+   Compiling toml_edit v0.19.15
+    Checking subtle v2.4.1
+   Compiling darling_core v0.13.4
+    Checking cpufeatures v0.2.17
+    Checking lru v0.16.4
+    Checking keyable-arc v0.1.0 (/root/asterinas/kernel/libs/keyable-arc)
+    Checking sparse-id-alloc v0.1.0 (/root/asterinas/kernel/libs/sparse-id-alloc)
+    Checking opaque-debug v0.3.1
+    Checking logo-ascii-art v0.1.0 (/root/asterinas/kernel/libs/logo-ascii-art)
+    Checking universal-hash v0.4.1
+    Checking cipher v0.3.0
+    Checking hash32 v0.2.1
+    Checking aead v0.4.3
+    Checking bittle v0.5.7
+    Checking fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util)
+   Compiling heapless v0.7.17
+    Checking polyval v0.5.3
+    Checking time v0.3.53
+    Checking aes v0.7.5
+    Checking ctr v0.8.0
+    Checking ghash v0.4.4
+    Checking const_format v0.2.36
+    Checking aes-gcm v0.9.4
+   Compiling zerocopy-derive v0.8.54
+   Compiling thiserror-impl v2.0.18
+   Compiling ptr_meta_derive v0.3.1
+   Compiling int-to-c-enum-derive v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum/derive)
+   Compiling ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+   Compiling padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+   Compiling ostd-macros v0.19.0 (/root/asterinas/ostd/libs/ostd-macros)
+   Compiling typeflags v0.1.0 (/root/asterinas/kernel/libs/typeflags)
+   Compiling aster-rights-proc v0.1.0 (/root/asterinas/kernel/libs/aster-rights-proc)
+   Compiling serde_derive v1.0.228
+   Compiling short-vis-path v0.1.0 (/root/asterinas/kernel/libs/short-vis-path)
+   Compiling atomic-integer-wrapper v0.1.0 (/root/asterinas/kernel/libs/atomic-integer-wrapper)
+   Compiling getset v0.1.7
+   Compiling ext-trait-proc_macros v1.0.1
+   Compiling toml v0.7.8
+    Checking ptr_meta v0.3.1
+   Compiling nougat-proc_macros v0.2.4
+   Compiling lending-iterator-proc_macros v0.1.7
+    Checking ext-trait v1.0.1
+   Compiling darling_macro v0.13.4
+    Checking extension-traits v1.0.1
+    Checking int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+   Compiling component-macro v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component-macro)
+    Checking aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+    Checking multiboot2-common v0.3.0
+    Checking cobs v0.3.0
+    Checking multiboot2 v0.24.1
+   Compiling darling v0.13.4
+    Checking nougat v0.2.4
+   Compiling inherit-methods-macro v0.1.0 (registry `mycrates`)
+    Checking lending-iterator v0.1.7
+    Checking cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+    Checking component v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component)
+    Checking postcard v1.1.3
+    Checking ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+    Checking hashbrown v0.14.5
+    Checking ostd v0.19.0 (/root/asterinas/ostd)
+    Checking osdk-heap-allocator v0.19.0 (/root/asterinas/osdk/deps/heap-allocator)
+    Checking aster-console v0.1.0 (/root/asterinas/kernel/core/comps/console)
+    Checking aster-input v0.1.0 (/root/asterinas/kernel/core/comps/input)
+    Checking aster-cmdline v0.1.0 (/root/asterinas/kernel/core/comps/cmdline)
+    Checking aster-fuse v0.1.0 (/root/asterinas/kernel/libs/aster-fuse)
+    Checking xarray v0.1.0 (/root/asterinas/kernel/libs/xarray)
+    Checking ring-buffer v0.1.0 (/root/asterinas/kernel/libs/ring-buffer)
+    Checking aster-framebuffer v0.1.0 (/root/asterinas/kernel/core/comps/framebuffer)
+    Checking osdk-frame-allocator v0.19.0 (/root/asterinas/osdk/deps/frame-allocator)
+    Checking osdk-test-kernel v0.19.0 (/root/asterinas/osdk/deps/test-kernel)
+    Checking aster-logger v0.1.0 (/root/asterinas/kernel/core/comps/logger)
+    Checking aster-uart v0.1.0 (/root/asterinas/kernel/comps/uart)
+    Checking aster-util v0.1.0 (/root/asterinas/kernel/libs/aster-util)
+    Checking aster-softirq v0.1.0 (/root/asterinas/kernel/core/comps/softirq)
+    Checking device-id v0.1.0 (/root/asterinas/kernel/libs/device-id)
+    Checking aster-systree v0.1.0 (/root/asterinas/kernel/core/comps/systree)
+    Checking aster-time v0.1.0 (/root/asterinas/kernel/core/comps/time)
+    Checking dma-pool v0.1.0 (/root/asterinas/kernel/libs/dma-pool)
+    Checking aster-device v0.1.0 (/root/asterinas/kernel/core/comps/device)
+    Checking aster-block v0.1.0 (/root/asterinas/kernel/core/comps/block)
+    Checking aster-bigtcp v0.1.0 (/root/asterinas/kernel/libs/aster-bigtcp)
+    Checking aster-mlsdisk v0.1.0 (/root/asterinas/kernel/core/comps/mlsdisk)
+    Checking aster-pci v0.1.0 (/root/asterinas/kernel/core/comps/pci)
+    Checking aster-nvme v0.1.0 (/root/asterinas/kernel/core/comps/nvme)
+    Checking aster-network v0.1.0 (/root/asterinas/kernel/core/comps/network)
+    Checking aster-virtio v0.1.0 (/root/asterinas/kernel/core/comps/virtio)
+    Checking aster-core v0.1.0 (/root/asterinas/kernel/core)
+    Checking aster-drm v0.1.0 (/root/asterinas/kernel/comps/drm)
+    Checking aster-i8042 v0.1.0 (/root/asterinas/kernel/comps/i8042)
+    Checking aster-simpledrm v0.1.0 (/root/asterinas/kernel/comps/simpledrm)
+    Checking asterinas v0.1.0 (/root/asterinas/kernel)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 28.57s
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/linux_boot_params-fe8a6f7e69574e8d.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/align_ext-1f3ccdd75851129c.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/ostd_test-bcbd93cc52995682.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/typeflags_util-ec33038e866bf6f9.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/id_alloc-68cfceae28ecc7d6.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/io_util-c28a0aaa1b14f275.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/jhash-456812f561e338ad.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/sparse_id_alloc-5dfb0411a2962d22.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/keyable_arc-eb5a7f2da3951c4d.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/logo_ascii_art-a561b6110f35a6af.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/fdt_util-4771c901a03fad54.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/int_to_c_enum_derive-e2fa91ab7cffd4c9.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/typeflags-3883df9de37e40f5.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/ostd_macros-094a9409a4ba989e.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/padding_struct-1ffed322e26b4689.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/aster_rights_proc-cfb27781b0e08d7e.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/ostd_pod_macros-7a97d519fba9421d.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/short_vis_path-5741b10ad8a31ca3.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/atomic_integer_wrapper-cb327d971e800e71.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/int_to_c_enum-0dd9dba781821551.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/component_macro-af37ca3305aa7d7a.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_rights-12dc1493243140fc.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/cpio_decoder-2a29ccdaac4e0f6c.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/component-7596599dc6602f86.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/ostd_pod-650cb24db26706d5.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/ostd-a02a810935ae5299.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/osdk_heap_allocator-ad582ba8900469ba.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_console-76c49f0756ee41e1.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/ring_buffer-01a34f734318ba48.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_cmdline-910b62a3a518668c.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_fuse-9101075ba2995c7f.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_input-a88bd7fb79537ce1.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/osdk_test_kernel-b126ac6ef7a56431.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/xarray-2adea76b98f31cb3.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/osdk_frame_allocator-76303fe9b9a1bd18.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_framebuffer-5f6ce170fa78d544.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_logger-74924a25d3d59d1d.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_uart-78b111718e590213.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_util-fbacec90326d5b1d.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_softirq-345d28aa2168771f.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_systree-dc7b2615bcc33d97.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/device_id-c2baa08a0deb52ee.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_time-19e24345a902f893.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/dma_pool-13653e4c63081b9d.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_device-c2cc27a2dc664c0f.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_bigtcp-b57deb7f28c8b94c.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_block-39a635a576c8822e.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_mlsdisk-287ef3313ab7dee1.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_pci-e0c6a4b9bfda7b57.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_nvme-65f53fb83a69ea0f.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_network-179fdd2c417f0c5b.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_virtio-06b721fd5ecf6f9b.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_core-78df79f3b9629263.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_drm-25586bab151306f3.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_i8042-fb30c2d0a101a174.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/aster_simpledrm-cd9fa9745fcfc27e.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/asterinas-37b012fea7b82bb7.d"
+All deps seem to have been used.
+Checking non-default workspace members
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling zerocopy v0.8.54
+   Compiling syn v1.0.109
+    Checking cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling paste v1.0.15
+   Compiling getrandom v0.3.4
+   Compiling macro_rules_attribute-proc_macro v0.1.3
+   Compiling serde_core v1.0.228
+   Compiling radium v0.7.0
+   Compiling prettyplease v0.2.37
+   Compiling crc32fast v1.5.0
+    Checking tap v1.0.1
+   Compiling either v1.16.0
+    Checking bitflags v2.13.0
+   Compiling serde v1.0.228
+    Checking wyz v0.5.1
+    Checking never-say-never v6.6.666
+   Compiling itertools v0.10.5
+    Checking zero v0.1.3
+    Checking funty v2.0.0
+    Checking typeflags-util v0.1.0 (/root/asterinas/kernel/libs/typeflags-util)
+    Checking adler2 v2.0.1
+    Checking polonius-the-crab v0.2.1
+    Checking xmas-elf v0.10.0
+    Checking align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+    Checking keyable-arc v0.1.0 (/root/asterinas/kernel/libs/keyable-arc)
+    Checking jhash v0.1.0 (/root/asterinas/kernel/libs/jhash)
+    Checking linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+    Checking miniz_oxide v0.8.9
+    Checking bitvec v1.1.1
+    Checking ostd-test v0.19.0 (/root/asterinas/ostd/libs/ostd-test)
+    Checking logo-ascii-art v0.1.0 (/root/asterinas/kernel/libs/logo-ascii-art)
+    Checking syn v2.0.118
+    Checking macro_rules_attribute v0.1.3
+    Checking rand_core v0.9.5
+    Checking id-alloc v0.1.0 (/root/asterinas/ostd/libs/id-alloc)
+    Checking aster-rights-proc v0.1.0 (/root/asterinas/kernel/libs/aster-rights-proc)
+    Checking typeflags v0.1.0 (/root/asterinas/kernel/libs/typeflags)
+    Checking atomic-integer-wrapper v0.1.0 (/root/asterinas/kernel/libs/atomic-integer-wrapper)
+    Checking int-to-c-enum-derive v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum/derive)
+    Checking padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+    Checking short-vis-path v0.1.0 (/root/asterinas/kernel/libs/short-vis-path)
+    Checking ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+   Compiling ext-trait-proc_macros v1.0.1
+   Compiling nougat-proc_macros v0.2.4
+   Compiling lending-iterator-proc_macros v0.1.7
+   Compiling zerocopy-derive v0.8.54
+   Compiling serde_derive v1.0.228
+    Checking ext-trait v1.0.1
+    Checking extension-traits v1.0.1
+    Checking nougat v0.2.4
+    Checking lending-iterator v0.1.7
+    Checking int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+    Checking cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+    Checking aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+    Checking ppv-lite86 v0.2.21
+    Checking ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+    Checking linux-bzimage-builder v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/builder)
+    Checking rand_chacha v0.9.0
+    Checking rand v0.9.5
+    Checking ostd-macros v0.19.0 (/root/asterinas/ostd/libs/ostd-macros)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.22s
+warning: duplicate package mentioned in toml bit_field v0.10.3. bit_field
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum). int-to-c-enum
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml uefi-raw v0.14.0. uefi-raw
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml ostd v0.19.0 (/root/asterinas/ostd). ostd
+warning: duplicate package mentioned in toml ostd v0.19.0 (/root/asterinas/ostd). ostd
+warning: duplicate package mentioned in toml chrono v0.4.45. chrono
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling syn v1.0.109
+    Checking cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling getrandom v0.3.4
+   Compiling zerocopy v0.8.54
+   Compiling paste v1.0.15
+   Compiling serde_core v1.0.228
+   Compiling macro_rules_attribute-proc_macro v0.1.3
+   Compiling radium v0.7.0
+   Compiling crc32fast v1.5.0
+   Compiling serde v1.0.228
+    Checking tap v1.0.1
+   Compiling either v1.16.0
+    Checking wyz v0.5.1
+    Checking funty v2.0.0
+   Compiling itertools v0.10.5
+    Checking adler2 v2.0.1
+    Checking never-say-never v6.6.666
+    Checking polonius-the-crab v0.2.1
+    Checking bitflags v2.13.0
+    Checking zero v0.1.3
+    Checking miniz_oxide v0.8.9
+    Checking align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+    Checking typeflags-util v0.1.0 (/root/asterinas/kernel/libs/typeflags-util)
+    Checking keyable-arc v0.1.0 (/root/asterinas/kernel/libs/keyable-arc)
+    Checking bitvec v1.1.1
+    Checking linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+    Checking logo-ascii-art v0.1.0 (/root/asterinas/kernel/libs/logo-ascii-art)
+    Checking xmas-elf v0.10.0
+    Checking jhash v0.1.0 (/root/asterinas/kernel/libs/jhash)
+    Checking ostd-test v0.19.0 (/root/asterinas/ostd/libs/ostd-test)
+    Checking macro_rules_attribute v0.1.3
+    Checking syn v2.0.118
+    Checking rand_core v0.9.5
+    Checking id-alloc v0.1.0 (/root/asterinas/ostd/libs/id-alloc)
+    Checking padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+    Checking aster-rights-proc v0.1.0 (/root/asterinas/kernel/libs/aster-rights-proc)
+    Checking atomic-integer-wrapper v0.1.0 (/root/asterinas/kernel/libs/atomic-integer-wrapper)
+    Checking ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+    Checking int-to-c-enum-derive v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum/derive)
+    Checking short-vis-path v0.1.0 (/root/asterinas/kernel/libs/short-vis-path)
+    Checking typeflags v0.1.0 (/root/asterinas/kernel/libs/typeflags)
+    Checking ppv-lite86 v0.2.21
+   Compiling ext-trait-proc_macros v1.0.1
+   Compiling nougat-proc_macros v0.2.4
+   Compiling lending-iterator-proc_macros v0.1.7
+    Checking rand_chacha v0.9.0
+   Compiling zerocopy-derive v0.8.54
+   Compiling serde_derive v1.0.228
+    Checking rand v0.9.5
+    Checking ostd-macros v0.19.0 (/root/asterinas/ostd/libs/ostd-macros)
+    Checking ext-trait v1.0.1
+    Checking extension-traits v1.0.1
+    Checking nougat v0.2.4
+    Checking lending-iterator v0.1.7
+    Checking int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+    Checking aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+    Checking cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+    Checking ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+    Checking linux-bzimage-builder v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/builder)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.74s
+info: Loading depinfo from "/root/asterinas/target/debug/deps/align_ext-436bcd80362a70fe.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/typeflags_util-dc54ce95209eda16.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/keyable_arc-2d9b4ec7b2bacda7.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/linux_boot_params-7760fcabea453048.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/logo_ascii_art-124300f114e30ab8.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/jhash-c5a57fcbd3db0c46.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/ostd_test-5d6899afe97fad5f.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/id_alloc-32a455962d143e0d.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/padding_struct-9b96abf94def18de.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/int_to_c_enum_derive-7e72ac2819295bc4.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/ostd_pod_macros-2254a358a8bb9fa3.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/typeflags-2524eb6a8c3cb3f8.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/aster_rights_proc-0b5ef432f414be89.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/atomic_integer_wrapper-c2e47461945779e4.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/short_vis_path-a23955117231ca42.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/int_to_c_enum_derive-f0bb3aa5fef48e0e.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/ostd_pod_macros-395da9d4e19dc8cd.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/padding_struct-8a5b5459673f6569.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/typeflags-344b95c258a56937.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/ostd_macros-03c4d84e74fdf32c.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/int_to_c_enum-1bcda7b5dbae3c8f.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/aster_rights-07cdd632824370ee.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/cpio_decoder-9aa59487bcd2fad0.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/ostd_pod-e93dc8fa78fe9a85.d"
+info: Loading depinfo from "/root/asterinas/target/debug/deps/linux_bzimage_builder-334fdec6cb609131.d"
+All deps seem to have been used.
+Checking ostd/libs/linux-bzimage/setup
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling rustversion v1.0.23
+   Compiling const_fn v0.4.12
+   Compiling x86 v0.52.0
+   Compiling linux-bzimage-setup v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/setup)
+    Checking spin v0.9.9
+    Checking ucs2 v0.3.3
+    Checking qemu-exit v3.0.2
+    Checking lazy_static v1.5.0
+    Checking iced-x86 v1.21.0
+   Compiling syn v2.0.118
+    Checking x86_64 v0.15.5
+    Checking uart_16550 v0.3.2
+    Checking tdx-guest v0.5.0
+   Compiling ptr_meta_derive v0.3.1
+   Compiling uefi-macros v0.19.0
+    Checking ptr_meta v0.3.1
+    Checking uefi v0.37.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.27s
+   Compiling x86 v0.52.0
+   Compiling linux-bzimage-setup v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/setup)
+    Checking spin v0.9.9
+    Checking qemu-exit v3.0.2
+    Checking ucs2 v0.3.3
+    Checking x86_64 v0.15.5
+    Checking ptr_meta v0.3.1
+    Checking lazy_static v1.5.0
+    Checking uefi v0.37.0
+    Checking iced-x86 v1.21.0
+    Checking uart_16550 v0.3.2
+    Checking tdx-guest v0.5.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.55s
+warning: duplicate package mentioned in toml bit_field v0.10.3. bit_field
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum). int-to-c-enum
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml unwinding v0.2.10. unwinding
+warning: duplicate package mentioned in toml uefi-raw v0.14.0. uefi-raw
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml fdt v0.1.5. fdt
+warning: duplicate package mentioned in toml ostd v0.19.0 (/root/asterinas/ostd). ostd
+warning: duplicate package mentioned in toml ostd v0.19.0 (/root/asterinas/ostd). ostd
+warning: duplicate package mentioned in toml chrono v0.4.45. chrono
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+warning: duplicate package mentioned in toml fdt-util v0.1.0 (/root/asterinas/kernel/libs/fdt-util). fdt-util
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling rustversion v1.0.23
+   Compiling const_fn v0.4.12
+   Compiling x86 v0.52.0
+    Checking spin v0.9.9
+   Compiling linux-bzimage-setup v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/setup)
+    Checking qemu-exit v3.0.2
+    Checking ucs2 v0.3.3
+    Checking linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+    Checking lazy_static v1.5.0
+    Checking iced-x86 v1.21.0
+   Compiling syn v2.0.118
+    Checking x86_64 v0.15.5
+    Checking uart_16550 v0.3.2
+    Checking tdx-guest v0.5.0
+   Compiling ptr_meta_derive v0.3.1
+   Compiling uefi-macros v0.19.0
+    Checking ptr_meta v0.3.1
+    Checking uefi v0.37.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+info: Loading depinfo from "/root/asterinas/target/debug/build/linux-bzimage-setup-8722606aad800e95/build_script_build-8722606aad800e95.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/linux_boot_params-fe8a6f7e69574e8d.d"
+info: Loading depinfo from "/root/asterinas/target/x86_64-unknown-none/debug/deps/linux_bzimage_setup-711cd2ce2401c1ef.d"
+All deps seem to have been used.

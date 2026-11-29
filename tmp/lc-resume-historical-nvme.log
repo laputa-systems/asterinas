@@ -1,0 +1,4 @@
+2e98faee9f9f349318487ed2ce3406e9731033febc1016d22082994dba54752a  test/initramfs/build/nvme0n1.img
+dumpe2fs 1.47.4 (6-Mar-2025)
+dumpe2fs: Bad magic number in super-block while trying to open test/initramfs/build/nvme0n1.img
+Couldn't find valid filesystem superblock.

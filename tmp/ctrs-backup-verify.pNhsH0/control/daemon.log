@@ -1,0 +1,6 @@
+2026-11-28T20:45:45.867Z INFO  engine ready version=0.0.0 ms=0 socket=unix://engine.sock
+2026-11-28T20:45:45.868Z INFO  image mirror for builds port=59541
+2026-11-28T20:45:47.296Z ERROR VM did not boot error=failed to fill whole buffer
+2026-11-28T20:45:47.296Z ERROR request failed method=POST path=/ctrs/wake query= status=500
+2026-11-28T20:45:47.321Z INFO  engine shutting down signal=15
+2026-11-28T20:45:47.322Z INFO  VM stopping for shutdown

@@ -1,0 +1,17 @@
+these 3 derivations will be built:
+  /nix/store/1j27iy5db7x6cmjsm7l8rnfarq432qdb-resolv-conf-x86_64-unknown-linux-gnu.drv
+  /nix/store/6v6cvjdvh3mkhzc770803dijhrxwp1p3-runtime-deps.drv
+  /nix/store/8qfzcfjk7xd3xbyjmyn1hyvb26bdwzww-initramfs.drv
+building '/nix/store/1j27iy5db7x6cmjsm7l8rnfarq432qdb-resolv-conf-x86_64-unknown-linux-gnu.drv'...
+resolv.conf is generated from the host's /etc/resolv.conf
+building '/nix/store/6v6cvjdvh3mkhzc770803dijhrxwp1p3-runtime-deps.drv'...
+structuredAttrs is enabled
+building '/nix/store/8qfzcfjk7xd3xbyjmyn1hyvb26bdwzww-initramfs.drv'...
+/nix/store/r2l7c96b481yj7ky9fszgwy4q5k1igbd-initramfs
+this derivation will be built:
+  /nix/store/l7n1dlckyw1a7sz2x3h34v5gipdk4rjz-initramfs-image.drv
+building '/nix/store/l7n1dlckyw1a7sz2x3h34v5gipdk4rjz-initramfs-image.drv'...
+/nix/var/nix/builds/nix-124-125416610/tmp.4iz7ntGbGc /nix/var/nix/builds/nix-124-125416610
+72653 blocks
+/nix/var/nix/builds/nix-124-125416610
+/nix/store/n8cs0jaki874vkppgfn67qgcdg54975k-initramfs-image

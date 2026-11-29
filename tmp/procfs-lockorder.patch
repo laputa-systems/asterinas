@@ -1,0 +1,49 @@
+diff --git a/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs b/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs
+index e080f09c458..6f28c1bf5df 100644
+--- a/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs
++++ b/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs
+@@ -266,23 +266,27 @@ impl ProcDirOps for TaskDirOps {
+         let viewer = current!();
+         let viewer_pid_ns = viewer.active_pid_ns();
+ 
+-        for task in process.tasks().lock().as_slice() {
+-            let thread = task.as_thread().unwrap();
+-            if thread.as_posix_thread().unwrap().tid_in(viewer_pid_ns) != Some(tid)
+-                || !viewer_pid_ns
+-                    .lookup_thread(tid)
+-                    .is_some_and(|target| Arc::ptr_eq(&target, thread))
+-            {
+-                continue;
+-            }
+-            return Ok(TidDirOps::new_inode(
+-                process.clone(),
+-                thread.clone(),
+-                this_dir.this_weak().clone(),
+-            ));
+-        }
+-
+-        Err(errno!(ENOENT, "the thread does not exist"))
++        // The PID namespace lock precedes the task-set lock, so look the thread up
++        // in the namespace only after releasing the task set.
++        let candidate = process
++            .tasks()
++            .lock()
++            .as_slice()
++            .iter()
++            .map(|task| task.as_thread().unwrap().clone())
++            .find(|thread| thread.as_posix_thread().unwrap().tid_in(viewer_pid_ns) == Some(tid));
++        let Some(thread) = candidate.filter(|thread| {
++            viewer_pid_ns
++                .lookup_thread(tid)
++                .is_some_and(|target| Arc::ptr_eq(&target, thread))
++        }) else {
++            return Err(errno!(ENOENT, "the thread does not exist"));
++        };
++        Ok(TidDirOps::new_inode(
++            process.clone(),
++            thread,
++            this_dir.this_weak().clone(),
++        ))
+     }
+ 
+     fn visit_entries_from_offset<'a, F>(&'a self, offset: usize, visit_fn: F) -> Result<()>

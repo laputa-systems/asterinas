@@ -1,0 +1,3 @@
+run evidence: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261127T174450Z-7c1f593fbbe7
+report: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261127T174450Z-7c1f593fbbe7/report.json
+dispositions: {'HARNESS_ERROR': 1}

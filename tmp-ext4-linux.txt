@@ -1,0 +1,5 @@
+HARNESS_ERROR KeyError: 'adapter-disk.ext4'
+run evidence: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261127T174015Z-4e2d93e0dfe3
+report: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261127T174015Z-4e2d93e0dfe3/report.json
+dispositions: {'NOT_RUN': 1}
+run error: KeyError: 'adapter-disk.ext4'

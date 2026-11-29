@@ -1,0 +1,216 @@
+evaluation warning: 'hostPlatform' has been renamed to/replaced by 'stdenv.hostPlatform'
+these 16 derivations will be built:
+  /nix/store/1j27iy5db7x6cmjsm7l8rnfarq432qdb-resolv-conf-x86_64-unknown-linux-gnu.drv
+  /nix/store/9hmn9j5c14rf4qqybpr12n70lf7076aw-memory-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/ci55j6864d64l4y6yfbqjqnr59kjkml1-security-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/cqxmk1zxvdjhjnajd5d7p4q14nyin0c7-fs-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/dcfnw2j73k5sswbw9dvy02hpixp8cy17-io-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/76fxrlkhsf7cnd3k505c58rv69y6d4wj-valgrind-x86_64-unknown-linux-gnu-3.26.0.drv
+  /nix/store/s964fwzhn43ml3cn2xdym93is0dj8d35-libpthread-stubs-x86_64-unknown-linux-gnu-0.5.drv
+  /nix/store/rljjfxyq4qk3bgg3kb9r2i0sx01gbxsg-libdrm-x86_64-unknown-linux-gnu-2.4.133.drv
+  /nix/store/dkqnpmhihpk561iyd9avd4ddqib6k4n7-device-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/g3z5yclfscif3jgbcq2f5hq4yvkg31jh-time-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/im2lsjlf1hhxfjvlgxiyx7d5hn7fji8x-libnl-x86_64-unknown-linux-gnu-3.12.0.drv
+  /nix/store/nxyg706iir5ifjg8p70wbz1j49a1jfsm-network-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/z58bbmbap7qjkfvw6icpzdi1g0as2qxk-process-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/c4x1ggmc94jw728frdrslk654lngv0pz-regression-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/7nclnz8h44dyydqfzfn30sr18hav31mn-runtime-deps.drv
+  /nix/store/4rc62b83g9x739d28whk00ppnzkxbwkd-initramfs.drv
+these 34 paths will be fetched (89.5 MiB download, 236.8 MiB unpacked):
+  /nix/store/0l591mfab7wpi0npvipcvw2hc563a5pz-attachment.cgi?id=148912
+  /nix/store/2f7apr3l26qfwn5xrx89mfwrxl95s0yh-attachment.cgi?id=186451
+  /nix/store/330z3y6wzylv0qvdgnmmmzar0i01291h-autoconf-2.73
+  /nix/store/4zzgizdxsyq9i3k8c03cvp0jqnnrgnyf-automake-1.18.1
+  /nix/store/h1dp9d3xi3pp7b0mw41h1lsqh6h8xy9j-autoreconf-hook
+  /nix/store/997k453am4bvzxps16aqyrvf1l9175d4-bison-3.8.2
+  /nix/store/mllwp7kan5qcvws21w8ahj16d2644cd7-expat-2.8.2
+  /nix/store/0kz29i1j2d2ys8jdgrb15h6bk1rzhz26-file-5.47
+  /nix/store/mkncgv0p9b7888hh9f8ywk458rx4pars-file-5.47-dev
+  /nix/store/zl4nbkr5a8ykspsilmcpk04x5snybjmc-flex-2.6.4
+  /nix/store/4r1rgkzs6flzqr5bs6wd1gyb5kb1jgs4-gdbm-1.26-lib
+  /nix/store/jkpiffkpcx8qc16af7l8jws87sls6glb-gettext-1.0
+  /nix/store/na3mjrxzh3468lvhmpapp01qf6znmdss-gnum4-1.4.21
+  /nix/store/jbbavmdpw7ibfhdrlsghif4z4i2fd4yg-hello_world-test-x86_64-unknown-linux-gnu-0.1.0
+  /nix/store/si8rpi3rjdr6kc84iy26zas0syga7s8r-intel_tdx-test-x86_64-unknown-linux-gnu-0.1.0
+  /nix/store/qqjmhyd6b09q6kxrb9ha8cqzvm6qd02k-ipc-test-x86_64-unknown-linux-gnu-0.1.0
+  /nix/store/zzh3x1r16i1h7d685hgx5zmfki0phmd4-libdrm-2.4.133.tar.xz
+  /nix/store/vy31v6yp2zqdvzj780maiyxw2n9l5z6n-libpthread-stubs-0.5.tar.xz
+  /nix/store/9d7ydh8cnyd0zfq7darvxk8vpva8hs19-libtool-2.5.4
+  /nix/store/0rfg7xyz91bkcb6z3vw7sk18g279k4n4-libtool-2.5.4-lib
+  /nix/store/0myjhb0xxgs4s3cbjlgfk1183jpm8091-mailcap-2.1.54
+  /nix/store/nj3qcimxbm9xw60yvfkba3924a27hwnh-meson-1.10.2
+  /nix/store/kkd9khh1fdh8n53dk9lj34b5k9q1igw5-mpdecimal-4.0.1
+  /nix/store/yqn10y5adkwk15szkgpwilssx4hw5h5m-ncurses-6.6
+  /nix/store/z8mn35fggw2lc5ckq40z80mfljs3jxvk-ninja-1.13.2
+  /nix/store/3j9zar9bzrrz8jlgiyp1qiv00jkf8afa-pkg-config-0.29.2
+  /nix/store/ncg32w6x22slrrgzyzcnvx886ybzx6id-python3-3.13.14
+  /nix/store/xfprgicjsdxv7z567zf1f45sia4wfn3l-python3.13-docutils-0.22.4
+  /nix/store/fc0v7m3gsnnp0sfv21s0vw4ijlbgzbaz-readline-8.3p3
+  /nix/store/940k9fk1z2fha2dvnlkgrmv879hsc5ws-source
+  /nix/store/bwgnaqsvpahmhij4wmhb5filjz28li3d-sqlite-3.51.2
+  /nix/store/f13knyvik4qbkfps1635g7q0jz7mf51k-use-appropriate-march-mcpu-mfpu-for-ARM-test-apps.patch?id=b7a9250590a16f1bdc8c7b563da428df814d4292
+  /nix/store/i3myikg9r4v3k7in1pm8159w2xq9zd8s-valgrind-3.26.0.tar.bz2
+  /nix/store/l9ywm4gp0gbnmwv8gwfcasb808g099jm-x86_64-unknown-linux-gnu-pkg-config-wrapper-0.29.2
+building '/nix/store/1j27iy5db7x6cmjsm7l8rnfarq432qdb-resolv-conf-x86_64-unknown-linux-gnu.drv'...
+copying path '/nix/store/jbbavmdpw7ibfhdrlsghif4z4i2fd4yg-hello_world-test-x86_64-unknown-linux-gnu-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/qqjmhyd6b09q6kxrb9ha8cqzvm6qd02k-ipc-test-x86_64-unknown-linux-gnu-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/si8rpi3rjdr6kc84iy26zas0syga7s8r-intel_tdx-test-x86_64-unknown-linux-gnu-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/zzh3x1r16i1h7d685hgx5zmfki0phmd4-libdrm-2.4.133.tar.xz' from 'https://cache.nixos.org'...
+copying path '/nix/store/940k9fk1z2fha2dvnlkgrmv879hsc5ws-source' from 'https://cache.nixos.org'...
+copying path '/nix/store/z8mn35fggw2lc5ckq40z80mfljs3jxvk-ninja-1.13.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/0myjhb0xxgs4s3cbjlgfk1183jpm8091-mailcap-2.1.54' from 'https://cache.nixos.org'...
+copying path '/nix/store/4zzgizdxsyq9i3k8c03cvp0jqnnrgnyf-automake-1.18.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/0kz29i1j2d2ys8jdgrb15h6bk1rzhz26-file-5.47' from 'https://cache.nixos.org'...
+copying path '/nix/store/0rfg7xyz91bkcb6z3vw7sk18g279k4n4-libtool-2.5.4-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/kkd9khh1fdh8n53dk9lj34b5k9q1igw5-mpdecimal-4.0.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/4r1rgkzs6flzqr5bs6wd1gyb5kb1jgs4-gdbm-1.26-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/mllwp7kan5qcvws21w8ahj16d2644cd7-expat-2.8.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/jkpiffkpcx8qc16af7l8jws87sls6glb-gettext-1.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/yqn10y5adkwk15szkgpwilssx4hw5h5m-ncurses-6.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/na3mjrxzh3468lvhmpapp01qf6znmdss-gnum4-1.4.21' from 'https://cache.nixos.org'...
+resolv.conf is generated from the host's /etc/resolv.conf
+building '/nix/store/ci55j6864d64l4y6yfbqjqnr59kjkml1-security-test-x86_64-unknown-linux-gnu-0.1.0.drv'...
+copying path '/nix/store/vy31v6yp2zqdvzj780maiyxw2n9l5z6n-libpthread-stubs-0.5.tar.xz' from 'https://cache.nixos.org'...
+copying path '/nix/store/f13knyvik4qbkfps1635g7q0jz7mf51k-use-appropriate-march-mcpu-mfpu-for-ARM-test-apps.patch?id=b7a9250590a16f1bdc8c7b563da428df814d4292' from 'https://cache.nixos.org'...
+copying path '/nix/store/2f7apr3l26qfwn5xrx89mfwrxl95s0yh-attachment.cgi?id=186451' from 'https://cache.nixos.org'...
+copying path '/nix/store/i3myikg9r4v3k7in1pm8159w2xq9zd8s-valgrind-3.26.0.tar.bz2' from 'https://cache.nixos.org'...
+copying path '/nix/store/0l591mfab7wpi0npvipcvw2hc563a5pz-attachment.cgi?id=148912' from 'https://cache.nixos.org'...
+copying path '/nix/store/bwgnaqsvpahmhij4wmhb5filjz28li3d-sqlite-3.51.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/3j9zar9bzrrz8jlgiyp1qiv00jkf8afa-pkg-config-0.29.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/330z3y6wzylv0qvdgnmmmzar0i01291h-autoconf-2.73' from 'https://cache.nixos.org'...
+copying path '/nix/store/997k453am4bvzxps16aqyrvf1l9175d4-bison-3.8.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/mkncgv0p9b7888hh9f8ywk458rx4pars-file-5.47-dev' from 'https://cache.nixos.org'...
+copying path '/nix/store/zl4nbkr5a8ykspsilmcpk04x5snybjmc-flex-2.6.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/fc0v7m3gsnnp0sfv21s0vw4ijlbgzbaz-readline-8.3p3' from 'https://cache.nixos.org'...
+copying path '/nix/store/l9ywm4gp0gbnmwv8gwfcasb808g099jm-x86_64-unknown-linux-gnu-pkg-config-wrapper-0.29.2' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/9d7ydh8cnyd0zfq7darvxk8vpva8hs19-libtool-2.5.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/ncg32w6x22slrrgzyzcnvx886ybzx6id-python3-3.13.14' from 'https://cache.nixos.org'...
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/ambient
+copying path '/nix/store/h1dp9d3xi3pp7b0mw41h1lsqh6h8xy9j-autoreconf-hook' from 'https://cache.nixos.org'...
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/capabilities
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/capset
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/execve
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/execve_child
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/kill
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/reboot
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/setgroups
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/syslog
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/trusted_xattr
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/lsm/module_selection
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/lsm/yama
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/cgroup_ns
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/ipc_ns_sem
+copying path '/nix/store/nj3qcimxbm9xw60yvfkba3924a27hwnh-meson-1.10.2' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/xfprgicjsdxv7z567zf1f45sia4wfn3l-python3.13-docutils-0.22.4' from 'https://cache.nixos.org'...
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/mnt_ns
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/proc_nsfs
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/setns
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/unshare
+CC <= /nix/store/xq4dcf9dk9cdrm3907g2pr7n779dkjbg-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/unshare_privilege
+building '/nix/store/z58bbmbap7qjkfvw6icpzdi1g0as2qxk-process-test-x86_64-unknown-linux-gnu-0.1.0.drv'...
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/auxv
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/dumpability
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/group_session
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/initial_namespaces
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ioprio_permissions
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ioprio_selectors
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/job_control
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/pidfd
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/pidfd_getfd
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/proc_fs_links
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/proc_io_counters
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/proc_meminfo_counters
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/proc_statm
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/proc_status_peak
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/proc_task_children
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/proc_wchan
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/set_tid_address
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/setpgid_exec
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/thread_priority
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/wait4
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/waitid_nohang
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/clone3/clone_exit_signal
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/clone3/clone_files
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/clone3/clone_invalid_exit_signal
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/clone3/clone_no_exit_signal
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/clone3/clone_parent
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/clone3/clone_process
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/cpu_affinity/cpu_affinity
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/cpu_affinity/cpu_affinity_inherit
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/cpu_affinity/permission
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execve
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execve_comm
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execve_comm_child
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execve_err
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execve_memfd
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execve_mt_child
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execve_mt_parent
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/execveat
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/execve/hello
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/exit/exit_code
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/exit/exit_procfs
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/fork_c/fork
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/getcpu/getcpu
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/getpid/getpid
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/personality/personality
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/capbset
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/get_auxv
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/no_new_privs
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/no_new_privs_child
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/pdeathsig
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/secure_bits
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/subreaper
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/prctl/thread_name
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/pthread/pthread_create_fragmented_memory
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/pthread/pthread_signal_test
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/pthread/pthread_test
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/clone_events
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/debuggee
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/debugger
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/fork_exit_wait
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/ptrace
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/read_write_regs
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/regset
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/set_options
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/syscall_registers
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/thread_exec
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/traced_group_exit
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/ptrace/unprivileged_traceme
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/pty/controlling_terminal
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/pty/termios_speeds
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/sched/ioprio_permission
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/sched/sched_attr_getset
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/sched/sched_param_getset
+CC <= /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/sched/sched_param_idle
+sched_policy_batch.c:21:12: error: static declaration of 'sched_setattr' follows non-static declaration
+   21 | static int sched_setattr(pid_t pid, struct sched_attr *attr, unsigned int flags)
+      |            ^~~~~~~~~~~~~
+In file included from /nix/store/5fm0803gjzliv331qam1x2b9708zkcch-glibc-x86_64-unknown-linux-gnu-2.42-67-dev/include/sched.h:43,
+                 from sched_policy_batch.c:7:
+/nix/store/5fm0803gjzliv331qam1x2b9708zkcch-glibc-x86_64-unknown-linux-gnu-2.42-67-dev/include/bits/sched.h:148:5: note: previous declaration of 'sched_setattr' with type 'int(pid_t,  struct sched_attr *, unsigned int)' {aka 'int(int,  struct sched_attr *, unsigned int)'}
+  148 | int sched_setattr (pid_t tid, struct sched_attr *attr, unsigned int flags)
+      |     ^~~~~~~~~~~~~
+sched_policy_batch.c:26:12: error: static declaration of 'sched_getattr' follows non-static declaration
+   26 | static int sched_getattr(pid_t pid, struct sched_attr *attr, unsigned int size,
+      |            ^~~~~~~~~~~~~
+/nix/store/5fm0803gjzliv331qam1x2b9708zkcch-glibc-x86_64-unknown-linux-gnu-2.42-67-dev/include/bits/sched.h:153:5: note: previous declaration of 'sched_getattr' with type 'int(pid_t,  struct sched_attr *, unsigned int,  unsigned int)' {aka 'int(int,  struct sched_attr *, unsigned int,  unsigned int)'}
+  153 | int sched_getattr (pid_t tid, struct sched_attr *attr, unsigned int size,
+      |     ^~~~~~~~~~~~~
+make[1]: *** [../../common/Makefile:57: /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0/process/sched/sched_policy_batch] Error 1
+make: *** [../common/Makefile:72: sched] Error 2
+error: Cannot build '/nix/store/z58bbmbap7qjkfvw6icpzdi1g0as2qxk-process-test-x86_64-unknown-linux-gnu-0.1.0.drv'.
+       Reason: builder failed with exit code 2.
+       Output paths:
+         /nix/store/khwhlwdznrc9zc4bf12hw1yibvk2y0k7-process-test-x86_64-unknown-linux-gnu-0.1.0
+building '/nix/store/9hmn9j5c14rf4qqybpr12n70lf7076aw-memory-test-x86_64-unknown-linux-gnu-0.1.0.drv'...
+building '/nix/store/dcfnw2j73k5sswbw9dvy02hpixp8cy17-io-test-x86_64-unknown-linux-gnu-0.1.0.drv'...
+error: Cannot build '/nix/store/c4x1ggmc94jw728frdrslk654lngv0pz-regression-x86_64-unknown-linux-gnu-0.1.0.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/m9n4g9zrckal1w9llzskijwcrvm3grkw-regression-x86_64-unknown-linux-gnu-0.1.0
+error: Cannot build '/nix/store/4rc62b83g9x739d28whk00ppnzkxbwkd-initramfs.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/dqxvznpdw4i1ky4n36nvmzffyam5v5yz-initramfs
+make[1]: *** [Makefile:114: /root/asterinas/test/initramfs/build/initramfs] Error 100
+make: *** [Makefile:330: initramfs] Error 2

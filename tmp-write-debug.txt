@@ -1,0 +1,49 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: unnecessary qualification
+   --> kernel/libs/aster-ext4/src/write.rs:187:19
+    |
+187 |         let off = crate::reader::inode_offset_from(&device, &geom, inode.number).unwrap();
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W unused-qualifications`
+help: remove the unnecessary path segments
+    |
+187 -         let off = crate::reader::inode_offset_from(&device, &geom, inode.number).unwrap();
+187 +         let off = inode_offset_from(&device, &geom, inode.number).unwrap();
+    |
+
+warning: `aster-ext4` (lib test) generated 2 warnings (run `cargo fix --lib -p aster-ext4 --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-d82d421d4518df48)
+
+running 1 test
+DEBUG inode_offset=139392 raw_size=[0, 16, 0, 0]
+
+thread 'write::tests::rewrites_file_and_readback_matches' (186991934) panicked at kernel/libs/aster-ext4/src/write.rs:190:9:
+assertion `left == right` failed
+  left: 4096
+ right: 16
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test write::tests::rewrites_file_and_readback_matches ... FAILED
+
+failures:
+
+failures:
+    write::tests::rewrites_file_and_readback_matches
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p aster-ext4 --lib`

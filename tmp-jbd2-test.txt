@@ -1,0 +1,103 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+error[E0425]: cannot find type `Vec` in this scope
+  --> kernel/libs/aster-ext4/src/jbd2.rs:85:18
+   |
+85 |     pub actions: Vec<Action>,
+   |                  ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:107:13
+    |
+107 | ) -> Result<Vec<Option<u64>>, JournalError> {
+    |             ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:155:67
+    |
+155 | pub fn revoke_targets(revoke: &[u8], block_size: usize) -> Result<Vec<u64>, JournalError> {
+    |                                                                   ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:193:22
+    |
+193 |     let mut pending: Vec<(u32, u64)> = Vec::new();
+    |                      ^^^ not found in this scope
+
+error[E0425]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:194:22
+    |
+194 |     let mut revoked: Vec<u64> = Vec::new();
+    |                      ^^^ not found in this scope
+
+error[E0425]: cannot find value `BLOCK_SIZE` in the crate root
+   --> kernel/libs/aster-ext4/src/jbd2.rs:261:23
+    |
+261 |     let size = crate::BLOCK_SIZE;
+    |                       ^^^^^^^^^^ not found in the crate root
+
+error[E0277]: the `?` operator can only be used on `Option`s, not `Result`s, in a function that returns `Option`
+  --> kernel/libs/aster-ext4/src/jbd2.rs:95:37
+   |
+93 | fn header(block: &[u8]) -> Option<(u32, u32)> {
+   | --------------------------------------------- this function returns an `Option`
+94 |     Some((
+95 |         read_u32(block, 0).ok_or(())?,
+   |                                     ^ use `.ok()?` if you want to discard the `Result<Infallible, ()>` error information
+
+error[E0277]: the `?` operator can only be used on `Option`s, not `Result`s, in a function that returns `Option`
+  --> kernel/libs/aster-ext4/src/jbd2.rs:96:37
+   |
+93 | fn header(block: &[u8]) -> Option<(u32, u32)> {
+   | --------------------------------------------- this function returns an `Option`
+...
+96 |         read_u32(block, 4).ok_or(())?,
+   |                                     ^ use `.ok()?` if you want to discard the `Result<Infallible, ()>` error information
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:115:23
+    |
+115 |     let mut targets = Vec::new();
+    |                       ^^^ use of undeclared type `Vec`
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:160:23
+    |
+160 |     let mut targets = Vec::new();
+    |                       ^^^ use of undeclared type `Vec`
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:193:40
+    |
+193 |     let mut pending: Vec<(u32, u64)> = Vec::new();
+    |                                        ^^^ use of undeclared type `Vec`
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:194:33
+    |
+194 |     let mut revoked: Vec<u64> = Vec::new();
+    |                                 ^^^ use of undeclared type `Vec`
+
+error[E0433]: cannot find type `Vec` in this scope
+   --> kernel/libs/aster-ext4/src/jbd2.rs:241:23
+    |
+241 |     let mut actions = Vec::new();
+    |                       ^^^ use of undeclared type `Vec`
+
+error[E0614]: type `u32` cannot be dereferenced
+   --> kernel/libs/aster-ext4/src/jbd2.rs:269:26
+    |
+269 |             let start = (*journal_block as usize).checked_mul(size);
+    |                          ^^^^^^^^^^^^^^ can't be dereferenced
+
+error[E0614]: type `u64` cannot be dereferenced
+   --> kernel/libs/aster-ext4/src/jbd2.rs:270:25
+    |
+270 |             let dest = (*fs_block as usize).checked_mul(size);
+    |                         ^^^^^^^^^ can't be dereferenced
+
+Some errors have detailed explanations: E0277, E0425, E0433, E0614.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `aster-ext4` (lib) due to 15 previous errors
+warning: build failed, waiting for other jobs to finish...
+Some errors have detailed explanations: E0277, E0425.
+error: could not compile `aster-ext4` (lib test) due to 3 previous errors

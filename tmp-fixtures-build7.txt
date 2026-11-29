@@ -1,0 +1,1 @@
+fixture manifest written: /Users/josh/repos/laputa-systems/asterinas/test/qualification/fixtures/ext4/manifest.json

@@ -1,0 +1,26 @@
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+error[E0106]: missing lifetime specifier
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:242:49
+    |
+242 |     fn name_parts(name: &XattrName<'_>) -> (u8, &[u8]) {
+    |                         --------------          ^ expected named lifetime parameter
+    |
+    = help: this function's return type contains a borrowed value, but the signature does not say which one of `name`'s 2 lifetimes it is borrowed from
+help: consider introducing a named lifetime parameter
+    |
+242 -     fn name_parts(name: &XattrName<'_>) -> (u8, &[u8]) {
+242 +     fn name_parts<'a>(name: &'a XattrName<'a>) -> (u8, &'a [u8]) {
+    |
+
+warning: unused variable: `geom`
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:215:13
+    |
+215 |         let geom = fs.geometry();
+    |             ^^^^ help: if this is intentional, prefix it with an underscore: `_geom`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0106`.
+warning: `aster-core` (lib) generated 1 warning
+error: could not compile `aster-core` (lib) due to 1 previous error; 1 warning emitted
+[Error]: Command RUSTFLAGS=" --check-cfg cfg(ktest)" "cargo" "check" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "aarch64-unknown-none-softfloat" "-p" "aster-core" "--features" "ext4_rw_experimental" failed with status: ExitStatus(unix_wait_status(25856))

@@ -1,0 +1,57 @@
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+error[E0106]: missing lifetime specifier
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:236:49
+    |
+236 |     fn name_parts(name: &XattrName<'_>) -> (u8, &[u8]) {
+    |                         --------------          ^ expected named lifetime parameter
+    |
+    = help: this function's return type contains a borrowed value, but the signature does not say which one of `name`'s 2 lifetimes it is borrowed from
+help: consider introducing a named lifetime parameter
+    |
+236 -     fn name_parts(name: &XattrName<'_>) -> (u8, &[u8]) {
+236 +     fn name_parts<'a>(name: &'a XattrName<'a>) -> (u8, &'a [u8]) {
+    |
+
+error[E0599]: no method named `get` found for struct `aster_ext4::reader::Inode` in the current scope
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:218:17
+    |
+218 |             raw.get(0x68..0x6C)
+    |                 ^^^ method not found in `aster_ext4::reader::Inode`
+    |
+help: one of the expressions' fields has a method of the same name
+    |
+218 |             raw.block_ptrs.get(0x68..0x6C)
+    |                 +++++++++++
+
+error[E0277]: the type `[u8]` cannot be indexed by `u64`
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:262:49
+    |
+262 |             if let Some(byte) = updated.get_mut(index / 8) {
+    |                                         ------- ^^^^^^^^^ slice indices are of type `usize` or ranges of `usize`
+    |                                         |
+    |                                         required by a bound introduced by this call
+    |
+    = help: the trait `SliceIndex<[u8]>` is not implemented for `u64`
+help: `usize` implements trait `SliceIndex<T>`
+   --> /Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/bstr/traits.rs:197:1
+    |
+197 | unsafe impl SliceIndex<ByteStr> for usize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceIndex<ByteStr>`
+    |
+   ::: /Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/slice/index.rs:179:1
+    |
+179 | const unsafe impl<T> SliceIndex<[T]> for usize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceIndex<[T]>`
+note: required by a bound in `core::slice::<impl [T]>::get_mut`
+   --> /Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/slice/mod.rs:602:12
+    |
+600 |     pub const fn get_mut<I>(&mut self, index: I) -> Option<&mut I::Output>
+    |                  ------- required by a bound in this associated function
+601 |     where
+602 |         I: [const] SliceIndex<Self>,
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `core::slice::<impl [T]>::get_mut`
+
+Some errors have detailed explanations: E0106, E0277, E0599.
+For more information about an error, try `rustc --explain E0106`.
+error: could not compile `aster-core` (lib) due to 3 previous errors
+[Error]: Command RUSTFLAGS=" --check-cfg cfg(ktest)" "cargo" "check" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "aarch64-unknown-none-softfloat" "-p" "aster-core" failed with status: ExitStatus(unix_wait_status(25856))

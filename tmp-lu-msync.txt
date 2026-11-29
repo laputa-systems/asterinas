@@ -1,0 +1,42 @@
+LOCK ERROR qualification probe build exited 100: this derivation will be built:
+  /nix/store/amrdk50rnq2qbxh06qrf9y4imjnqhj9c-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv
+building '/nix/store/amrdk50rnq2qbxh06qrf9y4imjnqhj9c-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv'...
+Running phase: unpackPhase
+unpacking source archive /nix/store/iwc9v71m6zgvvb10aal5bc84baixd4vd-probe
+source root is probe
+Running phase: patchPhase
+Running phase: updateAutotoolsGnuConfigScriptsPhase
+Running phase: buildPhase
+probe.c: In function 'run_errors_msync_case':
+probe.c:1413:18: error: implicit declaration of function 'mmap' [-Wimplicit-function-declaration]
+ 1413 |     void *map1 = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd1, 0);
+      |                  ^~~~
+probe.c:1413:35: error: 'PROT_READ' undeclared (first use in this function)
+ 1413 |     void *map1 = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd1, 0);
+      |                                   ^~~~~~~~~
+probe.c:1413:35: note: each undeclared identifier is reported only once for each function it appears in
+probe.c:1413:47: error: 'PROT_WRITE' undeclared (first use in this function)
+ 1413 |     void *map1 = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd1, 0);
+      |                                               ^~~~~~~~~~
+probe.c:1413:59: error: 'MAP_SHARED' undeclared (first use in this function); did you mean 'MS_SHARED'?
+ 1413 |     void *map1 = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd1, 0);
+      |                                                           ^~~~~~~~~~
+      |                                                           MS_SHARED
+probe.c:1415:28: error: 'MAP_FAILED' undeclared (first use in this function)
+ 1415 |     bool maps_ok = map1 != MAP_FAILED && map2 != MAP_FAILED;
+      |                            ^~~~~~~~~~
+probe.c:1418:33: error: implicit declaration of function 'munmap' [-Wimplicit-function-declaration]
+ 1418 |         if (map1 != MAP_FAILED) munmap(map1, 4096);
+      |                                 ^~~~~~
+probe.c:1429:28: error: implicit declaration of function 'msync'; did you mean 'sync'? [-Wimplicit-function-declaration]
+ 1429 |     long first_msync_fd1 = msync(map1, 4096, MS_SYNC);
+      |                            ^~~~~
+      |                            sync
+probe.c:1429:46: error: 'MS_SYNC' undeclared (first use in this function); did you mean 'O_SYNC'?
+ 1429 |     long first_msync_fd1 = msync(map1, 4096, MS_SYNC);
+      |                                              ^~~~~~~
+      |                                              O_SYNC
+error: Cannot build '/nix/store/amrdk50rnq2qbxh06qrf9y4imjnqhj9c-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/xfkvjsv47wlgmdgw31dyk1gcd1gnnfzr-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1

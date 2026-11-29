@@ -1,0 +1,14 @@
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+error[E0308]: `?` operator has incompatible types
+  --> kernel/core/src/fs/fs_impls/ext4/inode.rs:85:25
+   |
+85 |         Self::read_raw(&self.fs()?, self.number)
+   |                         ^^^^^^^^^^ expected `Ext4`, found `Arc<Ext4>`
+   |
+   = note: `?` operator cannot convert from `alloc::sync::Arc<Ext4>` to `Ext4`
+   = note: expected struct `Ext4`
+              found struct `alloc::sync::Arc<Ext4>`
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `aster-core` (lib) due to 1 previous error
+[Error]: Command RUSTFLAGS=" --check-cfg cfg(ktest)" "cargo" "check" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "aarch64-unknown-none-softfloat" "-p" "aster-core" "--features" "ext4_rw_experimental" failed with status: ExitStatus(unix_wait_status(25856))

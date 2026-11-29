@@ -1,0 +1,139 @@
+controls evidence: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261128T175835Z-d525ce14a830
+report: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261128T175835Z-d525ce14a830/report.json
+DETECTED adapter:baseline-device-chain: final=pass storage=[] teardown=verified-empty
+DETECTED adapter:comparator-text-integer-recomputation: text and integer mismatch claims are contradicted by recomputation
+DETECTED adapter:corrupt-blklogwrites-log: blklogwrites magic mismatch: 0x6a73667773688d
+DETECTED adapter:guest-hang: outcome=hang teardown=verified-empty
+DETECTED adapter:orphaned-vm: outcome=harness-error teardown=fork-tainted-unproven descendants=[] details=['supervised root process forked; recursive teardown is unproven', 'runtime outcome before harness-error escalation: exit']
+DETECTED lc02:accounting-fail-all-pass: contradiction: core.echo-probe FAIL contradicts comparator pass
+DETECTED lc02:accounting-fail-comparator-pass: contradiction: core.echo-probe FAIL contradicts comparator pass
+DETECTED lc02:accounting-harness-error-comparator-pass: contradiction: core.echo-probe HARNESS_ERROR contradicts comparator pass
+DETECTED lc02:accounting-harness-missing-evidence: contradiction: core.echo-probe HARNESS_ERROR lacks candidate runtime evidence
+DETECTED lc02:accounting-missing-outcome: contradiction: core.echo-probe has no terminal outcome; incomplete-accounting: selected count does not equal the disposition sum
+DETECTED lc02:accounting-not-run-all-pass: contradiction: core.echo-probe NOT_RUN contradicts the candidate pass
+DETECTED lc02:accounting-not-run-candidate-pass: contradiction: core.echo-probe NOT_RUN contradicts the candidate pass
+DETECTED lc02:accounting-panic-comparator-pass: contradiction: core.echo-probe PANIC contradicts comparator pass
+DETECTED lc02:accounting-panic-wrong-evidence: contradiction: core.echo-probe PANIC contradicts candidate status pass
+DETECTED lc02:accounting-pass-missing-role: contradiction: core.echo-probe PASS lacks a reference result; contradiction: core.echo-probe PASS lacks a validator result
+DETECTED lc02:accounting-reference-failure-comparator-pass: contradiction: core.echo-probe REFERENCE_FAILURE contradicts comparator pass
+DETECTED lc02:accounting-reference-failure-pass: contradiction: core.echo-probe REFERENCE_FAILURE contradicts reference pass
+DETECTED lc02:accounting-skip-candidate-pass: contradiction: core.echo-probe SKIP_PREREQUISITE contradicts the candidate pass
+DETECTED lc02:accounting-skip-prerequisite-all-pass: contradiction: core.echo-probe SKIP_PREREQUISITE contradicts the candidate pass
+DETECTED lc02:accounting-timeout-comparator-pass: contradiction: core.echo-probe TIMEOUT contradicts comparator pass
+DETECTED lc02:accounting-timeout-missing-evidence: contradiction: core.echo-probe TIMEOUT lacks candidate runtime evidence
+DETECTED lc02:accounting-unsupported-all-pass: contradiction: core.echo-probe UNSUPPORTED contradicts the candidate pass
+DETECTED lc02:accounting-unsupported-candidate-pass: contradiction: core.echo-probe UNSUPPORTED contradicts the candidate pass
+DETECTED lc02:accounting-xfail-all-pass: contradiction: core.echo-probe XFAIL contradicts the candidate pass
+DETECTED lc02:accounting-xfail-candidate-pass: contradiction: core.echo-probe XFAIL contradicts the candidate pass
+DETECTED lc02:assertion-without-value: malformed-output: core.echo-probe/echo/errno carries no observed value
+DETECTED lc02:blklog-impossible-size: blklogwrites record 0 has impossible geometry: sector 0 nr_sectors 4611686018427387904
+DETECTED lc02:blklog-inconsistent-count: blklogwrites record 2 header fields are truncated
+DETECTED lc02:blklog-no-data-writes: blklogwrites log records no data writes
+DETECTED lc02:blklog-read-only-corrupt: blklogwrites log is truncated: 7 bytes
+DETECTED lc02:blklog-read-only-discard: read-only blklogwrites log records unexpected writes or discards
+DETECTED lc02:blklog-read-only-empty: valid empty storage log
+DETECTED lc02:blklog-read-only-flush: valid empty storage log
+DETECTED lc02:blklog-read-only-invalid-flush: blklogwrites record 0 has an invalid flush
+DETECTED lc02:blklog-read-only-missing: blklogwrites log is missing: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261128T175836Z-7e6c3e99d858/work/read-only-missing.log
+DETECTED lc02:blklog-read-only-unsupported-mark: blklogwrites record 0 contains an unsupported mark
+DETECTED lc02:blklog-read-only-write: read-only blklogwrites log records unexpected writes or discards
+DETECTED lc02:blklog-truncated-final-header-fields: blklogwrites record 1 header fields are truncated
+DETECTED lc02:blklog-truncated-final-header-padding: blklogwrites record 1 header sector is truncated
+DETECTED lc02:blklog-truncated-final-payload: blklogwrites record 1 payload is truncated
+DETECTED lc02:blklog-unsupported-flags: blklogwrites record 0 has unsupported flags: 0x100000
+DETECTED lc02:checksum-mismatch: checksum-mismatch: corrupt.bin
+DETECTED lc02:duplicate-case: duplicate-case-record: core.echo-probe has 2 final records
+DETECTED lc02:duplicate-start-record: duplicate-start-record: core.echo-probe has 2 start records
+DETECTED lc02:empty-selection: profile empty: empty selection
+DETECTED lc02:errno-boolean-no-match: true matched=False false matched=False invariant bool matched=False
+DETECTED lc02:errno-hermetic-linux: EAGAIN=11 True EDEADLK=35 True EOPNOTSUPP=95 True host-valued mismatches rejected: True
+DETECTED lc02:errno-unknown-name-no-match: invariant matched=False exact matched=False
+DETECTED lc02:evidence-failure-plus-failed-capture: disposition=HARNESS_ERROR reason=required result evidence: missing-artifact: dedicated serial log | runtime observation before evidence escalation: qemu outcome exit
+DETECTED lc02:evidence-failure-plus-incomplete-teardown: disposition=HARNESS_ERROR reason=incomplete teardown: failed | runtime observation before evidence escalation: qemu outcome exit
+DETECTED lc02:evidence-panic-plus-corrupt-block-log: disposition=HARNESS_ERROR reason=required storage evidence: blklogwrites log ended after 0 of 1 entries | runtime observation before evidence escalation: qemu outcome panic
+DETECTED lc02:evidence-timeout-plus-corrupt-block-log: disposition=HARNESS_ERROR reason=required storage evidence: blklogwrites log ended after 0 of 1 entries | runtime observation before evidence escalation: qemu outcome timeou
+DETECTED lc02:evidence-valid-panic-remains-panic: disposition=PANIC reason=qemu outcome panic
+DETECTED lc02:exec-gate-eof: rc=126 execed=False
+DETECTED lc02:exec-gate-wrong-byte: rc=126 execed=False
+DETECTED lc02:fast-double-fork-setsid-unproven: outcome=harness-error teardown=fork-tainted-unproven grandchild=65360 alive=True observed=[] details=['supervised root process forked; recursive teardown is unproven', 'runtime outcome before harness-error escalation: exit'] cleanup=ok
+DETECTED lc02:final-status-wrong-type: malformed-output: core.echo-probe final status is invalid
+DETECTED lc02:finalization-failure-before-boot: rc=1 published=True partition=True distinct=True cleanup=True artifact=True publication=True
+DETECTED lc02:finalization-failure-between-paired-executions: rc=1 published=True partition=True distinct=True cleanup=True artifact=True publication=True
+DETECTED lc02:finalization-failure-during-capture: rc=1 published=True partition=True distinct=True cleanup=True artifact=True publication=True
+DETECTED lc02:finalization-failure-during-publication: rc=1 published=True partition=True distinct=True cleanup=True artifact=True publication=True
+DETECTED lc02:fork-panic-escalates: outcome=harness-error teardown=fork-tainted-unproven details=['supervised root process forked; recursive teardown is unproven', 'runtime outcome before harness-error escalation: panic']
+DETECTED lc02:full-output-disk: errno=28 No space left on device outcome=harness-error
+DETECTED lc02:future-timestamp: future-timestamp: line 3 case core.echo-probe is emitted in the future
+DETECTED lc02:gtest-all-skipped: all-gtests-skipped
+DETECTED lc02:gtest-zero-matching: zero-matching-gtests
+DETECTED lc02:guest-bracket-panic: outcome=panic
+DETECTED lc02:guest-hang: outcome=hang
+DETECTED lc02:guest-non-resettable-panic: outcome=panic
+DETECTED lc02:guest-panic: outcome=panic
+DETECTED lc02:host-timeout: outcome=timeout
+DETECTED lc02:infinite-emitted-at: malformed-output: line 1: nonstandard JSON constant Infinity
+DETECTED lc02:interrupted-cleanup: injected cleanup interruption outcome=harness-error
+DETECTED lc02:logging-failure: errno=2 No such file or directory outcome=harness-error
+DETECTED lc02:malformed-output: malformed-output: line 4: Expecting property name enclosed in double quotes
+DETECTED lc02:manifest-nonfinite-deadline: NaN rejected; Infinity rejected
+DETECTED lc02:missing-artifact: missing-artifact: missing.bin
+DETECTED lc02:missing-assertion: missing-assertion: core.echo-probe/echo/permission
+DETECTED lc02:missing-final-record: missing-final-record: core.echo-probe
+DETECTED lc02:missing-required-artifact: missing-required-artifact: core.echo-probe/stdout.log
+DETECTED lc02:missing-start-record: missing-start-record: core.echo-probe
+DETECTED lc02:missing-subtest: missing-subtest: core.echo-probe/echo
+DETECTED lc02:non-string-case-id: malformed-output: line 1 case_id is not a string
+DETECTED lc02:nonfinite-emitted-at: malformed-output: line 1: nonstandard JSON constant NaN
+DETECTED lc02:orphaned-child: outcome=harness-error teardown=fork-tainted-unproven observed=[]
+DETECTED lc02:panic-after-output-budget: outcome=panic truncated=True
+DETECTED lc02:persistence-corrupt-log-rejected: corrupt log rejected by model
+DETECTED lc02:persistence-cut-bad-storage: truncated log
+DETECTED lc02:persistence-cut-failed-final: persistence final is 'fail'
+DETECTED lc02:persistence-cut-missing-final: persistence final is None
+DETECTED lc02:persistence-cut-unclean-execution: expected an acknowledged SIGKILL cut, got harness-error/-9
+DETECTED lc02:persistence-cut-unverified-teardown: persistence teardown is unproven: failed
+DETECTED lc02:persistence-cut-valid: authenticated cut accepted
+DETECTED lc02:persistence-cut-wrong-nonce: wrong-nonce
+DETECTED lc02:persistence-cut-wrong-run: persistence result belongs to another run or backend
+DETECTED lc02:persistence-omitted-sync-detected: cuts=[0, 2] omitted=True durable=[LogRecord(index=0, sector=0, nr_sectors=1, flags=0, sector_size=512, payload_offset=1024)]
+DETECTED lc02:persistence-reconstructs-durable-bytes: cut=3, checked overwrite and volatile tail
+DETECTED lc02:persistence-synced-write-durable: cuts=[0, 3] durable=2 writes=2 omitted=False
+DETECTED lc02:probe-cache-container-identity: stale container rebuild=True matching container rebuild=False
+DETECTED lc02:reader-capture-failure-escalates: outcome=harness-error reader_errors=['stdout: ValueError: filedescriptor out of range in select()', 'stderr: ValueError: filedescriptor out of range in select()'] bytes=0
+DETECTED lc02:setup-exception-kills-child: propagated='injected setup failure' survivors=[]
+DETECTED lc02:snapshot-changed-asterinas-kernel: copied input hash drift: asterinas-kernel got 2a970d79e0fcf1307f1a8ed135b6e788af5cdc68e4985cccb516bf26811f015e expected 186287b2d987891f027b4bc8baaf621a3e5a4a73ec78e04b0f65dc309b1ccc03
+DETECTED lc02:snapshot-changed-backend: backend binary hash drift: got 7ff7ccd89351f06dbec7b68797601426d2b928898180bb3bb779b72ad7d7efe7 expected 79d97863c88bb516c095989efc6904548289a1520a72192a54354033f929d738
+DETECTED lc02:snapshot-changed-initramfs.cpio: copied input hash drift: initramfs.cpio got 2a970d79e0fcf1307f1a8ed135b6e788af5cdc68e4985cccb516bf26811f015e expected 186287b2d987891f027b4bc8baaf621a3e5a4a73ec78e04b0f65dc309b1ccc03
+DETECTED lc02:snapshot-changed-inputs.lock.json: copied input hash drift: inputs.lock.json got 2a970d79e0fcf1307f1a8ed135b6e788af5cdc68e4985cccb516bf26811f015e expected 186287b2d987891f027b4bc8baaf621a3e5a4a73ec78e04b0f65dc309b1ccc03
+DETECTED lc02:snapshot-changed-probe: copied input hash drift: probe got 2a970d79e0fcf1307f1a8ed135b6e788af5cdc68e4985cccb516bf26811f015e expected 186287b2d987891f027b4bc8baaf621a3e5a4a73ec78e04b0f65dc309b1ccc03
+DETECTED lc02:snapshot-changed-selection-cases: selection case ids drift between verification and use
+DETECTED lc02:snapshot-changed-selection-manifest: selection manifest hash drift between verification and use
+DETECTED lc02:snapshot-changed-selection-payload: selection payload hash drift between verification and use
+DETECTED lc02:snapshot-rejects-substituted-backend: backend identity changed between verification and use: backend binary hash drift: got e50a24966ab6b0c810d4beaad663d576decca4b087a0b14e11b78af9f66c5c85 expected 7ff7ccd89351f06dbec7b68797601426d2b928898180bb3bb779b72ad7d7efe7
+DETECTED lc02:snapshot-rejects-substituted-policy: input policy changed during verification
+DETECTED lc02:snapshot-rejects-substituted-selection: selection manifest hash drift between verification and use
+DETECTED lc02:source-hash-vendored-and-cargo-sensitivity: base=8baf941bb359 vendor=8508fde86283 cargo=38b55ba8ec83
+DETECTED lc02:stale-log: stale-log: core.echo-probe final record is older than 300 seconds
+DETECTED lc02:supervisor-nonfinite-timeouts: rejections=[True, True, True, True]
+DETECTED lc02:timeout-cleanup-failure-escalates: outcome=harness-error details=['runtime outcome before harness-error escalation: timeout']
+DETECTED lc02:truncated-output: truncated-output: line 4: Expecting property name enclosed in double quotes
+DETECTED lc02:unhashable-case-id: malformed-output: line 1 case_id is not a string
+DETECTED lc02:unknown-case: unknown-case: line 4 names 'core.unknown'
+DETECTED lc02:verbose-output-not-silence: outcome=exit bytes=6800
+DETECTED lc02:wrong-bytes: expected 6 bytes, actual 8 bytes
+DETECTED lc02:wrong-comparator-result: claimed match is contradicted by recomputation
+DETECTED lc02:wrong-errno: expected errno 0, actual 1
+DETECTED lc02:wrong-manifest-hash: wrong-manifest-hash: line 1 case core.echo-probe
+DETECTED lc02:wrong-payload-hash: wrong-payload-hash: line 1 case core.echo-probe
+DETECTED lc02:wrong-permission-decision: expected permission 'allow', actual 'deny'
+DETECTED lc02:wrong-run-id: wrong-run-id: line 1 has run id 'wrong-run'
+DETECTED live-device:failed-mount: final=fail serial='qual-lc06-adapter' marker='' outcome=exit
+DETECTED live-device:missing-device: final=fail serial='' marker='' outcome=exit
+DETECTED live-device:missing-identity: final=fail serial='' marker='' outcome=exit
+DETECTED live-device:missing-privileges: final=fail serial='qual-lc06-adapter' marker='' outcome=exit
+DETECTED live-device:missing-reference-configuration: reference configuration CONFIG_EXT2_FS: got None expected 'y'
+DETECTED live-device:wrong-cache: final=fail serial='qual-lc06-adapter' marker='bGMwNi1hZGFwdGVyCg==' outcome=exit
+DETECTED live-device:wrong-disk: final=fail serial='qual-lc06-wrong' marker='' outcome=exit
+DETECTED live-device:wrong-filesystem: final=fail serial='qual-lc06-adapter' marker='' outcome=exit
+PENDING persistence:omitted-sync-crash-cut: blocked by LC-11
+CONTROLS RESULT: 135/135 controls detected

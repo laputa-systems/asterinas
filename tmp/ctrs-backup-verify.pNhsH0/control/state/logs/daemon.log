@@ -1,0 +1,6 @@
+{"time":"2026-11-28T20:45:45.867Z","level":"info","part":"daemon","msg":"engine ready","fields":{"version":"0.0.0","ms":"0","socket":"unix://engine.sock"}}
+{"time":"2026-11-28T20:45:45.868Z","level":"info","part":"daemon","msg":"image mirror for builds","fields":{"port":"59541"}}
+{"time":"2026-11-28T20:45:47.296Z","level":"error","part":"daemon","msg":"VM did not boot","fields":{"error":"failed to fill whole buffer"}}
+{"time":"2026-11-28T20:45:47.296Z","level":"error","part":"daemon","msg":"request failed","fields":{"method":"POST","path":"/ctrs/wake","query":"","status":"500"}}
+{"time":"2026-11-28T20:45:47.321Z","level":"info","part":"daemon","msg":"engine shutting down","fields":{"signal":"15"}}
+{"time":"2026-11-28T20:45:47.322Z","level":"info","part":"daemon","msg":"VM stopping for shutdown"}

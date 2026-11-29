@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/run.py", line 149, in <module>
+    raise SystemExit(main(sys.argv[1:]))
+                     ~~~~^^^^^^^^^^^^^^
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/run.py", line 130, in main
+    manifest = build(repo)
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/fixtures/ext4.py", line 110, in build
+    _docker(repo, "".join(scripts), "ext4 fixture build")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/fixtures/ext4.py", line 68, in _docker
+    raise RuntimeError(f"{description} failed: {completed.stderr.strip()}")
+RuntimeError: ext4 fixture build failed: this path will be fetched (488.0 KiB download, 2.0 MiB unpacked):
+  /nix/store/5n1nfsfsa610zwy06bnf0dkhxc6kakl8-e2fsprogs-1.47.4-bin
+copying path '/nix/store/5n1nfsfsa610zwy06bnf0dkhxc6kakl8-e2fsprogs-1.47.4-bin' from 'https://cache.nixos.org'...
+truncate: cannot open '/Users/josh/repos/laputa-systems/asterinas/target/qualification/inputs/ext4/basic.ext4.tmp' for writing: No such file or directory

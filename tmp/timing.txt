@@ -1,0 +1,22 @@
++ uname -m
+aarch64
++ ls /dev/kvm
++ for t in "make test" "make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh"
+ls: cannot access '/dev/kvm': No such file or directory
+++ date +%s
++ s=1795646493
++ make test
+++ echo make test
+++ cut '-d ' -f2
+++ date +%s
+make test rc=0 secs=19
++ echo 'make test rc=0 secs=19'
++ for t in "make test" "make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh"
+++ date +%s
++ s=1795646512
++ make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh
+++ echo make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh
+++ cut '-d ' -f2
+++ date +%s
++ echo 'make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh rc=0 secs=54'
+make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh rc=0 secs=54

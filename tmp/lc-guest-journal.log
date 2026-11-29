@@ -1,0 +1,5 @@
+HARNESS_ERROR ValueError: candidate-ext4-write-readback: image inspection failed to run (fsck 12, debugfs 0)
+run evidence: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261128T173648Z-552e0c550f09
+report: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261128T173648Z-552e0c550f09/report.json
+dispositions: {'NOT_RUN': 1}
+run error: ValueError: candidate-ext4-write-readback: image inspection failed to run (fsck 12, debugfs 0)

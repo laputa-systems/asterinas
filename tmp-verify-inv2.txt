@@ -1,0 +1,2 @@
+check failed: /Users/josh/repos/laputa-systems/asterinas/test/qualification/inventory/inventory.json is stale; run generate
+check failed: /Users/josh/repos/laputa-systems/asterinas/test/qualification/inventory/inventory.md is stale; run generate

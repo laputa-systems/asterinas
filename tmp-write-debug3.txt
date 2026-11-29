@@ -1,0 +1,23 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+error: cannot find macro `eprintln` in this scope
+   --> kernel/libs/aster-ext4/src/write.rs:108:9
+    |
+108 | ...   eprintln!("DEBUG content_len={} blocks={:?} inode_offset={} inode_size={}", content.len(), physical, inode_offset, self.geom....
+    |       ^^^^^^^^
+
+error: could not compile `aster-ext4` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: `aster-ext4` (lib test) generated 1 warning

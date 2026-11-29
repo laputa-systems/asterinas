@@ -1,0 +1,1 @@
+LOCK ERROR lc02-selftest manifest hash drift: got 740c4257dbdb233402291a4bea78972665531d1b215e68da69a64576a34f559e expected 8529ad6255879c361500d639e7bedc267a7269b1bf396497d94eca14b7062d2f; lc02-selftest contract revision drift: got {'core.echo-probe': 'lc02-fixture-r2'} expected {'core.echo-probe': 'lc02-fixture-r1'}

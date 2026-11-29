@@ -1,0 +1,593 @@
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+target/qualification/inputs/ext4/basic.ext4: 13/4096 files (7.7% non-contiguous), 1195/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 7.3876e-05 s, 55.4 MB/s
+0+1 records in
+0+1 records out
+1 byte copied, 4.3584e-05 s, 22.9 kB/s
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: journal_open -c -v 3
+debugfs: journal_write -b 1194 .work/tmp/ext4-journal.2y64PG/payload
+debugfs: journal_close
+debugfs 1.47.4 (6-Mar-2025)
+Journal features:         journal_checksum
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            1
+Journal checksum type:    crc32
+
+Journal starts at block 1, transaction 1
+Found expected sequence 1, type 1 (descriptor block) at block 1
+Dumping descriptor block, sequence 1, at block 1:
+  FS block 1194 logged at journal block 2 (flags 0x8)
+Found expected sequence 1, type 2 (commit block) at block 3
+No magic number at block 4: end of journal.
+debugfs 1.47.4 (6-Mar-2025)
+.work/tmp/ext4-journal.2y64PG/reference.ext4: recovering journal
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/reference.ext4: 13/4096 files (7.7% non-contiguous), 1195/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 8.6875e-05 s, 47.1 MB/s
+fe14e90e16af2b3168c959e5bfe78bb04900e78dd94463fbaac65cb7611e1197  target/qualification/inputs/ext4/journal-v1.ext4
+c855608bcbaeefc68a00fdc5ed057bb953273442da25ec67e51fbfdf7d883d88  target/qualification/inputs/ext4/journal-v1.marker-block
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+target/qualification/inputs/ext4/large-address.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 8.2251e-05 s, 49.8 MB/s
+0+1 records in
+0+1 records out
+1 byte copied, 3.5167e-05 s, 28.4 kB/s
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: journal_open -c -v 3
+Setting csum v3
+debugfs: journal_write -b 1195 .work/tmp/ext4-journal.2y64PG/payload
+debugfs: journal_close
+debugfs 1.47.4 (6-Mar-2025)
+Journal features:         journal_64bit journal_checksum_v3
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            1
+Journal checksum type:    crc32c
+Journal checksum:         0x69f28e0c
+
+Journal starts at block 1, transaction 1
+Found expected sequence 1, type 1 (descriptor block) at block 1
+Dumping descriptor block, sequence 1, at block 1:
+  FS block 1195 logged at journal block 2 (flags 0x8)
+Found expected sequence 1, type 2 (commit block) at block 3
+No magic number at block 4: end of journal.
+debugfs 1.47.4 (6-Mar-2025)
+.work/tmp/ext4-journal.2y64PG/reference.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/reference.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 6.9209e-05 s, 59.2 MB/s
+a91d6f27d98a3e1764e46ed2666ecc6fe6a08f927fa7a09fe836a92031d5c741  target/qualification/inputs/ext4/journal-v3.ext4
+1d61a28f0875aaa436d93c01fbf6daf5abe92824773147196144de4aaf271ced  target/qualification/inputs/ext4/journal-v3.marker-block
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+target/qualification/inputs/ext4/large-address.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 7.2543e-05 s, 56.5 MB/s
+0+1 records in
+0+1 records out
+1 byte copied, 4.6084e-05 s, 21.7 kB/s
+0+1 records in
+0+1 records out
+1 byte copied, 4.4917e-05 s, 22.3 kB/s
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: journal_open -c -v 3
+Setting csum v3
+debugfs: journal_write -b 1195 .work/tmp/ext4-journal.2y64PG/payload
+debugfs: journal_write -b 1195 .work/tmp/ext4-journal.2y64PG/next-payload
+debugfs: journal_close
+debugfs 1.47.4 (6-Mar-2025)
+Journal features:         journal_64bit journal_checksum_v3
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            1
+Journal checksum type:    crc32c
+Journal checksum:         0x69f28e0c
+
+Journal starts at block 1, transaction 1
+Found expected sequence 1, type 1 (descriptor block) at block 1
+Dumping descriptor block, sequence 1, at block 1:
+  FS block 1195 logged at journal block 2 (flags 0x8)
+Found expected sequence 1, type 2 (commit block) at block 3
+Found expected sequence 2, type 1 (descriptor block) at block 4
+Dumping descriptor block, sequence 2, at block 4:
+  FS block 1195 logged at journal block 5 (flags 0x8)
+Found expected sequence 2, type 2 (commit block) at block 6
+No magic number at block 7: end of journal.
+debugfs 1.47.4 (6-Mar-2025)
+.work/tmp/ext4-journal.2y64PG/reference.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/reference.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 9.4209e-05 s, 43.5 MB/s
+0041cb55c8febadcfbd34a10ceaafcb33ed470cbf1d87c5acbaf1e0612e2f45a  target/qualification/inputs/ext4/journal-v3-stream.ext4
+124cf1b0c8952bde9bb6b50bf40ff14705940338512ea2e6e51dab74e20e9d4e  target/qualification/inputs/ext4/journal-v3-stream.marker-block
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 0.000109626 s, 37.4 MB/s
+03809be3d1c65bd83497e23ad43315023511cc760471cd90742e51cf290aeb72  target/qualification/inputs/ext4/journal-v3-stream.empty-superblock
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+target/qualification/inputs/ext4/large-address.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 0.000127126 s, 32.2 MB/s
+0+1 records in
+0+1 records out
+1 byte copied, 3.4334e-05 s, 29.1 kB/s
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: journal_open -c -v 3
+Setting csum v3
+debugfs: journal_write -b 1195 .work/tmp/ext4-journal.2y64PG/payload
+debugfs: journal_write -r 1195
+debugfs: journal_close
+debugfs 1.47.4 (6-Mar-2025)
+Journal features:         journal_incompat_revoke journal_64bit journal_checksum_v3
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            1
+Journal checksum type:    crc32c
+Journal checksum:         0xf7d6795e
+
+Journal starts at block 1, transaction 1
+Found expected sequence 1, type 1 (descriptor block) at block 1
+Dumping descriptor block, sequence 1, at block 1:
+  FS block 1195 logged at journal block 2 (flags 0x8)
+Found expected sequence 1, type 2 (commit block) at block 3
+Found expected sequence 2, type 5 (revoke table) at block 4
+Dumping revoke block, sequence 2, at block 4:
+  Revoke FS block 1195
+Found expected sequence 2, type 2 (commit block) at block 5
+No magic number at block 6: end of journal.
+debugfs 1.47.4 (6-Mar-2025)
+.work/tmp/ext4-journal.2y64PG/reference.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/reference.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 6.5584e-05 s, 62.5 MB/s
+4cbb7d1cb7c90d1f21219490418e68855b60148217d42217b53ba204ab2b8b65  target/qualification/inputs/ext4/journal-v3-revoke.ext4
+815c714bdbbc971bb68fa792d9a8b35d46c89593676ca30749be3b10955d6c73  target/qualification/inputs/ext4/journal-v3-revoke.marker-block
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+target/qualification/inputs/ext4/large-address.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 7.225e-05 s, 56.7 MB/s
+0+1 records in
+0+1 records out
+1 byte copied, 5.0834e-05 s, 19.7 kB/s
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: journal_open -c -v 3
+Setting csum v3
+debugfs: journal_write -b 1195 .work/tmp/ext4-journal.2y64PG/payload
+debugfs: journal_write -c -r 1195
+debugfs: journal_close
+debugfs 1.47.4 (6-Mar-2025)
+Journal features:         journal_incompat_revoke journal_64bit journal_checksum_v3
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            1
+Journal checksum type:    crc32c
+Journal checksum:         0xf7d6795e
+
+Journal starts at block 1, transaction 1
+Found expected sequence 1, type 1 (descriptor block) at block 1
+Dumping descriptor block, sequence 1, at block 1:
+  FS block 1195 logged at journal block 2 (flags 0x8)
+Found expected sequence 1, type 2 (commit block) at block 3
+Found expected sequence 2, type 5 (revoke table) at block 4
+Dumping revoke block, sequence 2, at block 4:
+  Revoke FS block 1195
+No magic number at block 5: end of journal.
+debugfs 1.47.4 (6-Mar-2025)
+.work/tmp/ext4-journal.2y64PG/reference.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/reference.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 6.7875e-05 s, 60.3 MB/s
+74775653d53b3816acf189c54fe8cc183766a1e42f6b96b5f600b04b6689fa05  target/qualification/inputs/ext4/journal-v3-torn-revoke.ext4
+1d61a28f0875aaa436d93c01fbf6daf5abe92824773147196144de4aaf271ced  target/qualification/inputs/ext4/journal-v3-torn-revoke.marker-block
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+target/qualification/inputs/ext4/large-address.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 7.4084e-05 s, 55.3 MB/s
+0+1 records in
+0+1 records out
+1 byte copied, 3.6584e-05 s, 27.3 kB/s
+0+1 records in
+0+1 records out
+1 byte copied, 3.5292e-05 s, 28.3 kB/s
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: journal_open -c -v 3
+Setting csum v3
+debugfs: journal_write -b 1195 .work/tmp/ext4-journal.2y64PG/payload
+debugfs: journal_write -r 1195
+debugfs: journal_write -b 1195 .work/tmp/ext4-journal.2y64PG/next-payload
+debugfs: journal_close
+debugfs 1.47.4 (6-Mar-2025)
+Journal features:         journal_incompat_revoke journal_64bit journal_checksum_v3
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            1
+Journal checksum type:    crc32c
+Journal checksum:         0xf7d6795e
+
+Journal starts at block 1, transaction 1
+Found expected sequence 1, type 1 (descriptor block) at block 1
+Dumping descriptor block, sequence 1, at block 1:
+  FS block 1195 logged at journal block 2 (flags 0x8)
+Found expected sequence 1, type 2 (commit block) at block 3
+Found expected sequence 2, type 5 (revoke table) at block 4
+Dumping revoke block, sequence 2, at block 4:
+  Revoke FS block 1195
+Found expected sequence 2, type 2 (commit block) at block 5
+Found expected sequence 3, type 1 (descriptor block) at block 6
+Dumping descriptor block, sequence 3, at block 6:
+  FS block 1195 logged at journal block 7 (flags 0x8)
+Found expected sequence 3, type 2 (commit block) at block 8
+No magic number at block 9: end of journal.
+debugfs 1.47.4 (6-Mar-2025)
+.work/tmp/ext4-journal.2y64PG/reference.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/reference.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+1+0 records in
+1+0 records out
+4096 bytes (4.1 kB, 4.0 KiB) copied, 8.5668e-05 s, 47.8 MB/s
+85f532b8a5a5b733b2f90a4b68225a85d3860aa6e91b5bc56f257ee3a8c0ac28  target/qualification/inputs/ext4/journal-v3-rewrite.ext4
+124cf1b0c8952bde9bb6b50bf40ff14705940338512ea2e6e51dab74e20e9d4e  target/qualification/inputs/ext4/journal-v3-rewrite.marker-block
+info: syncing channel updates for nightly-2026-07-21-aarch64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+   Compiling aster-ext4 v0.1.0 (/root/asterinas/kernel/libs/aster-ext4)
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: the item `String` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:13
+    |
+ 12 | use alloc::{string::String, vec, vec::Vec};
+    |             ^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `String` is already defined here
+
+warning: `aster-ext4` (lib test) generated 3 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.72s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-a741f003f759aa88)
+
+running 1 test
+test jbd2::internal::encoder_tests::emit_v3_fixture_for_independent_replay ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.01s
+
+     Running tests/corrupt_input.rs (target/debug/deps/corrupt_input-4aedd99611d6fd6a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+ba848efd0a161abade92ff7fef2ba24016f05caf30cea2c557dcbe7c7b5947f6  target/qualification/inputs/ext4/encoded-journal-v3.ext4
+.work/tmp/ext4-journal.2y64PG/encoder-recovery.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/encoder-check.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: the item `String` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:13
+    |
+ 12 | use alloc::{string::String, vec, vec::Vec};
+    |             ^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `String` is already defined here
+
+warning: `aster-ext4` (lib test) generated 3 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-a741f003f759aa88)
+
+running 1 test
+test recovery::tests::prepares_after_the_journal_is_emptied ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.01s
+
+     Running tests/corrupt_input.rs (target/debug/deps/corrupt_input-4aedd99611d6fd6a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+a71ca76fabf60c1cd3c0a1402156a0d2b39b68f5b601e01b9ac998aaf77232d6  target/qualification/inputs/ext4/after-journal-checkpoint.ext4
+.work/tmp/ext4-journal.2y64PG/checkpoint-recovery.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/checkpoint-recovery.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: the item `String` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:13
+    |
+ 12 | use alloc::{string::String, vec, vec::Vec};
+    |             ^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `String` is already defined here
+
+warning: `aster-ext4` (lib test) generated 3 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-a741f003f759aa88)
+
+running 1 test
+test recovery::tests::replays_home_blocks_before_checkpointing_and_retries_each_cut ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.06s
+
+     Running tests/corrupt_input.rs (target/debug/deps/corrupt_input-4aedd99611d6fd6a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+a71ca76fabf60c1cd3c0a1402156a0d2b39b68f5b601e01b9ac998aaf77232d6  target/qualification/inputs/ext4/candidate-journal-checkpoint.ext4
+.work/tmp/ext4-journal.2y64PG/candidate-recovery.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/candidate-recovery.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: the item `String` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:13
+    |
+ 12 | use alloc::{string::String, vec, vec::Vec};
+    |             ^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `String` is already defined here
+
+warning: `aster-ext4` (lib test) generated 3 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-a741f003f759aa88)
+
+running 1 test
+test recovery::tests::marks_checksumming_filesystem_clean_after_durable_checkpoint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.12s
+
+     Running tests/corrupt_input.rs (target/debug/deps/corrupt_input-4aedd99611d6fd6a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+436c573203259f0d0ddaff241fe10d762e4f3c45e40783da4e80d6ce79f18e3b  target/qualification/inputs/ext4/candidate-journal-recovered.ext4
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-journal.2y64PG/candidate-clean.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)

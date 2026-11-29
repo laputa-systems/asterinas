@@ -1,0 +1,73 @@
+info: syncing channel updates for nightly-2026-07-21-aarch64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: the item `String` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:13
+    |
+ 12 | use alloc::{string::String, vec, vec::Vec};
+    |             ^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `String` is already defined here
+
+warning: `aster-ext4` (lib test) generated 3 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.61s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-a741f003f759aa88)
+
+running 5 tests
+test jbd2::internal::encoder_tests::rejects_invalid_inputs_and_encodes_escaped_blocks ... ok
+test jbd2::internal::edge_tests::decodes_wide_revokes_and_rejects_invalid_counts ... ok
+test jbd2::internal::edge_tests::wraps_and_restores_escaped_payload ... ok
+test jbd2::internal::encoder_tests::emit_v3_fixture_for_independent_replay ... ok
+test jbd2::internal::tests::genuine_committed_transactions_and_corruption ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 53 filtered out; finished in 0.04s
+
+     Running tests/corrupt_input.rs (target/debug/deps/corrupt_input-4aedd99611d6fd6a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+cp: cannot create regular file '.work/tmp/encoder-recovery.ext4': No such file or directory
+ba848efd0a161abade92ff7fef2ba24016f05caf30cea2c557dcbe7c7b5947f6  target/qualification/inputs/ext4/encoded-journal-v3.ext4
+.work/tmp/encoder-recovery.ext4: recovering journal
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/encoder-recovery.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+e2fsck 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)

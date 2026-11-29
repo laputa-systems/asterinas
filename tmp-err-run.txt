@@ -1,0 +1,5 @@
+run evidence: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261128T092731Z-2a96c88664bc
+report: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261128T092731Z-2a96c88664bc/report.json
+dispositions: {'REFERENCE_FAILURE': 1}
+accounting diagnostic: contradiction: ext4.errors REFERENCE_FAILURE contradicts comparator pass
+accounting diagnostic: contradiction: ext4.errors REFERENCE_FAILURE contradicts reference pass

@@ -1,0 +1,12 @@
+diff --git a/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs b/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs
+index 5180f400198..fd0a496b6f7 100644
+--- a/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs
++++ b/kernel/core/src/fs/fs_impls/procfs/pid/task/mod.rs
+@@ -332,6 +332,7 @@ impl ProcDirOps for TaskDirOps {
+             .as_ref()
+             .and_then(|thread| thread.as_posix_thread().unwrap().tid_in(viewer_pid_ns))
+             == Some(tid)
++            && child_ops.is_valid()
+     }
+ 
+     fn revalidate_absent(&self, name: &str) -> bool {

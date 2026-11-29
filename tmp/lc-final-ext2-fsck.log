@@ -1,0 +1,48 @@
+4422a308020e2b1556b2d9ec49701207dcadb588ac363726785876827e12c04e  .work/tmp/lc-final-ext2-fsck/candidate-ext2-create-read-write.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/lc-final-ext2-fsck/candidate-ext2-create-read-write.img: 14/4096 files (0.0% non-contiguous), 141/4096 blocks
+ca9cf58264d68c7c3727f66e4dc3194e818682353c8eae1db23e4118d79778a8  .work/tmp/lc-final-ext2-fsck/candidate-ext2-enospc-fill.img
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/lc-final-ext2-fsck/candidate-ext2-enospc-fill.img: 14/4096 files (0.0% non-contiguous), 4096/4096 blocks
+e2fsck 1.47.4 (6-Mar-2025)
+020a871b86c177f6ac8a3b677bbafed1dee9ce1b997cabd140b806bb99bfd00c  .work/tmp/lc-final-ext2-fsck/candidate-ext2-links-rename.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/lc-final-ext2-fsck/candidate-ext2-links-rename.img: 15/4096 files (0.0% non-contiguous), 141/4096 blocks
+deb79ad7928f3ad00110430b9d481d2f55bb993ec439922193ecdb2bc5be8022  .work/tmp/lc-final-ext2-fsck/candidate-ext2-permissions.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/lc-final-ext2-fsck/candidate-ext2-permissions.img: 16/4096 files (0.0% non-contiguous), 143/4096 blocks
+bfedf4f8efdd45d51097d845f96b48e37638b543831bfb6350f143db231b4155  .work/tmp/lc-final-ext2-fsck/candidate-ext2-sparse-truncate.img
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/lc-final-ext2-fsck/candidate-ext2-sparse-truncate.img: 14/4096 files (0.0% non-contiguous), 140/4096 blocks
+e2fsck 1.47.4 (6-Mar-2025)
+cfd3021bf9a11073d732deaa8d4cf038c9169f7070fc04339de25e01061b6dc9  .work/tmp/lc-final-ext2-fsck/candidate-ext2-sync-remount.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/lc-final-ext2-fsck/candidate-ext2-sync-remount.img: 14/4096 files (0.0% non-contiguous), 141/4096 blocks

@@ -1,0 +1,17 @@
+aster-ext4 exit=101 
+ext4-xattr exit=0 dispositions: {'PASS': 1} 20261129T042410Z-56a5b8898500
+ext4-orphan exit=0 dispositions: {'PASS': 1} 20261129T042445Z-d213b5c8e7fa
+ext4-alloc exit=0 dispositions: {'PASS': 1} 20261129T042519Z-d3be0299cf2b
+ext4-dir exit=0 dispositions: {'PASS': 1} 20261129T042553Z-052e6dbf00ea
+ext4-errors exit=0 dispositions: {'PASS': 2} 20261129T042634Z-bbeeaccd1476
+ext4-journal exit=0 dispositions: {'PASS': 2} 20261129T042723Z-01561b93c85d
+ext4-durability exit=0 dispositions: {'PASS': 1} 20261129T042807Z-847216a1d856
+ext4-recovery exit=0 dispositions: {'PASS': 1} 20261129T042844Z-cfa1cb5e0d3f
+ext4-read exit=0 dispositions: {'PASS': 1} 20261129T042907Z-657547a0ed62
+ext4-read-extra exit=0 dispositions: {'PASS': 2} 20261129T042927Z-2852356c7aab
+ext4-policy exit=0 dispositions: {'PASS': 4} 20261129T043000Z-5fe463258f8d
+pilot-ext2 exit=0 dispositions: {'PASS': 6} 20261129T043049Z-bcc3496e0aa7
+pilot-fd exit=0 dispositions: {'PASS': 4} 20261129T043208Z-a3b6f1eb39d4
+s0-errors exit=0 dispositions: {'PASS': 4} 20261129T043251Z-58828ded4023
+s0-block exit=0 dispositions: {'PASS': 3} 20261129T043333Z-6a32ea35c203
+s0-persistence-controls exit=0 CONTROLS RESULT: 124/124 controls detected

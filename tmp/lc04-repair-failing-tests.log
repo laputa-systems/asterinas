@@ -1,0 +1,27 @@
+....F............F...............
+======================================================================
+FAIL: test_bare_unsupported_warning_scan (__main__.InventoryTest.test_bare_unsupported_warning_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/inventory/test_inventory.py", line 847, in test_bare_unsupported_warning_scan
+    self.assertTrue(any(p["kind"] == "warn" for p in clone))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_ltp_blocked_files_included (__main__.InventoryTest.test_ltp_blocked_files_included)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/inventory/test_inventory.py", line 783, in test_ltp_blocked_files_included
+    self.assertEqual(
+    ~~~~~~~~~~~~~~~~^
+        aarch64["mmap06"]["reason"], "The following tests will fail."
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+AssertionError: None != 'The following tests will fail.'
+
+----------------------------------------------------------------------
+Ran 33 tests in 0.931s
+
+FAILED (failures=2)

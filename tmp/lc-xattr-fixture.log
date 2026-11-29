@@ -1,0 +1,11 @@
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: ea_set /marker.txt user.foo bar
+debugfs: ea_set /marker.txt trusted.author asterinas
+debugfs 1.47.4 (6-Mar-2025)
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/ext4-xattrs.XvJVqk/xattrs.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks

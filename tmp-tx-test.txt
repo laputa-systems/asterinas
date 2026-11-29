@@ -1,0 +1,47 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.08s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-d82d421d4518df48)
+
+running 26 tests
+test jbd2::tests::parses_superblock ... ok
+test jbd2::tests::descriptor_tags_parse_and_escape ... ok
+test reader::tests::xattr_parser_rejects_bad_magic ... ok
+test tests::crc32c_matches_known_vector ... ok
+test jbd2::tests::recovery_plan_skips_revokes_and_is_idempotent ... ok
+test jbd2::tests::rejects_truncated_and_corrupt ... ok
+test jbd2::tests::revoke_records_filter_data_writes ... ok
+test transaction::tests::abort_before_commit_leaves_no_commit_record ... ok
+test transaction::tests::credits_and_log_space_are_bounded ... ok
+test transaction::tests::commit_record_is_parseable_by_recovery ... ok
+test transaction::tests::revoke_record_is_parseable_by_recovery ... FAILED
+test reader::tests::reads_root_directory_and_finds_marker ... ok
+test reader::tests::device_reader_matches_slice_reader ... ok
+test reader::tests::sparse_fixture_reads_without_error ... ok
+test tests::large_address_fixture_has_64bit ... ok
+test tests::refuses_malformed_fixture ... ok
+test reader::tests::reads_root_inode_and_extent_tree ... ok
+test reader::tests::reads_marker_file_content ... ok
+test recovery::tests::clean_fixture_needs_no_recovery ... ok
+test tests::parses_basic_fixture ... ok
+test recovery::tests::missing_journal_never_marks_clean ... ok
+test recovery::tests::failed_replay_never_marks_clean ... ok
+test recovery::tests::replays_and_marks_clean ... ok
+test recovery::tests::interrupted_replay_survives_mount ... ok
+test tests::refuses_recovery_and_unsupported_features ... ok
+test tests::parses_multi_group_fixture ... ok
+
+failures:
+
+---- transaction::tests::revoke_record_is_parseable_by_recovery stdout ----
+
+thread 'transaction::tests::revoke_record_is_parseable_by_recovery' (185663818) panicked at kernel/libs/aster-ext4/src/transaction.rs:252:49:
+called `Result::unwrap()` on an `Err` value: UnknownBlockType(3452816845)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    transaction::tests::revoke_record_is_parseable_by_recovery
+
+test result: FAILED. 25 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p aster-ext4 --lib`

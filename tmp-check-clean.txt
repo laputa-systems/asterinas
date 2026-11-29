@@ -1,0 +1,53 @@
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+error: mismatched closing delimiter: `}`
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:131:24
+    |
+ 57 | impl Ext4Inode {
+    |                - closing delimiter possibly meant for this
+...
+131 |             .ok_or_else(|| {
+    |                        ^ unclosed delimiter
+...
+176 | }
+    | ^ mismatched closing delimiter
+
+error: mismatched closing delimiter: `}`
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:379:21
+    |
+272 | impl Inode for Ext4Inode {
+    |                          - closing delimiter possibly meant for this
+...
+379 |             .map_err(|error| {        self.rewrite_dir(&fs, &updated)?;
+    |                     ^ unclosed delimiter
+...
+435 | }
+    | ^ mismatched closing delimiter
+
+error: this file contains an unclosed delimiter
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:435:3
+    |
+ 57 | impl Ext4Inode {
+    |                - unclosed delimiter
+...
+110 |     fn allocate_inode(&self, fs: &Ext4, type_: InodeType, mode: InodeMode) -> Result<u32> {
+    |                                                                                           - unclosed delimiter
+...
+114 |             .map_err(|error| {        let mut allocator = BlockAllocator::from_bitmap(&bitmap, geom.inodes_per_group);
+    |                     -        - unclosed delimiter
+    |                     |
+    |                     unclosed delimiter
+...
+122 |             .map_err(|error| {        let mut raw = vec![0u8; geom.inode_size];
+    |                     - unclosed delimiter
+...
+379 |             .map_err(|error| {        self.rewrite_dir(&fs, &updated)?;
+    |                              - this delimiter might not be properly closed...
+380 |         Ext4Inode::try_new(fs, ino)
+381 |     }
+    |     - ...as it matches this but it has different indentation
+...
+435 | }
+    |  ^
+
+error: could not compile `aster-core` (lib) due to 3 previous errors
+[Error]: Command RUSTFLAGS=" --check-cfg cfg(ktest)" "cargo" "check" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "aarch64-unknown-none-softfloat" "-p" "aster-core" "--features" "ext4_rw_experimental" failed with status: ExitStatus(unix_wait_status(25856))

@@ -1,0 +1,765 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:140:17
+    |
+140 |     if read_u16(sb, SB_MAGIC)? != MAGIC {
+    |        -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |        |
+    |        arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:106:4
+    |
+106 | fn read_u16(buf: &[u8], offset: usize) -> Result<u16, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+140 |     if read_u16(&sb, SB_MAGIC)? != MAGIC {
+    |                 +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:143:17
+    |
+143 |     if read_u32(sb, SB_REV_LEVEL)? < 1 {
+    |        -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |        |
+    |        arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+143 |     if read_u32(&sb, SB_REV_LEVEL)? < 1 {
+    |                 +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:147:35
+    |
+147 |     let log_block_size = read_u32(sb, 0x18)?;
+    |                          -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                          |
+    |                          arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+147 |     let log_block_size = read_u32(&sb, 0x18)?;
+    |                                   +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:156:31
+    |
+156 |     let inode_size = read_u16(sb, SB_INODE_SIZE)? as usize;
+    |                      -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                      |
+    |                      arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:106:4
+    |
+106 | fn read_u16(buf: &[u8], offset: usize) -> Result<u16, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+156 |     let inode_size = read_u16(&sb, SB_INODE_SIZE)? as usize;
+    |                               +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:161:36
+    |
+161 |     let features_compat = read_u32(sb, SB_FEATURE_COMPAT)?;
+    |                           -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                           |
+    |                           arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+161 |     let features_compat = read_u32(&sb, SB_FEATURE_COMPAT)?;
+    |                                    +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:162:38
+    |
+162 |     let features_incompat = read_u32(sb, SB_FEATURE_INCOMPAT)?;
+    |                             -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                             |
+    |                             arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+162 |     let features_incompat = read_u32(&sb, SB_FEATURE_INCOMPAT)?;
+    |                                      +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:163:39
+    |
+163 |     let features_ro_compat = read_u32(sb, SB_FEATURE_RO_COMPAT)?;
+    |                              -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                              |
+    |                              arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+163 |     let features_ro_compat = read_u32(&sb, SB_FEATURE_RO_COMPAT)?;
+    |                                       +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:164:26
+    |
+164 |     let state = read_u16(sb, SB_STATE)?;
+    |                 -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                 |
+    |                 arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:106:4
+    |
+106 | fn read_u16(buf: &[u8], offset: usize) -> Result<u16, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+164 |     let state = read_u16(&sb, SB_STATE)?;
+    |                          +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:172:37
+    |
+172 |     let blocks_per_group = read_u32(sb, 0x20)? as usize;
+    |                            -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                            |
+    |                            arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+172 |     let blocks_per_group = read_u32(&sb, 0x20)? as usize;
+    |                                     +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:173:36
+    |
+173 |     let blocks_count_lo = read_u32(sb, 0x04)? as u64;
+    |                           -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                           |
+    |                           arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+173 |     let blocks_count_lo = read_u32(&sb, 0x04)? as u64;
+    |                                    +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:175:18
+    |
+175 |         read_u32(sb, 0x150)? as u64
+    |         -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |         |
+    |         arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+175 |         read_u32(&sb, 0x150)? as u64
+    |                  +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:180:33
+    |
+180 |     let inodes_count = read_u32(sb, 0x00)?;
+    |                        -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                        |
+    |                        arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+180 |     let inodes_count = read_u32(&sb, 0x00)?;
+    |                                 +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:181:37
+    |
+181 |     let inodes_per_group = read_u32(sb, 0x28)? as usize;
+    |                            -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                            |
+    |                            arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+181 |     let inodes_per_group = read_u32(&sb, 0x28)? as usize;
+    |                                     +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:182:35
+    |
+182 |     let free_blocks_lo = read_u32(sb, 0x0C)? as u64;
+    |                          -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                          |
+    |                          arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+182 |     let free_blocks_lo = read_u32(&sb, 0x0C)? as u64;
+    |                                   +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:183:39
+    |
+183 |     let reserved_blocks_lo = read_u32(sb, 0x08)? as u64;
+    |                              -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                              |
+    |                              arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+183 |     let reserved_blocks_lo = read_u32(&sb, 0x08)? as u64;
+    |                                       +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:185:18
+    |
+185 |         read_u32(sb, 0x1F4)? as u64
+    |         -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |         |
+    |         arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+185 |         read_u32(&sb, 0x1F4)? as u64
+    |                  +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:190:18
+    |
+190 |         read_u32(sb, 0x1EC)? as u64
+    |         -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |         |
+    |         arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+190 |         read_u32(&sb, 0x1EC)? as u64
+    |                  +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:196:38
+    |
+196 |     let free_inodes_count = read_u32(sb, 0x10)?;
+    |                             -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                             |
+    |                             arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+196 |     let free_inodes_count = read_u32(&sb, 0x10)?;
+    |                                      +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:234:81
+    |
+234 |         if !verify_group_checksums || group_descriptor_checksum_ok(uuid, index, desc) {
+    |                                       ----------------------------              ^^^^ expected `&[u8]`, found `Vec<u8>`
+    |                                       |
+    |                                       arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:261:4
+    |
+261 | fn group_descriptor_checksum_ok(uuid: &[u8], index: usize, desc: &[u8]) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^                            -----------
+help: consider borrowing here
+    |
+234 |         if !verify_group_checksums || group_descriptor_checksum_ok(uuid, index, &desc) {
+    |                                                                                 +
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `aster-ext4` (lib) due to 19 previous errors
+warning: build failed, waiting for other jobs to finish...
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:140:17
+    |
+140 |     if read_u16(sb, SB_MAGIC)? != MAGIC {
+    |        -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |        |
+    |        arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:106:4
+    |
+106 | fn read_u16(buf: &[u8], offset: usize) -> Result<u16, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+140 |     if read_u16(&sb, SB_MAGIC)? != MAGIC {
+    |                 +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:143:17
+    |
+143 |     if read_u32(sb, SB_REV_LEVEL)? < 1 {
+    |        -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |        |
+    |        arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+143 |     if read_u32(&sb, SB_REV_LEVEL)? < 1 {
+    |                 +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:147:35
+    |
+147 |     let log_block_size = read_u32(sb, 0x18)?;
+    |                          -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                          |
+    |                          arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+147 |     let log_block_size = read_u32(&sb, 0x18)?;
+    |                                   +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:156:31
+    |
+156 |     let inode_size = read_u16(sb, SB_INODE_SIZE)? as usize;
+    |                      -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                      |
+    |                      arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:106:4
+    |
+106 | fn read_u16(buf: &[u8], offset: usize) -> Result<u16, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+156 |     let inode_size = read_u16(&sb, SB_INODE_SIZE)? as usize;
+    |                               +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:161:36
+    |
+161 |     let features_compat = read_u32(sb, SB_FEATURE_COMPAT)?;
+    |                           -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                           |
+    |                           arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+161 |     let features_compat = read_u32(&sb, SB_FEATURE_COMPAT)?;
+    |                                    +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:162:38
+    |
+162 |     let features_incompat = read_u32(sb, SB_FEATURE_INCOMPAT)?;
+    |                             -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                             |
+    |                             arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+162 |     let features_incompat = read_u32(&sb, SB_FEATURE_INCOMPAT)?;
+    |                                      +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:163:39
+    |
+163 |     let features_ro_compat = read_u32(sb, SB_FEATURE_RO_COMPAT)?;
+    |                              -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                              |
+    |                              arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+163 |     let features_ro_compat = read_u32(&sb, SB_FEATURE_RO_COMPAT)?;
+    |                                       +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:164:26
+    |
+164 |     let state = read_u16(sb, SB_STATE)?;
+    |                 -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                 |
+    |                 arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:106:4
+    |
+106 | fn read_u16(buf: &[u8], offset: usize) -> Result<u16, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+164 |     let state = read_u16(&sb, SB_STATE)?;
+    |                          +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:172:37
+    |
+172 |     let blocks_per_group = read_u32(sb, 0x20)? as usize;
+    |                            -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                            |
+    |                            arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+172 |     let blocks_per_group = read_u32(&sb, 0x20)? as usize;
+    |                                     +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:173:36
+    |
+173 |     let blocks_count_lo = read_u32(sb, 0x04)? as u64;
+    |                           -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                           |
+    |                           arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+173 |     let blocks_count_lo = read_u32(&sb, 0x04)? as u64;
+    |                                    +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:175:18
+    |
+175 |         read_u32(sb, 0x150)? as u64
+    |         -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |         |
+    |         arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+175 |         read_u32(&sb, 0x150)? as u64
+    |                  +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:180:33
+    |
+180 |     let inodes_count = read_u32(sb, 0x00)?;
+    |                        -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                        |
+    |                        arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+180 |     let inodes_count = read_u32(&sb, 0x00)?;
+    |                                 +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:181:37
+    |
+181 |     let inodes_per_group = read_u32(sb, 0x28)? as usize;
+    |                            -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                            |
+    |                            arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+181 |     let inodes_per_group = read_u32(&sb, 0x28)? as usize;
+    |                                     +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:182:35
+    |
+182 |     let free_blocks_lo = read_u32(sb, 0x0C)? as u64;
+    |                          -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                          |
+    |                          arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+182 |     let free_blocks_lo = read_u32(&sb, 0x0C)? as u64;
+    |                                   +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:183:39
+    |
+183 |     let reserved_blocks_lo = read_u32(sb, 0x08)? as u64;
+    |                              -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                              |
+    |                              arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+183 |     let reserved_blocks_lo = read_u32(&sb, 0x08)? as u64;
+    |                                       +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:185:18
+    |
+185 |         read_u32(sb, 0x1F4)? as u64
+    |         -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |         |
+    |         arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+185 |         read_u32(&sb, 0x1F4)? as u64
+    |                  +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:190:18
+    |
+190 |         read_u32(sb, 0x1EC)? as u64
+    |         -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |         |
+    |         arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+190 |         read_u32(&sb, 0x1EC)? as u64
+    |                  +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:196:38
+    |
+196 |     let free_inodes_count = read_u32(sb, 0x10)?;
+    |                             -------- ^^ expected `&[u8]`, found `Vec<u8>`
+    |                             |
+    |                             arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:113:4
+    |
+113 | fn read_u32(buf: &[u8], offset: usize) -> Result<u32, Error> {
+    |    ^^^^^^^^ ----------
+help: consider borrowing here
+    |
+196 |     let free_inodes_count = read_u32(&sb, 0x10)?;
+    |                                      +
+
+error[E0308]: mismatched types
+   --> kernel/libs/aster-ext4/src/lib.rs:234:81
+    |
+234 |         if !verify_group_checksums || group_descriptor_checksum_ok(uuid, index, desc) {
+    |                                       ----------------------------              ^^^^ expected `&[u8]`, found `Vec<u8>`
+    |                                       |
+    |                                       arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+                  found struct `std::vec::Vec<u8>`
+note: function defined here
+   --> kernel/libs/aster-ext4/src/lib.rs:261:4
+    |
+261 | fn group_descriptor_checksum_ok(uuid: &[u8], index: usize, desc: &[u8]) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^                            -----------
+help: consider borrowing here
+    |
+234 |         if !verify_group_checksums || group_descriptor_checksum_ok(uuid, index, &desc) {
+    |                                                                                 +
+
+error: could not compile `aster-ext4` (lib test) due to 19 previous errors

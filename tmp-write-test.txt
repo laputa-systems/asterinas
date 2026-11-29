@@ -1,0 +1,147 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+  --> kernel/libs/aster-ext4/src/write.rs:61:42
+   |
+41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |          - this type parameter needs to be `Sized`
+...
+61 |         let mut content = read_file_from(self.reader, self.geom, self.inode)
+   |                                          ^^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = note: required for the cast from `&'a R` to `&dyn BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+   |
+41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |
+
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+  --> kernel/libs/aster-ext4/src/write.rs:77:45
+   |
+41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |          - this type parameter needs to be `Sized`
+...
+77 |         let bitmap = read_block_bitmap_from(self.reader, self.geom, self.group)
+   |                                             ^^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = note: required for the cast from `&'a R` to `&dyn BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+   |
+41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |
+
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+  --> kernel/libs/aster-ext4/src/write.rs:96:46
+   |
+41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |          - this type parameter needs to be `Sized`
+...
+96 |         let inode_offset = inode_offset_from(self.reader, self.geom, self.inode.number)
+   |                                              ^^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = note: required for the cast from `&'a R` to `&dyn BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+   |
+41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |
+
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+   --> kernel/libs/aster-ext4/src/write.rs:122:54
+    |
+ 41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+    |          - this type parameter needs to be `Sized`
+...
+122 |         let bitmap_offset = block_bitmap_offset_from(self.reader, self.geom, self.group)
+    |                                                      ^^^^^^^^^^^ doesn't have a size known at compile-time
+    |
+    = note: required for the cast from `&'a R` to `&dyn BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+    |
+ 41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+ 41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+    |
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `aster-ext4` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+  --> kernel/libs/aster-ext4/src/write.rs:61:42
+   |
+41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |          - this type parameter needs to be `Sized`
+...
+61 |         let mut content = read_file_from(self.reader, self.geom, self.inode)
+   |                                          ^^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = note: required for the cast from `&'a R` to `&dyn reader::BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+   |
+41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |
+
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+  --> kernel/libs/aster-ext4/src/write.rs:77:45
+   |
+41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |          - this type parameter needs to be `Sized`
+...
+77 |         let bitmap = read_block_bitmap_from(self.reader, self.geom, self.group)
+   |                                             ^^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = note: required for the cast from `&'a R` to `&dyn reader::BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+   |
+41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |
+
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+  --> kernel/libs/aster-ext4/src/write.rs:96:46
+   |
+41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |          - this type parameter needs to be `Sized`
+...
+96 |         let inode_offset = inode_offset_from(self.reader, self.geom, self.inode.number)
+   |                                              ^^^^^^^^^^^ doesn't have a size known at compile-time
+   |
+   = note: required for the cast from `&'a R` to `&dyn reader::BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+   |
+41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+   |
+
+error[E0277]: the size for values of type `R` cannot be known at compilation time
+   --> kernel/libs/aster-ext4/src/write.rs:122:54
+    |
+ 41 | impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+    |          - this type parameter needs to be `Sized`
+...
+122 |         let bitmap_offset = block_bitmap_offset_from(self.reader, self.geom, self.group)
+    |                                                      ^^^^^^^^^^^ doesn't have a size known at compile-time
+    |
+    = note: required for the cast from `&'a R` to `&dyn reader::BlockReader`
+help: consider removing the `?Sized` bound to make the type parameter `Sized`
+    |
+ 41 - impl<'a, R: BlockReader + ?Sized, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+ 41 + impl<'a, R: BlockReader, W: BlockWriter + ?Sized> WriteEngine<'a, R, W> {
+    |
+
+warning: `aster-ext4` (lib test) generated 1 warning
+error: could not compile `aster-ext4` (lib test) due to 4 previous errors; 1 warning emitted

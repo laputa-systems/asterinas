@@ -1,0 +1,44 @@
+diff --git a/kernel/core/src/net/socket/unix/addr.rs b/kernel/core/src/net/socket/unix/addr.rs
+index d7cbce8da3a..5f11e897793 100644
+--- a/kernel/core/src/net/socket/unix/addr.rs
++++ b/kernel/core/src/net/socket/unix/addr.rs
+@@ -21,7 +21,7 @@ impl UnixSocketAddr {
+         let bound = match self {
+             Self::Unnamed => UnixSocketAddrBound::Abstract(ns::alloc_ephemeral_abstract_name()?),
+             Self::Path(path_name) => {
+-                let path = ns::create_socket_file(&path_name.to_string_lossy())?;
++                let path = ns::create_socket_file(path_name.to_bytes())?;
+                 UnixSocketAddrBound::Path(path_name, path)
+             }
+             Self::Abstract(name) => UnixSocketAddrBound::Abstract(ns::create_abstract_name(name)?),
+@@ -47,7 +47,7 @@ impl UnixSocketAddr {
+                 ));
+             }
+             Self::Path(path) => UnixSocketAddrKey::Path(KeyableArc::from(
+-                ns::lookup_socket_file(&path.to_string_lossy())?
++                ns::lookup_socket_file(path.to_bytes())?
+                     .inode()
+                     .clone(),
+             )),
+diff --git a/kernel/core/src/net/socket/unix/ns/path.rs b/kernel/core/src/net/socket/unix/ns/path.rs
+index 4bc55d50fcf..b70845704bf 100644
+--- a/kernel/core/src/net/socket/unix/ns/path.rs
++++ b/kernel/core/src/net/socket/unix/ns/path.rs
+@@ -10,7 +10,7 @@ use crate::{
+     prelude::*,
+ };
+ 
+-pub(crate) fn lookup_socket_file(path: &str) -> Result<Path> {
++pub(crate) fn lookup_socket_file(path: &[u8]) -> Result<Path> {
+     let path = {
+         let current = Task::current().unwrap();
+         let fs_ref = current.as_thread_local().unwrap().borrow_fs();
+@@ -37,7 +37,7 @@ pub(crate) fn lookup_socket_file(path: &str) -> Result<Path> {
+     Ok(path)
+ }
+ 
+-pub(crate) fn create_socket_file(path_name: &str) -> Result<Path> {
++pub(crate) fn create_socket_file(path_name: &[u8]) -> Result<Path> {
+     let result = (|| {
+         let current = Task::current().unwrap();
+         let fs_ref = current.as_thread_local().unwrap().borrow_fs();

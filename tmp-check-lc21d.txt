@@ -1,0 +1,66 @@
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+error[E0599]: the method `read_at` exists for reference `&alloc::sync::Arc<DeviceReader>`, but its trait bounds were not satisfied
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:178:14
+    |
+176 |           let mut raw = fs
+    |  _______________________-
+177 | |             .reader()
+178 | |             .read_at(offset, geom.inode_size)
+    | |             -^^^^^^^ method cannot be called on `&alloc::sync::Arc<DeviceReader>` due to unsatisfied trait bounds
+    | |_____________|
+    |
+    |
+   ::: kernel/core/src/fs/fs_impls/ext4/device.rs:15:1
+    |
+ 15 |   pub(super) struct DeviceReader {
+    |   ------------------------------ doesn't satisfy `DeviceReader: FileOps` or `DeviceReader: SysTreeInodeTy`
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/alloc/src/sync.rs:269:1
+    |
+269 | / pub struct Arc<
+270 | |     T: ?Sized,
+271 | |     #[unstable(feature = "allocator_api", issue = "32838")] A: Allocator = Global,
+272 | | > {
+    | |_- doesn't satisfy `alloc::sync::Arc<DeviceReader>: FileOps` or `alloc::sync::Arc<DeviceReader>: SysTreeInodeTy`
+    |
+note: the following trait bounds were not satisfied:
+      `&alloc::sync::Arc<DeviceReader>: SysTreeInodeTy`
+      `DeviceReader: SysTreeInodeTy`
+      `alloc::sync::Arc<DeviceReader>: SysTreeInodeTy`
+   --> kernel/core/src/fs/utils/systree_inode.rs:298:14
+    |
+298 | impl<KInode: SysTreeInodeTy + Send + Sync + 'static> FileOps for KInode {
+    |              ^^^^^^^^^^^^^^                          -------     ------
+    |              |
+    |              unsatisfied trait bound introduced here
+note: the trait `SysTreeInodeTy` must be implemented
+   --> kernel/core/src/fs/utils/systree_inode.rs:37:1
+    |
+ 37 | pub(in crate::fs) trait SysTreeInodeTy: Send + Sync + 'static {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: items from traits can only be used if the trait is in scope
+help: trait `BlockReader` which provides `read_at` is implemented but not in scope; perhaps you want to import it
+    |
+ 10 + use aster_ext4::reader::BlockReader;
+    |
+
+error[E0599]: no variant, associated function, or constant named `None` found for enum `RenameMode` in the current scope
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:523:32
+    |
+523 |         if mode != RenameMode::None {
+    |                                ^^^^ variant, associated function, or constant not found in `RenameMode`
+    |
+   ::: kernel/core/src/fs/vfs/fs_apis/inode.rs:979:1
+    |
+979 | pub(crate) enum RenameMode {
+    | -------------------------- variant, associated function, or constant `None` not found for this enum
+    |
+help: there is a method `ne` with a similar name
+   --> /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/core/src/cmp.rs:275:5
+    |
+275 |     fn ne(&self, other: &Rhs) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `aster-core` (lib) due to 2 previous errors
+[Error]: Command RUSTFLAGS=" --check-cfg cfg(ktest)" "cargo" "check" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "aarch64-unknown-none-softfloat" "-p" "aster-core" failed with status: ExitStatus(unix_wait_status(25856))

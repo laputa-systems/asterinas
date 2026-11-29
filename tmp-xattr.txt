@@ -1,0 +1,56 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+error: cannot find macro `vec` in this scope
+  --> kernel/libs/aster-ext4/src/xattr_edit.rs:39:21
+   |
+39 |     let mut block = vec![0u8; HEADER_LEN];
+   |                     ^^^
+
+error: could not compile `aster-ext4` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: the item `String` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:13
+    |
+ 12 | use alloc::{string::String, vec::Vec};
+    |             ^^^^^^^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `String` is already defined here
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:29
+    |
+ 12 | use alloc::{string::String, vec::Vec};
+    |                             ^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: `aster-ext4` (lib test) generated 4 warnings

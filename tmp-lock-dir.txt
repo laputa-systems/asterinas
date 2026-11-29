@@ -1,0 +1,20 @@
+LOCK ERROR qualification probe build exited 100: this derivation will be built:
+  /nix/store/547cj7gn27yz0dv8arljcsnm0rg9jnlx-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv
+building '/nix/store/547cj7gn27yz0dv8arljcsnm0rg9jnlx-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv'...
+Running phase: unpackPhase
+unpacking source archive /nix/store/7iy1bwyabhdhqndqlcp249d4gpkhr9zp-probe
+source root is probe
+Running phase: patchPhase
+Running phase: updateAutotoolsGnuConfigScriptsPhase
+Running phase: buildPhase
+probe.c: In function 'run_ext4_dir_case':
+probe.c:761:23: error: called object 'link' is not a function or function pointer
+  761 |         link_result = link(file, link);
+      |                       ^~~~
+probe.c:734:17: note: declared here
+  734 |     const char *link = ADAPTER_MOUNT_POINT "/hardlink.txt";
+      |                 ^~~~
+error: Cannot build '/nix/store/547cj7gn27yz0dv8arljcsnm0rg9jnlx-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/54s98ghdhw92xb7q3q6y89sjb05kna24-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1

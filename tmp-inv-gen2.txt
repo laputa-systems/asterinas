@@ -1,0 +1,2 @@
+inventory regenerated: /Users/josh/repos/laputa-systems/asterinas/test/qualification/inventory/inventory.json
+dispatch rows: 474, syscalls: 262, scml rules: 327, unsupported-success sites: 110, blocklisted cases: 2130, __asterinas__ records: 53

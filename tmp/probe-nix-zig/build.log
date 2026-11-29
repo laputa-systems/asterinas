@@ -1,0 +1,39 @@
+this derivation will be built:
+  /nix/store/67cr5x3gl2b403mpsqrs1bf161qii91s-qualprobe-test-1.drv
+these 9 paths will be fetched (365.7 MiB download, 1.8 GiB unpacked):
+  /nix/store/l8w376lbwyi69hzc0cs81h2clld7sfdf-binutils-2.46
+  /nix/store/p5z5scy997nsk1kcpnjgpz48kj2hhr4v-binutils-2.46-lib
+  /nix/store/qiky9b839q5yjn9a94cq8k9cg18x5cvy-binutils-wrapper-2.46
+  /nix/store/9s17k9vxn28zyg15fhi61vw986plcsy6-clang-21.1.8-lib
+  /nix/store/4xslii1sml8qysw0s38fc4zavz7h41gq-expand-response-params
+  /nix/store/17zql97qdyzxgihxnax41x578b273b3v-gcc-wrapper-15.2.0
+  /nix/store/5j74w2v968x2kwcnnkzjcaszmgy2hy39-llvm-21.1.8-lib
+  /nix/store/zri0q7fmxlsvnms5b67cmhh7013r57p9-stdenv-linux
+  /nix/store/8sxpc2ijcj108ica78dbd1mwfk4s5bh2-zig-0.16.0
+copying path '/nix/store/p5z5scy997nsk1kcpnjgpz48kj2hhr4v-binutils-2.46-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/4xslii1sml8qysw0s38fc4zavz7h41gq-expand-response-params' from 'https://cache.nixos.org'...
+copying path '/nix/store/5j74w2v968x2kwcnnkzjcaszmgy2hy39-llvm-21.1.8-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/l8w376lbwyi69hzc0cs81h2clld7sfdf-binutils-2.46' from 'https://cache.nixos.org'...
+copying path '/nix/store/qiky9b839q5yjn9a94cq8k9cg18x5cvy-binutils-wrapper-2.46' from 'https://cache.nixos.org'...
+copying path '/nix/store/17zql97qdyzxgihxnax41x578b273b3v-gcc-wrapper-15.2.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/zri0q7fmxlsvnms5b67cmhh7013r57p9-stdenv-linux' from 'https://cache.nixos.org'...
+copying path '/nix/store/9s17k9vxn28zyg15fhi61vw986plcsy6-clang-21.1.8-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/8sxpc2ijcj108ica78dbd1mwfk4s5bh2-zig-0.16.0' from 'https://cache.nixos.org'...
+building '/nix/store/67cr5x3gl2b403mpsqrs1bf161qii91s-qualprobe-test-1.drv'...
+Running phase: unpackPhase
+unpacking source archive /nix/store/6da0mbg61432li0xwyfrha8hwnvmb5fm-probe-nix-zig
+source root is probe-nix-zig
+Running phase: patchPhase
+Running phase: updateAutotoolsGnuConfigScriptsPhase
+Running phase: configurePhase
+Running phase: buildPhase
+Running phase: installPhase
+Running phase: fixupPhase
+shrinking RPATHs of ELF executables and libraries in /nix/store/vz21x5hds58jb49xj2qrc1k4hb49jx82-qualprobe-test-1
+shrinking /nix/store/vz21x5hds58jb49xj2qrc1k4hb49jx82-qualprobe-test-1/bin/probe
+patchelf: cannot find section '.dynamic'. The input file is most likely statically linked
+checking for references to /build/ in /nix/store/vz21x5hds58jb49xj2qrc1k4hb49jx82-qualprobe-test-1...
+patchelf: cannot find section '.dynamic'. The input file is most likely statically linked
+patching script interpreter paths in /nix/store/vz21x5hds58jb49xj2qrc1k4hb49jx82-qualprobe-test-1
+stripping (with command strip and flags -S -p) in  /nix/store/vz21x5hds58jb49xj2qrc1k4hb49jx82-qualprobe-test-1/bin
+/nix/store/vz21x5hds58jb49xj2qrc1k4hb49jx82-qualprobe-test-1

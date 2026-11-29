@@ -1,0 +1,272 @@
+   Compiling compiler_builtins v0.1.160 (/Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core)
+   Compiling zerocopy v0.8.54
+   Compiling radium v0.7.0
+   Compiling num-traits v0.2.19
+   Compiling memoffset v0.9.1
+   Compiling heapless v0.8.0
+   Compiling smoltcp v0.11.0 (/Users/josh/repos/laputa-systems/asterinas/vendor/smoltcp)
+   Compiling serde_core v1.0.228
+   Compiling serde v1.0.228
+   Compiling owo-colors v4.3.0
+   Compiling ahash v0.8.12
+   Compiling alloc v0.0.0 (/Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/alloc)
+    Checking tap v1.0.1
+    Checking log v0.4.33
+    Checking funty v2.0.0
+    Checking scopeguard v1.2.0
+    Checking bitflags v2.13.0
+    Checking gimli v0.34.0
+    Checking smallvec v1.15.2
+    Checking gimli v0.28.1
+    Checking align_ext v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/ostd/libs/align_ext)
+    Checking ostd-test v0.19.0 (/Users/josh/repos/laputa-systems/asterinas/ostd/libs/ostd-test)
+    Checking fdt v0.1.5
+    Checking inventory v0.3.24
+    Checking typeflags-util v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/typeflags-util)
+    Checking int-to-c-enum v0.2.0 (/Users/josh/repos/laputa-systems/asterinas/ostd/libs/int-to-c-enum)
+    Checking lock_api v0.4.14
+    Checking cfg-if v1.0.4
+    Checking wyz v0.5.1
+    Checking byteorder v1.5.0
+    Checking stable_deref_trait v1.2.1
+    Checking managed v0.8.0
+    Checking component v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/comp-sys/component)
+    Checking bitflags v1.3.2
+    Checking jhash v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/jhash)
+    Checking takeable v0.2.2
+    Checking io-util v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/io-util)
+    Checking allocator-api2 v0.2.21
+    Checking spin v0.9.9
+    Checking bitvec v1.1.1
+    Checking intrusive-collections v0.9.7
+    Checking ostd-pod v0.4.0 (/Users/josh/repos/laputa-systems/asterinas/ostd/libs/ostd-pod)
+    Checking unwinding v0.2.10
+    Checking ext-trait v1.0.1
+    Checking hash32 v0.3.1
+    Checking macro_rules_attribute v0.1.3
+    Checking ppv-lite86 v0.2.21
+    Checking rand_core v0.9.5
+    Checking equivalent v1.0.2
+    Checking once_cell v1.21.4
+    Checking never-say-never v6.6.666
+    Checking foldhash v0.2.0
+    Checking id-alloc v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/ostd/libs/id-alloc)
+    Checking nougat v0.2.4
+    Checking extension-traits v1.0.1
+    Checking polonius-the-crab v0.2.1
+    Checking konst_macro_rules v0.2.19
+    Checking rand_chacha v0.9.0
+    Checking hashbrown v0.16.1
+    Checking font8x8 v0.2.7
+    Checking lending-iterator v0.1.7
+    Checking zero v0.1.3
+    Checking adler2 v2.0.1
+    Checking konst v0.2.20
+    Checking powerfmt v0.2.0
+    Checking deranged v0.5.8
+    Checking time-core v0.1.9
+    Checking num-conv v0.2.2
+    Checking xmas-elf v0.10.0
+    Checking hashbrown v0.14.5
+    Checking const_format v0.2.36
+    Checking lru v0.16.4
+    Checking miniz_oxide v0.8.9
+    Checking rand v0.9.5
+    Checking keyable-arc v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/keyable-arc)
+    Checking time v0.3.53
+    Checking aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+    Checking logo-ascii-art v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/logo-ascii-art)
+    Checking sparse-id-alloc v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/sparse-id-alloc)
+    Checking aster-rights v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-rights)
+    Checking cpio-decoder v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/cpio-decoder)
+    Checking ostd v0.19.0 (/Users/josh/repos/laputa-systems/asterinas/ostd)
+warning: constant `state_unclean` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:34:11
+   |
+34 | pub const state_unclean: u16 = 0x0001;
+   |           ^^^^^^^^^^^^^ help: convert the identifier to upper case: `STATE_UNCLEAN`
+   |
+   = note: `#[warn(non_upper_case_globals)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: constant `state_needs_recovery` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:35:11
+   |
+35 | pub const state_needs_recovery: u16 = 0x0002;
+   |           ^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `STATE_NEEDS_RECOVERY`
+
+warning: constant `compat_dir_index` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:37:11
+   |
+37 | pub const compat_dir_index: u32 = 1 << 2;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `COMPAT_DIR_INDEX`
+
+warning: constant `compat_ext_attr` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:38:11
+   |
+38 | pub const compat_ext_attr: u32 = 1 << 3;
+   |           ^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `COMPAT_EXT_ATTR`
+
+warning: constant `compat_resize_inode` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:39:11
+   |
+39 | pub const compat_resize_inode: u32 = 1 << 5;
+   |           ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `COMPAT_RESIZE_INODE`
+
+warning: constant `incompat_filetype` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:41:11
+   |
+41 | pub const incompat_filetype: u32 = 1 << 0;
+   |           ^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_FILETYPE`
+
+warning: constant `incompat_recovery` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:42:11
+   |
+42 | pub const incompat_recovery: u32 = 1 << 2;
+   |           ^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_RECOVERY`
+
+warning: constant `incompat_journal_dev` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:43:11
+   |
+43 | pub const incompat_journal_dev: u32 = 1 << 3;
+   |           ^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_JOURNAL_DEV`
+
+warning: constant `incompat_meta_bg` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:44:11
+   |
+44 | pub const incompat_meta_bg: u32 = 1 << 4;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_META_BG`
+
+warning: constant `incompat_extents` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:45:11
+   |
+45 | pub const incompat_extents: u32 = 1 << 6;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_EXTENTS`
+
+warning: constant `incompat_64bit` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:46:11
+   |
+46 | pub const incompat_64bit: u32 = 1 << 7;
+   |           ^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_64BIT`
+
+warning: constant `incompat_flex_bg` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:47:11
+   |
+47 | pub const incompat_flex_bg: u32 = 1 << 9;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_FLEX_BG`
+
+warning: constant `incompat_uninit_bg` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:48:11
+   |
+48 | pub const incompat_uninit_bg: u32 = 1 << 10;
+   |           ^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_UNINIT_BG`
+
+warning: constant `incompat_dev_metadata_csum` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:49:11
+   |
+49 | pub const incompat_dev_metadata_csum: u32 = 1 << 11;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_DEV_METADATA_CSUM`
+
+warning: constant `incompat_mmp` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:50:11
+   |
+50 | pub const incompat_mmp: u32 = 1 << 12;
+   |           ^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_MMP`
+
+warning: constant `incompat_csum_seed` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:51:11
+   |
+51 | pub const incompat_csum_seed: u32 = 1 << 13;
+   |           ^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_CSUM_SEED`
+
+warning: constant `ro_compat_sparse_super` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:53:11
+   |
+53 | pub const ro_compat_sparse_super: u32 = 1 << 0;
+   |           ^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_SPARSE_SUPER`
+
+warning: constant `ro_compat_large_file` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:54:11
+   |
+54 | pub const ro_compat_large_file: u32 = 1 << 1;
+   |           ^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_LARGE_FILE`
+
+warning: constant `ro_compat_huge_file` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:55:11
+   |
+55 | pub const ro_compat_huge_file: u32 = 1 << 5;
+   |           ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_HUGE_FILE`
+
+warning: constant `ro_compat_gdt_csum` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:56:11
+   |
+56 | pub const ro_compat_gdt_csum: u32 = 1 << 6;
+   |           ^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_GDT_CSUM`
+
+warning: constant `ro_compat_dir_nlink` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:57:11
+   |
+57 | pub const ro_compat_dir_nlink: u32 = 1 << 7;
+   |           ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_DIR_NLINK`
+
+warning: constant `ro_compat_extra_isize` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:58:11
+   |
+58 | pub const ro_compat_extra_isize: u32 = 1 << 8;
+   |           ^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_EXTRA_ISIZE`
+
+warning: constant `ro_compat_metadata_csum` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:59:11
+   |
+59 | pub const ro_compat_metadata_csum: u32 = 1 << 10;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_METADATA_CSUM`
+
+warning: `aster-ext4` (lib) generated 23 warnings
+    Checking osdk-heap-allocator v0.19.0 (/Users/josh/repos/laputa-systems/asterinas/osdk/deps/heap-allocator)
+    Checking aster-console v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/console)
+    Checking fdt-util v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/fdt-util)
+    Checking aster-fuse v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-fuse)
+    Checking aster-input v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/input)
+    Checking osdk-frame-allocator v0.19.0 (/Users/josh/repos/laputa-systems/asterinas/osdk/deps/frame-allocator)
+    Checking ring-buffer v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/ring-buffer)
+    Checking aster-framebuffer v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/framebuffer)
+    Checking xarray v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/xarray)
+    Checking aster-cmdline v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/cmdline)
+    Checking aster-util v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-util)
+    Checking aster-logger v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/logger)
+    Checking aster-softirq v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/softirq)
+    Checking device-id v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/device-id)
+    Checking aster-systree v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/systree)
+    Checking aster-time v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/time)
+    Checking dma-pool v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/dma-pool)
+    Checking aster-device v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/device)
+    Checking aster-block v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/block)
+    Checking aster-bigtcp v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-bigtcp)
+    Checking aster-pci v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/pci)
+    Checking aster-nvme v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/nvme)
+    Checking aster-network v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/network)
+    Checking aster-virtio v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core/comps/virtio)
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+error: no rules expected `bits`
+   --> kernel/core/src/fs/fs_impls/ext4/fs.rs:96:81
+    |
+ 96 |                 errno!(EINVAL, "unsupported ext4 incompatible features: {:#x}", bits)
+    |                                                                                 ^^^^ no rules expected this token in macro call
+    |
+   ::: kernel/core/src/error.rs:203:1
+    |
+203 | macro_rules! errno {
+    | ------------------ when calling this macro
+    |
+    = note: while trying to match sequence end
+
+error: environment variable `VDSO_LIBRARY_DIR` not defined at compile time
+   --> kernel/core/src/vdso.rs:235:28
+    |
+235 |     include_bytes!(concat!(env!("VDSO_LIBRARY_DIR"), "/vdso_aarch64.so"));
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: use `std::env::var("VDSO_LIBRARY_DIR")` to read the variable at run time
+
+error: could not compile `aster-core` (lib) due to 2 previous errors
+[Error]: Command RUSTFLAGS=" --check-cfg cfg(ktest)" "cargo" "check" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "aarch64-unknown-none-softfloat" "-p" "aster-core" failed with status: ExitStatus(unix_wait_status(25856))

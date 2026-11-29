@@ -1,0 +1,17 @@
+pilot-ext2 exit=0 dispositions: {'PASS': 6} 20261129T031016Z-ab0eaed92ead
+pilot-fd exit=0 dispositions: {'PASS': 4} 20261129T031127Z-8481f8b6aa5c
+s0-errors exit=0 dispositions: {'PASS': 4} 20261129T031202Z-f2444e7baced
+s0-block exit=0 dispositions: {'PASS': 3} 20261129T031243Z-cfcf7832684c
+ext4-journal exit=0 dispositions: {'PASS': 2} 20261129T031453Z-c4faa996d094
+ext4-durability exit=0 dispositions: {'PASS': 1} 20261129T031530Z-697d40023733
+ext4-alloc exit=0 dispositions: {'PASS': 1} 20261129T031554Z-6d731626d4e9
+ext4-dir exit=0 dispositions: {'PASS': 1} 20261129T031616Z-107e4ef018fa
+ext4-orphan exit=0 dispositions: {'PASS': 1} 20261129T031639Z-172e614c98c3
+ext4-xattr exit=1 dispositions: {'FAIL': 1} 20261129T031703Z-2a07f915dfed
+ext4-errors exit=1 dispositions: {'PASS': 1, 'FAIL': 1} 20261129T031728Z-00260fb10db1
+ext4-recovery exit=0 dispositions: {'PASS': 1} 20261129T031758Z-fd03620538fb
+ext4-read exit=0 dispositions: {'PASS': 1} 20261129T031824Z-0d5b78585e86
+ext4-read-extra exit=0 dispositions: {'PASS': 2} 20261129T031846Z-c2cff0bd879a
+ext4-policy exit=0 dispositions: {'PASS': 4} 20261129T031918Z-d71101f28d9e
+effects exit=1 dispositions: {'FAIL': 5} 20261129T032007Z-a586c12f3baf
+s0-persistence-controls exit=0 CONTROLS RESULT: 124/124 controls detected 20261129T032056Z-81fae723973e

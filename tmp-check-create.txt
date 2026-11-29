@@ -1,0 +1,45 @@
+    Checking aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+error[E0425]: cannot find function `lookup_from` in this scope
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:410:19
+    |
+410 |         let ino = lookup_from(fs.reader().as_ref(), fs.geometry(), &raw, name)
+    |                   ^^^^^^^^^^^ not found in this scope
+    |
+help: consider importing this function
+    |
+ 10 + use aster_ext4::reader::lookup_from;
+    |
+
+error[E0277]: the type `[u8]` cannot be indexed by `u64`
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:138:45
+    |
+138 |         if let Some(byte) = updated.get_mut(index / 8) {
+    |                                     ------- ^^^^^^^^^ slice indices are of type `usize` or ranges of `usize`
+    |                                     |
+    |                                     required by a bound introduced by this call
+    |
+    = help: the trait `SliceIndex<[u8]>` is not implemented for `u64`
+help: `usize` implements trait `SliceIndex<T>`
+   --> /Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/bstr/traits.rs:197:1
+    |
+197 | unsafe impl SliceIndex<ByteStr> for usize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceIndex<ByteStr>`
+    |
+   ::: /Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/slice/index.rs:179:1
+    |
+179 | const unsafe impl<T> SliceIndex<[T]> for usize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceIndex<[T]>`
+note: required by a bound in `core::slice::<impl [T]>::get_mut`
+   --> /Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/slice/mod.rs:602:12
+    |
+600 |     pub const fn get_mut<I>(&mut self, index: I) -> Option<&mut I::Output>
+    |                  ------- required by a bound in this associated function
+601 |     where
+602 |         I: [const] SliceIndex<Self>,
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `core::slice::<impl [T]>::get_mut`
+
+Some errors have detailed explanations: E0277, E0425.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `aster-core` (lib) due to 2 previous errors
+[Error]: Command RUSTFLAGS=" --check-cfg cfg(ktest)" "cargo" "check" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "aarch64-unknown-none-softfloat" "-p" "aster-core" "--features" "ext4_rw_experimental" failed with status: ExitStatus(unix_wait_status(25856))

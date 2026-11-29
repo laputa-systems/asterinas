@@ -1,0 +1,60 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+warning: unused import: `Error`
+  --> kernel/libs/aster-ext4/src/reader.rs:12:13
+   |
+12 | use crate::{Error, SUPER_BLOCK_OFFSET};
+   |             ^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> kernel/libs/aster-ext4/src/reader.rs:104:61
+    |
+ 97 | pub fn read_inode(image: &[u8], geom: &Geometry, ino: u32) -> Result<Inode, ReaderError> {
+    | ---------------------------------------------------------------------------------------- this function returns a `Result`
+...
+104 |         .checked_add(group.checked_mul(geom.group_desc_size)?)
+    |                                                             ^ use `.ok_or(...)?` to provide an error compatible with `Result<Inode, ReaderError>`
+
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> kernel/libs/aster-ext4/src/reader.rs:231:59
+    |
+209 | pub fn read_file(image: &[u8], geom: &Geometry, inode: &Inode) -> Result<Vec<u8>, ReaderError> {
+    | ---------------------------------------------------------------------------------------------- this function returns a `Result`
+...
+231 |                 .checked_add(block.checked_mul(block_size)?)
+    |                                                           ^ use `.ok_or(...)?` to provide an error compatible with `Result<Vec<u8>, ReaderError>`
+
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> kernel/libs/aster-ext4/src/reader.rs:236:73
+    |
+209 | pub fn read_file(image: &[u8], geom: &Geometry, inode: &Inode) -> Result<Vec<u8>, ReaderError> {
+    | ---------------------------------------------------------------------------------------------- this function returns a `Result`
+...
+236 |             let src = physical.checked_add(block.checked_mul(block_size)?).ok_or(ReaderError::Truncated)?;
+    |                                                                         ^ use `.ok_or(...)?` to provide an error compatible with `Result<Vec<u8>, ReaderError>`
+
+For more information about this error, try `rustc --explain E0277`.
+warning: `aster-ext4` (lib) generated 1 warning
+error: could not compile `aster-ext4` (lib) due to 3 previous errors; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> kernel/libs/aster-ext4/src/reader.rs:231:59
+    |
+209 | pub fn read_file(image: &[u8], geom: &Geometry, inode: &Inode) -> Result<Vec<u8>, ReaderError> {
+    | ---------------------------------------------------------------------------------------------- this function returns a `Result`
+...
+231 |                 .checked_add(block.checked_mul(block_size)?)
+    |                                                           ^ use `.ok_or(...)?` to provide an error compatible with `Result<std::vec::Vec<u8>, ReaderError>`
+
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> kernel/libs/aster-ext4/src/reader.rs:236:73
+    |
+209 | pub fn read_file(image: &[u8], geom: &Geometry, inode: &Inode) -> Result<Vec<u8>, ReaderError> {
+    | ---------------------------------------------------------------------------------------------- this function returns a `Result`
+...
+236 |             let src = physical.checked_add(block.checked_mul(block_size)?).ok_or(ReaderError::Truncated)?;
+    |                                                                         ^ use `.ok_or(...)?` to provide an error compatible with `Result<std::vec::Vec<u8>, ReaderError>`
+
+warning: `aster-ext4` (lib test) generated 1 warning (1 duplicate)
+error: could not compile `aster-ext4` (lib test) due to 3 previous errors; 1 warning emitted

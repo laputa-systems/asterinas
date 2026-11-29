@@ -1,0 +1,6 @@
+2026-11-28T20:57:23.966Z INFO  engine ready version=0.0.0 ms=1 socket=unix://engine.sock
+2026-11-28T20:57:23.967Z INFO  image mirror for builds port=62501
+2026-11-28T20:57:25.156Z ERROR VM did not boot error=guest stopped before connecting: None
+2026-11-28T20:57:25.157Z ERROR request failed method=POST path=/ctrs/wake query= status=500
+2026-11-28T20:57:25.169Z INFO  engine shutting down signal=15
+2026-11-28T20:57:25.169Z INFO  VM stopping for shutdown

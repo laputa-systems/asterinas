@@ -1,0 +1,612 @@
+info: syncing channel updates for nightly-2026-07-21-aarch64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+ Downloading crates ...
+  Downloaded itertools v0.10.5 (registry `mycrates-mirror`)
+  Downloaded nougat-proc_macros v0.2.4 (registry `mycrates-mirror`)
+  Downloaded lending-iterator v0.1.7 (registry `mycrates-mirror`)
+  Downloaded radium v0.7.0 (registry `mycrates-mirror`)
+  Downloaded crc32fast v1.5.0 (registry `mycrates-mirror`)
+  Downloaded prettyplease v0.2.37 (registry `mycrates-mirror`)
+  Downloaded cfg-if v1.0.4 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.106 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.24 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute v0.1.3 (registry `mycrates-mirror`)
+  Downloaded lending-iterator-proc_macros v0.1.7 (registry `mycrates-mirror`)
+  Downloaded paste v1.0.15 (registry `mycrates-mirror`)
+  Downloaded adler2 v2.0.1 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.0 (registry `mycrates-mirror`)
+  Downloaded serde_derive v1.0.228 (registry `mycrates-mirror`)
+  Downloaded funty v2.0.0 (registry `mycrates-mirror`)
+  Downloaded nougat v0.2.4 (registry `mycrates-mirror`)
+  Downloaded wyz v0.5.1 (registry `mycrates-mirror`)
+  Downloaded miniz_oxide v0.8.9 (registry `mycrates-mirror`)
+  Downloaded never-say-never v6.6.666 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.46 (registry `mycrates-mirror`)
+  Downloaded rand v0.9.5 (registry `mycrates-mirror`)
+  Downloaded rand_chacha v0.9.0 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.228 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.228 (registry `mycrates-mirror`)
+  Downloaded tap v1.0.1 (registry `mycrates-mirror`)
+  Downloaded xmas-elf v0.10.0 (registry `mycrates-mirror`)
+  Downloaded zero v0.1.3 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.54 (registry `mycrates-mirror`)
+  Downloaded either v1.16.0 (registry `mycrates-mirror`)
+  Downloaded ext-trait-proc_macros v1.0.1 (registry `mycrates-mirror`)
+  Downloaded ext-trait v1.0.1 (registry `mycrates-mirror`)
+  Downloaded ppv-lite86 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded rand_core v0.9.5 (registry `mycrates-mirror`)
+  Downloaded syn v1.0.109 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.118 (registry `mycrates-mirror`)
+  Downloaded bitvec v1.1.1 (registry `mycrates-mirror`)
+  Downloaded extension-traits v1.0.1 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.3.4 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute-proc_macro v0.1.3 (registry `mycrates-mirror`)
+  Downloaded polonius-the-crab v0.2.1 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.54 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.186 (registry `mycrates-mirror`)
+   Compiling unicode-ident v1.0.24
+   Compiling cfg-if v1.0.4
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: the item `String` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:13
+    |
+ 12 | use alloc::{string::String, vec, vec::Vec};
+    |             ^^^^^^^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `String` is already defined here
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/xattr_edit.rs:12:34
+    |
+ 12 | use alloc::{string::String, vec, vec::Vec};
+    |                                  ^^^^^^^^
+    |
+   ::: /root/.rustup/toolchains/nightly-2026-07-21-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: `aster-ext4` (lib test) generated 4 warnings
+   Compiling getrandom v0.3.4
+   Compiling crc32fast v1.5.0
+   Compiling proc-macro2 v1.0.106
+   Compiling rand_core v0.9.5
+   Compiling quote v1.0.46
+   Compiling syn v2.0.118
+   Compiling syn v1.0.109
+   Compiling prettyplease v0.2.37
+   Compiling ext-trait-proc_macros v1.0.1
+   Compiling nougat-proc_macros v0.2.4
+   Compiling lending-iterator-proc_macros v0.1.7
+   Compiling zerocopy-derive v0.8.54
+   Compiling padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+   Compiling ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+   Compiling int-to-c-enum-derive v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum/derive)
+   Compiling typeflags v0.1.0 (/root/asterinas/kernel/libs/typeflags)
+   Compiling serde_derive v1.0.228
+   Compiling short-vis-path v0.1.0 (/root/asterinas/kernel/libs/short-vis-path)
+   Compiling aster-rights-proc v0.1.0 (/root/asterinas/kernel/libs/aster-rights-proc)
+   Compiling atomic-integer-wrapper v0.1.0 (/root/asterinas/kernel/libs/atomic-integer-wrapper)
+   Compiling ext-trait v1.0.1
+   Compiling extension-traits v1.0.1
+   Compiling nougat v0.2.4
+   Compiling lending-iterator v0.1.7
+   Compiling int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+   Compiling aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+   Compiling zerocopy v0.8.54
+   Compiling cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+   Compiling serde v1.0.228
+   Compiling ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+   Compiling ppv-lite86 v0.2.21
+   Compiling linux-bzimage-builder v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/builder)
+   Compiling rand_chacha v0.9.0
+   Compiling rand v0.9.5
+   Compiling ostd-macros v0.19.0 (/root/asterinas/ostd/libs/ostd-macros)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.24s
+     Running unittests src/lib.rs (target/debug/deps/align_ext-8bea4b500790001d)
+
+running 2 tests
+test test::align_down ... ok
+test test::align_up ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-a741f003f759aa88)
+
+running 45 tests
+test dir_edit::tests::rejects_duplicate_and_bad_records ... ok
+test extent_edit::tests::allocator_reuses_freed_blocks_and_rejects_double_free ... ok
+test dir_edit::tests::add_and_remove_round_trip ... ok
+test dir_edit::tests::rename_and_empty_detection ... ok
+test extent_edit::tests::grow_collapse_and_convert ... ok
+test jbd2::tests::descriptor_tags_parse_and_escape ... ok
+test extent_edit::tests::insert_splits_overlap_and_keeps_order ... ok
+test extent_edit::tests::rejects_out_of_range_and_overflow ... ok
+test jbd2::tests::parses_superblock ... ok
+test extent_edit::tests::merge_contiguous_extents ... ok
+test reader::tests::xattr_parser_rejects_bad_magic ... ok
+test jbd2::tests::recovery_plan_skips_revokes_and_is_idempotent ... ok
+test jbd2::tests::rejects_truncated_and_corrupt ... ok
+test jbd2::tests::revoke_records_filter_data_writes ... ok
+test tests::crc32c_matches_known_vector ... ok
+test recovery::tests::mount_cleans_orphans_after_replay ... ok
+test recovery::tests::interrupted_replay_survives_mount ... ok
+test reader::tests::reads_root_inode_and_extent_tree ... ok
+test recovery::tests::clean_fixture_needs_no_recovery ... ok
+test reader::tests::sparse_fixture_reads_without_error ... ok
+test recovery::tests::replays_and_marks_clean ... ok
+test transaction::tests::abort_before_commit_leaves_no_commit_record ... ok
+test transaction::tests::commit_record_is_parseable_by_recovery ... ok
+test recovery::tests::missing_journal_never_marks_clean ... ok
+test transaction::tests::credits_and_log_space_are_bounded ... ok
+test transaction::tests::revoke_record_is_parseable_by_recovery ... ok
+test reader::tests::reads_marker_file_content ... ok
+test tests::locates_internal_journal_inode ... ok
+test xattr_edit::tests::set_get_list_replace_and_remove ... ok
+test xattr_edit::tests::rejects_bad_magic_and_oversize ... ok
+test reader::tests::device_reader_matches_slice_reader ... ok
+test orphan::tests::cleanup_truncates_orphan_inode ... ok
+test reader::tests::descriptor_addresses_keep_their_high_word ... ok
+test reader::tests::reads_root_directory_and_finds_marker ... ok
+test tests::refuses_malformed_fixture ... ok
+test recovery::tests::failed_replay_never_marks_clean ... ok
+test tests::parses_basic_fixture ... ok
+test reader::tests::reads_depth_one_extents_from_mkfs ... ok
+test orphan::tests::orphan_chain_round_trip_and_cleanup ... ok
+test tests::large_address_fixture_has_64bit ... ok
+test write::tests::journaled_write_round_trips_through_recovery ... ok
+test tests::refuses_recovery_and_unsupported_features ... ok
+test write::tests::rejects_oversize_write ... ok
+test write::tests::rewrites_file_and_readback_matches ... ok
+test tests::parses_multi_group_fixture ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/corrupt_input.rs (target/debug/deps/corrupt_input-4aedd99611d6fd6a)
+
+running 4 tests
+test malformed_fixture_is_refused ... ok
+test malformed_journal_never_panic ... ok
+test truncations_never_panic ... ok
+test structural_byte_flips_never_panic ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src/lib.rs (target/debug/deps/aster_rights-4063da5ef4a3e148)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/aster_rights_proc-501d8a0ba8aeeb1f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/atomic_integer_wrapper-d2f8cad33d7a37e8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/cpio_decoder-2c14095a9545e9c0)
+
+running 5 tests
+test test::invalid_buffer ... ok
+test test::writer_error_keeps_next_entry_aligned ... ok
+test test::short_buffer ... ok
+test test::dropping_unread_file_advances_to_next_entry ... ok
+test test::decoder ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/id_alloc-8bd3939c82e90b55)
+     Running unittests src/lib.rs (target/debug/deps/int_to_c_enum-e7932699c42c4007)
+
+running 1 test
+test test::bitmap_alloc_out_of_bounds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/regression.rs (target/debug/deps/regression-0e90e33b36f0abc3)
+
+running 10 tests
+test constant_expression_discriminants ... ok
+test conversion ... ok
+test custom_error_value_expression ... ok
+test invalid_value ... ok
+test custom_error_constructor ... ok
+test mixed_discriminants ... ok
+test custom_error_factory ... ok
+test implicit_discriminants ... ok
+test custom_error_closure ... ok
+test custom_fixed_error ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/int_to_c_enum_derive-a1ae12b75b3c075c)
+
+running 2 tests
+test tests::invalid_error_config ... ok
+test tests::error_config_on_variant ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/jhash-5be7b89a18de24c2)
+
+running 5 tests
+test test::jhash_3vals_works ... ok
+test test::jhash_2vals_works ... ok
+test test::jhash_1vals_works ... ok
+test test::jhash_slice_works ... ok
+test test::jhash_u32_array_works ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/keyable_arc-1e8863e82ff5a83b)
+
+running 4 tests
+test tests::downgrade_and_upgrade ... ok
+test tests::debug_format ... ok
+test tests::as_trait_object ... ok
+test tests::use_as_key ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/linux_boot_params-b762e2c27b7afcbe)
+
+running 2 tests
+test tests::boot_params_offsets ... ok
+test tests::screen_info_offsets ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/linux_bzimage_builder-b9d0db0e3feb8942)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/logo_ascii_art-cb1e77dc30b98f65)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_macros-f45e92db0ca06d59)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_pod-e57dcc6f37b1630b)
+
+running 13 tests
+test array_helper::tests::array_factory_1byte_alignment ... ok
+test array_helper::tests::array_factory_8byte_alignment ... ok
+test array_helper::tests::array_factory_4byte_alignment ... ok
+test array_helper::tests::u32array_size ... ok
+test array_helper::tests::array_factory_2byte_alignment ... ok
+test array_helper::tests::u64array_size ... ok
+test array_helper::tests::u8array_alignment ... ok
+test array_helper::tests::u16array_alignment ... ok
+test array_helper::tests::u32array_alignment ... ok
+test array_helper::tests::u16array_size ... ok
+test array_helper::tests::u64array_alignment ... ok
+test array_helper::tests::u8array_size ... ok
+test array_helper::tests::zerocopy_traits ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/derive_test.rs (target/debug/deps/derive_test-49fb049a81ed2990)
+
+running 3 tests
+test pod_derive_generic ... ok
+test pod_derive_simple ... ok
+test pod_derive_zeroed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/union_test.rs (target/debug/deps/union_test-f2884991e1c5c71b)
+
+running 3 tests
+test union_field_view_through_bytes ... ok
+test union_mutable_accessor ... ok
+test union_roundtrip_from_bytes ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_pod_macros-e0610a80f6032853)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_test-a6e41b8ce5be929c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/padding_struct-ae618a64e55dc569)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/integration_test.rs (target/debug/deps/integration_test-73c7381bbd76375b)
+
+running 9 tests
+test basic_padding ... ok
+test offset_consistency ... ok
+test single_field ... ok
+test multiple_fields ... ok
+test padding_zero_filled ... ok
+test repr_align_preserved ... ok
+test size_align_match ... ok
+test zerocopy_derive ... ok
+test with_field_docs ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/short_vis_path-16795a885af89a35)
+
+running 5 tests
+test tests::macro2 ... ok
+test tests::field ... ok
+test tests::fn_ ... ok
+test tests::struct_ ... ok
+test tests::inherent_fn ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/integration_test.rs (target/debug/deps/integration_test-7bee4a03fa34ef15)
+
+running 1 test
+test syntax_and_behavior ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+     Running unittests src/lib.rs (target/debug/deps/typeflags-2c6c8b535165817e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/typeflags_util-302a79cc1653bdc8)
+
+running 3 tests
+test assert::test::test ... ok
+test set::test::test ... ok
+test if_::test::test ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests align_ext
+
+running 2 tests
+test ostd/libs/align_ext/src/lib.rs - AlignExt::align_up (line 18) ... ok
+test ostd/libs/align_ext/src/lib.rs - AlignExt::align_down (line 36) ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+all doctests ran in 0.17s; merged doctests compilation took 0.06s
+   Doc-tests aster_ext4
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aster_rights
+
+running 1 test
+test kernel/libs/aster-rights/src/lib.rs - TRightSet (line 65) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.24s; merged doctests compilation took 0.24s
+   Doc-tests aster_rights_proc
+
+running 2 tests
+test kernel/libs/aster-rights-proc/src/lib.rs - (line 20) ... ignored
+test kernel/libs/aster-rights-proc/src/lib.rs - (line 45) ... ignored
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.21s; merged doctests compilation took 0.21s
+   Doc-tests atomic_integer_wrapper
+
+running 1 test
+test kernel/libs/atomic-integer-wrapper/src/lib.rs - (line 40) ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test kernel/libs/atomic-integer-wrapper/src/lib.rs - (line 10) ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.20s; merged doctests compilation took 0.20s
+   Doc-tests cpio_decoder
+
+running 1 test
+test kernel/libs/cpio-decoder/src/lib.rs - (line 7) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.25s; merged doctests compilation took 0.25s
+   Doc-tests id_alloc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests int_to_c_enum
+
+running 3 tests
+test ostd/libs/int-to-c-enum/src/../README.md - (line 102) ... ignored
+test ostd/libs/int-to-c-enum/src/../README.md - (line 56) ... ok
+test ostd/libs/int-to-c-enum/src/../README.md - (line 34) ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.26s; merged doctests compilation took 0.25s
+   Doc-tests int_to_c_enum_derive
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jhash
+
+running 1 test
+test kernel/libs/jhash/src/lib.rs - jhash_slice (line 23) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.26s; merged doctests compilation took 0.26s
+   Doc-tests keyable_arc
+
+running 4 tests
+test kernel/libs/keyable-arc/src/lib.rs - (line 50) ... ok
+test kernel/libs/keyable-arc/src/lib.rs - (line 37) ... ok
+test kernel/libs/keyable-arc/src/lib.rs - (line 84) ... ok
+test kernel/libs/keyable-arc/src/lib.rs - (line 68) ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.25s; merged doctests compilation took 0.24s
+   Doc-tests linux_boot_params
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests linux_bzimage_builder
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests logo_ascii_art
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ostd_macros
+
+running 5 tests
+test ostd/libs/ostd-macros/src/lib.rs - global_frame_allocator (line 140) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - global_heap_allocator (line 189) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - ktest (line 355) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - ktest (line 367) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - main (line 46) ... ignored
+
+test result: ok. 0 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.22s; merged doctests compilation took 0.22s
+   Doc-tests ostd_pod
+
+running 5 tests
+test ostd/libs/ostd-pod/src/../README.md - (line 56) ... ok
+test ostd/libs/ostd-pod/src/array_helper.rs - array_helper::ArrayFactory (line 57) ... ok
+test ostd/libs/ostd-pod/src/../README.md - (line 72) ... ok
+test ostd/libs/ostd-pod/src/../README.md - (line 134) ... ok
+test ostd/libs/ostd-pod/src/../README.md - (line 105) ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+all doctests ran in 0.31s; merged doctests compilation took 0.08s
+   Doc-tests ostd_pod_macros
+
+running 2 tests
+test ostd/libs/ostd-pod/macros/src/lib.rs - pod_union (line 26) ... ok
+test ostd/libs/ostd-pod/macros/src/lib.rs - pod_union (line 40) ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.25s; merged doctests compilation took 0.25s
+   Doc-tests ostd_test
+
+running 1 test
+test ostd/libs/ostd-test/src/lib.rs - (line 24) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.22s; merged doctests compilation took 0.22s
+   Doc-tests padding_struct
+
+running 5 tests
+test ostd/libs/padding-struct/src/../README.md - (line 51) ... ok
+test ostd/libs/padding-struct/src/../README.md - (line 34) ... ok
+test ostd/libs/padding-struct/src/lib.rs - padding_struct (line 58) ... ok
+test ostd/libs/padding-struct/src/lib.rs - padding_struct (line 71) ... ok
+test ostd/libs/padding-struct/src/../README.md - (line 20) ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.26s; merged doctests compilation took 0.25s
+   Doc-tests short_vis_path
+
+running 4 tests
+test kernel/libs/short-vis-path/src/../README.md - (line 13) ... ignored
+test kernel/libs/short-vis-path/src/../README.md - (line 22) ... ignored
+test kernel/libs/short-vis-path/src/../README.md - (line 31) ... ignored
+test kernel/libs/short-vis-path/src/../README.md - (line 45) ... ignored
+
+test result: ok. 0 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests typeflags
+
+running 1 test
+test kernel/libs/typeflags/src/lib.rs - (line 10) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.26s; merged doctests compilation took 0.26s
+   Doc-tests typeflags_util
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

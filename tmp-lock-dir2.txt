@@ -1,0 +1,29 @@
+LOCK ERROR qualification probe build exited 100: this derivation will be built:
+  /nix/store/2p16shf73l5m5h07nhlffh3vsbb2kdwn-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv
+building '/nix/store/2p16shf73l5m5h07nhlffh3vsbb2kdwn-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv'...
+Running phase: unpackPhase
+unpacking source archive /nix/store/3f0y3m1nlwf4hnfrzx5xlrvxrrssi9i1-probe
+source root is probe
+Running phase: patchPhase
+Running phase: updateAutotoolsGnuConfigScriptsPhase
+Running phase: buildPhase
+probe.c: In function 'run_ext4_dir_case':
+probe.c:762:32: error: passing argument 1 of 'rename' from incompatible pointer type [-Wincompatible-pointer-types]
+  762 |         rename_result = rename(link, renamed);
+      |                                ^~~~
+      |                                |
+      |                                int (*)(const char *, const char *)
+In file included from /nix/store/mblw0mydyx1mns1q0873dbdrf7fpsqnx-fortify-headers-3.0.1/include/stdio.h:23,
+                 from probe.c:13:
+/nix/store/wbrlisd7jg2h9pjgqavbzvgsp9lqcb1l-x86_64-unknown-linux-musl-gcc-15.2.0/x86_64-unknown-linux-musl/sys-include/stdio.h:75:12: note: expected 'const char *' but argument is of type 'int (*)(const char *, const char *)'
+   75 | int rename(const char *, const char *);
+      |            ^~~~~~~~~~~~
+In file included from /nix/store/mblw0mydyx1mns1q0873dbdrf7fpsqnx-fortify-headers-3.0.1/include/unistd.h:23,
+                 from probe.c:27:
+/nix/store/wbrlisd7jg2h9pjgqavbzvgsp9lqcb1l-x86_64-unknown-linux-musl-gcc-15.2.0/x86_64-unknown-linux-musl/sys-include/unistd.h:60:5: note: 'link' declared here
+   60 | int link(const char *, const char *);
+      |     ^~~~
+error: Cannot build '/nix/store/2p16shf73l5m5h07nhlffh3vsbb2kdwn-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/igrr5s6gjrb3i0xr65n1j5ijq7x5h0ar-asterinas-qualification-probe-static-x86_64-unknown-linux-musl-lc07-r1

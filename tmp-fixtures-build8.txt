@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/run.py", line 149, in <module>
+    raise SystemExit(main(sys.argv[1:]))
+                     ~~~~^^^^^^^^^^^^^^
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/run.py", line 130, in main
+    manifest = build(repo)
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/fixtures/ext4.py", line 130, in build
+    features = _inspect_features(repo, image)
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/fixtures/ext4.py", line 148, in _inspect_features
+    output = _docker(repo, script, f"feature inspection of {image.name}")
+  File "/Users/josh/repos/laputa-systems/asterinas/test/qualification/fixtures/ext4.py", line 69, in _docker
+    raise RuntimeError(f"{description} failed: {completed.stderr.strip()}")
+RuntimeError: feature inspection of malformed.ext4 failed: this path will be fetched (488.0 KiB download, 2.0 MiB unpacked):
+  /nix/store/5n1nfsfsa610zwy06bnf0dkhxc6kakl8-e2fsprogs-1.47.4-bin
+copying path '/nix/store/5n1nfsfsa610zwy06bnf0dkhxc6kakl8-e2fsprogs-1.47.4-bin' from 'https://cache.nixos.org'...

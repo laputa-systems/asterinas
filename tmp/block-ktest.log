@@ -1,0 +1,354 @@
+[Info] [normal] Forwarded QEMU guest port: 3412->22; 9633->8080 1740->6379 13772->5201 7685->31234 32309->31236 16343->11211
+[Info] [test] Forwarded QEMU guest port: 27164->22; 4338->8080 29723->6379 23984->5201 15452->31234 26304->31236 12461->11211
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+     Locking 118 packages to latest Rust 1.99.0-nightly compatible versions
+ Downloading crates ...
+  Downloaded cfg-if v1.0.5 (registry `mycrates-mirror`)
+  Downloaded either v1.19.0 (registry `mycrates-mirror`)
+  Downloaded intrusive-collections v0.9.7 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.2 (registry `mycrates-mirror`)
+  Downloaded darling_core v0.13.4 (registry `mycrates-mirror`)
+  Downloaded ident_case v1.0.1 (registry `mycrates-mirror`)
+  Downloaded lock_api v0.4.14 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.107 (registry `mycrates-mirror`)
+  Downloaded radium v0.7.0 (registry `mycrates-mirror`)
+  Downloaded rand_core v0.9.5 (registry `mycrates-mirror`)
+  Downloaded funty v2.0.0 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.3.4 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.19.15 (registry `mycrates-mirror`)
+  Downloaded volatile v0.6.1 (registry `mycrates-mirror`)
+  Downloaded bitflags v1.3.2 (registry `mycrates-mirror`)
+  Downloaded raw-cpuid v10.7.0 (registry `mycrates-mirror`)
+  Downloaded toml v0.7.8 (registry `mycrates-mirror`)
+  Downloaded itertools v0.10.5 (registry `mycrates-mirror`)
+  Downloaded autocfg v1.5.1 (registry `mycrates-mirror`)
+  Downloaded ptr_meta_derive v0.3.1 (registry `mycrates-mirror`)
+  Downloaded darling_macro v0.13.4 (registry `mycrates-mirror`)
+  Downloaded strsim v0.10.0 (registry `mycrates-mirror`)
+  Downloaded tap v1.0.1 (registry `mycrates-mirror`)
+  Downloaded volatile v0.4.6 (registry `mycrates-mirror`)
+  Downloaded bitvec v1.1.1 (registry `mycrates-mirror`)
+  Downloaded serde_spanned v0.6.9 (registry `mycrates-mirror`)
+  Downloaded const_fn v0.4.12 (registry `mycrates-mirror`)
+  Downloaded spin v0.9.9 (registry `mycrates-mirror`)
+  Downloaded thiserror v2.0.21 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.47 (registry `mycrates-mirror`)
+  Downloaded tdx-guest v0.5.0 (registry `mycrates-mirror`)
+  Downloaded unwinding v0.2.10 (registry `mycrates-mirror`)
+  Downloaded fnv v1.0.7 (registry `mycrates-mirror`)
+  Downloaded paste v1.0.15 (registry `mycrates-mirror`)
+  Downloaded ppv-lite86 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.229 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.3 (registry `mycrates-mirror`)
+  Downloaded rand v0.9.5 (registry `mycrates-mirror`)
+  Downloaded inventory v0.3.25 (registry `mycrates-mirror`)
+  Downloaded log v0.4.35 (registry `mycrates-mirror`)
+  Downloaded memoffset v0.9.1 (registry `mycrates-mirror`)
+  Downloaded ptr_meta v0.3.1 (registry `mycrates-mirror`)
+  Downloaded rustversion v1.0.23 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.12.0 (registry `mycrates-mirror`)
+  Downloaded wyz v0.5.1 (registry `mycrates-mirror`)
+  Downloaded acpi v5.2.0 (registry `mycrates-mirror`)
+  Downloaded bit_field v0.10.3 (registry `mycrates-mirror`)
+  Downloaded inherit-methods-macro v0.1.0 (registry `mycrates`)
+  Downloaded json v0.12.4 (registry `mycrates-mirror`)
+  Downloaded owo-colors v4.3.0 (registry `mycrates-mirror`)
+  Downloaded scopeguard v1.2.0 (registry `mycrates-mirror`)
+  Downloaded toml_datetime v0.6.11 (registry `mycrates-mirror`)
+  Downloaded uguid v2.2.1 (registry `mycrates-mirror`)
+  Downloaded lazy_static v1.5.1 (registry `mycrates-mirror`)
+  Downloaded memchr v2.8.3 (registry `mycrates-mirror`)
+  Downloaded rand_chacha v0.9.0 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.14.0 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.27 (registry `mycrates-mirror`)
+  Downloaded winnow v0.5.40 (registry `mycrates-mirror`)
+  Downloaded thiserror-impl v2.0.21 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.229 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.17.1 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.2 (registry `mycrates-mirror`)
+  Downloaded multiboot2 v0.24.1 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.16.6 (registry `mycrates-mirror`)
+  Downloaded gimli v0.28.1 (registry `mycrates-mirror`)
+  Downloaded gimli v0.34.0 (registry `mycrates-mirror`)
+  Downloaded num-traits v0.2.19 (registry `mycrates-mirror`)
+  Downloaded x86_64 v0.15.5 (registry `mycrates-mirror`)
+  Downloaded darling v0.13.4 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.119 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.63 (registry `mycrates-mirror`)
+  Downloaded syn v1.0.109 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.63 (registry `mycrates-mirror`)
+  Downloaded multiboot2-common v0.3.0 (registry `mycrates-mirror`)
+  Downloaded syn v3.0.10 (registry `mycrates-mirror`)
+  Downloaded iced-x86 v1.21.0 (registry `mycrates-mirror`)
+  Downloaded x86 v0.52.0 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.191 (registry `mycrates-mirror`)
+    Updating `mycrates-mirror` index
+ Downloading crates ...
+  Downloaded cfg-if v1.0.4 (registry `mycrates-mirror`)
+  Downloaded rustc-literal-escaper v0.0.8 (registry `mycrates-mirror`)
+  Downloaded foldhash v0.2.0 (registry `mycrates-mirror`)
+  Downloaded rustc-demangle v0.1.28 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.185 (registry `mycrates-mirror`)
+  Downloaded getopts v0.2.24 (registry `mycrates-mirror`)
+warning: unstable feature specified for `-Ctarget-feature`: `ermsb`
+  |
+  = note: this feature is not stably supported; its behavior can change in the future
+
+warning: `align_ext` (lib) generated 1 warning
+warning: `ostd-test` (lib) generated 1 warning (1 duplicate)
+warning: `linux-boot-params` (lib) generated 1 warning (1 duplicate)
+warning: `typeflags-util` (lib) generated 1 warning (1 duplicate)
+warning: `int-to-c-enum` (lib) generated 1 warning (1 duplicate)
+warning: `id-alloc` (lib) generated 1 warning (1 duplicate)
+warning: `io-util` (lib) generated 1 warning (1 duplicate)
+warning: `ostd-pod` (lib) generated 1 warning (1 duplicate)
+warning: `aster-rights` (lib) generated 1 warning (1 duplicate)
+warning: `ostd` (lib) generated 1 warning (1 duplicate)
+warning: `component` (lib) generated 1 warning (1 duplicate)
+warning: `osdk-heap-allocator` (lib) generated 1 warning (1 duplicate)
+warning: `osdk-test-kernel` (lib) generated 1 warning (1 duplicate)
+warning: `osdk-frame-allocator` (lib) generated 1 warning (1 duplicate)
+warning: `aster-util` (lib) generated 1 warning (1 duplicate)
+warning: `aster-softirq` (lib) generated 1 warning (1 duplicate)
+warning: `device-id` (lib) generated 1 warning (1 duplicate)
+warning: `dma-pool` (lib) generated 1 warning (1 duplicate)
+warning: the item `Range` is imported redundantly
+   --> /root/asterinas/kernel/core/comps/block/src/impl_block_device.rs:341:9
+    |
+341 |     use core::ops::Range;
+    |         ^^^^^^^^^^^^^^^^
+...
+346 |     use super::*;
+    |         -------- the item `Range` is already imported here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: `aster-block` (lib) generated 2 warnings (1 duplicate)
+   Compiling aster-block-osdk-bin v0.1.0 (/root/asterinas/target/osdk/aster-block-test-base)
+warning: `aster-block-osdk-bin` (bin "aster-block-osdk-bin") generated 1 warning (1 duplicate)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.77s
+grub-mkrescue: warning: cannot open directory `/usr/local/grub/share/locale': No such file or directory.
+xorriso 1.5.6 : RockRidge filesystem manipulator, libburnia project.
+
+Drive current: -outdev 'stdio:/root/asterinas/target/osdk/aster-block-osdk-bin.iso'
+Media current: stdio file, overwriteable
+Media status : is blank
+Media summary: 0 sessions, 0 data blocks, 0 data,  135g free
+Added to ISO image: directory '/'='/tmp/grub.O2kT10'
+xorriso : UPDATE :     298 files added in 1 seconds
+Added to ISO image: directory '/'='/root/asterinas/target/osdk/iso_root'
+xorriso : UPDATE :     302 files added in 1 seconds
+ISO image produced: 27493 sectors
+Written to medium : 27493 sectors at LBA 0
+Writing to 'stdio:/root/asterinas/target/osdk/aster-block-osdk-bin.iso' completed successfully.
+
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=01h].ECX.vmx [bit 5]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=01h].ECX.pcid [bit 17]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=01h].ECX.tsc-deadline [bit 24]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.invpcid [bit 10]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.avx512f [bit 16]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.avx512dq [bit 17]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.avx512cd [bit 28]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.avx512bw [bit 30]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.avx512vl [bit 31]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].ECX.avx512vbmi [bit 1]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].ECX.avx512vbmi2 [bit 6]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].ECX.gfni [bit 8]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].ECX.vpclmulqdq [bit 10]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].ECX.avx512vnni [bit 11]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].ECX.avx512bitalg [bit 12]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].ECX.avx512-vpopcntdq [bit 14]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EDX.spec-ctrl [bit 26]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EDX.ssbd [bit 31]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-vintr-pending [bit 2]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-tsc-offset [bit 3]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-hlt-exit [bit 7]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-invlpg-exit [bit 9]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-mwait-exit [bit 10]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-rdpmc-exit [bit 11]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-rdtsc-exit [bit 12]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-cr3-load-noexit [bit 15]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-cr3-store-noexit [bit 16]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-cr8-load-exit [bit 19]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-cr8-store-exit [bit 20]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-flexpriority [bit 21]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-vnmi-pending [bit 22]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-movdr-exit [bit 23]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-io-exit [bit 24]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-io-bitmap [bit 25]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-mtf [bit 27]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-msr-bitmap [bit 28]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-monitor-exit [bit 29]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-pause-exit [bit 30]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Eh).vmx-secondary-ctls [bit 31]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-apicv-xapic [bit 0]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-ept [bit 1]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-desc-exit [bit 2]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-rdtscp-exit [bit 3]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-apicv-x2apic [bit 4]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-vpid [bit 5]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-wbinvd-exit [bit 6]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-unrestricted-guest [bit 7]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-apicv-register [bit 8]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-apicv-vid [bit 9]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-rdrand-exit [bit 11]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-invpcid-exit [bit 12]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-vmfunc [bit 13]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Bh).vmx-shadow-vmcs [bit 14]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Dh).vmx-intr-exit [bit 0]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Dh).vmx-nmi-exit [bit 3]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Dh).vmx-vnmi [bit 5]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Dh).vmx-preemption-timer [bit 6]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Dh).vmx-posted-intr [bit 7]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-nosave-debugctl [bit 2]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-load-perf-global-ctrl [bit 12]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-ack-intr [bit 15]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-save-pat [bit 18]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-load-pat [bit 19]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-save-efer [bit 20]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-load-efer [bit 21]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Fh).vmx-exit-save-preemption-timer [bit 22]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(490h).vmx-entry-noload-debugctl [bit 2]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(490h).vmx-entry-ia32e-mode [bit 9]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(490h).vmx-entry-load-perf-global-ctrl [bit 13]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(490h).vmx-entry-load-pat [bit 14]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(490h).vmx-entry-load-efer [bit 15]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(485h).vmx-store-lma [bit 5]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(485h).vmx-activity-hlt [bit 6]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(485h).vmx-vmwrite-vmexit-fields [bit 29]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-ept-execonly [bit 0]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-page-walk-4 [bit 6]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch) [bit 14]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-ept-2mb [bit 16]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-ept-1gb [bit 17]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invept [bit 20]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-eptad [bit 21]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invept-single-context [bit 25]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invept-all-context [bit 26]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invvpid [bit 32]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invvpid-single-addr [bit 40]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invept-single-context [bit 41]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invvpid-all-context [bit 42]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(48Ch).vmx-invept-single-context-noglobals [bit 43]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(480h).vmx-ins-outs [bit 54]
+qemu-system-x86_64: warning: TCG doesn't support requested feature: MSR(480h).vmx-true-ctls [bit 55]
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[8;042;160t0[2J[01;01H[2J[01;01H[8;056;240t0[2J[01;01HBdsDxe: loading Boot0002 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+WARNING: no console will be available to OS
+error: no suitable video mode found.
+DEBUG: Found a local APIC entry in MADT: LocalApicEntry { header: EntryHeader { entry_type: 0, length: 8 }, processor_id: 0, apic_id: 0, flags: 1 }
+INFO: Initializing frame metadata for physical memory 0..280000000
+INFO: Adding free frames to the allocator: 0..8000
+INFO: Adding free frames to the allocator: 9000..42000
+INFO: Adding free frames to the allocator: 43000..a0000
+INFO: Adding free frames to the allocator: 100000..800000
+INFO: Adding free frames to the allocator: 808000..80b000
+INFO: Adding free frames to the allocator: 80c000..811000
+INFO: Adding free frames to the allocator: 900000..8000000
+INFO: Adding free frames to the allocator: 132c6000..7f8ed000
+INFO: Adding free frames to the allocator: 7fbff000..7fec0000
+INFO: Adding free frames to the allocator: 7fec6000..7fef4000
+INFO: Adding free frames to the allocator: 100000000..280000000
+INFO: Initializing the kernel page table
+INFO: Creating new I/O memory allocator builder, ranges: [
+    0x80000000..0x100000000,
+    0x280000000..0x10000000000000,
+]
+INFO: x2APIC found!
+INFO: irq: Initializing PIC as disabled
+DEBUG: Try to reserve security-sensitive MMIO range: 0xfec00000..0xfec01000 with cache policy: Uncacheable
+INFO: irq: IOAPIC found at 0xfec00000, ID 0, version 32, interrupt base 0, interrupt count 23
+INFO: irq: IOAPIC override: ISA interrupt 0 for GSI 2
+INFO: irq: IOAPIC override: ISA interrupt 5 for GSI 5
+INFO: irq: IOAPIC override: ISA interrupt 9 for GSI 9
+INFO: irq: IOAPIC override: ISA interrupt 10 for GSI 10
+INFO: irq: IOAPIC override: ISA interrupt 11 for GSI 11
+INFO: x2APIC ID: 0, Version: 14, Max LVT: 5
+INFO: TSC frequency: 2213128860 Hz
+INFO: timer: Enable APIC periodic mode
+INFO: timer: APIC timer: first 0x505, current 0x2d3a2b, init 0x73bb
+WARN: IOMMU initialization error: NoIommu
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x20,
+    end: 0x21,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0xa1,
+    end: 0xa2,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x21,
+    end: 0x22,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0xa0,
+    end: 0xa1,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x40,
+    end: 0x41,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x41,
+    end: 0x42,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x42,
+    end: 0x43,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x43,
+    end: 0x44,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x2f8,
+    end: 0x300,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x3f8,
+    end: 0x400,
+}
+INFO: acpi: Collected information AcpiInfo { century_register: Some(50), boot_flags: Some(IaPcBootArchFlags(2)), reset_port_and_val: Some((3321, 15)), pci_ecam_region: Some(PciEcamRegion { base_address: 3758096384, bus_start: 0, bus_end: 255 }) }
+INFO: QEMU hypervisor detected, assuming that the isa-debug-exit device exists
+DEBUG: Try to acquire PIO range: 0xf4..0xf8
+
+[ktest runner] running 283 tests in 8 crates
+
+running 12 tests in crate "aster-block"
+
+test aster_block::access::tests::exclusive_access_waits_for_all_shared_holders_to_release_the_disk ... [32mok[39m
+test aster_block::bio::tests::segment_allocation_rejects_invalid_sizes_without_panicking ... [32mok[39m
+test aster_block::impl_block_device::tests::writes_split_into_consecutive_requests_that_fit_the_device ... [32mok[39m
+test aster_block::partition::test::a_gpt_guid_is_written_with_its_leading_fields_byte_swapped ... [32mok[39m
+test aster_block::partition::test::an_mbr_partition_uuid_joins_the_disk_signature_and_the_number ... [32mok[39m
+test aster_block::request_queue::tests::rejected_bio_does_not_start_a_request ... [32mok[39m
+test aster_block::request_queue::tests::merged_front_bios_complete_once_even_on_error ...ERROR: block: failed to do Write on the device with error status: IoError
+ERROR: block: failed to do Write on the device with error status: IoError
+ [32mok[39m
+test aster_block::request_queue::tests::atomic_write_is_not_merged_with_adjacent_writes ... [32mok[39m
+test aster_block::request_queue::tests::submitted_reads_and_writes_use_kib_instead_of_sectors ... [32mok[39m
+test aster_block::request_queue::tests::one_merged_disk_request_keeps_each_partitions_sector_counts ... [32mok[39m
+test aster_block::stats::tests::overlapping_requests_measure_busy_and_weighted_time ... [32mok[39m
+test aster_block::stats::tests::cancellation_does_not_report_completion_and_flush_is_excluded ... [32mok[39m
+
+test result: [32mok[39m. 12 passed; 0 failed; 0 filtered out.
+
+[ktest runner] skipping crate "aster-softirq".
+
+[ktest runner] skipping crate "aster-util".
+
+[ktest runner] skipping crate "dma-pool".
+
+[ktest runner] skipping crate "osdk-frame-allocator".
+
+[ktest runner] skipping crate "osdk-heap-allocator".
+
+[ktest runner] skipping crate "osdk-test-kernel".
+
+[ktest runner] skipping crate "ostd".
+
+[ktest runner] All crates tested.

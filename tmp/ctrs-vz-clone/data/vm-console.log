@@ -1,0 +1,47 @@
+random: crng init done
+virtio_blk virtio2: 1/0/0 default/read/poll queues
+virtio_blk virtio2: [vda] 2147483648 512-byte logical blocks (1.10 TB/1.00 TiB)
+wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+tun: Universal TUN/TAP device driver, 1.6
+rtc-pl031 20050000.pl031: registered as rtc0
+GACT probability NOT on
+Mirror/redirect action on
+netem: version 1.3
+u32 classifier
+    input device check on
+    Actions configured
+xt_time: kernel timezone is -0000
+IPVS: Registered protocols (TCP, UDP, SCTP)
+IPVS: Connection hash table configured (size=4096, memory=32Kbytes)
+IPVS: ipvs loaded.
+IPVS: [rr] scheduler registered.
+IPVS: [wrr] scheduler registered.
+IPVS: [lc] scheduler registered.
+IPVS: [wlc] scheduler registered.
+IPVS: [sh] scheduler registered.
+IPVS: [mh] scheduler registered.
+IPVS: [sed] scheduler registered.
+IPVS: [nq] scheduler registered.
+ipip: IPv4 and MPLS over IPv4 tunneling driver
+gre: GRE over IPv4 demultiplexer driver
+ip_gre: GRE over IPv4 tunneling driver
+Initializing XFRM netlink socket
+IPsec XFRM device driver
+NET: Registered PF_INET6 protocol family
+Segment Routing with IPv6
+In-situ OAM (IOAM) with IPv6
+sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+ip6_gre: GRE over IPv6 tunneling driver
+NET: Registered PF_PACKET protocol family
+Bridge firewalling registered
+8021q: 802.1Q VLAN Support v1.8
+NET: Registered PF_VSOCK protocol family
+registered taskstats version 1
+zswap: loaded using pool lz4
+Demotion targets for Node 0: null
+clk: Disabling unused clocks
+Freeing unused kernel memory: 1984K
+Run /init as init process
+legacy clone reported=1 tls=1 child_tid_set=1 child_tid_cleared=1 futex_woke=1 exited=1
+legacy clone result=pass

@@ -1,0 +1,22 @@
+{
+  "disks": {
+    "disk_path": "target/qualification/inputs/cache/adapter-disk.ext2",
+    "disk_sha256": "21bf9e9cdbbea1de81da6b23559821bc312585736b89cb1d49513ff2781cd2d4",
+    "disk_size_bytes": 16777216,
+    "ext4_disk_path": "target/qualification/inputs/cache/adapter-disk.ext4",
+    "ext4_disk_sha256": "d8ef232b6c3536fc80f0c0d5fd8b46cca6852e453bda185d80d6fe204e0f5ca8",
+    "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
+    "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
+    "serial": "qual-lc06-adapter",
+    "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
+    "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
+    "wrong_disk_path": "target/qualification/inputs/cache/adapter-wrong-disk.ext2",
+    "wrong_disk_sha256": "0118d96fff491159285d7ebd4fbdb3d570b6c806e472a981f5a597693ac8a82a",
+    "wrong_filesystem_path": "target/qualification/inputs/cache/adapter-wrong-filesystem.img",
+    "wrong_filesystem_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e"
+  },
+  "experimental": "78e436b3f015452c77d0ba2ee822c880f36e5eda1037d70ab21383b76282f562",
+  "kernel": "c09f68ecc9aab0f72ffa54568ad2d0bfc268645851f620e2ab890a2506c60edd",
+  "linux": "ae76287fbfee006d7171a52557b683737d13058ebecc34dc64945534ac877672",
+  "probe": "c15fc1a5ca5469edce1de2badc7c51947d1ba90fdb8873d7c095824f0908fb7d"
+}

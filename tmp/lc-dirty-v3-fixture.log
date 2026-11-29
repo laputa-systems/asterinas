@@ -1,0 +1,30 @@
+debugfs 1.47.4 (6-Mar-2025)
+debugfs 1.47.4 (6-Mar-2025)
+debugfs: journal_open -v 3
+debugfs: journal_write -b 1195 .work/tmp/lc-journal-fixture/v3-home-block
+debugfs: journal_close
+debugfs 1.47.4 (6-Mar-2025)
+Journal features:         journal_64bit
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            1
+
+Journal starts at block 1, transaction 1
+Found expected sequence 1, type 1 (descriptor block) at block 1
+Dumping descriptor block, sequence 1, at block 1:
+  FS block 1195 logged at journal block 2 (flags 0x8)
+Found expected sequence 1, type 2 (commit block) at block 3
+No magic number at block 4: end of journal.
+.work/tmp/lc-journal-fixture/recovered-v3.ext4: recovering journal
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/lc-journal-fixture/recovered-v3.ext4: 13/4096 files (7.7% non-contiguous), 1196/4096 blocks
+debugfs 1.47.4 (6-Mar-2025)
+Pc14-large-address

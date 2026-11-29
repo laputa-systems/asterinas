@@ -1,0 +1,180 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+warning: constant `MAX_EXTENT_DEPTH` is never used
+  --> kernel/libs/aster-ext4/src/reader.rs:21:7
+   |
+21 | const MAX_EXTENT_DEPTH: usize = 4;
+   |       ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `state_unclean` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:33:11
+   |
+33 | pub const state_unclean: u16 = 0x0001;
+   |           ^^^^^^^^^^^^^ help: convert the identifier to upper case: `STATE_UNCLEAN`
+   |
+   = note: `#[warn(non_upper_case_globals)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: constant `state_needs_recovery` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:34:11
+   |
+34 | pub const state_needs_recovery: u16 = 0x0002;
+   |           ^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `STATE_NEEDS_RECOVERY`
+
+warning: constant `compat_dir_index` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:36:11
+   |
+36 | pub const compat_dir_index: u32 = 1 << 2;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `COMPAT_DIR_INDEX`
+
+warning: constant `compat_ext_attr` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:37:11
+   |
+37 | pub const compat_ext_attr: u32 = 1 << 3;
+   |           ^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `COMPAT_EXT_ATTR`
+
+warning: constant `compat_resize_inode` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:38:11
+   |
+38 | pub const compat_resize_inode: u32 = 1 << 5;
+   |           ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `COMPAT_RESIZE_INODE`
+
+warning: constant `incompat_filetype` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:40:11
+   |
+40 | pub const incompat_filetype: u32 = 1 << 0;
+   |           ^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_FILETYPE`
+
+warning: constant `incompat_recovery` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:41:11
+   |
+41 | pub const incompat_recovery: u32 = 1 << 2;
+   |           ^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_RECOVERY`
+
+warning: constant `incompat_journal_dev` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:42:11
+   |
+42 | pub const incompat_journal_dev: u32 = 1 << 3;
+   |           ^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_JOURNAL_DEV`
+
+warning: constant `incompat_meta_bg` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:43:11
+   |
+43 | pub const incompat_meta_bg: u32 = 1 << 4;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_META_BG`
+
+warning: constant `incompat_extents` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:44:11
+   |
+44 | pub const incompat_extents: u32 = 1 << 6;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_EXTENTS`
+
+warning: constant `incompat_64bit` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:45:11
+   |
+45 | pub const incompat_64bit: u32 = 1 << 7;
+   |           ^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_64BIT`
+
+warning: constant `incompat_flex_bg` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:46:11
+   |
+46 | pub const incompat_flex_bg: u32 = 1 << 9;
+   |           ^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_FLEX_BG`
+
+warning: constant `incompat_uninit_bg` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:47:11
+   |
+47 | pub const incompat_uninit_bg: u32 = 1 << 10;
+   |           ^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_UNINIT_BG`
+
+warning: constant `incompat_dev_metadata_csum` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:48:11
+   |
+48 | pub const incompat_dev_metadata_csum: u32 = 1 << 11;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_DEV_METADATA_CSUM`
+
+warning: constant `incompat_mmp` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:49:11
+   |
+49 | pub const incompat_mmp: u32 = 1 << 12;
+   |           ^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_MMP`
+
+warning: constant `incompat_csum_seed` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:50:11
+   |
+50 | pub const incompat_csum_seed: u32 = 1 << 13;
+   |           ^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `INCOMPAT_CSUM_SEED`
+
+warning: constant `ro_compat_sparse_super` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:52:11
+   |
+52 | pub const ro_compat_sparse_super: u32 = 1 << 0;
+   |           ^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_SPARSE_SUPER`
+
+warning: constant `ro_compat_large_file` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:53:11
+   |
+53 | pub const ro_compat_large_file: u32 = 1 << 1;
+   |           ^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_LARGE_FILE`
+
+warning: constant `ro_compat_huge_file` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:54:11
+   |
+54 | pub const ro_compat_huge_file: u32 = 1 << 5;
+   |           ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_HUGE_FILE`
+
+warning: constant `ro_compat_gdt_csum` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:55:11
+   |
+55 | pub const ro_compat_gdt_csum: u32 = 1 << 6;
+   |           ^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_GDT_CSUM`
+
+warning: constant `ro_compat_dir_nlink` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:56:11
+   |
+56 | pub const ro_compat_dir_nlink: u32 = 1 << 7;
+   |           ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_DIR_NLINK`
+
+warning: constant `ro_compat_extra_isize` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:57:11
+   |
+57 | pub const ro_compat_extra_isize: u32 = 1 << 8;
+   |           ^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_EXTRA_ISIZE`
+
+warning: constant `ro_compat_metadata_csum` should have an upper case name
+  --> kernel/libs/aster-ext4/src/lib.rs:58:11
+   |
+58 | pub const ro_compat_metadata_csum: u32 = 1 << 10;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper case: `RO_COMPAT_METADATA_CSUM`
+
+warning: `aster-ext4` (lib) generated 24 warnings
+warning: `aster-ext4` (lib test) generated 24 warnings (24 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.60s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-d82d421d4518df48)
+
+running 16 tests
+test jbd2::tests::parses_superblock ... ok
+test jbd2::tests::descriptor_tags_parse_and_escape ... ok
+test reader::tests::xattr_parser_rejects_bad_magic ... ok
+test tests::crc32c_matches_known_vector ... ok
+test jbd2::tests::rejects_truncated_and_corrupt ... ok
+test jbd2::tests::recovery_plan_skips_revokes_and_is_idempotent ... ok
+test jbd2::tests::revoke_records_filter_data_writes ... ok
+test reader::tests::reads_marker_file_content ... ok
+test reader::tests::sparse_fixture_reads_without_error ... ok
+test tests::large_address_fixture_has_64bit ... ok
+test tests::refuses_malformed_fixture ... ok
+test tests::parses_basic_fixture ... ok
+test reader::tests::reads_root_inode_and_extent_tree ... ok
+test reader::tests::reads_root_directory_and_finds_marker ... ok
+test tests::refuses_recovery_and_unsupported_features ... ok
+test tests::parses_multi_group_fixture ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+   Doc-tests aster_ext4
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

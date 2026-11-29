@@ -1,0 +1,2 @@
+/Users/josh/repos/laputa-systems/asterinas/.work/wt/standards-gate-798fb7b1205b/.work/tmp/standards-gate/brief.md
+worktree-retire --into 798fb7b1205bc16846764d69d628fc36ca62ab8e --discard-ignored /Users/josh/repos/laputa-systems/asterinas/.work/wt/standards-gate-798fb7b1205b

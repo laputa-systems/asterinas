@@ -1,0 +1,381 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/debug/deps/align_ext-25b9c217be9d2555)
+
+running 2 tests
+test test::align_down ... ok
+test test::align_up ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/aster_rights-9d646da18da2c70f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/aster_rights_proc-978e7ae84782f1cb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/atomic_integer_wrapper-583c4b37ecc7488a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/cpio_decoder-c00911e20fb67d3c)
+
+running 5 tests
+test test::invalid_buffer ... ok
+test test::short_buffer ... ok
+test test::dropping_unread_file_advances_to_next_entry ... ok
+test test::writer_error_keeps_next_entry_aligned ... ok
+test test::decoder ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/deps/id_alloc-5820c6b96666ea37)
+
+running 1 test
+test test::bitmap_alloc_out_of_bounds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/int_to_c_enum-19bf19ecc4442c01)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/regression.rs (target/debug/deps/regression-fab73f1792c66178)
+
+running 10 tests
+test constant_expression_discriminants ... ok
+test conversion ... ok
+test custom_error_closure ... ok
+test custom_error_factory ... ok
+test custom_error_constructor ... ok
+test custom_fixed_error ... ok
+test implicit_discriminants ... ok
+test invalid_value ... ok
+test mixed_discriminants ... ok
+test custom_error_value_expression ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/int_to_c_enum_derive-ade231586e2e6cb2)
+
+running 2 tests
+test tests::error_config_on_variant ... ok
+test tests::invalid_error_config ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/jhash-5f127c09caff5c97)
+
+running 5 tests
+test test::jhash_1vals_works ... ok
+test test::jhash_2vals_works ... ok
+test test::jhash_3vals_works ... ok
+test test::jhash_slice_works ... ok
+test test::jhash_u32_array_works ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/keyable_arc-d9ee3607ae71ee0c)
+
+running 4 tests
+test tests::as_trait_object ... ok
+test tests::debug_format ... ok
+test tests::downgrade_and_upgrade ... ok
+test tests::use_as_key ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/linux_boot_params-dd28cbccef2b6144)
+
+running 2 tests
+test tests::boot_params_offsets ... ok
+test tests::screen_info_offsets ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/linux_bzimage_builder-26e1c2098f570343)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/logo_ascii_art-267bf6c8aab2b8a7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_macros-232f9bd6cacfeb9b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_pod-3440d71064ea4445)
+
+running 13 tests
+test array_helper::tests::array_factory_1byte_alignment ... ok
+test array_helper::tests::array_factory_2byte_alignment ... ok
+test array_helper::tests::array_factory_4byte_alignment ... ok
+test array_helper::tests::array_factory_8byte_alignment ... ok
+test array_helper::tests::u16array_alignment ... ok
+test array_helper::tests::u32array_alignment ... ok
+test array_helper::tests::u16array_size ... ok
+test array_helper::tests::u32array_size ... ok
+test array_helper::tests::u64array_alignment ... ok
+test array_helper::tests::u64array_size ... ok
+test array_helper::tests::u8array_alignment ... ok
+test array_helper::tests::u8array_size ... ok
+test array_helper::tests::zerocopy_traits ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/derive_test.rs (target/debug/deps/derive_test-760acd8f2962a097)
+
+running 3 tests
+test pod_derive_generic ... ok
+test pod_derive_simple ... ok
+test pod_derive_zeroed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/union_test.rs (target/debug/deps/union_test-6f970544cbf98c3f)
+
+running 3 tests
+test union_field_view_through_bytes ... ok
+test union_mutable_accessor ... ok
+test union_roundtrip_from_bytes ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_pod_macros-a147fb434995579f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/ostd_test-7d47a7025f26c456)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/padding_struct-681cfd691ae6c68d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/integration_test.rs (target/debug/deps/integration_test-7b723b556fb84514)
+
+running 9 tests
+test offset_consistency ... ok
+test padding_zero_filled ... ok
+test with_field_docs ... ok
+test single_field ... ok
+test basic_padding ... ok
+test multiple_fields ... ok
+test zerocopy_derive ... ok
+test size_align_match ... ok
+test repr_align_preserved ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/typeflags-0b38923edecbae92)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/typeflags_util-c60fe46f4eaa6a1f)
+
+running 3 tests
+test assert::test::test ... ok
+test if_::test::test ... ok
+test set::test::test ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests align_ext
+
+running 2 tests
+test ostd/libs/align_ext/src/lib.rs - AlignExt::align_down (line 36) ... ok
+test ostd/libs/align_ext/src/lib.rs - AlignExt::align_up (line 18) ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+all doctests ran in 0.53s; merged doctests compilation took 0.08s
+   Doc-tests aster_rights
+
+running 1 test
+test kernel/libs/aster-rights/src/lib.rs - TRightSet (line 65) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.52s; merged doctests compilation took 0.22s
+   Doc-tests aster_rights_proc
+
+running 2 tests
+test kernel/libs/aster-rights-proc/src/lib.rs - (line 20) ... ignored
+test kernel/libs/aster-rights-proc/src/lib.rs - (line 45) ... ignored
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.49s; merged doctests compilation took 0.19s
+   Doc-tests atomic_integer_wrapper
+
+running 1 test
+test kernel/libs/atomic-integer-wrapper/src/lib.rs - (line 40) ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test kernel/libs/atomic-integer-wrapper/src/lib.rs - (line 10) ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.46s; merged doctests compilation took 0.20s
+   Doc-tests cpio_decoder
+
+running 1 test
+test kernel/libs/cpio-decoder/src/lib.rs - (line 7) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 1.54s; merged doctests compilation took 0.25s
+   Doc-tests id_alloc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests int_to_c_enum
+
+running 3 tests
+test ostd/libs/int-to-c-enum/src/../README.md - (line 102) ... ignored
+test ostd/libs/int-to-c-enum/src/../README.md - (line 56) ... ok
+test ostd/libs/int-to-c-enum/src/../README.md - (line 34) ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.48s; merged doctests compilation took 0.21s
+   Doc-tests int_to_c_enum_derive
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jhash
+
+running 1 test
+test kernel/libs/jhash/src/lib.rs - jhash_slice (line 23) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.46s; merged doctests compilation took 0.20s
+   Doc-tests keyable_arc
+
+running 4 tests
+test kernel/libs/keyable-arc/src/lib.rs - (line 84) ... ok
+test kernel/libs/keyable-arc/src/lib.rs - (line 37) ... ok
+test kernel/libs/keyable-arc/src/lib.rs - (line 50) ... ok
+test kernel/libs/keyable-arc/src/lib.rs - (line 68) ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.51s; merged doctests compilation took 0.22s
+   Doc-tests linux_boot_params
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests linux_bzimage_builder
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests logo_ascii_art
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ostd_macros
+
+running 5 tests
+test ostd/libs/ostd-macros/src/lib.rs - global_frame_allocator (line 140) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - global_heap_allocator (line 189) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - ktest (line 355) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - ktest (line 367) ... ignored
+test ostd/libs/ostd-macros/src/lib.rs - main (line 46) ... ignored
+
+test result: ok. 0 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.46s; merged doctests compilation took 0.18s
+   Doc-tests ostd_pod
+
+running 5 tests
+test ostd/libs/ostd-pod/src/array_helper.rs - array_helper::ArrayFactory (line 57) ... ok
+test ostd/libs/ostd-pod/src/../README.md - (line 56) ... ok
+test ostd/libs/ostd-pod/src/../README.md - (line 72) ... ok
+test ostd/libs/ostd-pod/src/../README.md - (line 105) ... ok
+test ostd/libs/ostd-pod/src/../README.md - (line 134) ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+all doctests ran in 0.58s; merged doctests compilation took 0.08s
+   Doc-tests ostd_pod_macros
+
+running 2 tests
+test ostd/libs/ostd-pod/macros/src/lib.rs - pod_union (line 26) ... ok
+test ostd/libs/ostd-pod/macros/src/lib.rs - pod_union (line 40) ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.51s; merged doctests compilation took 0.22s
+   Doc-tests ostd_test
+
+running 1 test
+test ostd/libs/ostd-test/src/lib.rs - (line 24) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.56s; merged doctests compilation took 0.20s
+   Doc-tests padding_struct
+
+running 5 tests
+test ostd/libs/padding-struct/src/lib.rs - padding_struct (line 71) ... ok
+test ostd/libs/padding-struct/src/../README.md - (line 51) ... ok
+test ostd/libs/padding-struct/src/lib.rs - padding_struct (line 58) ... ok
+test ostd/libs/padding-struct/src/../README.md - (line 20) ... ok
+test ostd/libs/padding-struct/src/../README.md - (line 34) ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.53s; merged doctests compilation took 0.23s
+   Doc-tests typeflags
+
+running 1 test
+test kernel/libs/typeflags/src/lib.rs - (line 10) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.51s; merged doctests compilation took 0.22s
+   Doc-tests typeflags_util
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

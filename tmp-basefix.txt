@@ -1,0 +1,3 @@
+run evidence: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261127T035744Z-4433e2f8a0b7
+report: /Users/josh/repos/laputa-systems/asterinas/target/qualification/20261127T035744Z-4433e2f8a0b7/report.json
+dispositions: {'PASS': 4, 'PANIC': 1, 'FAIL': 1}

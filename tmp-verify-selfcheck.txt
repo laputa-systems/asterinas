@@ -1,0 +1,1 @@
+HARNESS_ERROR LockError: Asterinas source tree drift: got 815570385515bf1cc53d1ada8be638547004928b14c9690b27ced1a1a59a7d86 expected 878f65ef33260806681643a6844dc63a55e50b492a2134a1c45ac21fd6d9cfb2

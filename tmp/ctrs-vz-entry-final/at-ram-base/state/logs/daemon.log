@@ -1,0 +1,6 @@
+{"time":"2026-11-28T20:54:59.680Z","level":"info","part":"daemon","msg":"engine ready","fields":{"version":"0.0.0","ms":"0","socket":"unix://engine.sock"}}
+{"time":"2026-11-28T20:54:59.680Z","level":"info","part":"daemon","msg":"image mirror for builds","fields":{"port":"61873"}}
+{"time":"2026-11-28T20:55:10.780Z","level":"error","part":"daemon","msg":"VM did not boot","fields":{"error":"guest did not connect within 10 s"}}
+{"time":"2026-11-28T20:55:10.780Z","level":"error","part":"daemon","msg":"request failed","fields":{"method":"POST","path":"/ctrs/wake","query":"","status":"500"}}
+{"time":"2026-11-28T20:55:10.795Z","level":"info","part":"daemon","msg":"engine shutting down","fields":{"signal":"15"}}
+{"time":"2026-11-28T20:55:10.795Z","level":"info","part":"daemon","msg":"VM stopping for shutdown"}

@@ -1,0 +1,31 @@
+commit 426b0908b60e8cd3e557e44784c5aa6d42b79beb
+Author: Joshua Li <joshuarli98@gmail.com>
+Date:   Sat Nov 28 23:19:55 2026 -0800
+
+    fix(thread): run first-process startup only for the initial pid namespace
+    
+    The first thread of every new PID namespace also has TID 1 in its own namespace, so CLONE_NEWPID re-ran one-time component and device initialization and panicked when re-registering a char device (EEXIST). Compare the TID in the initial PID namespace.
+
+diff --git a/kernel/core/src/thread/task.rs b/kernel/core/src/thread/task.rs
+index 573256b3657f..05b4ff727666 100644
+--- a/kernel/core/src/thread/task.rs
++++ b/kernel/core/src/thread/task.rs
+@@ -15,6 +15,7 @@ use crate::{
+     cpu::LinuxAbi,
+     prelude::*,
+     process::{
++        PidNamespace,
+         posix_thread::{AsPosixThread, FIRST_POSIX_TID, ThreadLocal, ptrace::PtraceStopResult},
+         signal::{HandlePendingSignal, PauseReason, handle_pending_signal},
+     },
+@@ -64,7 +65,9 @@ pub(crate) fn create_new_user_task(
+         };
+ 
+         // The startup method is only executed when the first user thread starts up.
+-        if ctx.posix_thread.tid() == FIRST_POSIX_TID {
++        // Every new PID namespace numbers its first thread 1 as well, so compare the
++        // TID in the initial PID namespace.
++        if ctx.posix_thread.tid_in(PidNamespace::get_init_singleton()) == Some(FIRST_POSIX_TID) {
+             crate::init::on_first_process_startup(&ctx);
+         }
+ 

@@ -1,0 +1,3 @@
+test exit=0 wall=13.6s log=/Users/josh/repos/laputa-systems/asterinas/.work/tmp/lc01-test.log
+ktest exit=2 wall=1501.1s log=/Users/josh/repos/laputa-systems/asterinas/.work/tmp/lc01-ktest.log
+lint exit=0 wall=123.4s log=/Users/josh/repos/laputa-systems/asterinas/.work/tmp/lc01-lint.log

@@ -1,0 +1,16 @@
+this derivation will be built:
+  /nix/store/n3idkrfws3mligif0sm22y3788x5gh5v-qualprobe-test-x86_64-unknown-linux-gnu-1.drv
+building '/nix/store/n3idkrfws3mligif0sm22y3788x5gh5v-qualprobe-test-x86_64-unknown-linux-gnu-1.drv'...
+Running phase: unpackPhase
+unpacking source archive /nix/store/7a8kqfbdw0xibapy5imwiwjqh3jn12mj-probe-nix-dynamic
+source root is probe-nix-dynamic
+Running phase: patchPhase
+Running phase: updateAutotoolsGnuConfigScriptsPhase
+Running phase: configurePhase
+no configure script, doing nothing
+Running phase: buildPhase
+/nix/store/m3g5cl2hq2v9j0wra56pv9vk468qg53b-stdenv-linux/setup: line 1765: cc: command not found
+error: Cannot build '/nix/store/n3idkrfws3mligif0sm22y3788x5gh5v-qualprobe-test-x86_64-unknown-linux-gnu-1.drv'.
+       Reason: builder failed with exit code 127.
+       Output paths:
+         /nix/store/w32imr7i1z6nrndv7ky1qxggcs2rmdf0-qualprobe-test-x86_64-unknown-linux-gnu-1

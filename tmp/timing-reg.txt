@@ -1,0 +1,2 @@
+rc=2 secs=12
+cp: cannot stat 'test/initramfs/build/initramfs.cpio.gz': No such file or directory

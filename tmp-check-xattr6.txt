@@ -1,0 +1,24 @@
+    Checking aster-core v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/core)
+warning: unused variable: `geom`
+   --> kernel/core/src/fs/fs_impls/ext4/inode.rs:215:13
+    |
+215 |         let geom = fs.geometry();
+    |             ^^^^ help: if this is intentional, prefix it with an underscore: `_geom`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `writeback_errors` is never used
+   --> kernel/core/src/vm/page_cache/mod.rs:219:19
+    |
+191 | impl PageCache {
+    | -------------- method in this implementation
+...
+219 |     pub(crate) fn writeback_errors(&self) -> &Arc<WritebackErrors> {
+    |                   ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `aster-core` (lib) generated 2 warnings (run `cargo fix --lib -p aster-core` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.57s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/Users/josh/.rustup/toolchains/nightly-2026-07-21-aarch64-apple-darwin/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`

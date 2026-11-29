@@ -1,0 +1,56 @@
+   Compiling aster-ext4 v0.1.0 (/Users/josh/repos/laputa-systems/asterinas/kernel/libs/aster-ext4)
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/dir_edit.rs:11:5
+    |
+ 11 | use alloc::vec::Vec;
+    |     ^^^^^^^^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+    |
+    = note: requested on the command line with `-W redundant-imports`
+
+warning: the item `Vec` is imported redundantly
+   --> kernel/libs/aster-ext4/src/extent_edit.rs:13:18
+    |
+ 13 | use alloc::{vec, vec::Vec};
+    |                  ^^^^^^^^
+    |
+   ::: /rustc/87e5904f5eb6398af6b22eac2802c78934260c48/library/std/src/prelude/mod.rs:162:13
+    |
+162 |     pub use super::v1::*;
+    |             --------- the item `Vec` is already defined here
+
+warning: `aster-ext4` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running unittests src/lib.rs (target/debug/deps/aster_ext4-d82d421d4518df48)
+
+running 2 tests
+test dir_edit::tests::rejects_duplicate_and_bad_records ... FAILED
+test dir_edit::tests::add_and_remove_round_trip ... FAILED
+
+failures:
+
+---- dir_edit::tests::rejects_duplicate_and_bad_records stdout ----
+
+thread 'dir_edit::tests::rejects_duplicate_and_bad_records' (187785740) panicked at kernel/libs/aster-ext4/src/dir_edit.rs:145:9:
+assertion `left == right` failed
+  left: Err(Truncated)
+ right: Err(Exists)
+
+---- dir_edit::tests::add_and_remove_round_trip stdout ----
+
+thread 'dir_edit::tests::add_and_remove_round_trip' (187785739) panicked at kernel/libs/aster-ext4/src/dir_edit.rs:132:47:
+called `Result::unwrap()` on an `Err` value: Truncated
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    dir_edit::tests::add_and_remove_round_trip
+    dir_edit::tests::rejects_duplicate_and_bad_records
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p aster-ext4 --lib`

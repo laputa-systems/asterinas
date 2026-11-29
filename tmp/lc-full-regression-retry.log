@@ -1,0 +1,196 @@
+info: syncing channel updates for nightly-2026-07-21-aarch64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+  Installing cargo-osdk v0.19.0 (/root/asterinas/osdk)
+warning: default toolchain implicitly overridden with `nightly-2026-07-21-aarch64-unknown-linux-gnu` by rustup toolchain file
+  |
+  = help: use `cargo +stable install` if you meant to use the stable toolchain
+  = note: rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+    Updating `mycrates-mirror` index
+     Locking 153 packages to latest Rust 1.99.0-nightly compatible versions
+      Adding indicatif v0.17.11 (available: v0.18.6)
+      Adding js-sys v0.3.104 (available: v0.3.107)
+      Adding libredox v0.1.14 (available: v0.1.25)
+      Adding shlex v1.3.0 (available: v2.0.1)
+      Adding signal-hook v0.3.18 (available: v0.4.6)
+      Adding syn v2.0.119 (available: v3.0.10)
+      Adding toml v0.8.23 (available: v1.2.1+spec-1.1.0)
+      Adding wasm-bindgen v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro-support v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-shared v0.2.127 (available: v0.2.130)
+ Downloading crates ...
+  Downloaded dashmap v6.2.1 (registry `mycrates-mirror`)
+  Downloaded anstyle-query v1.1.5 (registry `mycrates-mirror`)
+  Downloaded anstream v1.0.0 (registry `mycrates-mirror`)
+  Downloaded anstyle v1.0.14 (registry `mycrates-mirror`)
+  Downloaded console v0.15.11 (registry `mycrates-mirror`)
+  Downloaded iana-time-zone v0.1.65 (registry `mycrates-mirror`)
+  Downloaded inferno v0.11.21 (registry `mycrates-mirror`)
+  Downloaded is-terminal v0.4.17 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.4.3 (registry `mycrates-mirror`)
+  Downloaded cfg-if v1.0.5 (registry `mycrates-mirror`)
+  Downloaded errno v0.3.15 (registry `mycrates-mirror`)
+  Downloaded heck v0.5.0 (registry `mycrates-mirror`)
+  Downloaded lock_api v0.4.14 (registry `mycrates-mirror`)
+  Downloaded miniz_oxide v0.8.9 (registry `mycrates-mirror`)
+  Downloaded rev_buf_reader v0.3.0 (registry `mycrates-mirror`)
+  Downloaded shlex v1.3.0 (registry `mycrates-mirror`)
+  Downloaded arrayvec v0.7.8 (registry `mycrates-mirror`)
+  Downloaded env_logger v0.11.11 (registry `mycrates-mirror`)
+  Downloaded once_cell v1.21.4 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.229 (registry `mycrates-mirror`)
+  Downloaded anstyle-parse v1.0.0 (registry `mycrates-mirror`)
+  Downloaded serde_spanned v0.6.9 (registry `mycrates-mirror`)
+  Downloaded ahash v0.8.12 (registry `mycrates-mirror`)
+  Downloaded crc32fast v1.5.5 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.17.1 (registry `mycrates-mirror`)
+  Downloaded is_terminal_polyfill v1.70.2 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.16.6 (registry `mycrates-mirror`)
+  Downloaded tempfile v3.27.0 (registry `mycrates-mirror`)
+  Downloaded xmas-elf v0.10.0 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.3 (registry `mycrates-mirror`)
+  Downloaded fastrand v2.5.0 (registry `mycrates-mirror`)
+  Downloaded number_prefix v0.4.0 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.47 (registry `mycrates-mirror`)
+  Downloaded version_check v0.9.5 (registry `mycrates-mirror`)
+  Downloaded whoami v1.6.1 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.229 (registry `mycrates-mirror`)
+  Downloaded zero v0.1.3 (registry `mycrates-mirror`)
+  Downloaded autocfg v1.5.1 (registry `mycrates-mirror`)
+  Downloaded crossbeam-channel v0.5.17 (registry `mycrates-mirror`)
+  Downloaded env_filter v2.0.0 (registry `mycrates-mirror`)
+  Downloaded num-format v0.4.4 (registry `mycrates-mirror`)
+  Downloaded num-traits v0.2.19 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.107 (registry `mycrates-mirror`)
+  Downloaded quick-xml v0.26.0 (registry `mycrates-mirror`)
+  Downloaded serde_derive v1.0.229 (registry `mycrates-mirror`)
+  Downloaded signal-hook v0.3.18 (registry `mycrates-mirror`)
+  Downloaded crossbeam-utils v0.8.23 (registry `mycrates-mirror`)
+  Downloaded clap_derive v4.6.7 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.2 (registry `mycrates-mirror`)
+  Downloaded rgb v0.8.53 (registry `mycrates-mirror`)
+  Downloaded bytemuck v1.25.2 (registry `mycrates-mirror`)
+  Downloaded clap v4.6.7 (registry `mycrates-mirror`)
+  Downloaded clap_lex v1.1.1 (registry `mycrates-mirror`)
+  Downloaded itoa v1.0.19 (registry `mycrates-mirror`)
+  Downloaded rustc_version v0.4.1 (registry `mycrates-mirror`)
+  Downloaded scopeguard v1.2.0 (registry `mycrates-mirror`)
+  Downloaded signal-hook-registry v1.4.8 (registry `mycrates-mirror`)
+  Downloaded toml v0.8.23 (registry `mycrates-mirror`)
+  Downloaded utf8parse v0.2.2 (registry `mycrates-mirror`)
+  Downloaded zmij v1.0.23 (registry `mycrates-mirror`)
+  Downloaded adler2 v2.0.1 (registry `mycrates-mirror`)
+  Downloaded colorchoice v1.0.5 (registry `mycrates-mirror`)
+  Downloaded memchr v2.8.3 (registry `mycrates-mirror`)
+  Downloaded parking_lot_core v0.9.12 (registry `mycrates-mirror`)
+  Downloaded semver v1.0.28 (registry `mycrates-mirror`)
+  Downloaded toml_datetime v0.6.11 (registry `mycrates-mirror`)
+  Downloaded toml_write v0.1.2 (registry `mycrates-mirror`)
+  Downloaded which v8.0.5 (registry `mycrates-mirror`)
+  Downloaded strsim v0.11.1 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.27 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.2 (registry `mycrates-mirror`)
+  Downloaded indicatif v0.17.11 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.3.4 (registry `mycrates-mirror`)
+  Downloaded serde_json v1.0.154 (registry `mycrates-mirror`)
+  Downloaded str_stack v0.1.0 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.22.27 (registry `mycrates-mirror`)
+  Downloaded portable-atomic v1.15.0 (registry `mycrates-mirror`)
+  Downloaded aho-corasick v1.1.5 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.14.5 (registry `mycrates-mirror`)
+  Downloaded jiff-core v0.1.8 (registry `mycrates-mirror`)
+  Downloaded regex v1.13.2 (registry `mycrates-mirror`)
+  Downloaded winnow v0.7.15 (registry `mycrates-mirror`)
+  Downloaded chrono v0.4.45 (registry `mycrates-mirror`)
+  Downloaded clap_builder v4.6.7 (registry `mycrates-mirror`)
+  Downloaded unicode-width v0.2.3 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.63 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.119 (registry `mycrates-mirror`)
+  Downloaded regex-syntax v0.8.12 (registry `mycrates-mirror`)
+  Downloaded rustix v1.1.6 (registry `mycrates-mirror`)
+  Downloaded syn v3.0.10 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.63 (registry `mycrates-mirror`)
+  Downloaded log v0.4.35 (registry `mycrates-mirror`)
+  Downloaded regex-automata v0.4.19 (registry `mycrates-mirror`)
+  Downloaded jiff v0.2.46 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.191 (registry `mycrates-mirror`)
+  Downloaded linux-raw-sys v0.12.1 (registry `mycrates-mirror`)
+    Finished `release` profile [optimized] target(s) in 4.20s
+  Installing /root/.cargo/bin/cargo-osdk
+   Installed package `cargo-osdk v0.19.0 (/root/asterinas/osdk)` (executable `cargo-osdk`)
+evaluation warning: 'hostPlatform' has been renamed to/replaced by 'stdenv.hostPlatform'
+these 11 derivations will be built:
+  /nix/store/76fxrlkhsf7cnd3k505c58rv69y6d4wj-valgrind-x86_64-unknown-linux-gnu-3.26.0.drv
+  /nix/store/s964fwzhn43ml3cn2xdym93is0dj8d35-libpthread-stubs-x86_64-unknown-linux-gnu-0.5.drv
+  /nix/store/rljjfxyq4qk3bgg3kb9r2i0sx01gbxsg-libdrm-x86_64-unknown-linux-gnu-2.4.133.drv
+  /nix/store/82gmkw1kskiq16dinlp108mcss9ffrl8-device-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/g3z5yclfscif3jgbcq2f5hq4yvkg31jh-time-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/xzlm6ha1wvyi6k5mxnfzqkw3b2r1c45l-security-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/im2lsjlf1hhxfjvlgxiyx7d5hn7fji8x-libnl-x86_64-unknown-linux-gnu-3.12.0.drv
+  /nix/store/zd73b3ml3k79n2dd77mx82cmp1h9f82w-network-test-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/c5snha60pk1z7rl8x2a7faylw79anxmf-regression-x86_64-unknown-linux-gnu-0.1.0.drv
+  /nix/store/bywf5kqf6cwiq3zbn1jccbcqywcqw73f-runtime-deps.drv
+  /nix/store/ik4n0xbm0a1irf4vxg6z2lm7vz8hkzrw-initramfs.drv
+building '/nix/store/xzlm6ha1wvyi6k5mxnfzqkw3b2r1c45l-security-test-x86_64-unknown-linux-gnu-0.1.0.drv'...
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/ambient
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/capabilities
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/capset
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/execve
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/execve_child
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/kill
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/reboot
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/setgroups
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/syslog
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/capability/trusted_xattr
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/lsm/module_selection
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/lsm/yama
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/cgroup_ns
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/ipc_ns_sem
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/mnt_ns
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/pid_ns
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/pid_ns_child
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/proc_nsfs
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/setns
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/unshare
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/unshare_privilege
+CC <= /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/namespace/user_ns
+In file included from filter.c:13:
+filter.c: In function 'deny_socket':
+filter.c:65:21: error: expected expression before '{' token
+   65 |         filter[0] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+      |                     ^~~~~~~~
+filter.c:67:21: error: expected expression before '{' token
+   67 |         filter[1] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_socket, 0, 1);
+      |                     ^~~~~~~~
+filter.c:68:21: error: expected expression before '{' token
+   68 |         filter[2] = BPF_STMT(BPF_RET | BPF_K, action);
+      |                     ^~~~~~~~
+filter.c:69:21: error: expected expression before '{' token
+   69 |         filter[3] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+      |                     ^~~~~~~~
+filter.c: In function 'test_stacking':
+filter.c:118:28: error: expected expression before '{' token
+  118 |                 allow[0] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+      |                            ^~~~~~~~
+make[1]: *** [../../common/Makefile:57: /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0/security/seccomp/filter] Error 1
+make: *** [../common/Makefile:72: seccomp] Error 2
+error: Cannot build '/nix/store/xzlm6ha1wvyi6k5mxnfzqkw3b2r1c45l-security-test-x86_64-unknown-linux-gnu-0.1.0.drv'.
+       Reason: builder failed with exit code 2.
+       Output paths:
+         /nix/store/36rrym8l5ijxm2g0hcmbl9i1sfv1666r-security-test-x86_64-unknown-linux-gnu-0.1.0
+building '/nix/store/g3z5yclfscif3jgbcq2f5hq4yvkg31jh-time-test-x86_64-unknown-linux-gnu-0.1.0.drv'...
+building '/nix/store/s964fwzhn43ml3cn2xdym93is0dj8d35-libpthread-stubs-x86_64-unknown-linux-gnu-0.5.drv'...
+error: Cannot build '/nix/store/c5snha60pk1z7rl8x2a7faylw79anxmf-regression-x86_64-unknown-linux-gnu-0.1.0.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/9w3wvkc3wca1ckjhl8xx3pddy1sr3pg0-regression-x86_64-unknown-linux-gnu-0.1.0
+error: Cannot build '/nix/store/ik4n0xbm0a1irf4vxg6z2lm7vz8hkzrw-initramfs.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/wlq32nwy00kd70q28pxv19zvjbvv99p1-initramfs
+make[1]: *** [Makefile:114: /root/asterinas/test/initramfs/build/initramfs] Error 100
+make: *** [Makefile:330: initramfs] Error 2

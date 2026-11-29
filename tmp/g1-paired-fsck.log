@@ -1,0 +1,96 @@
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (0.0% non-contiguous), 141/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/candidate-ext2-create-read-write/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (0.0% non-contiguous), 4096/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/candidate-ext2-enospc-fill/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 15/4096 files (0.0% non-contiguous), 141/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/candidate-ext2-links-rename/adapter-disk.img
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 16/4096 files (0.0% non-contiguous), 143/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/candidate-ext2-permissions/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (0.0% non-contiguous), 140/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/candidate-ext2-sparse-truncate/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (0.0% non-contiguous), 141/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/candidate-ext2-sync-remount/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (0.0% non-contiguous), 141/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/reference-ext2-create-read-write/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (7.1% non-contiguous), 4096/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/reference-ext2-enospc-fill/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 15/4096 files (0.0% non-contiguous), 141/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/reference-ext2-links-rename/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 16/4096 files (0.0% non-contiguous), 143/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/reference-ext2-permissions/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (0.0% non-contiguous), 140/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/reference-ext2-sparse-truncate/adapter-disk.img
+e2fsck 1.47.4 (6-Mar-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+.work/tmp/g1-fsck.RrrYEw/disk.img: 14/4096 files (0.0% non-contiguous), 141/4096 blocks
+clean target/qualification/20261128T200036Z-30e51defd76b/artifacts/reference-ext2-sync-remount/adapter-disk.img

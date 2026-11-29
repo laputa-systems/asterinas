@@ -1,0 +1,4 @@
+HARNESS_ERROR LockError: Asterinas source tree drift: got 5aadb3f37a3c609af8e023ed2a68e189fed8cd22a172d11e22b06c0960b409f4 expected c8e0d7ec8104e7a98658756a22615e8cef692a3fd1b9b9fbf4e9b1fea328b95f
+dispositions: {}
+run error: LockError: Asterinas source tree drift: got 5aadb3f37a3c609af8e023ed2a68e189fed8cd22a172d11e22b06c0960b409f4 expected c8e0d7ec8104e7a98658756a22615e8cef692a3fd1b9b9fbf4e9b1fea328b95f
+publication error: no evidence bundle was created
