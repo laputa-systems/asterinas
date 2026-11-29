@@ -13,11 +13,10 @@ use aster_ext4::{
     dir_edit,
     extent_edit::BlockAllocator,
     reader::{
-        BlockReader, DirEntry, DiskEntryType, EXTENT_MAGIC, ExtentFileReader,
-        INODE_EXTENTS_FLAG, Inode as RawInode,
-        block_bitmap_offset_from, extent_tree_from, fast_symlink, inode_bitmap_offset_from, inode_number_to_group,
+        BlockReader, DirEntry, DiskEntryType, ExtentFileReader, Inode as RawInode,
+        block_bitmap_offset_from, fast_symlink, inode_number_to_group,
         inode_offset_from, lookup_from, read_block_bitmap_from, read_dir_from, read_file_from,
-        read_inode_bitmap_from, read_inode_with_checksum_from,
+        read_inode_with_checksum_from,
     },
     xattr_edit,
     write::{AllocationSize, WriteEngine, WriteError},
@@ -151,105 +150,6 @@ impl Ext4Inode {
 
     fn fs(&self) -> Result<Arc<Ext4>> {
         self.fs.upgrade().ok_or_else(|| errno!(EIO, "ext4 filesystem is gone"))
-    }
-
-    fn create_published(&self, fs: &Ext4, name: &[u8], type_: InodeType, mode: InodeMode, failed: &mut bool) -> Result<u32> {
-        let geom = fs.geometry();
-        let size = geom.block_size;
-        let reader = fs.reader().as_ref();
-        let mut inode_bitmap = read_inode_bitmap_from(reader, geom, 0).map_err(|_| errno!(EIO))?;
-        let mut inode_allocator = BlockAllocator::from_bitmap(&inode_bitmap, geom.inodes_per_group);
-        let index = inode_allocator.allocate().ok_or_else(|| errno!(ENOSPC))? as usize;
-        let ino = u32::try_from(index + 1).map_err(|_| errno!(ENOSPC))?;
-        inode_bitmap[index / 8] |= 1 << (index % 8);
-        let parent = Self::read_raw(fs, self.number)?;
-        let contents = read_file_from(reader, geom, &parent).map_err(|_| errno!(EIO))?;
-        let updated = dir_edit::add(&contents, ino, name, Self::dirent_type(type_), size)
-            .map_err(|_| errno!(EEXIST))?;
-        if updated.len() != size || contents.len() != size { return Err(errno!(ENOSPC)); }
-        let extents = extent_tree_from(reader, geom, &parent).map_err(|_| errno!(EIO))?;
-        let first = extents.iter().find(|extent| extent.logical_block == 0 && !extent.unwritten)
-            .ok_or_else(|| errno!(EIO))?.physical_block;
-        let inode_offset = inode_offset_from(reader, geom, ino).map_err(|_| errno!(EIO))?;
-        let parent_offset = inode_offset_from(reader, geom, self.number).map_err(|_| errno!(EIO))?;
-        let inode_block = inode_offset / size as u64;
-        let parent_block = parent_offset / size as u64;
-        let mut inode_data = reader.read_at(inode_block * size as u64, size).ok_or_else(|| errno!(EIO))?;
-        let mut parent_data = if inode_block == parent_block { Vec::new() } else {
-            reader.read_at(parent_block * size as u64, size).ok_or_else(|| errno!(EIO))?
-        };
-        let start = (inode_offset % size as u64) as usize;
-        let raw = &mut inode_data[start..start + geom.inode_size];
-        raw.fill(0);
-        raw[0..2].copy_from_slice(&(mode.bits() | type_ as u16).to_le_bytes());
-        let is_dir = type_ == InodeType::Dir;
-        raw[0x1a..0x1c].copy_from_slice(&(if is_dir { 2u16 } else { 1u16 }).to_le_bytes());
-        raw[0x20..0x24].copy_from_slice(&INODE_EXTENTS_FLAG.to_le_bytes());
-        raw[0x28..0x2a].copy_from_slice(&EXTENT_MAGIC.to_le_bytes());
-        raw[0x2c..0x2e].copy_from_slice(&4u16.to_le_bytes());
-        let mut block_bitmap = read_block_bitmap_from(reader, geom, 0).map_err(|_| errno!(EIO))?;
-        let mut child_data = Vec::new();
-        let mut child_block = 0;
-        if is_dir {
-            let mut allocator = BlockAllocator::from_bitmap(&block_bitmap, geom.usable_blocks(0));
-            let bit = allocator.allocate().ok_or_else(|| errno!(ENOSPC))? as usize;
-            block_bitmap[bit / 8] |= 1 << (bit % 8);
-            child_block = geom.first_data_block + bit as u64;
-            raw[4..8].copy_from_slice(&(size as u32).to_le_bytes());
-            raw[0x1c..0x20].copy_from_slice(&((size / 512) as u32).to_le_bytes());
-            raw[0x2a..0x2c].copy_from_slice(&1u16.to_le_bytes());
-            raw[0x38..0x3a].copy_from_slice(&1u16.to_le_bytes());
-            raw[0x3a..0x3c].copy_from_slice(&((child_block >> 32) as u16).to_le_bytes());
-            raw[0x3c..0x40].copy_from_slice(&(child_block as u32).to_le_bytes());
-            child_data = dir_edit::add(&vec![0; size], ino, b".", Self::dirent_type(type_), size).map_err(|_| errno!(EIO))?;
-            child_data = dir_edit::add(&child_data, self.number, b"..", Self::dirent_type(type_), size).map_err(|_| errno!(EIO))?;
-            let parent_raw = if inode_block == parent_block { &mut inode_data } else { &mut parent_data };
-            let start = (parent_offset % size as u64) as usize;
-            let links = u16::from_le_bytes(parent_raw[start + 0x1a..start + 0x1c].try_into().unwrap())
-                .checked_add(1).ok_or_else(|| errno!(EMLINK))?;
-            parent_raw[start + 0x1a..start + 0x1c].copy_from_slice(&links.to_le_bytes());
-        }
-        let descriptor_offset = geom.group_desc_table;
-        let descriptor_block = descriptor_offset / size;
-        let mut descriptor = reader.read_at((descriptor_block * size) as u64, size).ok_or_else(|| errno!(EIO))?;
-        let desc = &mut descriptor[descriptor_offset % size..descriptor_offset % size + geom.group_desc_size];
-        let free_inodes = u16::from_le_bytes(desc[14..16].try_into().unwrap()).checked_sub(1).ok_or_else(|| errno!(EIO))?;
-        desc[14..16].copy_from_slice(&free_inodes.to_le_bytes());
-        if is_dir {
-            let free_blocks = u16::from_le_bytes(desc[12..14].try_into().unwrap()).checked_sub(1).ok_or_else(|| errno!(EIO))?;
-            let dirs = u16::from_le_bytes(desc[16..18].try_into().unwrap()).checked_add(1).ok_or_else(|| errno!(EIO))?;
-            desc[12..14].copy_from_slice(&free_blocks.to_le_bytes());
-            desc[16..18].copy_from_slice(&dirs.to_le_bytes());
-        }
-        let superblock_block = aster_ext4::SUPER_BLOCK_OFFSET / size;
-        let mut superblock = reader.read_at((superblock_block * size) as u64, size).ok_or_else(|| errno!(EIO))?;
-        let sb = &mut superblock[aster_ext4::SUPER_BLOCK_OFFSET % size..][..1024];
-        let free_inodes = u32::from_le_bytes(sb[16..20].try_into().unwrap()).checked_sub(1).ok_or_else(|| errno!(EIO))?;
-        sb[16..20].copy_from_slice(&free_inodes.to_le_bytes());
-        if is_dir {
-            let free_blocks = u32::from_le_bytes(sb[12..16].try_into().unwrap()).checked_sub(1).ok_or_else(|| errno!(EIO))?;
-            sb[12..16].copy_from_slice(&free_blocks.to_le_bytes());
-        }
-        let inode_bitmap_offset = inode_bitmap_offset_from(reader, geom, 0).map_err(|_| errno!(EIO))?;
-        let block_bitmap_offset = block_bitmap_offset_from(reader, geom, 0).map_err(|_| errno!(EIO))?;
-        let mut metadata = vec![
-            aster_ext4::jbd2::internal::MetadataBlock { fs_block: superblock_block as u64, data: &superblock },
-            aster_ext4::jbd2::internal::MetadataBlock { fs_block: inode_block, data: &inode_data },
-            aster_ext4::jbd2::internal::MetadataBlock { fs_block: inode_bitmap_offset / size as u64, data: &inode_bitmap },
-            aster_ext4::jbd2::internal::MetadataBlock { fs_block: descriptor_block as u64, data: &descriptor },
-            aster_ext4::jbd2::internal::MetadataBlock { fs_block: first, data: &updated },
-        ];
-        if is_dir {
-            metadata.push(aster_ext4::jbd2::internal::MetadataBlock { fs_block: child_block, data: &child_data });
-            metadata.push(aster_ext4::jbd2::internal::MetadataBlock { fs_block: block_bitmap_offset / size as u64, data: &block_bitmap });
-            if parent_block != inode_block {
-                metadata.push(aster_ext4::jbd2::internal::MetadataBlock { fs_block: parent_block, data: &parent_data });
-            }
-        }
-        aster_ext4::recovery::publish_internal_transaction(reader, &[], &metadata)
-            .map_err(|_| { *failed = true; errno!(EIO, "ext4 journal publication failed") })?;
-        self.refresh(&Self::read_raw(fs, self.number)?);
-        Ok(ino)
     }
 
     fn dirent_type(type_: InodeType) -> u8 {
@@ -690,7 +590,19 @@ impl Inode for Ext4Inode {
         }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
-        let ino = self.create_published(&fs, name, type_, mode, &mut failed)?;
+        let kind = match type_ {
+            InodeType::File => aster_ext4::orphan_tx::NewInode::File(mode.bits()),
+            InodeType::Dir => aster_ext4::orphan_tx::NewInode::Directory(mode.bits()),
+            _ => return Err(errno!(EOPNOTSUPP, "unsupported ext4 inode type")),
+        };
+        let ino = aster_ext4::orphan_tx::create(fs.reader().as_ref(), self.number, name, kind)
+            .map_err(|error| match error {
+                aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
+                aster_ext4::orphan_tx::Error::NameExists => errno!(EEXIST, "ext4 directory entry already exists"),
+                aster_ext4::orphan_tx::Error::NoSpace => errno!(ENOSPC, "ext4 filesystem is full"),
+                _ => errno!(EIO, "failed to create ext4 inode"),
+            })?;
+        self.refresh(&Self::read_raw(&fs, self.number)?);
         drop(failed);
         Ext4Inode::try_new(fs, ino)
     }
@@ -740,6 +652,7 @@ impl Inode for Ext4Inode {
                 match error {
                     aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
                     aster_ext4::orphan_tx::Error::NameExists => errno!(EEXIST, "ext4 directory entry already exists"),
+                    aster_ext4::orphan_tx::Error::NoSpace => errno!(ENOSPC, "ext4 filesystem is full"),
                     _ => errno!(EIO, "failed to link ext4 inode"),
                 }
             })?;
@@ -840,6 +753,7 @@ impl Inode for Ext4Inode {
                 aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
                 aster_ext4::orphan_tx::Error::NameExists => errno!(EEXIST, "ext4 directory entry already exists"),
                 aster_ext4::orphan_tx::Error::NotFound => errno!(ENOENT, "ext4 directory entry not found"),
+                aster_ext4::orphan_tx::Error::NoSpace => errno!(ENOSPC, "ext4 filesystem is full"),
                 _ => errno!(EIO, "failed to move ext4 directory entry"),
             }
         })?;
