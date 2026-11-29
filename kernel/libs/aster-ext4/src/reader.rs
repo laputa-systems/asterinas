@@ -535,14 +535,10 @@ impl<'a> ExtentFileReader<'a> {
             let physical = extent.physical_block.checked_mul(self.block_size)
                 .ok_or(ReaderError::Truncated)?;
             while cursor < copy_end {
-                let within_block = cursor % self.block_size;
-                let len = (copy_end - cursor).min(self.block_size - within_block) as usize;
+                let len = (copy_end - cursor).min(128 * 1024) as usize;
                 let src = physical.checked_add(cursor - logical).ok_or(ReaderError::Truncated)?;
-                let chunk = self.device.read_at(src, len)
-                    .filter(|bytes| bytes.len() == len)
-                    .ok_or(ReaderError::Truncated)?;
                 let dst = (cursor - offset) as usize;
-                dest[dst..dst + len].copy_from_slice(&chunk);
+                self.device.read_into(src, &mut dest[dst..dst + len]).ok_or(ReaderError::Truncated)?;
                 cursor += len as u64;
             }
         }
@@ -790,6 +786,21 @@ mod tests {
         let file = ExtentFileReader::new(&device, &geom, &inode).unwrap();
         assert_eq!(file.read_at(inode.size - 4, &mut bytes), Ok(4));
         assert_eq!(bytes, [0; 4]);
+    }
+
+    #[test]
+    fn reads_unaligned_ranges_across_large_contiguous_extents() {
+        let image: Vec<u8> = (0..160 * 1024).map(|index| (index % 251) as u8).collect();
+        let device = SliceReader::new(&image);
+        let file = ExtentFileReader {
+            device: &device,
+            block_size: 4096,
+            size: image.len() as u64,
+            extents: vec![Extent { logical_block: 0, physical_block: 0, len: 40, unwritten: false }],
+        };
+        let mut result = vec![0; 150 * 1024];
+        assert_eq!(file.read_at(37, &mut result), Ok(result.len()));
+        assert_eq!(result, image[37..37 + result.len()]);
     }
 
     #[test]
