@@ -3,7 +3,13 @@
   "name": "ext4-alloc",
   "inherits": [],
   "cases": [
-    "ext4.alloc"
+    "ext4.alloc",
+    "ext4.alloc-truncate",
+    "ext4.alloc-extend",
+    "ext4.alloc-boundary",
+    "ext4.alloc-depth",
+    "ext4.alloc-unwritten",
+    "ext4.alloc-enospc"
   ],
   "excludes": []
 }

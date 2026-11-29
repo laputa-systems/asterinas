@@ -20,17 +20,17 @@ use aster_ext4::{
         read_inode_bitmap_from, read_inode_with_checksum_from,
     },
     xattr_edit,
-    write::{WriteEngine, WriteError},
+    write::{AllocationSize, WriteEngine, WriteError},
 };
 
-use super::fs::Ext4;
+use super::{device::DeviceReader, fs::Ext4};
 use crate::{
     fs::{
         file::{InodeMode, InodeType, StatusFlags, SyncMode},
         utils::DirentVisitor,
         vfs::{
             file_system::FileSystem,
-            inode::{Extension, FileOps, Inode, Metadata, RenameMode, SymbolicLink},
+            inode::{Extension, FallocMode, FileOps, Inode, Metadata, RenameMode, SymbolicLink},
             path::Dentry,
             xattr::{XattrName, XattrNamespace, XattrSetFlags},
         },
@@ -265,7 +265,7 @@ impl Ext4Inode {
             group,
         );
         engine
-            .write_at_published(0, data, fs.reader().as_ref())
+            .write_all_published(0, data, fs.reader().as_ref())
             .map_err(|error| {
                 if error == WriteError::PublicationFailed { *failed = true; }
                 errno!(EIO, "failed to write ext4 inode data")
@@ -481,6 +481,23 @@ impl Ext4Inode {
         Ok(())
     }
 
+    fn mutate_file(&self, operation: impl FnOnce(&WriteEngine<'_, DeviceReader, DeviceReader>, &Ext4) -> core::result::Result<(), WriteError>) -> Result<()> {
+        let fs = self.fs()?;
+        if !fs.writable() { return Err(errno!(EROFS, "ext4 mounts are read-only")); }
+        let mut failed = fs.write_failed.lock();
+        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        let raw = Self::read_raw(&fs, self.number)?;
+        let (group, _) = inode_number_to_group(fs.geometry(), self.number);
+        let engine = WriteEngine::new(fs.reader().as_ref(), fs.reader().as_ref(), fs.geometry(), &raw, group);
+        match operation(&engine, &fs) {
+            Ok(()) => { self.refresh(&Self::read_raw(&fs, self.number)?); Ok(()) }
+            Err(WriteError::PublicationFailed) => { *failed = true; Err(errno!(EIO, "ext4 journal publication failed")) }
+            Err(WriteError::NoSpace) => Err(errno!(ENOSPC, "ext4 journal or data space exhausted")),
+            Err(WriteError::TooLarge) => Err(errno!(EFBIG, "ext4 range exceeds the supported size")),
+            Err(_) => Err(errno!(EIO, "ext4 file update failed")),
+        }
+    }
+
     fn read_all(&self) -> Result<Vec<u8>> {
         let fs = self.fs()?;
         let raw = Self::read_raw(&fs, self.number)?;
@@ -561,9 +578,9 @@ impl FileOps for Ext4Inode {
         );
         let result = engine.write_at_published(offset, &data, fs.reader().as_ref());
         match result {
-            Ok(()) => {
+            Ok(count) => {
                 self.refresh(&Self::read_raw(&fs, self.number)?);
-                Ok(written)
+                Ok(count)
             }
             Err(WriteError::PublicationFailed) => {
                 *failed = true;
@@ -616,8 +633,17 @@ impl Inode for Ext4Inode {
         usize::try_from(self.size.load(Ordering::Acquire)).unwrap_or(usize::MAX)
     }
 
-    fn resize(&self, _self_dentry: &Dentry, _new_size: usize) -> Result<()> {
-        Err(errno!(EROFS, "ext4 mounts are read-only"))
+    fn resize(&self, _self_dentry: &Dentry, new_size: usize) -> Result<()> {
+        self.mutate_file(|engine, fs| engine.resize_published(new_size, fs.reader().as_ref()))
+    }
+
+    fn fallocate(&self, mode: FallocMode, offset: usize, len: usize) -> Result<()> {
+        let size_policy = match mode {
+            FallocMode::Allocate => AllocationSize::Extend,
+            FallocMode::AllocateKeepSize => AllocationSize::Keep,
+            _ => return Err(errno!(EOPNOTSUPP, "unsupported ext4 fallocate mode")),
+        };
+        self.mutate_file(|engine, fs| engine.allocate_published(offset, len, size_policy, fs.reader().as_ref()))
     }
 
     fn metadata(&self) -> Result<Metadata> {

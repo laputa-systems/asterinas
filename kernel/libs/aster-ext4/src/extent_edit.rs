@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Bounded extent-tree editing and block allocation for LC-20.
+//! Bounded extent-tree editing and block allocation.
 //!
 //! The editor keeps a sorted, non-overlapping extent set and implements the
 //! operations a writable ext4 path needs: lookup, insert with overlap
@@ -174,7 +174,7 @@ impl ExtentEditor {
             if left_end == right.logical_block
                 && physical_end == right.physical_block
                 && left.unwritten == right.unwritten
-                && combined.is_some_and(|len| len <= u16::MAX)
+                && combined.is_some_and(|len| len <= if left.unwritten { 32767 } else { 32768 })
             {
                 self.extents[index].len = combined.unwrap();
                 self.extents.remove(index + 1);
@@ -321,6 +321,20 @@ mod tests {
         assert_eq!(editor.merge(), 1);
         assert_eq!(editor.extents().len(), 2);
         assert_eq!(editor.extents()[0].len, 8);
+    }
+
+    #[test]
+    fn merge_respects_ext4_length_encodings() {
+        let mut editor = ExtentEditor::new(200_000);
+        editor.insert(0, 40_000, 32767, true).unwrap();
+        editor.insert(32767, 72767, 1, true).unwrap();
+        assert_eq!(editor.merge(), 0);
+        editor.mark_written(0, 32767).unwrap();
+        editor.mark_written(32767, 1).unwrap();
+        assert_eq!(editor.merge(), 1);
+        assert_eq!(editor.extents()[0].len, 32768);
+        editor.insert(32768, 72768, 1, false).unwrap();
+        assert_eq!(editor.merge(), 0);
     }
 
     #[test]

@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/capability.h>
+#include <linux/falloc.h>
 #include <linux/netfilter.h>
 #include <linux/netfilter/nf_tables.h>
 #include <linux/netfilter/nfnetlink.h>
@@ -569,8 +570,18 @@ static void read_mount_filesystem(char *output, size_t output_size) {
     }
 }
 
+static bool is_ext4_alloc_matrix_case(void) {
+    return strcmp(active_case_id, "ext4.alloc-truncate") == 0 ||
+           strcmp(active_case_id, "ext4.alloc-extend") == 0 ||
+           strcmp(active_case_id, "ext4.alloc-boundary") == 0 ||
+           strcmp(active_case_id, "ext4.alloc-depth") == 0 ||
+           strcmp(active_case_id, "ext4.alloc-unwritten") == 0 ||
+           strcmp(active_case_id, "ext4.alloc-enospc") == 0;
+}
+
 static bool is_ext4_case(void) {
-    return strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
+    return is_ext4_alloc_matrix_case() ||
+           strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_READ_CSUM_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_BAD_ROOT_CSUM_CASE_ID) == 0 ||
@@ -624,7 +635,7 @@ static void setup_storage_volume(struct storage_setup *setup) {
     mkdir("/mnt", 0555);
     mkdir(ADAPTER_MOUNT_POINT, 0555);
     int mount_flags =
-        (is_ext4_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        (is_ext4_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -1143,6 +1154,156 @@ static void run_ext4_alloc_case(const char *run_id, const char *nonce, const cha
     emit_final(run_id, nonce, manifest_hash, payload_hash,
                write_passed && fsync_passed && bytes_passed && size_passed && unlink_passed && gone_passed,
                SETUP_SUBTESTS + 6, SETUP_ASSERTIONS + 6);
+}
+
+struct alloc_observation {
+    const char *name;
+    long value;
+    long expected;
+};
+
+static bool alloc_zero_range(int fd, off_t offset, size_t length) {
+    char buffer[4096];
+    while (length != 0) {
+        size_t count = length < sizeof(buffer) ? length : sizeof(buffer);
+        if (pread(fd, buffer, count, offset) != (ssize_t)count) return false;
+        for (size_t i = 0; i < count; i++) if (buffer[i] != 0) return false;
+        offset += (off_t)count;
+        length -= count;
+    }
+    return true;
+}
+
+static void run_ext4_alloc_matrix_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    const char *path = ADAPTER_MOUNT_POINT "/lc20-matrix";
+    const char *blocker = ADAPTER_MOUNT_POINT "/lc20-blocker";
+    struct alloc_observation observations[16];
+    size_t count = 0;
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    int fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
+    bool ok = fd >= 0;
+    char block[4096];
+    memset(block, 'a', sizeof(block));
+    struct stat st;
+#define OBS(name, actual, expected_value) do { \
+        long value = (long)(actual); \
+        observations[count++] = (struct alloc_observation){name, value, expected_value}; \
+    } while (0)
+    if (strcmp(active_case_id, "ext4.alloc-truncate") == 0) {
+        for (int i = 0; i < 3 && ok; i++) ok = write(fd, block, sizeof(block)) == sizeof(block);
+        ok = ok && fsync(fd) == 0 && fstat(fd, &st) == 0;
+        OBS("initial-blocks", ok ? st.st_blocks : -1, 24);
+        ok = ok && ftruncate(fd, 5000) == 0 && fstat(fd, &st) == 0;
+        OBS("cross-size", ok ? st.st_size : -1, 5000);
+        OBS("cross-blocks", ok ? st.st_blocks : -1, 16);
+        ok = ok && ftruncate(fd, 100) == 0 && fstat(fd, &st) == 0;
+        OBS("inside-size", ok ? st.st_size : -1, 100);
+        OBS("inside-blocks", ok ? st.st_blocks : -1, 8);
+        ok = ok && ftruncate(fd, 8192) == 0;
+        OBS("tail-zero", ok && alloc_zero_range(fd, 100, 8092), 1);
+    } else if (strcmp(active_case_id, "ext4.alloc-extend") == 0) {
+        ok = ok && write(fd, "abc", 3) == 3 && ftruncate(fd, 8192) == 0;
+        OBS("truncate-hole", ok && alloc_zero_range(fd, 3, 8189), 1);
+        ok = ok && pwrite(fd, "z", 1, 12293) == 1 && fstat(fd, &st) == 0;
+        OBS("write-size", ok ? st.st_size : -1, 12294);
+        OBS("write-hole", ok && alloc_zero_range(fd, 8192, 4101), 1);
+        char byte = 0;
+        OBS("write-tail", ok && pread(fd, &byte, 1, 12293) == 1 && byte == 'z', 1);
+    } else if (strcmp(active_case_id, "ext4.alloc-boundary") == 0) {
+        ok = ok && pwrite(fd, block, sizeof(block), 0) == sizeof(block) && fsync(fd) == 0;
+        int other = open(blocker, O_RDWR | O_CREAT | O_EXCL, 0600);
+        ok = ok && other >= 0 && write(other, block, sizeof(block)) == sizeof(block) && fsync(other) == 0;
+        if (other >= 0) close(other);
+        ok = ok && pwrite(fd, block, sizeof(block), 4096) == sizeof(block) && fsync(fd) == 0;
+        ok = ok && pwrite(fd, "WXYZ", 4, 4094) == 4;
+        char bytes[6] = {0};
+        OBS("boundary-bytes", ok && pread(fd, bytes, sizeof(bytes), 4093) == sizeof(bytes) && memcmp(bytes, "aWXYZa", 6) == 0, 1);
+        OBS("boundary-size", ok && fstat(fd, &st) == 0 ? st.st_size : -1, 8192);
+    } else if (strcmp(active_case_id, "ext4.alloc-depth") == 0) {
+        for (int i = 0; i < 6 && ok; i++) ok = pwrite(fd, "x", 1, i * 8192) == 1 && fsync(fd) == 0;
+        ok = ok && fstat(fd, &st) == 0;
+        OBS("depth-size", ok ? st.st_size : -1, 40961);
+        OBS("depth-blocks", ok ? st.st_blocks : -1, 56);
+        ok = ok && ftruncate(fd, 16384) == 0 && fstat(fd, &st) == 0;
+        OBS("collapse-size", ok ? st.st_size : -1, 16384);
+        OBS("collapse-blocks", ok ? st.st_blocks : -1, 24);
+        char byte = 0;
+        OBS("collapse-data", ok && pread(fd, &byte, 1, 8192) == 1 && byte == 'x', 1);
+        ok = ok && ftruncate(fd, 0) == 0 && fstat(fd, &st) == 0;
+        OBS("empty-blocks", ok ? st.st_blocks : -1, 0);
+        ok = ok && pwrite(fd, "x", 1, 0) == 1 && pwrite(fd, "x", 1, 8192) == 1 && fsync(fd) == 0 && fstat(fd, &st) == 0;
+        OBS("inline-blocks", ok ? st.st_blocks : -1, 16);
+        int retained = open(ADAPTER_MOUNT_POINT "/lc20-tree", O_RDWR | O_CREAT | O_EXCL, 0600);
+        ok = ok && retained >= 0;
+        for (int i = 0; i < 5 && ok; i++) ok = pwrite(retained, "x", 1, i * 8192) == 1 && fsync(retained) == 0;
+        ok = ok && fstat(retained, &st) == 0;
+        OBS("retained-size", ok ? st.st_size : -1, 32769);
+        OBS("retained-blocks", ok ? st.st_blocks : -1, 48);
+        if (retained >= 0 && close(retained) != 0) ok = false;
+    } else if (strcmp(active_case_id, "ext4.alloc-unwritten") == 0) {
+        ok = ok && syscall(SYS_fallocate, fd, 0, 0, 12288) == 0 && fstat(fd, &st) == 0;
+        OBS("allocate-size", ok ? st.st_size : -1, 12288);
+        OBS("allocate-blocks", ok ? st.st_blocks : -1, 24);
+        OBS("unwritten-zero", ok && alloc_zero_range(fd, 0, 12288), 1);
+        ok = ok && pwrite(fd, "z", 1, 4097) == 1;
+        OBS("conversion-zero", ok && alloc_zero_range(fd, 0, 4097) && alloc_zero_range(fd, 4098, 8190), 1);
+        char byte = 0;
+        OBS("conversion-data", ok && pread(fd, &byte, 1, 4097) == 1 && byte == 'z', 1);
+        ok = ok && syscall(SYS_fallocate, fd, FALLOC_FL_KEEP_SIZE, 16384, 8192) == 0 && fstat(fd, &st) == 0;
+        OBS("keep-size", ok ? st.st_size : -1, 12288);
+        OBS("keep-blocks", ok ? st.st_blocks : -1, 40);
+        ok = ok && ftruncate(fd, 24576) == 0;
+        OBS("keep-zero", ok && alloc_zero_range(fd, 12288, 12288), 1);
+    } else {
+        size_t chunk_size = 1024 * 1024;
+        char *chunk = malloc(chunk_size);
+        ok = ok && chunk != NULL;
+        if (chunk != NULL) memset(chunk, 'q', chunk_size);
+        bool short_write = false;
+        bool full = false;
+        long short_bytes = 0;
+        int failure_errno = 0;
+        size_t total = 0;
+        for (int i = 0; i < 64 && ok; i++) {
+            ssize_t n = write(fd, chunk, chunk_size);
+            if (n > 0) { total += (size_t)n; if ((size_t)n < chunk_size) { short_write = true; short_bytes = (long)n; } }
+            else { failure_errno = errno; full = n == -1 && errno == ENOSPC; break; }
+        }
+        OBS("short-write", short_write, 1);
+        OBS("short-bytes", short_bytes, 16384);
+        OBS("total-bytes", total, 11550720);
+        OBS("enospc", full, 1);
+        OBS("failure-errno", failure_errno, ENOSPC);
+        OBS("full-fsync", ok ? fsync(fd) : -1, 0);
+        char *readback = malloc(65536);
+        bool data_ok = ok && total > 0 && readback != NULL;
+        for (size_t offset = 0; offset < total && data_ok; offset += 65536) {
+            size_t length = total - offset < 65536 ? total - offset : 65536;
+            data_ok = pread(fd, readback, length, (off_t)offset) == (ssize_t)length && memcmp(readback, chunk, length) == 0;
+        }
+        OBS("full-data", data_ok, 1);
+        free(readback);
+        if (fd >= 0) { close(fd); fd = -1; }
+        ok = ok && unlink(path) == 0;
+        int replacement = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
+        OBS("reclaimed", ok && replacement >= 0 && write(replacement, block, sizeof(block)) == sizeof(block), 1);
+        if (replacement >= 0) close(replacement);
+        free(chunk);
+    }
+#undef OBS
+    if (fd >= 0 && close(fd) != 0) ok = false;
+    unmount_adapter_volume();
+    bool passed = ok;
+    for (size_t i = 0; i < count; i++) {
+        bool matched = observations[i].value == observations[i].expected;
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, observations[i].name, "value", observations[i].value, matched);
+        passed = passed && matched;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + count, SETUP_ASSERTIONS + count);
 }
 
 static void run_ext4_write_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -2658,6 +2819,8 @@ int main(void) {
         run_ext4_file_case(run_id, nonce, manifest_hash, payload_hash, "marker.txt", "bGMxOS1qb3VybmFsCg==", 13, false);
     } else if (strcmp(active_case_id, EXT4_ALLOC_CASE_ID) == 0) {
         run_ext4_alloc_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (is_ext4_alloc_matrix_case()) {
+        run_ext4_alloc_matrix_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_DIR_CASE_ID) == 0) {
         run_ext4_dir_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) == 0) {

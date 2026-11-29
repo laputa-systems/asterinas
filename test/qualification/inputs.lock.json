@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "f909c21af4d2e3c526f754440ea7a5d85d35036a0774365996c5988d26146574",
+    "recovery_disk_sha256": "24a3ade809c610fc6ede292eb4f14103446659a796176b8d0c396384da87a7b9",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -31,14 +31,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "5f87bee2e5d5edaf95a87df12dbbe2611892781526bbff232f5681d096559152",
+    "kernel_sha256": "b657313dc79afb37cc0ff2b00afa197a2e03c13ef5cd3d8ebe20e3a880c50319",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "99f8aea2e25ee4a5bb12ce564b25c7667b719cda3cbfffbd7260b45e008b3145",
-    "source_tree_sha256": "f081d07d576be5dfd3f0ee449e705d8b86d1cae0a657f6c007cd3f8b4f3bfcec"
+    "rw_kernel_sha256": "065027b206036ee02c3bea2012550bb3e183eda7a22baa2cf87b7b2309325829",
+    "source_tree_sha256": "e6bfdcfcec38951d182c7985c61505f85f388fdf1a5e08373ec2ecb303354190"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -83,15 +83,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "7f95ba0ab09cde77b9c48f1cabc3c1e583e4266062a9c08b67db1d386523aac2",
+    "binary_sha256": "092d0062534baf41c2669fa09f77fe78c903ba0ce4adf9e698d5aa1ab6e2da92",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "7ea8ae479b764ba290b397bfe4e76b76e9816f873780fe8e8054a056ec0dd0b8",
+    "initramfs_sha256": "6d5c8293bbdc6b35af55d25991374988bf668bc6f6229529dc243fda4c71828e",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "9c7c689368fbd08c75523aa564fb6a96d348bf5f6e2bb5b5013325065e2fda3b"
+    "source_sha256": "cb3b1e48843f08461504e12d3c00d3538645081ab9017939f4f2c58d4fb99589"
   },
   "python": {
     "minimum_version": "3.11"
@@ -192,7 +192,13 @@
     },
     "ext4-alloc": {
       "case_ids": [
-        "ext4.alloc"
+        "ext4.alloc",
+        "ext4.alloc-truncate",
+        "ext4.alloc-extend",
+        "ext4.alloc-boundary",
+        "ext4.alloc-depth",
+        "ext4.alloc-unwritten",
+        "ext4.alloc-enospc"
       ],
       "cases": [
         {
@@ -201,14 +207,75 @@
           "deadline_seconds": 60.0,
           "id": "ext4.alloc",
           "validators": [
-            "reference-contract"
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc20-ext4-alloc-r3",
+          "deadline_seconds": 300.0,
+          "id": "ext4.alloc-truncate",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc20-ext4-alloc-r3",
+          "deadline_seconds": 300.0,
+          "id": "ext4.alloc-extend",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc20-ext4-alloc-r3",
+          "deadline_seconds": 300.0,
+          "id": "ext4.alloc-boundary",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc20-ext4-alloc-r3",
+          "deadline_seconds": 300.0,
+          "id": "ext4.alloc-depth",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc20-ext4-alloc-r3",
+          "deadline_seconds": 300.0,
+          "id": "ext4.alloc-unwritten",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc20-ext4-alloc-r3",
+          "deadline_seconds": 300.0,
+          "id": "ext4.alloc-enospc",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
           ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "39b272289769ed016d7c3ffd5525a2303c41b62e0617682d3c407aaa69b88f52",
+      "manifest_hash": "60a708fbb49fd433c56c4c709c7394234ed0152f985dc105ea93fec3fe260919",
       "normalization_rules": [],
-      "payload_hash": "d26cae67480b633844965763706c164441cecb846a1d41875cd583ead1d6a5ed"
+      "payload_hash": "07aba4a9b26bb43c4906f3d7428cf35143911ac0fdd9f5fbaae741df322756f4"
     },
     "ext4-dir": {
       "case_ids": [
