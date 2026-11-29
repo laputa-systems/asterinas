@@ -613,8 +613,19 @@ pub fn publish_internal_transaction(
         device.write_at(offset, entry.data).ok_or(ReplayError::PublicationWriteFailed(offset))?;
     }
     let zero = alloc::vec![0; size];
+    let mut batch = Vec::new();
+    let mut batch_offset: Option<u64> = None;
     for (&(_, offset), block) in positions.iter().zip(blocks.iter().map(Vec::as_slice).chain(core::iter::once(zero.as_slice()))) {
-        device.write_at(offset, block).ok_or(ReplayError::PublicationWriteFailed(offset))?;
+        if let Some(start) = batch_offset && start.checked_add(batch.len() as u64) != Some(offset) {
+            device.write_at(start, &batch).ok_or(ReplayError::PublicationWriteFailed(start))?;
+            batch.clear();
+            batch_offset = None;
+        }
+        if batch_offset.is_none() { batch_offset = Some(offset); }
+        batch.extend_from_slice(block);
+    }
+    if let Some(start) = batch_offset {
+        device.write_at(start, &batch).ok_or(ReplayError::PublicationWriteFailed(start))?;
     }
     device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
     device.write_checkpoint_sector(journal_start, sector).ok_or(ReplayError::CheckpointWriteFailed)?;
@@ -969,6 +980,7 @@ mod tests {
         corrupt_write_offset: std::cell::Cell<Option<u64>>,
         fail_at: Option<usize>,
         failed_atomic_write_reaches_disk: bool,
+        failed_write_prefix: Option<usize>,
     }
 
     impl ReplayImage {
@@ -981,6 +993,7 @@ mod tests {
                 corrupt_write_offset: std::cell::Cell::new(None),
                 fail_at,
                 failed_atomic_write_reaches_disk: false,
+                failed_write_prefix: None,
             }
         }
 
@@ -1027,9 +1040,11 @@ mod tests {
             let start = usize::try_from(offset).ok()?;
             let end = start.checked_add(data.len())?;
             if result.is_none() {
-                if self.failed_atomic_write_reaches_disk {
-                    let middle = start + data.len() / 2;
-                    self.durable.borrow_mut().get_mut(start..middle)?.copy_from_slice(&data[..data.len() / 2]);
+                let written = self.failed_write_prefix.unwrap_or_else(|| {
+                    if self.failed_atomic_write_reaches_disk { data.len() / 2 } else { 0 }
+                }).min(data.len());
+                if written != 0 {
+                    self.durable.borrow_mut().get_mut(start..start + written)?.copy_from_slice(&data[..written]);
                 }
                 return None;
             }
@@ -1467,8 +1482,8 @@ mod tests {
         assert!(recover_internal_journal(&retry).is_ok());
         assert_eq!(retry.durable.borrow()[target], b'Q');
         let operations = successful.operations.borrow().clone();
-        assert_eq!(operations.len(), 16);
-        let checkpoint = match operations[8] { Operation::Checkpoint(offset) => offset, _ => panic!() };
+        assert_eq!(operations.len(), 14);
+        let checkpoint = match operations[6] { Operation::Checkpoint(offset) => offset, _ => panic!() };
         assert_eq!(operations[0..3], [Operation::CleanSuperblock, Operation::Flush, Operation::Write(ordered_target as u64)]);
         let offset = |logical: u32| {
             let extent = extents.iter().find(|extent| u64::from(logical) >= extent.logical_block
@@ -1480,10 +1495,8 @@ mod tests {
         assert_eq!(publish_internal_transaction(&corrupted, &ordered, &metadata),
             Err(ReplayError::Journal(internal::Error::Checksum)));
         assert_eq!(corrupted.durable.borrow()[target], image[target]);
-        assert_eq!(operations[3..7], [Operation::Write(offset(sb.max_len - 1)),
-            Operation::Write(offset(sb.first)), Operation::Write(offset(sb.first + 1)),
-            Operation::Write(offset(sb.first + 2))]);
-        assert_eq!(operations[7..], [
+        assert_eq!(operations[3..5], [Operation::Write(offset(sb.max_len - 1)), Operation::Write(offset(sb.first))]);
+        assert_eq!(operations[5..], [
             Operation::Flush, Operation::Checkpoint(checkpoint), Operation::Flush,
             Operation::Write(target as u64), Operation::Flush, Operation::Checkpoint(checkpoint),
             Operation::Flush, Operation::CleanSuperblock, Operation::Flush,
@@ -1495,19 +1508,27 @@ mod tests {
                 assert!(publish_internal_transaction(&device, &ordered, &metadata).is_err());
                 assert_eq!(*device.operations.borrow(), operations[..=cut]);
                 let durable = device.durable.borrow();
-                let published = cut > 9 || (cut == 8 && atomic_reaches_disk);
+                let published = cut > 7 || (cut == 6 && atomic_reaches_disk);
                 if published {
                     assert_eq!(&durable[ordered_target..ordered_target + 4096], ordered_payload);
                 }
                 let retry = ReplayImage::new(&durable, None);
                 assert!(recover_internal_journal(&retry).is_ok(), "cut {cut} atomic {atomic_reaches_disk}");
                 assert_eq!(retry.durable.borrow()[target], if published { b'Q' } else { image[target] });
-                if cut == 10 && !atomic_reaches_disk {
+                if cut == 8 && !atomic_reaches_disk {
                     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                         .join("../../../target/qualification/inputs/ext4/candidate-journal-published.ext4");
                     fs::write(path, &*durable).unwrap();
                 }
             }
+        }
+        for prefix in (0..=3 * geometry.block_size).step_by(512) {
+            let mut device = ReplayImage::new(&image, Some(4));
+            device.failed_write_prefix = Some(prefix);
+            assert!(publish_internal_transaction(&device, &ordered, &metadata).is_err());
+            let retry = ReplayImage::new(&device.durable.borrow(), None);
+            assert!(recover_internal_journal(&retry).is_ok(), "journal prefix {prefix}");
+            assert_eq!(retry.durable.borrow()[target], image[target]);
         }
         let mut wrapped = image.clone();
         let header = &mut wrapped[journal_start..journal_start + 1024];
