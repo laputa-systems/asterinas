@@ -15,6 +15,7 @@ use crate::{
     cpu::LinuxAbi,
     prelude::*,
     process::{
+        PidNamespace,
         posix_thread::{AsPosixThread, FIRST_POSIX_TID, ThreadLocal, ptrace::PtraceStopResult},
         signal::{HandlePendingSignal, PauseReason, handle_pending_signal},
     },
@@ -64,7 +65,9 @@ pub(crate) fn create_new_user_task(
         };
 
         // The startup method is only executed when the first user thread starts up.
-        if ctx.posix_thread.tid() == FIRST_POSIX_TID {
+        // Every new PID namespace numbers its first thread 1 as well, so compare the
+        // TID in the initial PID namespace.
+        if ctx.posix_thread.tid_in(PidNamespace::get_init_singleton()) == Some(FIRST_POSIX_TID) {
             crate::init::on_first_process_startup(&ctx);
         }
 
