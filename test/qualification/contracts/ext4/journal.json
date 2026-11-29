@@ -30,7 +30,7 @@
         "ignored_fields": [],
         "mode": "exact"
       },
-      "contract_revision": "lc19-ext4-journal-r1",
+      "contract_revision": "lc19-ext4-journal-r2",
       "deadline_seconds": 60,
       "expected_subtests": [
         {
@@ -139,6 +139,7 @@
       "membership": "required",
       "payload": {
         "adapter": true,
+        "adapter_nvme_recovery": true,
         "disk_image": "adapter-disk.ext4",
         "e2fsprogs_marker_base64": "bGMxOS1qb3VybmFsCg==",
         "features": "ext4_rw_experimental",
@@ -147,7 +148,7 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification"
       },
-      "procedure": "Mount a pinned writable ext4 image, overwrite a file, fsync, and verify readback and size.",
+      "procedure": "Mount a pinned writable ext4 image, overwrite a file, fsync, and verify readback and size. Use virtio on the pinned Linux reference and an NVMe namespace with a declared two-sector atomic-write unit on Asterinas, whose journal publication requires power-fail atomic sector replacement.",
       "replay": "python3 test/qualification/run.py run --profile ext4-journal --candidate asterinas",
       "seed": 0,
       "source": {
