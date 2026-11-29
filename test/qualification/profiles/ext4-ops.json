@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "name": "ext4-ops",
+  "inherits": [],
+  "cases": [
+    "ext4.ops-copy-fault"
+  ],
+  "excludes": []
+}

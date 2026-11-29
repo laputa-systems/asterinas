@@ -409,7 +409,10 @@ impl FileOps for Ext4Inode {
         }
         let mut data = vec![0u8; reader.remain()];
         let mut writer = VmWriter::from(data.as_mut_slice());
-        let written = reader.read_fallible(&mut writer)?;
+        let written = match reader.read_fallible(&mut writer) {
+            Ok(written) | Err((_, written @ 1..)) => written,
+            Err((error, _)) => return Err(error.into()),
+        };
         data.truncate(written);
 
         let mut failed = fs.write_failed.lock();

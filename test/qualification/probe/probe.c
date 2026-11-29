@@ -583,8 +583,12 @@ static bool is_ext4_dir_matrix_case(void) {
     return strncmp(active_case_id, "ext4.dir-", 9) == 0;
 }
 
+static bool is_ext4_ops_case(void) {
+    return strncmp(active_case_id, "ext4.ops-", 9) == 0;
+}
+
 static bool is_ext4_case(void) {
-    return is_ext4_dir_matrix_case() || is_ext4_alloc_matrix_case() ||
+    return is_ext4_ops_case() || is_ext4_dir_matrix_case() || is_ext4_alloc_matrix_case() ||
            strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_READ_CSUM_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0 ||
@@ -639,7 +643,7 @@ static void setup_storage_volume(struct storage_setup *setup) {
     mkdir("/mnt", 0555);
     mkdir(ADAPTER_MOUNT_POINT, 0555);
     int mount_flags =
-        (is_ext4_case() && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        (is_ext4_case() && !is_ext4_ops_case() && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -1297,6 +1301,47 @@ static void run_ext4_dir_matrix_case(const char *run_id, const char *nonce, cons
 }
 
 #undef DIR_CHECK
+
+static void run_ext4_copy_fault_case(const char *run_id, const char *nonce,
+                                     const char *manifest_hash, const char *payload_hash) {
+    const char *path = ADAPTER_MOUNT_POINT "/lc23-copy-fault";
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    int fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
+    char *buffer = mmap(NULL, 8192, PROT_READ | PROT_WRITE,
+                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    long written = -1, fault_errno = 0, read_count = -1, data_ok = 0;
+    if (fd >= 0 && buffer != MAP_FAILED && munmap(buffer + 4096, 4096) == 0) {
+        memset(buffer, 'q', 4096);
+        written = write(fd, buffer, 8192);
+        errno = 0;
+        if (write(fd, buffer + 4096, 4096) < 0) fault_errno = errno;
+        if (pwrite(fd, buffer, 4096, 4096) == 4096) {
+            memset(buffer, 0, 4096);
+            read_count = pread(fd, buffer, 8192, 0);
+            data_ok = 1;
+            for (size_t i = 0; i < 4096; i++) {
+                if (buffer[i] != 'q') data_ok = 0;
+            }
+        }
+        munmap(buffer, 4096);
+    }
+    bool sync_ok = fd >= 0 && fsync(fd) == 0;
+    if (fd >= 0) close(fd);
+    if (!omit_final_sync) sync();
+    bool unmounted = umount(ADAPTER_MOUNT_POINT) == 0;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "partial-write", "value", written, written == 4096);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "write-fault", "value", fault_errno, fault_errno == EFAULT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "partial-read", "value", read_count, read_count == 4096);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "read-data", "value", data_ok, data_ok == 1);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "sync-unmount", "value", sync_ok && unmounted, sync_ok && unmounted);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               written == 4096 && fault_errno == EFAULT && read_count == 4096 && data_ok && sync_ok && unmounted,
+               SETUP_SUBTESTS + 5, SETUP_ASSERTIONS + 5);
+}
 
 static void run_ext4_alloc_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     const char *path = ADAPTER_MOUNT_POINT "/alloc.txt";
@@ -3008,6 +3053,8 @@ int main(void) {
         run_ext4_write_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_WRITE_READBACK_CASE_ID) == 0) {
         run_ext4_file_case(run_id, nonce, manifest_hash, payload_hash, "marker.txt", "bGMxOS1qb3VybmFsCg==", 13, false);
+    } else if (strcmp(active_case_id, "ext4.ops-copy-fault") == 0) {
+        run_ext4_copy_fault_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_ALLOC_CASE_ID) == 0) {
         run_ext4_alloc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_ext4_alloc_matrix_case()) {
