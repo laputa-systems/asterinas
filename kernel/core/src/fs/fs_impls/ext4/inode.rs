@@ -10,7 +10,6 @@
 use core::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, Ordering};
 
 use aster_ext4::{
-    jbd2::JOURNAL_BLOCK_SIZE,
     dir_edit,
     extent_edit::BlockAllocator,
     reader::{
@@ -24,7 +23,7 @@ use aster_ext4::{
     write::{WriteEngine, WriteError},
 };
 
-use super::fs::{EXPERIMENTAL_JOURNAL_BLOCKS, Ext4};
+use super::fs::Ext4;
 use crate::{
     fs::{
         file::{InodeMode, InodeType, StatusFlags, SyncMode},
@@ -386,6 +385,8 @@ impl FileOps for Ext4Inode {
         let written = reader.read_fallible(&mut writer)?;
         data.truncate(written);
 
+        let mut failed = fs.write_failed.lock();
+        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
         let raw = Self::read_raw(&fs, self.number)?;
         let (group, _) = inode_number_to_group(fs.geometry(), self.number);
         let engine = WriteEngine::new(
@@ -395,18 +396,15 @@ impl FileOps for Ext4Inode {
             &raw,
             group,
         );
-        let mut journal = vec![0u8; EXPERIMENTAL_JOURNAL_BLOCKS * JOURNAL_BLOCK_SIZE];
-        let result = engine.write_at_journaled_to(
-            offset,
-            &data,
-            &mut journal,
-            fs.reader().as_ref(),
-            fs.journal_start(),
-        );
+        let result = engine.write_at_published(offset, &data, fs.reader().as_ref());
         match result {
             Ok(()) => {
                 self.refresh(&Self::read_raw(&fs, self.number)?);
                 Ok(written)
+            }
+            Err(WriteError::PublicationFailed) => {
+                *failed = true;
+                Err(errno!(EIO, "ext4 journal publication failed"))
             }
             Err(WriteError::NoSpace) => Err(errno!(ENOSPC, "ext4 journal or data space exhausted")),
             Err(WriteError::TooLarge) => Err(errno!(EINVAL, "ext4 write exceeds the supported size")),
