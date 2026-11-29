@@ -583,9 +583,6 @@ FN_TEST(get_address_attributes)
 	TEST_SUCC(bind(sock_fd, (struct sockaddr *)&sa, sizeof(sa)));
 
 	int expected_ipv4 = REPORTED_LOOPBACK_IPV4;
-#ifdef __asterinas__
-	expected_ipv4 |= REPORTED_ETHERNET_IPV4;
-#endif
 
 	TEST_RES(get_reported_addresses(sock_fd, AF_UNSPEC, 0),
 		 _ret == (expected_ipv4 | REPORTED_LOOPBACK_IPV6));
