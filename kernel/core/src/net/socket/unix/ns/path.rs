@@ -10,7 +10,7 @@ use crate::{
     prelude::*,
 };
 
-pub(crate) fn lookup_socket_file(path: &str) -> Result<Path> {
+pub(crate) fn lookup_socket_file(path: &[u8]) -> Result<Path> {
     let path = {
         let current = Task::current().unwrap();
         let fs_ref = current.as_thread_local().unwrap().borrow_fs();
@@ -37,7 +37,7 @@ pub(crate) fn lookup_socket_file(path: &str) -> Result<Path> {
     Ok(path)
 }
 
-pub(crate) fn create_socket_file(path_name: &str) -> Result<Path> {
+pub(crate) fn create_socket_file(path_name: &[u8]) -> Result<Path> {
     let result = (|| {
         let current = Task::current().unwrap();
         let fs_ref = current.as_thread_local().unwrap().borrow_fs();
