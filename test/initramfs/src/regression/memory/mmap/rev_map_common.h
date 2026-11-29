@@ -130,6 +130,22 @@ FN_TEST(truncate_mapped_pages)
 }
 END_TEST()
 
+FN_TEST(truncate_private_unfaulted_page)
+{
+	char *private_buf = TEST_SUCC(mmap(NULL, PAGE_SIZE * 2,
+					   PROT_READ | PROT_WRITE,
+					   MAP_PRIVATE, fd, 0));
+
+	TEST_SUCC(ftruncate(fd, PAGE_SIZE));
+	TEST_SUCC(check_page_does_not_exist(&private_buf[PAGE_SIZE]));
+	TEST_SUCC(ftruncate(fd, PAGE_SIZE * 2));
+	TEST_RES(private_buf[PAGE_SIZE], _ret == 0);
+	private_buf[0] = 42;
+	TEST_RES(mapped_buf[0], _ret != 42);
+	TEST_SUCC(munmap(private_buf, PAGE_SIZE * 2));
+}
+END_TEST()
+
 FN_TEST(truncate_cowed_pages)
 {
 	int fd;
