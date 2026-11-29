@@ -450,6 +450,8 @@ def generate_lock(repo: Path) -> dict[str, Any]:
         "adapter": {
             "e2fsprogs_nix_path": "test/qualification/adapter/e2fsprogs.nix",
             "e2fsprogs_nix_sha256": _sha256_file(repo / "test/qualification/adapter/e2fsprogs.nix"),
+            "xfsprogs_nix_path": "test/qualification/adapter/xfsprogs.nix",
+            "xfsprogs_nix_sha256": _sha256_file(repo / "test/qualification/adapter/xfsprogs.nix"),
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
             "disk_path": str(CACHE_DIR / "adapter-disk.ext2"),
@@ -626,6 +628,8 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("linux", "bzimage_sha256"),
         ("adapter", "e2fsprogs_nix_path"),
         ("adapter", "e2fsprogs_nix_sha256"),
+        ("adapter", "xfsprogs_nix_path"),
+        ("adapter", "xfsprogs_nix_sha256"),
         ("adapter", "disk_size_bytes"),
         ("adapter", "serial"),
         ("adapter", "disk_path"),
@@ -789,6 +793,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     asterinas_build = lock["asterinas_build"]
     for section, path_key, hash_key, label in (
         (adapter, "e2fsprogs_nix_path", "e2fsprogs_nix_sha256", "adapter e2fsprogs Nix expression"),
+        (adapter, "xfsprogs_nix_path", "xfsprogs_nix_sha256", "adapter xfsprogs Nix expression"),
         (linux, "makefile_path", "makefile_sha256", "Linux makefile"),
         (linux, "nix_path", "nix_sha256", "Linux Nix expression"),
         (linux, "config_path", "config_sha256", "Linux config"),

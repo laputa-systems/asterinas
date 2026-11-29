@@ -90,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     lock_group.add_argument("--update", action="store_true", help="rebuild artifacts and regenerate the input lock")
 
     fixtures = subparsers.add_parser("fixtures", help="build and verify qualification fixtures")
-    fixtures.add_argument("--build", choices=["ext4"], help="build fixtures for the given filesystem")
+    fixtures.add_argument("--build", choices=["ext4", "xfs"], help="build fixtures for the given filesystem")
     fixtures.add_argument("--check", action="store_true", help="rebuild and verify fixture hashes and feature masks")
 
     run = subparsers.add_parser("run", help="run a qualification profile")
@@ -117,23 +117,28 @@ def main(argv: list[str]) -> int:
     if arguments.command == "lock":
         return run_with_interrupt_policy(lambda: run_lock(arguments, repo))
     if arguments.command == "fixtures":
-        from fixtures import ext4 as ext4_fixtures
-        from fixtures.ext4 import build, check
+        from fixtures import ext4, xfs
 
+        fixtures = {"ext4": ext4, "xfs": xfs}
         if arguments.check:
-            ok, failures = check(repo)
+            names = (arguments.build,) if arguments.build else tuple(fixtures)
+            failures = []
+            for name in names:
+                ok, issues = fixtures[name].check(repo)
+                failures.extend(f"{name}: {issue}" for issue in issues)
+                print(f"{name} fixture check {'passed' if ok else 'failed'}")
             for failure in failures:
                 print(f"check failed: {failure}")
-            print("fixture check passed" if ok else "fixture check failed")
-            return 0 if ok else 1
-        if arguments.build == "ext4":
-            manifest = build(repo)
-            path = repo / ext4_fixtures.MANIFEST_PATH
+            return 1 if failures else 0
+        if arguments.build:
+            fixture = fixtures[arguments.build]
+            manifest = fixture.build(repo)
+            path = repo / fixture.MANIFEST_PATH
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
             print(f"fixture manifest written: {path}")
             return 0
-        parser.error("fixtures requires --build ext4 or --check")
+        parser.error("fixtures requires --build or --check")
     if arguments.command == "run":
         if arguments.controls:
             return run_with_interrupt_policy(lambda: run_controls(repo, arguments.profile))

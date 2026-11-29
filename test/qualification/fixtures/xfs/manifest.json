@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "revision": "xfs-v5-v1",
+  "features": {
+    "crc": "on: required for v5",
+    "ftype": "on: required for v5",
+    "finobt": "on: xfsprogs default supported by Linux 6.18",
+    "sparse": "on: xfsprogs default supported by Linux 6.18",
+    "rmapbt": "on: xfsprogs default supported by Linux 6.18",
+    "reflink": "on: xfsprogs default supported by Linux 6.18",
+    "inobtcount": "on: xfsprogs default supported by Linux 6.18",
+    "bigtime": "on: xfsprogs default supported by Linux 6.18",
+    "nrext64": "on: xfsprogs default supported by Linux 6.18",
+    "exchange": "on: xfsprogs default supported by Linux 6.18",
+    "parent": "on: xfsprogs default supported by Linux 6.18",
+    "metadir": "off: Linux 6.18 marks it experimental",
+    "realtime": "off: no realtime volume",
+    "rtgroups": "off: no realtime volume; Linux 6.18 marks metadir experimental",
+    "quota": "off: xfsprogs default",
+    "external_log": "off: xfsprogs default is an internal log",
+    "zoned": "off: no realtime volume",
+    "ascii-ci": "off: xfsprogs default",
+    "attr2": "on: xfsprogs default",
+    "projid32bit": "on: xfsprogs default",
+    "lazy-count": "on: xfsprogs default",
+    "autofsck": "unset: xfsprogs default leaves the property absent",
+    "max_atomic_write": "unset: xfsprogs default"
+  },
+  "fixtures": [
+    {
+      "name": "clean",
+      "size_bytes": 335544320,
+      "sha256": "ef38a856bfea791481bbc8f0b04c11d586b0072596658e123c7c47a9927c5092",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "multi-ag",
+      "size_bytes": 335544320,
+      "sha256": "8ac9298a644decf3d5abdf9ce0c41b7e4aa6508a1d5013132deac25ce8cdd8ee",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "sparse",
+      "size_bytes": 335544320,
+      "sha256": "2a568942e272f756db9f94cef7a465fca93523f893d80a1416b7ba148ed7560f",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "fragmented",
+      "size_bytes": 335544320,
+      "sha256": "7a15e2197083d4042d610bd032b7d5e901f654c818fc32ed609f45bccbc1b4de",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "dirs",
+      "size_bytes": 335544320,
+      "sha256": "55911b1b5e133c0197b44fda1f5cf6d31a7b2d6264a5c68868736cc40f3de441",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "xattrs",
+      "size_bytes": 335544320,
+      "sha256": "e591864bd750eec01faa81647a6adf048691376258597da9c843fe4a539f9d53",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "nearly-full",
+      "size_bytes": 335544320,
+      "sha256": "82ae7be66efb52f43834a326ac9749f802935d320bda4d431d68b9be30e1cc47",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "malformed",
+      "size_bytes": 335544320,
+      "sha256": "b08125edd77f2ecd7f49ea2885d68cbef1e1a6d5739f07e20b4626644bdbc9a2",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    }
+  ]
+}
