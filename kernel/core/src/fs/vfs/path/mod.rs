@@ -1256,7 +1256,8 @@ impl Path {
         }
         if name.full_name() == xattr::SECURITY_CAPABILITY_XATTR_NAME {
             capable_modify_file_cap(inode.as_ref(), ctx)?;
-        } else {
+        } else if name.namespace() == XattrNamespace::User {
+            self.check_user_xattr_write(ctx)?;
             inode.check_permission(Permission::MAY_WRITE)?;
         }
         inode.set_xattr(&self.dentry, name, value_reader, flags)
@@ -1311,7 +1312,10 @@ impl Path {
             VmReader::from(value.as_slice()).read_fallible(value_writer)?;
             return Ok(value.len());
         }
-        if !posix_acl::is_acl(name.full_name()) {
+        if name.namespace() == XattrNamespace::User {
+            if !matches!(inode.type_(), InodeType::File | InodeType::Dir) {
+                return Err(errno!(ENODATA, "user xattrs require a regular file or directory"));
+            }
             inode.check_permission(Permission::MAY_READ)?;
         }
         inode.get_xattr(name, value_writer)
@@ -1333,7 +1337,8 @@ impl Path {
         }
         if name.full_name() == xattr::SECURITY_CAPABILITY_XATTR_NAME {
             capable_modify_file_cap(inode.as_ref(), ctx)?;
-        } else {
+        } else if name.namespace() == XattrNamespace::User {
+            self.check_user_xattr_write(ctx)?;
             inode.check_permission(Permission::MAY_WRITE)?;
         }
         inode.remove_xattr(&self.dentry, name)
@@ -1341,6 +1346,27 @@ impl Path {
 
     // This `impl` block should only contain methods that are inherited from `Inode`.
     // Do not add any unrelated methods.
+}
+
+impl Path {
+    fn check_user_xattr_write(&self, ctx: &Context) -> Result<()> {
+        let metadata = self.inode().metadata()?;
+        if !matches!(metadata.type_, InodeType::File | InodeType::Dir) {
+            return Err(errno!(EPERM, "user xattrs require a regular file or directory"));
+        }
+        if metadata.type_ == InodeType::Dir
+            && metadata.mode.has_sticky_bit()
+            && ctx.posix_thread.credentials().fsuid() != metadata.uid
+        {
+            lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
+                UserNamespace::get_init_singleton().as_ref(),
+                ctx.posix_thread,
+                CapSet::FOWNER,
+            ))?;
+        }
+        Ok(())
+    }
+
 }
 
 struct ChildCreation {

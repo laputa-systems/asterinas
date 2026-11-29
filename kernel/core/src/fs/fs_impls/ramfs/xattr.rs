@@ -6,7 +6,7 @@ use spin::Once;
 use crate::{
     fs::{
         file::InodeType,
-        vfs::{posix_acl, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
+        vfs::xattr::{XattrName, XattrNamespace, XattrSetFlags},
     },
     prelude::*,
 };
@@ -30,8 +30,6 @@ struct RamXattrInner {
     map: HashMap<RamXattrName, RamXattrValue>,
     total_name_count: usize,
     total_name_len: usize,
-    user_name_count: usize,
-    user_name_len: usize,
 }
 
 impl RamXattr {
@@ -50,7 +48,6 @@ impl RamXattr {
             .call_once(|| Box::new(RwMutex::new(RamXattrInner::new())));
         let mut xattr = inner.write();
 
-        let namespace = name.namespace();
         let name_len = name.full_name_len();
         match xattr.map.entry(RamXattrName::from(name)) {
             Entry::Occupied(mut entry) => {
@@ -79,10 +76,6 @@ impl RamXattr {
 
                 xattr.total_name_count += 1;
                 xattr.total_name_len += name_len;
-                if namespace.is_user() {
-                    xattr.user_name_count += 1;
-                    xattr.user_name_len += name_len;
-                }
             }
         };
 
@@ -125,9 +118,8 @@ impl RamXattr {
 
         // Include the null byte following each name
         let list_actual_len = if namespace.is_user() {
-            xattr.user_name_len + xattr.user_name_count
-                + xattr.map.keys().filter(|name| posix_acl::is_acl(&name.full_name))
-                    .map(|name| name.full_name.len() + 1).sum::<usize>()
+            xattr.map.keys().filter(|name| name.namespace != XattrNamespace::Trusted)
+                .map(|name| name.full_name.len() + 1).sum::<usize>()
         } else {
             xattr.total_name_len + xattr.total_name_count
         };
@@ -140,7 +132,7 @@ impl RamXattr {
         }
 
         for (name, _) in &xattr.map {
-            if namespace.is_user() && !name.namespace.is_user() && !posix_acl::is_acl(&name.full_name) {
+            if namespace.is_user() && name.namespace == XattrNamespace::Trusted {
                 continue;
             }
 
@@ -161,14 +153,9 @@ impl RamXattr {
 
         xattr.map.remove(&name).ok_or(existence_error)?;
 
-        let namespace = name.namespace();
         let name_len = name.full_name_len();
         xattr.total_name_count -= 1;
         xattr.total_name_len -= name_len;
-        if namespace.is_user() {
-            xattr.user_name_count -= 1;
-            xattr.user_name_len -= name_len;
-        }
         Ok(())
     }
 
@@ -202,8 +189,6 @@ impl RamXattrInner {
             map: HashMap::new(),
             total_name_count: 0,
             total_name_len: 0,
-            user_name_count: 0,
-            user_name_len: 0,
         }
     }
 }

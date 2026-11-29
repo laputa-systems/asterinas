@@ -973,7 +973,7 @@ impl Inode for Ext4Inode {
             .map_err(|_| errno!(EIO, "corrupt ext4 xattr block"))?;
         let selected: Vec<Vec<u8>> = names
             .into_iter()
-            .filter(|(index, _)| namespace != XattrNamespace::User || matches!(*index, 1 | 2 | 3))
+            .filter(|(index, _)| namespace != XattrNamespace::User || *index != 4)
             .filter_map(|(index, name)| {
                 let prefix = match index {
                     1 => "user.",
