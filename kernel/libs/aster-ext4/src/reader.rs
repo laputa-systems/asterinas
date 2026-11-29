@@ -601,6 +601,13 @@ pub fn read_dir_from(
 ) -> Result<Vec<DirEntry>, ReaderError> {
     let data = read_file_from(reader, geom, inode)?;
     let mut entries = Vec::new();
+    visit_dir(&data, |ino, name, file_type| entries.push(DirEntry {
+        ino, name: name.to_vec(), file_type: DiskEntryType::from_u8(file_type),
+    }))?;
+    Ok(entries)
+}
+
+fn visit_dir(data: &[u8], mut visit: impl FnMut(u32, &[u8], u8)) -> Result<(), ReaderError> {
     let mut cursor = 0usize;
     while cursor + 8 <= data.len() {
         let ino = le_u32(&data, cursor).ok_or(ReaderError::Truncated)?;
@@ -614,15 +621,11 @@ pub fn read_dir_from(
             return Err(ReaderError::Truncated);
         }
         if ino != 0 {
-            entries.push(DirEntry {
-                ino,
-                name: data[cursor + 8..cursor + 8 + name_len].to_vec(),
-                file_type: DiskEntryType::from_u8(file_type),
-            });
+            visit(ino, &data[cursor + 8..cursor + 8 + name_len], file_type);
         }
         cursor += rec_len;
     }
-    Ok(entries)
+    Ok(())
 }
 
 pub fn lookup_from(
@@ -631,11 +634,12 @@ pub fn lookup_from(
     dir: &Inode,
     name: &[u8],
 ) -> Option<u32> {
-    read_dir_from(reader, geom, dir)
-        .ok()?
-        .into_iter()
-        .find(|entry| entry.name == name)
-        .map(|entry| entry.ino)
+    let data = read_file_from(reader, geom, dir).ok()?;
+    let mut found = None;
+    visit_dir(&data, |ino, entry_name, _| {
+        if found.is_none() && entry_name == name { found = Some(ino); }
+    }).ok()?;
+    found
 }
 
 /// Reads a fast symlink target stored inline in the inode's block pointers.
@@ -848,6 +852,18 @@ mod tests {
         let marker = read_inode(&image, &geom, ino).unwrap();
         let data = read_file(&image, &geom, &marker).unwrap();
         assert_eq!(data, b"lc14-basic\n");
+    }
+
+    #[test]
+    fn lookup_rejects_a_malformed_record_after_a_match() {
+        let mut image = fixture("basic");
+        let geom = geometry(&image).unwrap();
+        let root = read_inode(&image, &geom, ROOT_INO).unwrap();
+        assert_eq!(lookup(&image, &geom, &root, b"."), Some(ROOT_INO));
+        let block = extent_tree(&image, &geom, &root).unwrap()[0].physical_block as usize * geom.block_size;
+        let next = block + usize::from(le_u16(&image, block + 4).unwrap());
+        image[next + 4..next + 6].fill(0);
+        assert_eq!(lookup(&image, &geom, &root, b"."), None);
     }
 
 }
