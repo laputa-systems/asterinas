@@ -1270,6 +1270,23 @@ static void run_ext4_dir_matrix_case(const char *run_id, const char *nonce, cons
             DIR_CHECK(lstat("no-capability", &a) == 0 && S_ISCHR(a.st_mode) && a.st_rdev == 0);
             DIR_CHECK(dir_matrix_byte("cap-target", 'C'));
         }
+        DIR *dir = opendir(".");
+        bool source_seen = false, unprivileged_seen = false;
+        DIR_CHECK(dir != NULL);
+        if (dir) {
+            struct dirent *entry;
+            while ((entry = readdir(dir)) != NULL) {
+                if (!strcmp(entry->d_name, "source")) {
+                    DIR_CHECK(!source_seen && entry->d_type == DT_CHR);
+                    source_seen = true;
+                } else if (!strcmp(entry->d_name, "no-capability")) {
+                    DIR_CHECK(!unprivileged_seen && entry->d_type == DT_CHR);
+                    unprivileged_seen = true;
+                }
+            }
+            DIR_CHECK(closedir(dir) == 0);
+        }
+        DIR_CHECK(source_seen && unprivileged_seen);
     } else {
         ok = false;
     }

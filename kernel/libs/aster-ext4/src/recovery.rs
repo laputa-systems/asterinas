@@ -1096,6 +1096,10 @@ mod tests {
         assert_eq!(crate::reader::lookup_from(&device, &geom, &child, b".."), Some(2));
         let after = device.read_at(desc + 16, 2).unwrap();
         assert_eq!(u16::from_le_bytes(after.try_into().unwrap()), used_dirs + 1);
+        crate::orphan_tx::remove_directory(&device, 2, b"child", number).unwrap();
+        crate::orphan_tx::reclaim(&device, number).unwrap();
+        let after_removal = device.read_at(desc + 16, 2).unwrap();
+        assert_eq!(u16::from_le_bytes(after_removal.try_into().unwrap()), used_dirs);
     }
 
     #[test]
