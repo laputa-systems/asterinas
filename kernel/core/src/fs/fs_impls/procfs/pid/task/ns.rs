@@ -273,9 +273,13 @@ impl ProcDirOps for NsDirOps {
     }
 
     fn revalidation_policy(&self) -> RevalidationPolicy {
-        // Files in the `ns` directory will not appear implicitly. They can only disappear
-        // implicitly. Therefore, it is sufficient to revalidate only their existence.
-        RevalidationPolicy::REVALIDATE_EXISTS
+        // `pid_for_children` appears once a pending PID namespace gets its first process,
+        // so absent entries need revalidation as well as existing ones.
+        RevalidationPolicy::REVALIDATE_EXISTS | RevalidationPolicy::REVALIDATE_ABSENT
+    }
+
+    fn revalidate_absent(&self, name: &str) -> bool {
+        name != "pid_for_children" || pid_for_children_path(&self.dir).is_err()
     }
 
     fn revalidate_exists(&self, _name: &str, child: &dyn Inode) -> bool {
