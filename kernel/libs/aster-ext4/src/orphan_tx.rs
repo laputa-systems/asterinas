@@ -22,6 +22,16 @@ pub enum Error {
     NameExists,
     NotFound,
     NoSpace,
+    IsDirectory,
+    NotDirectory,
+    NotEmpty,
+}
+
+/// Filesystem IDs assigned to a whiteout inode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WhiteoutOwner {
+    pub uid: u32,
+    pub gid: u32,
 }
 
 /// An inode created with a directory entry.
@@ -375,6 +385,131 @@ pub fn rename_move(
     tx.publish()
 }
 
+/// Atomically exchanges two directory entries.
+pub fn exchange(
+    device: &dyn RecoveryDevice, old_parent: u32, old_name: &[u8], child: u32,
+    new_parent: u32, new_name: &[u8], target: u32,
+) -> Result<(), Error> {
+    if child == target { return Ok(()); }
+    let mut tx = Transaction::new(device)?;
+    let geom = tx.geometry;
+    let old_inode = read_inode_from(device, &geom, old_parent).map_err(|_| Error::Invalid)?;
+    let old_data = read_file_from(device, &geom, &old_inode).map_err(|_| Error::Io)?;
+    let new_inode = read_inode_from(device, &geom, new_parent).map_err(|_| Error::Invalid)?;
+    let new_data = if old_parent == new_parent { old_data.clone() } else {
+        read_file_from(device, &geom, &new_inode).map_err(|_| Error::Io)?
+    };
+    let source = dir_edit::parse(&old_data).map_err(|_| Error::Invalid)?.into_iter()
+        .find(|entry| entry.name == old_name && entry.ino == child).ok_or(Error::NotFound)?;
+    let destination = dir_edit::parse(&new_data).map_err(|_| Error::Invalid)?.into_iter()
+        .find(|entry| entry.name == new_name && entry.ino == target).ok_or(Error::NotFound)?;
+    let old_removed = dir_edit::remove(&old_data, old_name, geom.block_size).map_err(|_| Error::Invalid)?;
+    if old_parent == new_parent {
+        let removed = dir_edit::remove(&old_removed, new_name, geom.block_size).map_err(|_| Error::Invalid)?;
+        let updated = dir_edit::add(&removed, target, old_name, destination.file_type, geom.block_size).map_err(|_| Error::Invalid)?;
+        let updated = dir_edit::add(&updated, child, new_name, source.file_type, geom.block_size).map_err(|_| Error::Invalid)?;
+        tx.rewrite_directory(&old_inode, &old_data, &updated)?;
+    } else {
+        let new_removed = dir_edit::remove(&new_data, new_name, geom.block_size).map_err(|_| Error::Invalid)?;
+        let old_updated = dir_edit::add(&old_removed, target, old_name, destination.file_type, geom.block_size).map_err(|_| Error::Invalid)?;
+        let new_updated = dir_edit::add(&new_removed, child, new_name, source.file_type, geom.block_size).map_err(|_| Error::Invalid)?;
+        tx.rewrite_directory(&old_inode, &old_data, &old_updated)?;
+        tx.rewrite_directory(&new_inode, &new_data, &new_updated)?;
+        let mut delta = 0i32;
+        for (number, parent, change) in [(child, new_parent, -1), (target, old_parent, 1)] {
+            let inode = read_inode_from(device, &geom, number).map_err(|_| Error::Invalid)?;
+            if inode.mode & 0xf000 != 0x4000 { continue; }
+            let data = read_file_from(device, &geom, &inode).map_err(|_| Error::Io)?;
+            let removed = dir_edit::remove(&data, b"..", geom.block_size).map_err(|_| Error::Invalid)?;
+            let updated = dir_edit::add(&removed, parent, b"..", 2, geom.block_size).map_err(|_| Error::Invalid)?;
+            tx.rewrite_directory(&inode, &data, &updated)?;
+            delta += change;
+        }
+        if delta != 0 {
+            let old_offset = inode_offset_from(device, &geom, old_parent).map_err(|_| Error::Invalid)?;
+            let new_offset = inode_offset_from(device, &geom, new_parent).map_err(|_| Error::Invalid)?;
+            tx.add_u16(old_offset + 0x1a, delta)?;
+            tx.add_u16(new_offset + 0x1a, -delta)?;
+        }
+    }
+    tx.publish()
+}
+
+/// Atomically moves an entry and creates a character-device whiteout at its former name.
+pub fn rename_whiteout(
+    device: &dyn RecoveryDevice, old_parent: u32, old_name: &[u8],
+    new_parent: u32, new_name: &[u8], child: u32, replaced: Option<u32>, owner: WhiteoutOwner,
+) -> Result<(), Error> {
+    if replaced == Some(child) { return Ok(()); }
+    let mut tx = Transaction::new(device)?;
+    let geom = tx.geometry;
+    let child_inode = read_inode_from(device, &geom, child).map_err(|_| Error::Invalid)?;
+    let child_is_dir = child_inode.mode & 0xf000 == 0x4000;
+    let replaced_inode = replaced.map(|number| read_inode_from(device, &geom, number).map_err(|_| Error::Invalid)).transpose()?;
+    if let Some(inode) = &replaced_inode {
+        let target_is_dir = inode.mode & 0xf000 == 0x4000;
+        if child_is_dir && !target_is_dir { return Err(Error::NotDirectory); }
+        if !child_is_dir && target_is_dir { return Err(Error::IsDirectory); }
+        if target_is_dir {
+            if !matches!(inode.links, 1 | 2) { return Err(Error::Invalid); }
+            let data = read_file_from(device, &geom, inode).map_err(|_| Error::Io)?;
+            if !dir_edit::is_empty(&data).map_err(|_| Error::Invalid)? { return Err(Error::NotEmpty); }
+        }
+    }
+    let old_inode = read_inode_from(device, &geom, old_parent).map_err(|_| Error::Invalid)?;
+    let old_data = read_file_from(device, &geom, &old_inode).map_err(|_| Error::Io)?;
+    let source = dir_edit::parse(&old_data).map_err(|_| Error::Invalid)?.into_iter()
+        .find(|entry| entry.name == old_name && entry.ino == child).ok_or(Error::NotFound)?;
+    let (group, _) = inode_number_to_group(&geom, old_parent);
+    let (whiteout, _) = tx.allocate_inode(group, 0x2000, owner.uid, owner.gid)?;
+    let removed = dir_edit::remove(&old_data, old_name, geom.block_size).map_err(|_| Error::Invalid)?;
+    let old_updated = dir_edit::add(&removed, whiteout, old_name, 3, geom.block_size).map_err(|_| Error::Invalid)?;
+    if old_parent == new_parent {
+        let without_target = if replaced.is_some() {
+            dir_edit::remove(&old_updated, new_name, geom.block_size).map_err(|_| Error::NotFound)?
+        } else { old_updated };
+        let updated = dir_edit::add(&without_target, child, new_name, source.file_type, geom.block_size).map_err(|error| match error {
+            dir_edit::DirError::Exists => Error::NameExists,
+            _ => Error::Invalid,
+        })?;
+        tx.rewrite_directory(&old_inode, &old_data, &updated)?;
+    } else {
+        let new_inode = read_inode_from(device, &geom, new_parent).map_err(|_| Error::Invalid)?;
+        let new_data = read_file_from(device, &geom, &new_inode).map_err(|_| Error::Io)?;
+        let without_target = if replaced.is_some() {
+            dir_edit::remove(&new_data, new_name, geom.block_size).map_err(|_| Error::NotFound)?
+        } else { new_data.clone() };
+        let updated = dir_edit::add(&without_target, child, new_name, source.file_type, geom.block_size).map_err(|error| match error {
+            dir_edit::DirError::Exists => Error::NameExists,
+            _ => Error::Invalid,
+        })?;
+        tx.rewrite_directory(&old_inode, &old_data, &old_updated)?;
+        tx.rewrite_directory(&new_inode, &new_data, &updated)?;
+    }
+    if child_is_dir {
+        if old_parent != new_parent {
+            let data = read_file_from(device, &geom, &child_inode).map_err(|_| Error::Io)?;
+            let removed = dir_edit::remove(&data, b"..", geom.block_size).map_err(|_| Error::Invalid)?;
+            let updated = dir_edit::add(&removed, new_parent, b"..", 2, geom.block_size).map_err(|_| Error::Invalid)?;
+            tx.rewrite_directory(&child_inode, &data, &updated)?;
+            let old_offset = inode_offset_from(device, &geom, old_parent).map_err(|_| Error::Invalid)?;
+            tx.add_u16(old_offset + 0x1a, -1)?;
+            if replaced.is_none() {
+                let new_offset = inode_offset_from(device, &geom, new_parent).map_err(|_| Error::Invalid)?;
+                tx.add_u16(new_offset + 0x1a, 1)?;
+            }
+        } else if replaced.is_some() {
+            let parent_offset = inode_offset_from(device, &geom, old_parent).map_err(|_| Error::Invalid)?;
+            tx.add_u16(parent_offset + 0x1a, -1)?;
+        }
+    }
+    if let (Some(number), Some(inode)) = (replaced, replaced_inode) {
+        if child_is_dir && inode.links == 2 { tx.drop_link(number)?; }
+        tx.drop_link(number)?;
+    }
+    tx.publish()
+}
+
 /// Atomically replaces an existing directory entry and orphans its former inode when needed.
 pub fn rename_replace(
     device: &dyn RecoveryDevice, old_parent: u32, old_name: &[u8],
@@ -386,11 +521,13 @@ pub fn rename_replace(
     let child_inode = read_inode_from(device, &geom, child).map_err(|_| Error::Invalid)?;
     let replaced_inode = read_inode_from(device, &geom, replaced).map_err(|_| Error::Invalid)?;
     let child_is_dir = child_inode.mode & 0xf000 == 0x4000;
-    if child_is_dir != (replaced_inode.mode & 0xf000 == 0x4000) { return Err(Error::Invalid); }
+    let replaced_is_dir = replaced_inode.mode & 0xf000 == 0x4000;
+    if child_is_dir && !replaced_is_dir { return Err(Error::NotDirectory); }
+    if !child_is_dir && replaced_is_dir { return Err(Error::IsDirectory); }
     if child_is_dir {
         if !matches!(replaced_inode.links, 1 | 2) { return Err(Error::Invalid); }
         let contents = read_file_from(device, &geom, &replaced_inode).map_err(|_| Error::Io)?;
-        if !dir_edit::is_empty(&contents).map_err(|_| Error::Invalid)? { return Err(Error::Invalid); }
+        if !dir_edit::is_empty(&contents).map_err(|_| Error::Invalid)? { return Err(Error::NotEmpty); }
     }
     let old_inode = read_inode_from(device, &geom, old_parent).map_err(|_| Error::Invalid)?;
     let old_data = read_file_from(device, &geom, &old_inode).map_err(|_| Error::Io)?;
