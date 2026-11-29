@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -54,6 +55,8 @@ def command(args: list[str], env: dict[str, str] | None = None) -> str:
 def create_source(root: Path, name: str) -> None:
     root.mkdir()
     (root / "marker").write_text(f"xfs-{name}\n")
+    (root / "link-local").symlink_to("marker")
+    (root / "link-remote").symlink_to("z" * 700)
     if name == "clean":
         (root / "nested").mkdir()
         (root / "nested" / "inner").write_text("nested content\n")
@@ -74,16 +77,21 @@ def create_source(root: Path, name: str) -> None:
             for index in range(count):
                 (path / (f"{index:05d}" + "a" * (length - 5))).touch()
     if name == "xattrs":
-        for label in ("shortform", "leaf", "remote", "acl"):
+        os.mknod(root / "device", 0o20600, os.makedev(5, 1))
+        for label in ("shortform", "leaf", "node", "remote", "acl"):
             (root / label).touch()
         os.setxattr(root / "shortform", "user.small", b"small")
         for index in range(30):
             os.setxattr(root / "leaf", f"user.entry{index:02d}", bytes([index]) * 80)
+        for index in range(150):
+            os.setxattr(root / "node", f"user.node{index:03d}", bytes([index]) * 80)
         os.setxattr(root / "remote", "user.large", b"R" * 16000)
         entries = ((1, 0xffffffff, 7), (2, 1234, 4), (4, 0xffffffff, 5), (16, 0xffffffff, 5), (32, 0xffffffff, 0))
         acl = struct.pack(">I", len(entries)) + b"".join(struct.pack(">IIHH", tag, ident, perm, 0) for tag, ident, perm in entries)
         os.setxattr(root / "acl", "trusted.SGI_ACL_FILE", acl)
         os.chmod(root / "acl", 0o750)
+        (root / "acl-dir").mkdir()
+        os.setxattr(root / "acl-dir", "trusted.SGI_ACL_DEFAULT", acl)
     if name == "nearly-full":
         with (root / "bulk").open("wb") as stream:
             for _ in range(245):
@@ -142,10 +150,28 @@ def build_images(tools: Path, output: Path, staging: Path, env: dict[str, str], 
             digest = hashlib.sha256(name.encode()).hexdigest()
             uuid = f"{digest[:8]}-{digest[8:12]}-{digest[12:16]}-{digest[16:20]}-{digest[20:32]}"
             if name == "clean":
-                proto.write_text(f"/dev/null\n0 0\nd--755 0 0\nmarker ---644 0 0 {source / 'marker'}\nnested d--755 0 0\ninner ---644 0 0 {source / 'nested' / 'inner'}\n$\n$\n")
+                proto.write_text(f"/dev/null\n0 0\nd--755 0 0\nmarker ---644 0 0 {source / 'marker'}\nlink-local l--777 0 0 marker\nlink-remote l--777 0 0 {'z' * 700}\nnested d--755 0 0\ninner ---644 0 0 {source / 'nested' / 'inner'}\n$\n$\n")
             prototype = proto if name == "clean" else source
             args = [str(tools / "mkfs.xfs"), "-f", "-K", "-b", "size=4096", "-s", "size=512", "-m", f"crc=1,finobt=1,rmapbt=1,reflink=1,inobtcount=1,bigtime=1,metadir=0,uuid={uuid}", "-i", "size=512,attr=2,projid32bit=1,sparse=1,nrext64=1,exchange=1", "-n", "size=4096,version=2,ftype=1,parent=1", "-d", "agcount=4", "-l", "internal,version=2,lazy-count=1", "-p", str(prototype), str(image)]
             command(args, env=env)
+            if name == "sparse":
+                db = str(tools / "xfs_db")
+                inode = command([db, "-r", "-c", "path /extents", "-c", "print v3.inumber u3.bmx", str(image)])
+                number = re.search(r"v3.inumber = (\d+)", inode)
+                extent = re.search(r"1:\[8192,(\d+),1,0\]", inode)
+                if number is None or extent is None:
+                    raise RuntimeError(f"unexpected sparse extent layout: {inode}")
+                agf = command([db, "-r", "-c", "agf 0", "-c", "print rmaproot rmaplevel", str(image)])
+                root = re.search(r"rmaproot = (\d+)", agf)
+                if root is None or "rmaplevel = 1" not in agf:
+                    raise RuntimeError(f"unexpected sparse reverse map: {agf}")
+                tree = command([db, "-r", "-c", f"fsblock {root.group(1)}", "-c", "type rmapbt", "-c", "print recs", str(image)])
+                record = re.search(rf"(\d+):\[{extent.group(1)},1,{number.group(1)},8192,0,0,0\]", tree)
+                if record is None:
+                    raise RuntimeError(f"sparse reverse mapping missing: {tree}")
+                change = command([db, "-x", "-c", "path /extents", "-c", "write u3.bmx[1].extentflag 1", "-c", f"fsblock {root.group(1)}", "-c", "type rmapbt", "-c", f"write recs[{record.group(1)}].extentflag 1", str(image)])
+                if change.count("extentflag = 1") != 2:
+                    raise RuntimeError(f"failed to create unwritten extent: {change}")
             inspection = command([str(tools / "xfs_db"), "-r", "-c", "version", "-c", "sb 0", "-c", "print", str(image)])
             fields = tuple(line.strip() for line in inspection.splitlines() if line.startswith(("versionnum =", "features2 =", "features_compat =", "features_ro_compat =", "features_incompat =", "features_log_incompat =")))
             if len(fields) != 6:

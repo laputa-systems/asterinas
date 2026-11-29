@@ -46,6 +46,8 @@ impl Xfs {
     }
 
     pub(super) fn device(&self) -> &Arc<dyn BlockDevice> { &self.device }
+    pub(super) fn reader(&self) -> DeviceReader { DeviceReader(self.device.clone()) }
+    pub(super) fn format(&self) -> &Superblock { &self.superblock }
     pub(super) fn block_size(&self) -> usize { self.superblock.block_size() as usize }
 }
 

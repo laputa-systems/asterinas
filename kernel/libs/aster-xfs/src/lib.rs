@@ -15,6 +15,13 @@
 
 extern crate alloc;
 
+mod data;
+mod directory;
+mod xattr;
+pub use data::{Extent, FileMapping};
+pub use directory::DirEntry;
+pub use xattr::{posix_acl, Xattr};
+
 use alloc::vec::Vec;
 
 pub const MAGIC: u32 = 0x5846_5342;
@@ -67,6 +74,7 @@ pub struct Superblock {
     sector_size: u16,
     inode_size: u16,
     inodes_per_block_log: u8,
+    dir_block_log: u8,
     ag_block_log: u8,
     ag_blocks: u32,
     ag_count: u32,
@@ -98,9 +106,22 @@ pub struct Inode {
     pub links: u32,
     pub size: u64,
     pub blocks: u64,
+    pub rdev: u32,
     pub atime: Timestamp,
     pub mtime: Timestamp,
     pub ctime: Timestamp,
+    pub birthtime: Timestamp,
+    format: u8,
+    nextents: u64,
+    data_fork: Vec<u8>,
+    attr_format: u8,
+    attr_nextents: u64,
+    attr_fork: Vec<u8>,
+}
+
+impl Inode {
+    /// Returns whether file data is stored inside the inode.
+    pub fn is_local(&self) -> bool { self.format == 1 }
 }
 
 fn be16(data: &[u8], offset: usize) -> Result<u16, Error> {
@@ -166,7 +187,7 @@ impl Superblock {
             || (ag_block_log > 0 && (1u64 << (ag_block_log - 1)) >= u64::from(ag_blocks))
             || data_blocks <= u64::from(ag_blocks) * u64::from(ag_count - 1)
             || data_blocks > u64::from(ag_blocks) * u64::from(ag_count)
-            || data[126] != 0
+            || data[126] != 0 || data[192] > 6 || block_size.checked_shl(u32::from(data[192])).is_none_or(|size| size > 65536)
         { return Err(Error::Corrupt); }
         let mut filesystem_uuid = [0; 16];
         filesystem_uuid.copy_from_slice(&data[32..48]);
@@ -174,7 +195,7 @@ impl Superblock {
         if incompat & 4 != 0 { uuid.copy_from_slice(&data[248..264]); }
         if uuid == [0; 16] || filesystem_uuid == [0; 16] { return Err(Error::Corrupt); }
         let sb = Self {
-            block_size, sector_size, inode_size, inodes_per_block_log, ag_block_log, ag_blocks, ag_count, data_blocks,
+            block_size, sector_size, inode_size, inodes_per_block_log, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
             free_blocks: be64(data, 144)?, inode_count: be64(data, 128)?, free_inodes: be64(data, 136)?,
             root_inode: be64(data, 56)?, log_start: be64(data, 48)?, log_blocks: be32(data, 96)?, uuid, filesystem_uuid,
         };
@@ -217,7 +238,17 @@ impl Superblock {
     ///
     /// Returns an error on an I/O failure or invalid inode.
     pub fn read_root(&self, reader: &impl BlockReader) -> Result<Inode, Error> {
-        let ino = self.root_inode;
+        let root = self.read_inode(reader, self.root_inode)?;
+        if root.mode & 0xf000 != 0x4000 { return Err(Error::Corrupt); }
+        Ok(root)
+    }
+
+    /// Reads and validates an inode by its filesystem inode number.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error on an I/O failure or invalid inode.
+    pub fn read_inode(&self, reader: &impl BlockReader, ino: u64) -> Result<Inode, Error> {
         let ino_bits = u32::from(self.inodes_per_block_log);
         let block = ino >> ino_bits;
         let index = ino & ((1u64 << ino_bits) - 1);
@@ -228,12 +259,25 @@ impl Superblock {
         checksum(&raw, 100)?;
         let mode = be16(&raw, 2)?;
         let links = be32(&raw, 16)?;
-        if mode & 0xf000 != 0x4000 || links == 0 { return Err(Error::Corrupt); }
-        let bigtime = be64(&raw, 120)? & 8 != 0;
+        if !matches!(mode & 0xf000, 0x1000 | 0x2000 | 0x4000 | 0x6000 | 0x8000 | 0xa000 | 0xc000)
+            || links == 0 || be64(&raw, 64)? > self.data_blocks { return Err(Error::Corrupt); }
+        let flags2 = be64(&raw, 120)?;
+        let bigtime = flags2 & 8 != 0;
+        let nextents = if flags2 & 16 != 0 { be64(&raw, 24)? } else { u64::from(be32(&raw, 76)?) };
+        let fork_end = if raw[82] == 0 { raw.len() } else { 176 + usize::from(raw[82]) * 8 };
+        if fork_end > raw.len() || nextents > self.data_blocks { return Err(Error::Corrupt); }
+        let data_fork = raw.get(176..fork_end).ok_or(Error::Corrupt)?.to_vec();
+        let attr_nextents = if flags2 & 16 != 0 { u64::from(be32(&raw, 76)?) } else { u64::from(be16(&raw, 80)?) };
+        let blocks = be64(&raw, 64)?;
+        if attr_nextents > self.data_blocks || nextents.checked_add(attr_nextents).is_none_or(|count| count > blocks) { return Err(Error::Corrupt); }
+        let attr_fork = if raw[82] == 0 { Vec::new() } else { raw[fork_end..].to_vec() };
         Ok(Inode {
             number: ino, mode, uid: be32(&raw, 8)?, gid: be32(&raw, 12)?, links,
-            size: be64(&raw, 56)?, blocks: be64(&raw, 64)?,
+            format: raw[5], nextents, data_fork, attr_format: raw[83], attr_nextents, attr_fork,
+            size: be64(&raw, 56)?, blocks,
+            rdev: if raw[5] == 0 { be32(&raw, 176)? } else { 0 },
             atime: timestamp(&raw, 32, bigtime)?, mtime: timestamp(&raw, 40, bigtime)?, ctime: timestamp(&raw, 48, bigtime)?,
+            birthtime: timestamp(&raw, 144, bigtime)?,
         })
     }
 
@@ -355,6 +399,241 @@ mod tests {
         assert_eq!(root.number, 128);
         assert_eq!(root.mode & 0xf000, 0x4000);
         assert_eq!(root.links, 3);
+        assert_eq!(root.birthtime.seconds, 946684800);
+    }
+
+    #[test]
+    fn arbitrary_inode_numbers_are_checked() {
+        let image = fixture("clean");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_inode(&image, sb.root_inode).unwrap();
+        assert_eq!(root.number, sb.root_inode);
+        assert!(sb.read_inode(&image, u64::MAX).is_err());
+    }
+
+    #[test]
+    fn clean_fixture_directory_and_file_content() {
+        let image = fixture("clean");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        let marker = entries.iter().find(|entry| entry.name == b"marker").unwrap();
+        assert_eq!(marker.file_type, 1);
+        let inode = sb.read_inode(&image, marker.inode).unwrap();
+        assert_eq!(sb.read_file(&image, &inode, 0, 1024).unwrap(), b"xfs-clean\n");
+    }
+
+    #[test]
+    fn fixture_directory_formats_and_file_extents() {
+        for name in ["clean", "multi-ag", "sparse", "fragmented", "dirs", "xattrs", "nearly-full"] {
+            let image = fixture(name);
+            let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+            let root = sb.read_root(&image).unwrap();
+            let children = sb.read_dir(&image, &root).unwrap();
+            for child in children.iter().filter(|entry| entry.name != b"." && entry.name != b"..") {
+                let inode = sb.read_inode(&image, child.inode).unwrap();
+                if inode.mode & 0xf000 == 0x4000 {
+                    sb.read_dir(&image, &inode).unwrap_or_else(|error| panic!("{name}: {:?}: {error:?}", child.name));
+                } else if inode.mode & 0xf000 == 0x8000 {
+                    sb.read_file(&image, &inode, 0, 4096).unwrap_or_else(|error| panic!("{name}: {:?}: {error:?}", child.name));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fixture_xattr_values() {
+        let image = fixture("xattrs");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let children = sb.read_dir(&image, &root).unwrap();
+        for (file, attr, value) in [(b"shortform".as_slice(), b"small".as_slice(), b"small".as_slice()), (b"remote".as_slice(), b"large".as_slice(), &[b'R'; 16000][..])] {
+            let child = children.iter().find(|entry| entry.name == file).unwrap();
+            let inode = sb.read_inode(&image, child.inode).unwrap();
+            let attrs = sb.xattrs(&image, &inode).unwrap();
+            assert_eq!(attrs.iter().find(|entry| entry.name == attr).unwrap().value, value);
+        }
+        let child = children.iter().find(|entry| entry.name == b"leaf").unwrap();
+        let inode = sb.read_inode(&image, child.inode).unwrap();
+        assert_eq!(sb.xattrs(&image, &inode).unwrap().iter().filter(|a| a.name.starts_with(b"entry")).count(), 30);
+    }
+
+    #[test]
+    fn mutated_inode_metadata_has_bounded_reads_and_never_panics() {
+        use core::cell::Cell;
+
+        struct Mutation<'a> { image: &'a Fixture, offset: u64, raw: Vec<u8>, reads: Cell<usize> }
+        impl BlockReader for Mutation<'_> {
+            fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+                let count = self.reads.get().checked_add(1)?;
+                self.reads.set(count);
+                if count > 256 || len > 65536 { return None; }
+                if offset == self.offset && len == self.raw.len() { return Some(self.raw.clone()); }
+                self.image.read_at(offset, len)
+            }
+        }
+        let image = fixture("clean");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let bits = u32::from(sb.inodes_per_block_log);
+        let offset = sb.fsb_offset(root.number >> bits).unwrap() + (root.number & ((1 << bits) - 1)) * u64::from(sb.inode_size);
+        let original = image.read_at(offset, sb.inode_size as usize).unwrap();
+        let mut random = 0x8a5cd789635d2dffu64;
+        for _ in 0..2048 {
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            let mut raw = original.clone();
+            let at = 176 + random as usize % (raw.len() - 176);
+            raw[at] ^= (random >> 32) as u8 | 1;
+            update_checksum(&mut raw, 100);
+            let mutation = Mutation { image: &image, offset, raw, reads: Cell::new(0) };
+            if let Ok(inode) = sb.read_inode(&mutation, root.number) {
+                let _ = sb.read_dir(&mutation, &inode);
+                let _ = sb.read_file(&mutation, &inode, 0, 4096);
+                let _ = sb.xattrs(&mutation, &inode);
+            }
+            assert!(mutation.reads.get() <= 256);
+        }
+    }
+
+    #[test]
+    fn fixture_remote_links_and_node_attributes() {
+        for name in ["clean", "xattrs"] {
+            let image = fixture(name);
+            let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+            let root = sb.read_root(&image).unwrap();
+            let entries = sb.read_dir(&image, &root).unwrap();
+            for (link, length) in [(b"link-local".as_slice(), 6), (b"link-remote".as_slice(), 700)] {
+                let entry = entries.iter().find(|entry| entry.name == link).unwrap();
+                let inode = sb.read_inode(&image, entry.inode).unwrap();
+                assert_eq!(sb.read_link(&image, &inode).unwrap().len(), length);
+            }
+            if name == "xattrs" {
+                let entry = entries.iter().find(|entry| entry.name == b"node").unwrap();
+                let inode = sb.read_inode(&image, entry.inode).unwrap();
+                assert_eq!(sb.xattrs(&image, &inode).unwrap().iter().filter(|attr| attr.flags & 8 == 0 && attr.name.starts_with(b"node")).count(), 150);
+            }
+        }
+    }
+
+    #[test]
+    fn unwritten_fixture_extent_reads_as_zero() {
+        let image = fixture("sparse");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        let entry = entries.iter().find(|entry| entry.name == b"extents").unwrap();
+        let inode = sb.read_inode(&image, entry.inode).unwrap();
+        assert!(sb.extents(&image, &inode).unwrap().iter().any(|extent| extent.unwritten));
+        assert_eq!(sb.read_file(&image, &inode, 32 * 1024 * 1024, 4096).unwrap(), alloc::vec![0; 4096]);
+    }
+
+    #[test]
+    fn fixture_acl_conversion_covers_access_and_default() {
+        let image = fixture("xattrs");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        for (file, name) in [(b"acl".as_slice(), b"SGI_ACL_FILE".as_slice()), (b"acl-dir".as_slice(), b"SGI_ACL_DEFAULT".as_slice())] {
+            let entry = entries.iter().find(|entry| entry.name == file).unwrap();
+            let inode = sb.read_inode(&image, entry.inode).unwrap();
+            let attrs = sb.xattrs(&image, &inode).unwrap();
+            let acl = attrs.iter().find(|attr| attr.name == name && attr.flags & 2 != 0).unwrap();
+            let encoded = posix_acl(&acl.value).unwrap();
+            assert_eq!(&encoded[..4], &2u32.to_le_bytes());
+            assert_eq!(encoded.len(), 44);
+            assert_eq!(&encoded[12..20], &[2, 0, 4, 0, 210, 4, 0, 0]);
+        }
+    }
+
+    #[test]
+    fn remote_symlink_checksum_is_checked() {
+        let image = fixture("clean");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        let entry = entries.iter().find(|entry| entry.name == b"link-remote").unwrap();
+        let inode = sb.read_inode(&image, entry.inode).unwrap();
+        let extent = sb.extents(&image, &inode).unwrap()[0];
+        let offset = sb.fsb_offset(extent.physical).unwrap();
+        let damaged = ModifiedLog { image: &image, offset: offset + 128 };
+        assert_eq!(sb.read_link(&damaged, &inode), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn classic_extent_counters_are_accepted() {
+        struct InodeOverride<'a> { image: &'a Fixture, offset: u64, raw: Vec<u8> }
+        impl BlockReader for InodeOverride<'_> {
+            fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+                if offset == self.offset && len == self.raw.len() { Some(self.raw.clone()) } else { self.image.read_at(offset, len) }
+            }
+        }
+        let image = fixture("sparse");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        let entry = entries.iter().find(|entry| entry.name == b"extents").unwrap();
+        let bits = u32::from(sb.inodes_per_block_log);
+        let offset = sb.fsb_offset(entry.inode >> bits).unwrap() + (entry.inode & ((1 << bits) - 1)) * u64::from(sb.inode_size);
+        let mut raw = image.read_at(offset, sb.inode_size as usize).unwrap();
+        let count = be64(&raw, 24).unwrap();
+        let flags = be64(&raw, 120).unwrap() & !16;
+        raw[120..128].copy_from_slice(&flags.to_be_bytes());
+        raw[76..80].copy_from_slice(&(count as u32).to_be_bytes());
+        raw[80..82].copy_from_slice(&0u16.to_be_bytes());
+        update_checksum(&mut raw, 100);
+        let source = InodeOverride { image: &image, offset, raw };
+        let inode = sb.read_inode(&source, entry.inode).unwrap();
+        assert_eq!(sb.extents(&source, &inode).unwrap().len(), count as usize);
+    }
+
+    #[test]
+    fn fragmented_btree_preserves_data_and_holes() {
+        let image = fixture("fragmented");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        let entry = entries.iter().find(|entry| entry.name == b"extents").unwrap();
+        let inode = sb.read_inode(&image, entry.inode).unwrap();
+        assert_eq!(inode.format, 3);
+        assert_eq!(sb.extents(&image, &inode).unwrap().len(), 1200);
+        for index in [0, 400, 1199] {
+            let offset = index * 8192;
+            assert_eq!(sb.read_file(&image, &inode, offset, 4096).unwrap(), alloc::vec![65 + (index % 26) as u8; 4096]);
+            if index < 1199 { assert_eq!(sb.read_file(&image, &inode, offset + 4096, 4096).unwrap(), alloc::vec![0; 4096]); }
+        }
+    }
+
+    #[test]
+    fn bmap_checksum_is_checked_before_use() {
+        let image = fixture("fragmented");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        let entry = entries.iter().find(|entry| entry.name == b"extents").unwrap();
+        let inode = sb.read_inode(&image, entry.inode).unwrap();
+        let max = (inode.data_fork.len() - 4) / 16;
+        let block = be64(&inode.data_fork, 4 + max * 8).unwrap();
+        let damaged = ModifiedLog { image: &image, offset: sb.fsb_offset(block).unwrap() + 128 };
+        assert_eq!(sb.extents(&damaged, &inode), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn directory_data_holes_do_not_hide_later_blocks() {
+        let image = fixture("dirs");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let entries = sb.read_dir(&image, &root).unwrap();
+        let entry = entries.iter().find(|entry| entry.name == b"block").unwrap();
+        let mut inode = sb.read_inode(&image, entry.inode).unwrap();
+        assert_eq!(inode.format, 2);
+        assert_eq!(inode.nextents, 1);
+        let original = be64(&inode.data_fork, 0).unwrap();
+        inode.data_fork[..8].copy_from_slice(&(original + (1 << 9)).to_be_bytes());
+        inode.size += u64::from(sb.block_size());
+        let listing = sb.read_dir(&image, &inode).unwrap();
+        assert_eq!(listing.len(), 42);
     }
 
     #[test]

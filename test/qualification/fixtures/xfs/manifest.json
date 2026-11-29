@@ -30,7 +30,7 @@
     {
       "name": "clean",
       "size_bytes": 335544320,
-      "sha256": "ef38a856bfea791481bbc8f0b04c11d586b0072596658e123c7c47a9927c5092",
+      "sha256": "c8f7f71d389840772b5a91ccaa4131beb527a92f2691abb0677d1634f24ad74b",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -43,7 +43,7 @@
     {
       "name": "multi-ag",
       "size_bytes": 335544320,
-      "sha256": "8ac9298a644decf3d5abdf9ce0c41b7e4aa6508a1d5013132deac25ce8cdd8ee",
+      "sha256": "582f763efd92d84a432da7f3a6eaf1770842e67847eeea9668405f21372551f7",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -56,7 +56,7 @@
     {
       "name": "sparse",
       "size_bytes": 335544320,
-      "sha256": "2a568942e272f756db9f94cef7a465fca93523f893d80a1416b7ba148ed7560f",
+      "sha256": "b64f0d23b9cac3e142a548cdd472131355628f5016b7203e6dd226a4a1b91988",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -69,7 +69,7 @@
     {
       "name": "fragmented",
       "size_bytes": 335544320,
-      "sha256": "7a15e2197083d4042d610bd032b7d5e901f654c818fc32ed609f45bccbc1b4de",
+      "sha256": "2ed56b9e31527200540d7b0664d7c38f3db9331949cefbf6dafc69980345504d",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -82,7 +82,7 @@
     {
       "name": "dirs",
       "size_bytes": 335544320,
-      "sha256": "55911b1b5e133c0197b44fda1f5cf6d31a7b2d6264a5c68868736cc40f3de441",
+      "sha256": "4e6852fcb7e163333c69600c94158ddb02234cccbdc9d9327ca8274c3132c83e",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -95,7 +95,7 @@
     {
       "name": "xattrs",
       "size_bytes": 335544320,
-      "sha256": "e591864bd750eec01faa81647a6adf048691376258597da9c843fe4a539f9d53",
+      "sha256": "542e15b9e18cfd9e24972d5b6bc1646d6b7bf3300050e05e2ccc6912a7991fcc",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -108,7 +108,7 @@
     {
       "name": "nearly-full",
       "size_bytes": 335544320,
-      "sha256": "82ae7be66efb52f43834a326ac9749f802935d320bda4d431d68b9be30e1cc47",
+      "sha256": "f45841e1c6c6c854c159bebe00abaff531bacf43c89f21cb790b4466dcf13207",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -121,7 +121,7 @@
     {
       "name": "bad-superblock-crc",
       "size_bytes": 335544320,
-      "sha256": "342c557fa69339da2436a7063a92dc8ebc446e973f0b988840a0e804b4c69c8a",
+      "sha256": "be566ae60f45a562532a8aec5bc0fa71a7a1357b4e579be8f0a1fcff5c02a9c6",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -134,7 +134,7 @@
     {
       "name": "bad-agf-magic",
       "size_bytes": 335544320,
-      "sha256": "ee72ea32121b1d0242e6c2ba90bad5921cfe0cd9a8666718869b7eb336527906",
+      "sha256": "2ce983bb2ea0d3fceda04dae46ac2f963065e88974d0855d1ed054d92672c3b4",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
@@ -147,7 +147,7 @@
     {
       "name": "unknown-incompat",
       "size_bytes": 335544320,
-      "sha256": "d1851a810089b21c89265b39088b90ccda01c72a25f8d573b23c5392ddffbdd6",
+      "sha256": "0f67ed1458df84ec0e2aa4c0811c2b69086ce530d3e66d2141a0b2cfcb804da7",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
