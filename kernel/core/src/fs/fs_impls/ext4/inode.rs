@@ -60,9 +60,14 @@ pub(super) struct Ext4Inode {
 impl Drop for Ext4Inode {
     fn drop(&mut self) {
         let Some(fs) = self.fs.upgrade() else { return };
-        if !fs.writable() { return; }
         let mut failed = fs.write_failed.lock();
-        if *failed { return; }
+        {
+            let mut cache = fs.inode_cache.lock();
+            if cache.get(&self.number).is_some_and(|entry| entry.strong_count() == 0) {
+                cache.remove(&self.number);
+            }
+        }
+        if !fs.writable() || *failed { return; }
         match Self::read_raw(&fs, self.number) {
             Ok(raw) if raw.links == 0 => {
                 if let Err(error) = aster_ext4::orphan_tx::reclaim(fs.reader().as_ref(), self.number) {
