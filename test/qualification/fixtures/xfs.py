@@ -13,7 +13,8 @@ from qualcore.lock import DEV_IMAGE
 
 FIXTURE_DIR = Path("target/qualification/inputs/xfs")
 MANIFEST_PATH = Path("test/qualification/fixtures/xfs/manifest.json")
-NAMES = ("clean", "multi-ag", "sparse", "fragmented", "dirs", "xattrs", "nearly-full", "malformed")
+NAMES = ("clean", "multi-ag", "sparse", "fragmented", "dirs", "xattrs", "nearly-full")
+CORRUPTIONS = ("bad-superblock-crc", "bad-agf-magic", "unknown-incompat")
 SIZE = 320 * 1024 * 1024
 EPOCH = 946684800
 FEATURES = {
@@ -149,14 +150,7 @@ def build_images(tools: Path, output: Path, staging: Path, env: dict[str, str], 
             fields = tuple(line.strip() for line in inspection.splitlines() if line.startswith(("versionnum =", "features2 =", "features_compat =", "features_ro_compat =", "features_incompat =", "features_log_incompat =")))
             if len(fields) != 6:
                 raise RuntimeError(f"incomplete feature inspection: {inspection}")
-            if name == "malformed":
-                with image.open("r+b") as stream:
-                    stream.seek(0)
-                    stream.write(b"BAD!")
-                    stream.seek(512)
-                    stream.write(b"BAD!")
-            else:
-                command([str(tools / "xfs_repair"), "-n", str(image)])
+            command([str(tools / "xfs_repair"), "-n", str(image)])
             manifest["fixtures"].append({"name": name, "size_bytes": SIZE, "sha256": sha256(image), "features": fields})
             image.replace(output / f"{name}.xfs")
             shutil.rmtree(source)
@@ -169,6 +163,68 @@ def build_images(tools: Path, output: Path, staging: Path, env: dict[str, str], 
                     if failure is None:
                         raise
                     failure.add_note(f"cleanup failed for {temporary}: {cleanup_error}")
+
+    clean = manifest["fixtures"][0]
+    for name in CORRUPTIONS:
+        image = output / f"{name}.xfs"
+        temporary = output / f"{name}.xfs.tmp"
+        try:
+            write_corruption(output / "clean.xfs", temporary, name)
+            temporary.replace(image)
+        finally:
+            failure = sys.exception()
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                if failure is None:
+                    raise
+                failure.add_note(f"cleanup failed for {temporary}: {cleanup_error}")
+        features = list(clean["features"])
+        if name == "unknown-incompat":
+            features = [
+                f"features_incompat = {int(field.split('=', 1)[1].strip(), 0) | 0x80000000:#x}"
+                if field.startswith("features_incompat =") else field
+                for field in features
+            ]
+        manifest["fixtures"].append({"name": name, "size_bytes": SIZE, "sha256": sha256(image), "features": features})
+
+
+def write_corruption(source: Path, image: Path, name: str) -> None:
+    with source.open("rb") as original, image.open("w+b") as copy:
+        while chunk := original.read(65536):
+            if any(chunk):
+                copy.write(chunk)
+            else:
+                copy.seek(len(chunk), os.SEEK_CUR)
+        copy.truncate(SIZE)
+        if name == "bad-superblock-crc":
+            copy.seek(224)
+            checksum = copy.read(4)
+            copy.seek(224)
+            copy.write(bytes([checksum[0] ^ 1]) + checksum[1:])
+        else:
+            offset = 512 if name == "bad-agf-magic" else 0
+            checksum_offset = 216 if offset else 224
+            copy.seek(offset)
+            sector = bytearray(copy.read(512))
+            if offset:
+                sector[0] ^= 1
+            else:
+                incompat = struct.unpack_from(">I", sector, 216)[0]
+                struct.pack_into(">I", sector, 216, incompat | 0x80000000)
+            sector[checksum_offset:checksum_offset + 4] = b"\0" * 4
+            struct.pack_into("<I", sector, checksum_offset, crc32c(sector))
+            copy.seek(offset)
+            copy.write(sector)
+
+
+def crc32c(data: bytes) -> int:
+    crc = 0xffffffff
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x82f63b78 if crc & 1 else 0)
+    return crc ^ 0xffffffff
 
 
 def build(repo: Path) -> dict[str, Any]:

@@ -1,0 +1,10 @@
+[package]
+name = "aster-xfs"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+aster-ext4.workspace = true
+
+[lints]
+workspace = true

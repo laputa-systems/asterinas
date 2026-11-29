@@ -13,6 +13,7 @@ aster-cmdline.workspace = true
 aster-console.workspace = true
 aster-device.workspace = true
 aster-ext4.workspace = true
+aster-xfs.workspace = true
 aster-framebuffer.workspace = true
 aster-fuse.workspace = true
 aster-input.workspace = true

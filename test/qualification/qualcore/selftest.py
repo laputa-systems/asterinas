@@ -51,6 +51,7 @@ from .runner import (
     assert_selection_snapshot,
     create_snapshot,
     evaluate_case,
+    expected_storage_writes,
     finalize_run,
     persistence_cut_failures,
     verify_backend_identity,
@@ -1138,6 +1139,27 @@ def selftest_main() -> int:
         checks.append("complete blklogwrites log with a flush record is accepted")
     else:
         internal_failures.append("valid blklogwrites fixture was rejected: " + "; ".join(valid_failures))
+
+    def backend_write_policy() -> tuple[bool, str]:
+        payload = {"expect_writes_by_backend": {"linux": True, "asterinas": False}}
+        linux = validate_blklogwrites(valid_log, expect_writes=expected_storage_writes(payload, "linux"))
+        candidate = validate_blklogwrites(valid_log, expect_writes=expected_storage_writes(payload, "asterinas"))
+        empty = bundle.work_dir / "backend-empty.log"
+        initialize_blklogwrites(empty)
+        linux_empty = validate_blklogwrites(empty, expect_writes=expected_storage_writes(payload, "linux"))
+        candidate_empty = validate_blklogwrites(empty, expect_writes=expected_storage_writes(payload, "asterinas"))
+        return not linux and bool(candidate) and bool(linux_empty) and not candidate_empty, f"linux={linux} candidate={candidate} linux_empty={linux_empty} candidate_empty={candidate_empty}"
+
+    evaluate("blklog-per-backend-write-policy", backend_write_policy)
+
+    def incomplete_backend_write_policy() -> tuple[bool, str]:
+        try:
+            expected_storage_writes({"expect_writes_by_backend": {"linux": True}}, "linux")
+        except RunFailure as error:
+            return True, str(error)
+        return False, "incomplete backend write policy was accepted"
+
+    evaluate("blklog-incomplete-backend-write-policy", incomplete_backend_write_policy)
 
     def blklog_control(name, entries, cut=None, declared=None, want_fail=True):
         def function() -> tuple[bool, str]:

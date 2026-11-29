@@ -30,6 +30,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/xattr.h>
 #include <sys/sysmacros.h>
@@ -604,6 +605,7 @@ static bool is_ext4_case(void) {
 }
 
 static const char *expected_mount_filesystem(void) {
+    if (strncmp(active_case_id, "xfs.", 4) == 0) return "xfs";
     return is_ext4_case() ? "ext4" : "ext2";
 }
 
@@ -639,14 +641,14 @@ static void setup_storage_volume(struct storage_setup *setup) {
     mkdir("/mnt", 0555);
     mkdir(ADAPTER_MOUNT_POINT, 0555);
     int mount_flags =
-        (is_ext4_case() && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0) || (is_ext4_case() && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_XATTR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DURABILITY_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ERRORS_CASE_ID) != 0 &&
-         strcmp(active_case_id, EXT4_OVERSIZED_SPARSE_CASE_ID) != 0) ? MS_RDONLY : 0;
+         strcmp(active_case_id, EXT4_OVERSIZED_SPARSE_CASE_ID) != 0)) ? MS_RDONLY : 0;
     if (mount(setup->device_path, ADAPTER_MOUNT_POINT, expected_mount_filesystem(), mount_flags, NULL) != 0) {
         setup->mount_errno = errno;
         diagnostic("filesystem mount failed: %s", strerror(errno));
@@ -1625,6 +1627,33 @@ static void run_block_stalled_case(const char *run_id, const char *nonce, const 
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "retry-state", "ok", retry_consistent, retry_consistent);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
                serial_ok && setup.cache_ok && setup.privilege_ok && initial_read && write_failed && retry_consistent, 6, 6);
+}
+
+static void run_xfs_policy_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    setup_storage_volume(&setup);
+    bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
+    bool clean = strcmp(active_case_id, "xfs.clean") == 0;
+    int expected_errno = strcmp(active_case_id, "xfs.read-write") == 0 ? EROFS :
+                         strcmp(active_case_id, "xfs.unknown-incompat") == 0 ? EINVAL :
+                         strcmp(active_case_id, "xfs.bad-agf") == 0 ? EIO : EUCLEAN;
+    bool mount_ok = clean ? setup.mounted : !setup.mounted && setup.mount_errno == expected_errno;
+    struct stat st;
+    struct statfs fs;
+    bool root_ok = clean ? setup.mounted && stat(ADAPTER_MOUNT_POINT, &st) == 0 && S_ISDIR(st.st_mode) : true;
+    bool statfs_ok = clean ? setup.mounted && statfs(ADAPTER_MOUNT_POINT, &fs) == 0 && (unsigned long)fs.f_type == 0x58465342UL : true;
+    int mount_error = setup.mounted ? 0 : setup.mount_errno;
+    if (setup.mounted) unmount_adapter_volume();
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "setup-disk-identity", "serial", setup.serial, serial_ok);
+    emit_text_named(run_id, nonce, manifest_hash, payload_hash, "setup-write-cache", "mode", setup.write_cache, setup.cache_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "setup-privilege", "uid", setup.uid, setup.privilege_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mount", "errno", mount_error, mount_ok);
+    if (clean) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "root-stat", "ok", root_ok, root_ok);
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "statfs", "ok", statfs_ok, statfs_ok);
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               serial_ok && setup.cache_ok && setup.privilege_ok && mount_ok && root_ok && statfs_ok, clean ? 6 : 4, clean ? 6 : 4);
 }
 
 static void run_ext4_bad_root_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -2988,6 +3017,8 @@ int main(void) {
         run_nft_effect(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, "xfs.", 4) == 0) {
+        run_xfs_policy_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
                strcmp(active_case_id, EXT4_READ_CSUM_CASE_ID) == 0) {
         run_ext4_read_case(run_id, nonce, manifest_hash, payload_hash);

@@ -385,6 +385,8 @@ def _probe_rebuild_required(repo: Path, probe_path: Path, dev_digest: str) -> bo
 
 
 def generate_lock(repo: Path) -> dict[str, Any]:
+    from fixtures import xfs
+
     linux_path = repo / "test/qualification/linux/bzImage"
     dev_digest = _docker_image_digest()
     if _linux_rebuild_required(repo, linux_path, dev_digest):
@@ -395,6 +397,10 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     build_initramfs(repo)
     initramfs_path = repo / CACHE_DIR / "initramfs.cpio"
     build_adapter_fixtures(repo)
+    generated_xfs = xfs.build(repo)
+    expected_xfs = read_json_file(repo / xfs.MANIFEST_PATH)
+    if generated_xfs != expected_xfs:
+        raise LockError("XFS fixture manifest drift")
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
@@ -452,6 +458,10 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "e2fsprogs_nix_sha256": _sha256_file(repo / "test/qualification/adapter/e2fsprogs.nix"),
             "xfsprogs_nix_path": "test/qualification/adapter/xfsprogs.nix",
             "xfsprogs_nix_sha256": _sha256_file(repo / "test/qualification/adapter/xfsprogs.nix"),
+            "xfs_images": {
+                f"xfs-{entry['name']}.xfs": {"path": str(xfs.FIXTURE_DIR / f"{entry['name']}.xfs"), "sha256": entry["sha256"]}
+                for entry in generated_xfs["fixtures"] if entry["name"] in ("clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat")
+            },
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
             "disk_path": str(CACHE_DIR / "adapter-disk.ext2"),
@@ -523,6 +533,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "ext4-xattr": _selection_lock(ext4_xattr_selection),
             "ext4-durability": _selection_lock(ext4_durability_selection),
             "ext4-errors": _selection_lock(ext4_errors_selection),
+            "xfs-policy": _selection_lock(_load_selection(repo, "xfs-policy")),
         },
     }
 
@@ -630,6 +641,7 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("adapter", "e2fsprogs_nix_sha256"),
         ("adapter", "xfsprogs_nix_path"),
         ("adapter", "xfsprogs_nix_sha256"),
+        ("adapter", "xfs_images"),
         ("adapter", "disk_size_bytes"),
         ("adapter", "serial"),
         ("adapter", "disk_path"),
@@ -842,6 +854,12 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
         ("wrong_filesystem_path", "wrong_filesystem_sha256", "adapter wrong-filesystem fixture"),
     ):
         _check_file_hash(repo, adapter[path_key], adapter[hash_key], label, failures, checked)
+    for name in ("clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"):
+        image = adapter["xfs_images"].get(f"xfs-{name}.xfs")
+        if not isinstance(image, dict) or set(image) != {"path", "sha256"}:
+            failures.append(f"missing XFS image lock: {name}")
+            continue
+        _check_file_hash(repo, image["path"], image["sha256"], f"XFS {name} image", failures, checked)
     if adapter["serial"] != "qual-lc06-adapter":
         failures.append(f"adapter serial drift: {adapter['serial']!r}")
     else:
@@ -862,7 +880,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:

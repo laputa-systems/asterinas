@@ -119,15 +119,41 @@
       ]
     },
     {
-      "name": "malformed",
+      "name": "bad-superblock-crc",
       "size_bytes": 335544320,
-      "sha256": "b08125edd77f2ecd7f49ea2885d68cbef1e1a6d5739f07e20b4626644bdbc9a2",
+      "sha256": "342c557fa69339da2436a7063a92dc8ebc446e973f0b988840a0e804b4c69c8a",
       "features": [
         "versionnum = 0xb4b5",
         "features2 = 0x18a",
         "features_compat = 0",
         "features_ro_compat = 0xf",
         "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "bad-agf-magic",
+      "size_bytes": 335544320,
+      "sha256": "ee72ea32121b1d0242e6c2ba90bad5921cfe0cd9a8666718869b7eb336527906",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "unknown-incompat",
+      "size_bytes": 335544320,
+      "sha256": "d1851a810089b21c89265b39088b90ccda01c72a25f8d573b23c5392ddffbdd6",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0x800000eb",
         "features_log_incompat = 0"
       ]
     }

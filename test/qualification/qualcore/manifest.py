@@ -179,6 +179,12 @@ def parse_case(raw: dict[str, Any], path: Path) -> CaseSpec:
     if not isinstance(validators, list) or not all(isinstance(item, str) and item for item in validators):
         raise ManifestError(f"{path}: case {case_id} validators must be a string list")
     payload = _require_object(raw["payload"], path, f"case {case_id} payload")
+    if "expect_writes_by_backend" in payload:
+        expectations = payload["expect_writes_by_backend"]
+        if ("expect_writes" in payload or not isinstance(expectations, dict)
+                or set(expectations) != {"linux", "asterinas"}
+                or any(type(value) is not bool for value in expectations.values())):
+            raise ManifestError(f"{path}: case {case_id} backend write expectations must specify both kernels")
     return CaseSpec(
         case_id=case_id,
         area=raw["area"],

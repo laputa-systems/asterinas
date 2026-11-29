@@ -155,6 +155,7 @@ dependencies = [
  "aster-time",
  "aster-util",
  "aster-virtio",
+ "aster-xfs",
  "atomic-integer-wrapper",
  "bitflags 2.13.0",
  "bitvec",
@@ -486,6 +487,13 @@ dependencies = [
  "tdx-guest",
  "typeflags-util",
  "zerocopy",
+]
+
+[[package]]
+name = "aster-xfs"
+version = "0.1.0"
+dependencies = [
+ "aster-ext4",
 ]
 
 [[package]]
