@@ -50,6 +50,14 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+fn first_free_bit(bitmap: &[u8], count: usize) -> Option<usize> {
+    bitmap.iter().take(count.div_ceil(8)).enumerate().find_map(|(index, byte)| {
+        if *byte == u8::MAX { return None; }
+        let bit = index * 8 + (!*byte).trailing_zeros() as usize;
+        (bit < count).then_some(bit)
+    })
+}
+
 struct CreateDevice<'a> {
     device: &'a dyn RecoveryDevice,
     reads: RefCell<BTreeMap<(u64, usize), Vec<u8>>>,
@@ -178,7 +186,7 @@ impl<'a> Transaction<'a> {
             let group = (preferred_group + step) % groups;
             let bitmap_offset = block_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
             let bitmap = self.block(bitmap_offset)?;
-            if let Some(bit) = (0..geom.usable_blocks(group)).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+            if let Some(bit) = first_free_bit(bitmap, geom.usable_blocks(group)) {
                 bitmap[bit / 8] |= 1 << (bit % 8);
                 let descriptor = geom.group_desc_table + group * geom.group_desc_size;
                 self.add_u16(descriptor as u64 + 12, -1)?;
@@ -209,7 +217,7 @@ impl<'a> Transaction<'a> {
             let count = (geom.inodes_count as usize - start).min(geom.inodes_per_group);
             let bitmap_offset = inode_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
             let bitmap = self.block(bitmap_offset)?;
-            if let Some(bit) = (0..count).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+            if let Some(bit) = first_free_bit(bitmap, count) {
                 bitmap[bit / 8] |= 1 << (bit % 8);
                 let number = u32::try_from(start + bit + 1).map_err(|_| Error::Invalid)?;
                 let descriptor = geom.group_desc_table + group * geom.group_desc_size;
@@ -762,6 +770,13 @@ mod tests {
         fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
             self.write_at(SUPER_BLOCK_OFFSET as u64, data)
         }
+    }
+
+    #[test]
+    fn allocation_does_not_use_bitmap_padding() {
+        assert_eq!(first_free_bit(&[0xff, 0xfe], 9), Some(8));
+        assert_eq!(first_free_bit(&[0xff, 0xfd], 9), None);
+        assert_eq!(first_free_bit(&[0xff, 0xfe], 8), None);
     }
 
     #[test]
