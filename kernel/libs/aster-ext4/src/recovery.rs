@@ -137,12 +137,11 @@ pub fn prepare_internal_replay(
     let first_journal_offset = extents[0].physical_block * size as u64;
     let mut journal = Vec::with_capacity(inode.size as usize);
     for extent in extents {
-        for block in extent.physical_block..extent.physical_block + u64::from(extent.len) {
-            let bytes = reader.read_at(block * size as u64, size)
-                .filter(|bytes| bytes.len() == size)
-                .ok_or(ReplayError::Read(ReaderError::Truncated))?;
-            journal.extend_from_slice(&bytes);
-        }
+        let len = extent.len as usize * size;
+        let bytes = reader.read_at(extent.physical_block * size as u64, len)
+            .filter(|bytes| bytes.len() == len)
+            .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+        journal.extend_from_slice(&bytes);
     }
     let sb = jbd2::parse_internal_superblock(&journal, inode.size, &uuid)
         .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
