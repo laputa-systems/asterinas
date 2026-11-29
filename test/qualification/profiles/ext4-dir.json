@@ -3,7 +3,18 @@
   "name": "ext4-dir",
   "inherits": [],
   "cases": [
-    "ext4.dir"
+    "ext4.dir",
+    "ext4.dir-growth",
+    "ext4.dir-rmdir",
+    "ext4.dir-links",
+    "ext4.dir-rename-file",
+    "ext4.dir-rename-directory",
+    "ext4.dir-replace",
+    "ext4.dir-self",
+    "ext4.dir-noreplace",
+    "ext4.dir-exchange",
+    "ext4.dir-exchange-mixed",
+    "ext4.dir-whiteout"
   ],
   "excludes": []
 }

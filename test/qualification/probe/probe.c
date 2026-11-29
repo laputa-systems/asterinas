@@ -579,8 +579,12 @@ static bool is_ext4_alloc_matrix_case(void) {
            strcmp(active_case_id, "ext4.alloc-enospc") == 0;
 }
 
+static bool is_ext4_dir_matrix_case(void) {
+    return strncmp(active_case_id, "ext4.dir-", 9) == 0;
+}
+
 static bool is_ext4_case(void) {
-    return is_ext4_alloc_matrix_case() ||
+    return is_ext4_dir_matrix_case() || is_ext4_alloc_matrix_case() ||
            strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_READ_CSUM_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_BAD_ROOT_CASE_ID) == 0 ||
@@ -635,7 +639,7 @@ static void setup_storage_volume(struct storage_setup *setup) {
     mkdir("/mnt", 0555);
     mkdir(ADAPTER_MOUNT_POINT, 0555);
     int mount_flags =
-        (is_ext4_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        (is_ext4_case() && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -1106,6 +1110,176 @@ static void run_ext4_dir_case(const char *run_id, const char *nonce, const char 
                rename_passed && bytes_passed && links_passed && rmdir_passed,
                SETUP_SUBTESTS + 9, SETUP_ASSERTIONS + 9);
 }
+
+static bool dir_matrix_file(const char *path, char value) {
+    int fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0600);
+    if (fd < 0) return false;
+    bool ok = write(fd, &value, 1) == 1;
+    return close(fd) == 0 && ok;
+}
+
+static bool dir_matrix_byte(const char *path, char expected) {
+    char value = 0;
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return false;
+    bool ok = read(fd, &value, 1) == 1 && value == expected;
+    return close(fd) == 0 && ok;
+}
+
+static void dir_matrix_name(char *name, size_t size, int index) {
+    int prefix = snprintf(name, size, "item-%03d-", index);
+    memset(name + prefix, 'a' + index % 26, 180);
+    name[prefix + 180] = '\0';
+}
+
+#define DIR_CHECK(expr) do { if (!(expr)) { diagnostic("directory check failed: %s (errno %d)", #expr, errno); ok = false; } } while (0)
+
+enum { DIR_NOREPLACE = 1, DIR_EXCHANGE = 2, DIR_WHITEOUT = 4 };
+
+static void run_ext4_dir_matrix_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool ok = true;
+    struct stat a = {0}, b = {0}, c = {0};
+    DIR_CHECK(chdir(ADAPTER_MOUNT_POINT) == 0);
+    if (strcmp(active_case_id, "ext4.dir-growth") == 0) {
+        DIR_CHECK(mkdir("growth", 0755) == 0);
+        DIR_CHECK(chdir("growth") == 0);
+        for (int i = 0; i < 48; i++) {
+            char name[256]; dir_matrix_name(name, sizeof(name), i);
+            DIR_CHECK(dir_matrix_file(name, (char)('a' + i % 26)));
+        }
+        DIR_CHECK(dir_matrix_file("collision-034414", 'P') && dir_matrix_file("collision-062183", 'Q'));
+        DIR_CHECK(stat(".", &a) == 0 && a.st_size > 4096);
+        int dirfd = open(".", O_RDONLY | O_DIRECTORY);
+        char small_buffer[256];
+        DIR_CHECK(dirfd >= 0 && syscall(SYS_getdents64, dirfd, small_buffer, sizeof(small_buffer)) > 0);
+        if (dirfd >= 0) DIR_CHECK(close(dirfd) == 0);
+        bool seen[48] = {false}; bool collisions[2] = {false}; int count = 0;
+        DIR *dir = opendir(".");
+        DIR_CHECK(dir != NULL);
+        if (dir) {
+            struct dirent *entry;
+            while ((entry = readdir(dir)) != NULL) {
+                if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+                if (!strcmp(entry->d_name, "collision-034414")) { DIR_CHECK(!collisions[0]); collisions[0] = true; continue; }
+                if (!strcmp(entry->d_name, "collision-062183")) { DIR_CHECK(!collisions[1]); collisions[1] = true; continue; }
+                int found = -1;
+                for (int i = 0; i < 48; i++) {
+                    char name[256]; dir_matrix_name(name, sizeof(name), i);
+                    if (!strcmp(entry->d_name, name)) { found = i; break; }
+                }
+                if (found < 0 || seen[found]) ok = false;
+                else { seen[found] = true; count++; }
+            }
+            DIR_CHECK(closedir(dir) == 0);
+        }
+        DIR_CHECK(count == 48);
+        DIR_CHECK(collisions[0] && collisions[1] && dir_matrix_byte("collision-034414", 'P') && dir_matrix_byte("collision-062183", 'Q'));
+        for (int i = 0; i < 48; i++) {
+            char name[256]; dir_matrix_name(name, sizeof(name), i);
+            DIR_CHECK(seen[i]);
+            DIR_CHECK(dir_matrix_byte(name, (char)('a' + i % 26)));
+        }
+        DIR_CHECK(chdir("..") == 0);
+    } else if (!strcmp(active_case_id, "ext4.dir-rmdir")) {
+        DIR_CHECK(stat(".", &a) == 0);
+        DIR_CHECK(mkdir("one", 0755) == 0 && mkdir("one/two", 0755) == 0);
+        DIR_CHECK(stat(".", &b) == 0 && b.st_nlink == a.st_nlink + 1);
+        DIR_CHECK(stat("one", &c) == 0 && c.st_nlink == 3);
+        DIR_CHECK(rmdir("one/two") == 0 && stat("one", &c) == 0 && c.st_nlink == 2);
+        DIR_CHECK(rmdir("one") == 0 && stat(".", &b) == 0 && b.st_nlink == a.st_nlink);
+    } else if (!strcmp(active_case_id, "ext4.dir-links")) {
+        DIR_CHECK(mkdir("a", 0755) == 0 && mkdir("b", 0755) == 0);
+        DIR_CHECK(dir_matrix_file("a/source", 'L') && link("a/source", "b/alias") == 0);
+        DIR_CHECK(stat("a/source", &a) == 0 && stat("b/alias", &b) == 0 && a.st_ino == b.st_ino && a.st_nlink == 2);
+        DIR_CHECK(unlink("a/source") == 0 && stat("b/alias", &b) == 0 && b.st_nlink == 1 && dir_matrix_byte("b/alias", 'L'));
+    } else if (!strcmp(active_case_id, "ext4.dir-rename-file")) {
+        DIR_CHECK(mkdir("a", 0755) == 0 && mkdir("b", 0755) == 0 && dir_matrix_file("a/one", 'F'));
+        DIR_CHECK(rename("a/one", "a/two") == 0 && rename("a/two", "b/three") == 0);
+        DIR_CHECK(access("a/one", F_OK) == -1 && errno == ENOENT);
+        DIR_CHECK(access("a/two", F_OK) == -1 && errno == ENOENT && dir_matrix_byte("b/three", 'F'));
+    } else if (!strcmp(active_case_id, "ext4.dir-rename-directory")) {
+        DIR_CHECK(mkdir("a", 0755) == 0 && mkdir("b", 0755) == 0 && mkdir("a/child", 0755) == 0);
+        DIR_CHECK(stat("a", &a) == 0 && stat("b", &b) == 0);
+        DIR_CHECK(rename("a/child", "b/child") == 0);
+        DIR_CHECK(stat("a", &c) == 0 && c.st_nlink + 1 == a.st_nlink);
+        DIR_CHECK(stat("b", &c) == 0 && c.st_nlink == b.st_nlink + 1);
+        DIR_CHECK(stat("b/child/..", &a) == 0 && stat("b", &b) == 0 && a.st_ino == b.st_ino);
+        DIR_CHECK(mkdir("a/empty", 0755) == 0 && stat("a", &a) == 0 && stat("b", &b) == 0);
+        DIR_CHECK(rename("b/child", "a/empty") == 0);
+        DIR_CHECK(stat("a", &c) == 0 && c.st_nlink == a.st_nlink);
+        DIR_CHECK(stat("b", &c) == 0 && c.st_nlink + 1 == b.st_nlink);
+        DIR_CHECK(stat("a/empty/..", &a) == 0 && stat("a", &b) == 0 && a.st_ino == b.st_ino);
+    } else if (!strcmp(active_case_id, "ext4.dir-replace")) {
+        DIR_CHECK(dir_matrix_file("source", 'S') && dir_matrix_file("target", 'T'));
+        int fd = open("target", O_RDONLY);
+        DIR_CHECK(fd >= 0 && stat("target", &a) == 0 && rename("source", "target") == 0);
+        DIR_CHECK(dir_matrix_byte("target", 'S') && stat("target", &b) == 0 && a.st_ino != b.st_ino);
+        char value = 0;
+        DIR_CHECK(fd >= 0 && read(fd, &value, 1) == 1 && value == 'T' && fstat(fd, &c) == 0 && c.st_nlink == 0);
+        if (fd >= 0) DIR_CHECK(close(fd) == 0);
+    } else if (!strcmp(active_case_id, "ext4.dir-self")) {
+        DIR_CHECK(dir_matrix_file("same", 'X') && stat("same", &a) == 0);
+        DIR_CHECK(rename("same", "same") == 0 && stat("same", &b) == 0 && a.st_ino == b.st_ino);
+        DIR_CHECK(mkdir("tree", 0755) == 0 && mkdir("tree/sub", 0755) == 0);
+        DIR_CHECK(rename("tree", "tree/sub/nested") == -1 && errno == EINVAL);
+        DIR_CHECK(stat("tree/sub", &a) == 0 && S_ISDIR(a.st_mode));
+    } else if (!strcmp(active_case_id, "ext4.dir-noreplace")) {
+        DIR_CHECK(dir_matrix_file("source", 'S') && dir_matrix_file("target", 'T'));
+        DIR_CHECK(syscall(SYS_renameat2, AT_FDCWD, "source", AT_FDCWD, "target", DIR_NOREPLACE) == -1 && errno == EEXIST);
+        DIR_CHECK(dir_matrix_byte("source", 'S') && dir_matrix_byte("target", 'T'));
+    } else if (!strcmp(active_case_id, "ext4.dir-exchange")) {
+        DIR_CHECK(dir_matrix_file("first", 'A') && dir_matrix_file("second", 'B'));
+        DIR_CHECK(syscall(SYS_renameat2, AT_FDCWD, "first", AT_FDCWD, "second", DIR_EXCHANGE) == 0);
+        DIR_CHECK(dir_matrix_byte("first", 'B') && dir_matrix_byte("second", 'A'));
+    } else if (!strcmp(active_case_id, "ext4.dir-exchange-mixed")) {
+        DIR_CHECK(mkdir("a", 0755) == 0 && mkdir("b", 0755) == 0 && mkdir("a/child", 0755) == 0 && dir_matrix_file("b/file", 'X'));
+        DIR_CHECK(stat("a", &a) == 0 && stat("b", &b) == 0);
+        DIR_CHECK(syscall(SYS_renameat2, AT_FDCWD, "a/child", AT_FDCWD, "b/file", DIR_EXCHANGE) == 0);
+        DIR_CHECK(dir_matrix_byte("a/child", 'X') && stat("b/file", &c) == 0 && S_ISDIR(c.st_mode));
+        DIR_CHECK(stat("a", &c) == 0 && c.st_nlink + 1 == a.st_nlink);
+        DIR_CHECK(stat("b", &c) == 0 && c.st_nlink == b.st_nlink + 1);
+        DIR_CHECK(stat("b/file/..", &a) == 0 && stat("b", &b) == 0 && a.st_ino == b.st_ino);
+    } else if (!strcmp(active_case_id, "ext4.dir-whiteout")) {
+        DIR_CHECK(dir_matrix_file("source", 'W'));
+        DIR_CHECK(syscall(SYS_renameat2, AT_FDCWD, "source", AT_FDCWD, "target", DIR_WHITEOUT) == 0);
+        DIR_CHECK(lstat("source", &a) == 0 && S_ISCHR(a.st_mode) && a.st_rdev == 0 && (a.st_mode & 07777) == 0);
+        DIR_CHECK(dir_matrix_byte("target", 'W'));
+        DIR_CHECK(dir_matrix_file("no-replace", 'N'));
+        DIR_CHECK(syscall(SYS_renameat2, AT_FDCWD, "no-replace", AT_FDCWD, "target", DIR_WHITEOUT | DIR_NOREPLACE) == -1 && errno == EEXIST);
+        DIR_CHECK(dir_matrix_byte("no-replace", 'N') && dir_matrix_byte("target", 'W'));
+        DIR_CHECK(dir_matrix_file("no-capability", 'C'));
+        pid_t child = fork();
+        DIR_CHECK(child >= 0);
+        if (child == 0) {
+            struct __user_cap_header_struct header = { .version = _LINUX_CAPABILITY_VERSION_3 };
+            struct __user_cap_data_struct caps[2] = {{0}};
+            if (syscall(SYS_capget, &header, caps) != 0) _exit(2);
+            caps[CAP_MKNOD / 32].effective &= ~(1U << (CAP_MKNOD % 32));
+            if (syscall(SYS_capset, &header, caps) != 0) _exit(3);
+            long ret = syscall(SYS_renameat2, AT_FDCWD, "no-capability", AT_FDCWD, "cap-target", DIR_WHITEOUT);
+            _exit(ret == 0 ? 0 : 4);
+        }
+        if (child > 0) {
+            int status = 0;
+            DIR_CHECK(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+            DIR_CHECK(lstat("no-capability", &a) == 0 && S_ISCHR(a.st_mode) && a.st_rdev == 0);
+            DIR_CHECK(dir_matrix_byte("cap-target", 'C'));
+        }
+    } else {
+        ok = false;
+    }
+    DIR_CHECK(chdir("/") == 0);
+    unmount_adapter_volume();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "directory-matrix", "passed", ok ? 1 : 0, ok);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, ok, SETUP_SUBTESTS + 1, SETUP_ASSERTIONS + 1);
+}
+
+#undef DIR_CHECK
 
 static void run_ext4_alloc_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     const char *path = ADAPTER_MOUNT_POINT "/alloc.txt";
@@ -2821,6 +2995,8 @@ int main(void) {
         run_ext4_alloc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_ext4_alloc_matrix_case()) {
         run_ext4_alloc_matrix_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (is_ext4_dir_matrix_case()) {
+        run_ext4_dir_matrix_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_DIR_CASE_ID) == 0) {
         run_ext4_dir_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) == 0) {
