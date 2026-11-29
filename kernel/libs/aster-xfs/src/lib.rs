@@ -17,6 +17,7 @@ extern crate alloc;
 
 mod data;
 mod directory;
+pub mod log;
 mod xattr;
 pub use data::{Extent, FileMapping};
 pub use directory::DirEntry;
