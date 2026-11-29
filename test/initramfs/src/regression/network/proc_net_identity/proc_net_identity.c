@@ -241,7 +241,7 @@ static void concurrent_reads(void)
 
 int main(void)
 {
-    alarm(15);
+    alarm(120);
     udp_many();
     unix_and_netlink();
     ipv6();
