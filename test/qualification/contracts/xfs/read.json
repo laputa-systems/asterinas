@@ -1,0 +1,1376 @@
+{
+  "cases": [
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_XFS_FS": "y"
+        }
+      },
+      "area": "xfs",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "xfs-read-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "id": "xfs.read-clean",
+      "item": "XF-03",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-read-r1",
+        "upstream": "asterinas-qualification-xfs-read"
+      },
+      "validators": [
+        "reference-contract"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_XFS_FS": "y"
+        }
+      },
+      "area": "xfs",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "xfs-read-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "id": "xfs.read-multi-ag",
+      "item": "XF-03",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-multi-ag.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-read-r1",
+        "upstream": "asterinas-qualification-xfs-read"
+      },
+      "validators": [
+        "reference-contract"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_XFS_FS": "y"
+        }
+      },
+      "area": "xfs",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "xfs-read-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "id": "xfs.read-sparse",
+      "item": "XF-03",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-sparse.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-read-r1",
+        "upstream": "asterinas-qualification-xfs-read"
+      },
+      "validators": [
+        "reference-contract"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_XFS_FS": "y"
+        }
+      },
+      "area": "xfs",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "xfs-read-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "id": "xfs.read-fragmented",
+      "item": "XF-03",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-fragmented.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-read-r1",
+        "upstream": "asterinas-qualification-xfs-read"
+      },
+      "validators": [
+        "reference-contract"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_XFS_FS": "y"
+        }
+      },
+      "area": "xfs",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "xfs-read-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "id": "xfs.read-dirs",
+      "item": "XF-03",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-dirs.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-read-r1",
+        "upstream": "asterinas-qualification-xfs-read"
+      },
+      "validators": [
+        "reference-contract"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_XFS_FS": "y"
+        }
+      },
+      "area": "xfs",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "xfs-read-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "id": "xfs.read-xattrs",
+      "item": "XF-03",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-xattrs.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-read-r1",
+        "upstream": "asterinas-qualification-xfs-read"
+      },
+      "validators": [
+        "reference-contract"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_XFS_FS": "y"
+        }
+      },
+      "area": "xfs",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "xfs-read-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "id": "xfs.read-nearly-full",
+      "item": "XF-03",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-nearly-full.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-read-r1",
+        "upstream": "asterinas-qualification-xfs-read"
+      },
+      "validators": [
+        "reference-contract"
+      ]
+    }
+  ]
+}

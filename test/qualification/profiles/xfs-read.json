@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "xfs-read",
+  "inherits": [],
+  "cases": [
+    "xfs.read-clean",
+    "xfs.read-multi-ag",
+    "xfs.read-sparse",
+    "xfs.read-fragmented",
+    "xfs.read-dirs",
+    "xfs.read-xattrs",
+    "xfs.read-nearly-full"
+  ],
+  "excludes": []
+}

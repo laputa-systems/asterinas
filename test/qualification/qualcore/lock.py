@@ -460,7 +460,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "xfsprogs_nix_sha256": _sha256_file(repo / "test/qualification/adapter/xfsprogs.nix"),
             "xfs_images": {
                 f"xfs-{entry['name']}.xfs": {"path": str(xfs.FIXTURE_DIR / f"{entry['name']}.xfs"), "sha256": entry["sha256"]}
-                for entry in generated_xfs["fixtures"] if entry["name"] in ("clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat")
+                for entry in generated_xfs["fixtures"] if entry["name"] in (*xfs.NAMES, *xfs.CORRUPTIONS)
             },
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
@@ -534,6 +534,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "ext4-durability": _selection_lock(ext4_durability_selection),
             "ext4-errors": _selection_lock(ext4_errors_selection),
             "xfs-policy": _selection_lock(_load_selection(repo, "xfs-policy")),
+            "xfs-read": _selection_lock(_load_selection(repo, "xfs-read")),
         },
     }
 
@@ -743,6 +744,8 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
 
 
 def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool = True) -> tuple[str, ...]:
+    from fixtures import xfs
+
     _require_lock_shape(lock)
     failures: list[str] = []
     checked: list[str] = []
@@ -854,7 +857,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
         ("wrong_filesystem_path", "wrong_filesystem_sha256", "adapter wrong-filesystem fixture"),
     ):
         _check_file_hash(repo, adapter[path_key], adapter[hash_key], label, failures, checked)
-    for name in ("clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"):
+    for name in (*xfs.NAMES, *xfs.CORRUPTIONS):
         image = adapter["xfs_images"].get(f"xfs-{name}.xfs")
         if not isinstance(image, dict) or set(image) != {"path", "sha256"}:
             failures.append(f"missing XFS image lock: {name}")
@@ -880,7 +883,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:

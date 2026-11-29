@@ -253,7 +253,9 @@ def copy_run_inputs(
             }
         )
         if any(case_id.startswith("xfs.") for case_id in snapshot.case_ids):
-            for name in ("clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"):
+            names = {"clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"}
+            names.update(case_id.removeprefix("xfs.read-") for case_id in snapshot.case_ids if case_id.startswith("xfs.read-"))
+            for name in names:
                 sources[f"xfs-{name}.xfs"] = repo / "target/qualification/inputs/xfs" / f"{name}.xfs"
     copied: dict[str, Path] = {}
     for name, source in sources.items():
