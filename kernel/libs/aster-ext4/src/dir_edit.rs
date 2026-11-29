@@ -63,28 +63,49 @@ pub fn parse(data: &[u8]) -> Result<Vec<RawDirEntry>, DirError> {
     Ok(entries)
 }
 
-fn build(entries: &[RawDirEntry], block_size: usize) -> Result<Vec<u8>, DirError> {
+fn build(entries: &[RawDirEntry], block_size: usize, minimum_len: usize) -> Result<Vec<u8>, DirError> {
+    if block_size < 8 || block_size > u16::MAX as usize || minimum_len % block_size != 0 {
+        return Err(DirError::Truncated);
+    }
     let mut data = Vec::new();
-    for (index, entry) in entries.iter().enumerate() {
+    let mut last = None;
+    for entry in entries {
         if entry.name.len() > 255 {
             return Err(DirError::NameTooLong);
         }
         let used = align4(8 + entry.name.len());
-        let rec_len = if index + 1 == entries.len() {
-            block_size.saturating_sub(data.len()).max(used)
-        } else {
-            used
-        };
-        if rec_len < used {
+        if used > block_size {
             return Err(DirError::Truncated);
+        }
+        let remaining = block_size - data.len() % block_size;
+        if remaining < used {
+            let previous = last.ok_or(DirError::Truncated)?;
+            let length = u16::try_from(data.len() + remaining - previous).map_err(|_| DirError::Truncated)?;
+            data[previous + 4..previous + 6].copy_from_slice(&length.to_le_bytes());
+            data.resize(data.len() + remaining, 0);
         }
         let start = data.len();
         data.extend_from_slice(&entry.ino.to_le_bytes());
-        data.extend_from_slice(&(rec_len as u16).to_le_bytes());
+        data.extend_from_slice(&(used as u16).to_le_bytes());
         data.push(entry.name.len() as u8);
         data.push(entry.file_type);
         data.extend_from_slice(&entry.name);
-        data.resize(start + rec_len, 0);
+        data.resize(start + used, 0);
+        last = Some(start);
+    }
+    if let Some(previous) = last {
+        let remainder = data.len() % block_size;
+        if remainder != 0 {
+            let padding = block_size - remainder;
+            let length = u16::try_from(data.len() + padding - previous).map_err(|_| DirError::Truncated)?;
+            data[previous + 4..previous + 6].copy_from_slice(&length.to_le_bytes());
+            data.resize(data.len() + padding, 0);
+        }
+    }
+    while data.len() < minimum_len.max(block_size) {
+        let start = data.len();
+        data.resize(start + block_size, 0);
+        data[start + 4..start + 6].copy_from_slice(&(block_size as u16).to_le_bytes());
     }
     Ok(data)
 }
@@ -108,7 +129,7 @@ pub fn add(
         name: name.to_vec(),
         file_type,
     });
-    build(&entries, block_size)
+    build(&entries, block_size, data.len())
 }
 
 pub fn remove(data: &[u8], name: &[u8], block_size: usize) -> Result<Vec<u8>, DirError> {
@@ -118,7 +139,7 @@ pub fn remove(data: &[u8], name: &[u8], block_size: usize) -> Result<Vec<u8>, Di
     if entries.len() == before {
         return Err(DirError::NotFound);
     }
-    build(&entries, block_size)
+    build(&entries, block_size, data.len())
 }
 
 /// Changes one entry by name, preserving its inode and file type.
@@ -137,7 +158,7 @@ pub fn rename_entry(
         .find(|entry| entry.name == old_name)
         .ok_or(DirError::NotFound)?;
     entry.name = new_name.to_vec();
-    build(&entries, block_size)
+    build(&entries, block_size, data.len())
 }
 
 /// True when only the dot entries remain (an empty directory).
@@ -150,6 +171,29 @@ pub fn is_empty(data: &[u8]) -> Result<bool, DirError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn directory_growth_preserves_block_boundaries_and_entries() {
+        let block = 1024;
+        let mut data = vec![0; block];
+        for index in 0..100 {
+            let name = alloc::format!("entry-{index:03}");
+            data = add(&data, index + 11, name.as_bytes(), 1, block).unwrap();
+        }
+        assert!(data.len() > block);
+        assert_eq!(data.len() % block, 0);
+        for chunk in data.chunks_exact(block) {
+            assert!(!parse(chunk).unwrap().is_empty());
+        }
+        assert_eq!(parse(&data).unwrap().len(), 100);
+        for index in 0..75 {
+            let name = alloc::format!("entry-{index:03}");
+            data = remove(&data, name.as_bytes(), block).unwrap();
+        }
+        assert_eq!(data.len(), 2 * block);
+        assert_eq!(parse(&data).unwrap().len(), 25);
+        assert_eq!(parse(&data[block..]).unwrap().len(), 0);
+    }
 
     #[test]
     fn add_and_remove_round_trip() {
