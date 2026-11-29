@@ -315,14 +315,6 @@
   {
    "directive": "ifdef",
    "kind": "branch",
-   "line": 151,
-   "path": "test/initramfs/src/regression/network/udp_broadcast.c",
-   "polarity": "positive",
-   "source": "test/initramfs/src/regression/network/udp_broadcast.c:151"
-  },
-  {
-   "directive": "ifdef",
-   "kind": "branch",
    "line": 261,
    "path": "test/initramfs/src/regression/network/udp_device.c",
    "polarity": "positive",
@@ -39257,24 +39249,24 @@
   },
   {
    "kind": "warn",
-   "line": 550,
+   "line": 554,
    "path": "kernel/core/src/net/socket/ip/datagram/mod.rs",
    "snippet": "warn!(\"unsupported flags: {:?}\", flags);",
-   "source": "kernel/core/src/net/socket/ip/datagram/mod.rs:550"
+   "source": "kernel/core/src/net/socket/ip/datagram/mod.rs:554"
   },
   {
    "kind": "warn",
-   "line": 575,
+   "line": 579,
    "path": "kernel/core/src/net/socket/ip/datagram/mod.rs",
    "snippet": "warn!(\"sending control message is not supported\");",
-   "source": "kernel/core/src/net/socket/ip/datagram/mod.rs:575"
+   "source": "kernel/core/src/net/socket/ip/datagram/mod.rs:579"
   },
   {
    "kind": "warn",
-   "line": 588,
+   "line": 592,
    "path": "kernel/core/src/net/socket/ip/datagram/mod.rs",
    "snippet": "warn!(\"unsupported flags: {:?}\", flags);",
-   "source": "kernel/core/src/net/socket/ip/datagram/mod.rs:588"
+   "source": "kernel/core/src/net/socket/ip/datagram/mod.rs:592"
   },
   {
    "kind": "warn",

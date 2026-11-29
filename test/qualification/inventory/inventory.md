@@ -91,9 +91,9 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `kernel/core/src/ipc/ipc_ns.rs:202` (warn): warn!("Semaphore doesn't support permission check now");
 - `kernel/core/src/ipc/semaphore/system_v/sem.rs:200` (warn): warn!("Semaphore operation doesn't support permission check now");
 - `kernel/core/src/net/iface/config.rs:233` (comment): instead of being ignored, and flags that user space cannot change are ignored as in Linux.
-- `kernel/core/src/net/socket/ip/datagram/mod.rs:550` (warn): warn!("unsupported flags: {:?}", flags);
-- `kernel/core/src/net/socket/ip/datagram/mod.rs:575` (warn): warn!("sending control message is not supported");
-- `kernel/core/src/net/socket/ip/datagram/mod.rs:588` (warn): warn!("unsupported flags: {:?}", flags);
+- `kernel/core/src/net/socket/ip/datagram/mod.rs:554` (warn): warn!("unsupported flags: {:?}", flags);
+- `kernel/core/src/net/socket/ip/datagram/mod.rs:579` (warn): warn!("sending control message is not supported");
+- `kernel/core/src/net/socket/ip/datagram/mod.rs:592` (warn): warn!("unsupported flags: {:?}", flags);
 - `kernel/core/src/net/socket/ip/stream/mod.rs:617` (warn): warn!("unsupported flags: {:?}", flags);
 - `kernel/core/src/net/socket/ip/stream/mod.rs:630` (warn): warn!("sending control message is not supported");
 - `kernel/core/src/net/socket/ip/stream/mod.rs:647` (warn): warn!("unsupported flags: {:?}", flags);
@@ -163,7 +163,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 
 ## `__asterinas__` branches
 
-- conditional branches: 51
+- conditional branches: 50
 - compile-flag definitions: 1
 
 - `test/initramfs/src/regression/common/block_device.h:31` #ifdef (positive)
@@ -204,7 +204,6 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `test/initramfs/src/regression/network/tcp_reuseaddr.c:110` #ifndef (negative)
 - `test/initramfs/src/regression/network/tcp_reuseaddr.c:203` #ifndef (negative)
 - `test/initramfs/src/regression/network/udp_ancillary.c:285` #ifdef (positive)
-- `test/initramfs/src/regression/network/udp_broadcast.c:151` #ifdef (positive)
 - `test/initramfs/src/regression/network/udp_device.c:261` #ifdef (positive)
 - `test/initramfs/src/regression/network/udp_err.c:485` #ifndef (negative)
 - `test/initramfs/src/regression/process/execve/execve_comm.c:126` #ifdef (positive)
