@@ -98,6 +98,13 @@ impl PreparedInternalReplay {
 pub fn prepare_internal_replay(
     reader: &dyn BlockReader,
 ) -> Result<PreparedInternalReplay, ReplayError> {
+    prepare_internal_replay_with_buffer(reader, Vec::new())
+}
+
+fn prepare_internal_replay_with_buffer(
+    reader: &dyn BlockReader,
+    mut journal: Vec<u8>,
+) -> Result<PreparedInternalReplay, ReplayError> {
     let (info, uuid) = validate_superblock(reader, Admission::InspectJournal)
         .map_err(ReplayError::Filesystem)?;
     if info.features_incompat & INCOMPAT_RECOVERY == 0
@@ -135,13 +142,13 @@ pub fn prepare_internal_replay(
     }
 
     let first_journal_offset = extents[0].physical_block * size as u64;
-    let mut journal = Vec::with_capacity(inode.size as usize);
+    journal.resize(inode.size as usize, 0);
+    let mut start = 0;
     for extent in extents {
         let len = extent.len as usize * size;
-        let start = journal.len();
-        journal.resize(start + len, 0);
-        reader.read_into(extent.physical_block * size as u64, &mut journal[start..])
+        reader.read_into(extent.physical_block * size as u64, &mut journal[start..start + len])
             .ok_or(ReplayError::Read(ReaderError::Truncated))?;
+        start += len;
     }
     let sb = jbd2::parse_internal_superblock(&journal, inode.size, &uuid)
         .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
@@ -296,7 +303,11 @@ fn valid_descriptors(
 /// checkpointing on a failed home write or flush. A dirty image remains eligible
 /// for another attempt when its journal is structurally intact.
 pub fn replay_internal_journal(device: &dyn RecoveryDevice) -> Result<usize, ReplayError> {
-    let plan = prepare_internal_replay(device)?;
+    replay_internal_journal_with_buffer(device, Vec::new())
+}
+
+fn replay_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec<u8>) -> Result<usize, ReplayError> {
+    let plan = prepare_internal_replay_with_buffer(device, journal)?;
     for (offset, block) in plan.writes() {
         for protected in [&plan.recovery_metadata[2]] {
             let start = offset.max(protected.start);
@@ -557,7 +568,7 @@ pub fn publish_internal_transaction(
     device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
     device.write_checkpoint_sector(journal_start, sector).ok_or(ReplayError::CheckpointWriteFailed)?;
     device.flush().ok_or(ReplayError::PublicationFlushFailed)?;
-    recover_internal_journal(device)
+    recover_internal_journal_with_buffer(device, journal)
 }
 
 /// Finishes internal journal recovery once home blocks and an empty journal are durable.
@@ -567,6 +578,10 @@ pub fn publish_internal_transaction(
 /// Refuses corrupt recovery metadata and propagates errors from home writes,
 /// checkpoints, superblock replacement and flushes. Orphan cleanup is separate.
 pub fn recover_internal_journal(device: &dyn RecoveryDevice) -> Result<MountOutcome, ReplayError> {
+    recover_internal_journal_with_buffer(device, Vec::new())
+}
+
+fn recover_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec<u8>) -> Result<MountOutcome, ReplayError> {
     match validate_superblock(device, Admission::InspectJournal) {
         Ok((info, _)) if info.features_incompat & INCOMPAT_RECOVERY == 0 => {
             device.flush().ok_or(ReplayError::CleanSuperblockFlushFailed)?;
@@ -576,7 +591,7 @@ pub fn recover_internal_journal(device: &dyn RecoveryDevice) -> Result<MountOutc
         _ => {}
     }
 
-    let blocks_replayed = replay_internal_journal(device)?;
+    let blocks_replayed = replay_internal_journal_with_buffer(device, journal)?;
     let (info, _) = validate_superblock(device, Admission::InspectJournal)
         .map_err(ReplayError::Filesystem)?;
     let geom = geometry_from(device).map_err(ReplayError::Read)?;
