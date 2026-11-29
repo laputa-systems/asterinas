@@ -21,6 +21,12 @@ pub(super) fn sys_renameat2(
     flags: u32,
     ctx: &Context,
 ) -> Result<SyscallReturn> {
+    let Some(flags) = Flags::from_bits(flags) else {
+        return Err(errno!(EINVAL, "invalid renameat2 flags"));
+    };
+    if flags.contains(Flags::EXCHANGE) && flags.intersects(Flags::NOREPLACE | Flags::WHITEOUT) {
+        return Err(errno!(EINVAL, "EXCHANGE cannot be combined with NOREPLACE or WHITEOUT"));
+    }
     let user_space = ctx.user_space();
     let old_path_name = user_space.read_cstring(old_path_addr, MAX_FILENAME_LEN)?;
     let new_path_name = user_space.read_cstring(new_path_addr, MAX_FILENAME_LEN)?;
@@ -28,17 +34,11 @@ pub(super) fn sys_renameat2(
         "old_dirfd = {}, old_path = {:?}, new_dirfd = {}, new_path = {:?}",
         old_dirfd, old_path_name, new_dirfd, new_path_name
     );
-    let Some(flags) = Flags::from_bits(flags) else {
-        return Err(errno!(EINVAL, "invalid renameat2 flags"));
-    };
-    if flags.contains(Flags::NOREPLACE | Flags::EXCHANGE) {
-        return Err(errno!(
-            EINVAL,
-            "NOREPLACE and EXCHANGE cannot be used together"
-        ));
-    }
-
-    let mode = if flags.contains(Flags::NOREPLACE) {
+    let mode = if flags.contains(Flags::WHITEOUT | Flags::NOREPLACE) {
+        RenameMode::WhiteoutNoReplace
+    } else if flags.contains(Flags::WHITEOUT) {
+        RenameMode::Whiteout
+    } else if flags.contains(Flags::NOREPLACE) {
         RenameMode::NoReplace
     } else if flags.contains(Flags::EXCHANGE) {
         RenameMode::Exchange
@@ -116,7 +116,6 @@ bitflags! {
     struct Flags: u32 {
         const NOREPLACE = 1 << 0;
         const EXCHANGE  = 1 << 1;
-        // TODO: Add support for handling the `WHITEOUT` flag.
-        // const WHITEOUT  = 1 << 2;
+        const WHITEOUT  = 1 << 2;
     }
 }

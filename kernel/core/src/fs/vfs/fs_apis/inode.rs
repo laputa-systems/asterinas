@@ -565,6 +565,11 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         self.lookup(name)
     }
 
+    /// Reports whether rename can atomically leave a whiteout at the source.
+    fn supports_whiteout_rename(&self) -> bool {
+        false
+    }
+
     /// Renames or moves a child entry, optionally replacing an existing inode.
     fn rename(
         &self,
@@ -983,4 +988,18 @@ pub(crate) enum RenameMode {
     NoReplace,
     /// Exchanges the source and destination paths.
     Exchange,
+    /// Moves the source and leaves a whiteout at its former name.
+    Whiteout,
+    /// Leaves a whiteout and fails if the destination exists.
+    WhiteoutNoReplace,
+}
+
+impl RenameMode {
+    pub(crate) fn is_whiteout(self) -> bool {
+        matches!(self, Self::Whiteout | Self::WhiteoutNoReplace)
+    }
+
+    pub(crate) fn is_no_replace(self) -> bool {
+        matches!(self, Self::NoReplace | Self::WhiteoutNoReplace)
+    }
 }

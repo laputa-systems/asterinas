@@ -911,7 +911,7 @@ impl DirDentry<'_> {
             return Err(errno!(EBUSY, "old_name is . or .."));
         }
         if is_dot_or_dotdot_bytes(new_name) {
-            if mode == RenameMode::NoReplace {
+            if mode.is_no_replace() {
                 return Err(errno!(EEXIST, "new_name is . or .."));
             } else {
                 return Err(errno!(EBUSY, "new_name is . or .."));
@@ -927,8 +927,8 @@ impl DirDentry<'_> {
             // The two are the same dentry, we just modify the name
             if old_name == new_name {
                 match mode {
-                    RenameMode::Replace | RenameMode::Exchange => return Ok(()),
-                    RenameMode::NoReplace => {
+                    RenameMode::Replace | RenameMode::Exchange | RenameMode::Whiteout => return Ok(()),
+                    RenameMode::NoReplace | RenameMode::WhiteoutNoReplace => {
                         return Err(errno!(EEXIST, "the new path already exists"));
                     }
                 }
@@ -941,6 +941,9 @@ impl DirDentry<'_> {
             let new_dentry = match self.resolve_child_for_rename(&mut children, new_name) {
                 Ok(new_dentry) => {
                     if Arc::ptr_eq(old_inode, new_dentry.inode()) {
+                        if mode.is_no_replace() {
+                            return Err(errno!(EEXIST, "the new path already exists"));
+                        }
                         return Ok(());
                     }
                     Some(new_dentry)
@@ -950,6 +953,7 @@ impl DirDentry<'_> {
             };
 
             Self::check_rename_mode(mode, new_dentry.as_ref())?;
+            Self::check_whiteout(mode, old_dir_inode.as_ref())?;
 
             let replaced_inode = new_dentry.as_ref().map(|dentry| dentry.inode());
 
@@ -963,7 +967,7 @@ impl DirDentry<'_> {
             old_dir_inode.rename_bytes(&old_dentry, self, new_name, replaced_inode, mode)?;
 
             match mode {
-                RenameMode::Replace | RenameMode::NoReplace => {
+                RenameMode::Replace | RenameMode::NoReplace | RenameMode::Whiteout | RenameMode::WhiteoutNoReplace => {
                     if let Some(new_dentry) = &new_dentry {
                         new_dentry.mark_unlinked();
                     }
@@ -998,6 +1002,9 @@ impl DirDentry<'_> {
             let new_dentry = match new_dir.resolve_child_for_rename(&mut new_children, new_name) {
                 Ok(new_dentry) => {
                     if Arc::ptr_eq(old_inode, new_dentry.inode()) {
+                        if mode.is_no_replace() {
+                            return Err(errno!(EEXIST, "the new path already exists"));
+                        }
                         return Ok(());
                     }
                     Some(new_dentry)
@@ -1008,6 +1015,7 @@ impl DirDentry<'_> {
 
             Self::check_rename_mode(mode, new_dentry.as_ref())?;
             Self::check_rename_cycle(mode, self, &old_dentry, new_dir, new_dentry.as_ref())?;
+            Self::check_whiteout(mode, old_dir_inode.as_ref())?;
 
             let replaced_inode = new_dentry.as_ref().map(|dentry| dentry.inode());
 
@@ -1034,7 +1042,7 @@ impl DirDentry<'_> {
             old_dir_inode.rename_bytes(&old_dentry, new_dir, new_name, replaced_inode, mode)?;
 
             match mode {
-                RenameMode::Replace | RenameMode::NoReplace => {
+                RenameMode::Replace | RenameMode::NoReplace | RenameMode::Whiteout | RenameMode::WhiteoutNoReplace => {
                     if let Some(new_dentry) = &new_dentry {
                         new_dentry.mark_unlinked();
                     }
@@ -1087,7 +1095,7 @@ impl DirDentry<'_> {
 
     fn check_rename_mode(mode: RenameMode, new_dentry: Option<&Arc<Dentry>>) -> Result<()> {
         match mode {
-            RenameMode::NoReplace if new_dentry.is_some() => {
+            mode if mode.is_no_replace() && new_dentry.is_some() => {
                 Err(errno!(EEXIST, "the new path already exists"))
             }
             RenameMode::Exchange if new_dentry.is_none() => {
@@ -1095,6 +1103,16 @@ impl DirDentry<'_> {
             }
             _ => Ok(()),
         }
+    }
+
+    fn check_whiteout(mode: RenameMode, inode: &dyn Inode) -> Result<()> {
+        if mode.is_whiteout() {
+            Self::check_mknod_capability(&MknodType::CharDevice(0))?;
+            if !inode.supports_whiteout_rename() {
+                return Err(errno!(EINVAL, "filesystem does not support whiteout rename"));
+            }
+        }
+        Ok(())
     }
 
     /// Revalidates a cached entry.
