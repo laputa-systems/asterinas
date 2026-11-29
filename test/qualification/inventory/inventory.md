@@ -49,7 +49,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `kernel/core/comps/cmdline/src/unimplemented.rs:39` (warn): ostd::warn!("kernel parameter '{}' is not yet implemented", name);
 - `kernel/core/comps/device/src/common/attr.rs:307` (comment): Names that are absent are ignored.
 - `kernel/core/comps/framebuffer/src/font.rs:75` (comment): rows in the bitmap will be ignored.
-- `kernel/core/comps/nvme/src/device/block_device.rs:485` (warn): warn!( "Ignore unexpected completion: CID {} on QID {} has no submitted request", cid, IO_QID );
+- `kernel/core/comps/nvme/src/device/block_device.rs:496` (warn): warn!( "Ignore unexpected completion: CID {} on QID {} has no submitted request", cid, IO_QID );
 - `kernel/core/comps/pci/src/arch/loongarch/mod.rs:85` (warn): warn!( "node with a non-zero bus start `{}` is not supported yet", prop.value[3] );
 - `kernel/core/comps/pci/src/arch/riscv/mod.rs:81` (warn): warn!( "node with a non-zero bus start `{}` is not supported yet", prop.value[3] );
 - `kernel/core/comps/pci/src/capability/mod.rs:118` (warn): ostd::warn!( "superfluous MSI-X Capability structures at {:?} are ignored", dev.location() );

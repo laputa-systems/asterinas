@@ -139,7 +139,7 @@
       "membership": "required",
       "payload": {
         "adapter": true,
-        "adapter_nvme_recovery": true,
+        "adapter_nvme_atomic": true,
         "disk_image": "adapter-disk.ext4",
         "e2fsprogs_marker_base64": "bGMxOS1qb3VybmFsCg==",
         "features": "ext4_rw_experimental",
