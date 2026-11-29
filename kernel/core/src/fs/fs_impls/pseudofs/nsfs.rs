@@ -200,8 +200,8 @@ impl<T: NsCommonOps> PerOpenFileOps for NsFile<T> {
                 })?;
 
                 let current = current!();
-                let current_user_ns = current.user_ns().lock();
-                if !current_user_ns.is_same_or_ancestor_of(user_ns) {
+                let is_ancestor = current.user_ns().lock().is_same_or_ancestor_of(user_ns);
+                if !is_ancestor {
                     return Err(errno!(
                         EPERM,
                         "the current namespace is not an ancestor of the owner user namespace"
