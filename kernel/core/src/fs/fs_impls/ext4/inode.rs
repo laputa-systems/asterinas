@@ -466,7 +466,10 @@ impl FileOps for Ext4Inode {
                 DiskEntryType::Symlink => InodeType::SymLink,
                 _ => InodeType::Unknown,
             };
-            visitor.visit_bytes(&entry.name, ino, type_, next)?;
+            if let Err(error) = visitor.visit_bytes(&entry.name, ino, type_, next) {
+                if advanced > offset { return Ok(advanced - offset); }
+                return Err(error);
+            }
             current = next;
             advanced = next;
         }
@@ -693,6 +696,10 @@ impl Inode for Ext4Inode {
         Ok(())
     }
 
+    fn supports_whiteout_rename(&self) -> bool {
+        true
+    }
+
     fn rename_bytes(
         &self,
         old_child_dentry: &Dentry,
@@ -701,9 +708,6 @@ impl Inode for Ext4Inode {
         replaced_inode: Option<&Arc<dyn Inode>>,
         mode: RenameMode,
     ) -> Result<()> {
-        if mode == RenameMode::Exchange {
-            return Err(errno!(EINVAL, "ext4 exchange rename is not supported"));
-        }
         let fs = self.fs()?;
         if !fs.writable() {
             return Err(errno!(EROFS, "ext4 mounts are read-only"));
@@ -727,6 +731,47 @@ impl Inode for Ext4Inode {
         }
 
         let old_name = old_child_dentry.name_bytes();
+        if mode.is_whiteout() {
+            let replaced = replaced_inode.map(|inode| inode.downcast_ref::<Ext4Inode>().ok_or_else(|| errno!(EINVAL))).transpose()?;
+            let (uid, mut gid) = crate::fs::utils::current_fs_ids();
+            if self.mode.load(Ordering::Acquire) & 0o2000 != 0 { gid = self.group()?; }
+            let owner = aster_ext4::orphan_tx::WhiteoutOwner { uid: uid.into(), gid: gid.into() };
+            let mut failed = fs.write_failed.lock();
+            if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+            aster_ext4::orphan_tx::rename_whiteout(
+                fs.reader().as_ref(), self.number, &old_name, new_dir.number, new_name,
+                child.number, replaced.map(|inode| inode.number), owner,
+            ).map_err(|error| match error {
+                aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
+                aster_ext4::orphan_tx::Error::NoSpace => errno!(ENOSPC, "ext4 filesystem is full"),
+                aster_ext4::orphan_tx::Error::NameExists => errno!(EEXIST, "ext4 directory entry already exists"),
+                aster_ext4::orphan_tx::Error::IsDirectory => errno!(EISDIR, "target is a directory"),
+                aster_ext4::orphan_tx::Error::NotDirectory => errno!(ENOTDIR, "target is not a directory"),
+                aster_ext4::orphan_tx::Error::NotEmpty => errno!(ENOTEMPTY, "target directory is not empty"),
+                _ => errno!(EIO, "failed to rename ext4 whiteout"),
+            })?;
+            if let Some(replaced) = replaced { replaced.refresh(&Self::read_raw(&fs, replaced.number)?); }
+            self.refresh(&Self::read_raw(&fs, self.number)?);
+            if self.number != new_dir.number { new_dir.refresh(&Self::read_raw(&fs, new_dir.number)?); }
+            return Ok(());
+        }
+        if mode == RenameMode::Exchange {
+            let target = replaced_inode.and_then(|inode| inode.downcast_ref::<Ext4Inode>())
+                .ok_or_else(|| errno!(ENOENT, "exchange target is missing"))?;
+            let mut failed = fs.write_failed.lock();
+            if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+            aster_ext4::orphan_tx::exchange(
+                fs.reader().as_ref(), self.number, &old_name, child.number,
+                new_dir.number, new_name, target.number,
+            ).map_err(|error| match error {
+                aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
+                aster_ext4::orphan_tx::Error::NoSpace => errno!(ENOSPC, "ext4 filesystem is full"),
+                _ => errno!(EIO, "failed to exchange ext4 directory entries"),
+            })?;
+            self.refresh(&Self::read_raw(&fs, self.number)?);
+            if self.number != new_dir.number { new_dir.refresh(&Self::read_raw(&fs, new_dir.number)?); }
+            return Ok(());
+        }
         if let Some(replaced_inode) = replaced_inode {
             let replaced = replaced_inode.downcast_ref::<Ext4Inode>().ok_or_else(|| errno!(EINVAL))?;
             let mut failed = fs.write_failed.lock();
@@ -734,9 +779,13 @@ impl Inode for Ext4Inode {
             aster_ext4::orphan_tx::rename_replace(
                 fs.reader().as_ref(), self.number, &old_name, new_dir.number, new_name,
                 child.number, replaced.number,
-            ).map_err(|error| {
-                if error == aster_ext4::orphan_tx::Error::Publication { *failed = true; }
-                errno!(EIO, "failed to replace ext4 directory entry")
+            ).map_err(|error| match error {
+                aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
+                aster_ext4::orphan_tx::Error::NoSpace => errno!(ENOSPC, "ext4 filesystem is full"),
+                aster_ext4::orphan_tx::Error::IsDirectory => errno!(EISDIR, "target is a directory"),
+                aster_ext4::orphan_tx::Error::NotDirectory => errno!(ENOTDIR, "target is not a directory"),
+                aster_ext4::orphan_tx::Error::NotEmpty => errno!(ENOTEMPTY, "target directory is not empty"),
+                _ => errno!(EIO, "failed to replace ext4 directory entry"),
             })?;
             replaced.refresh(&Self::read_raw(&fs, replaced.number)?);
             self.refresh(&Self::read_raw(&fs, self.number)?);
