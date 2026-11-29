@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+#include <cpuid.h>
+#include <string.h>
 #include <unistd.h>
 #include <sys/wait.h>
 
@@ -31,6 +33,22 @@ FN_TEST(of_exception_to_sigsegv)
 }
 END_TEST()
 
+// QEMU's TCG raises #GP instead of #SS for non-canonical stack accesses.
+static int running_on_tcg(void)
+{
+	unsigned int eax, ebx, ecx, edx;
+	char vendor[13] = { 0 };
+
+	__cpuid(1, eax, ebx, ecx, edx);
+	if (!(ecx & (1u << 31)))
+		return 0;
+	__cpuid(0x40000000, eax, ebx, ecx, edx);
+	memcpy(vendor, &ebx, 4);
+	memcpy(vendor + 4, &ecx, 4);
+	memcpy(vendor + 8, &edx, 4);
+	return strcmp(vendor, "TCGTCGTCGTCG") == 0;
+}
+
 // This generates #SS. The kernel should respond with a SIGBUS.
 static void generate_ss(void)
 {
@@ -47,7 +65,8 @@ FN_TEST(ss_exception_to_sigsegv)
 	pid_t pid;
 	int status;
 
-	TEST_CHILD_RECEIVE_FAULT_SIGNAL(generate_ss, SIGBUS);
+	TEST_CHILD_RECEIVE_FAULT_SIGNAL(generate_ss,
+					running_on_tcg() ? SIGSEGV : SIGBUS);
 }
 END_TEST()
 
