@@ -11,7 +11,7 @@
 
 use crate::{
     arch::{
-        device::io_port::WriteOnlyAccess,
+        device::io_port::{ReadWriteAccess, WriteOnlyAccess},
         irq::{IRQ_CHIP, MappedIrqLine},
     },
     io::{IoPort, sensitive_io_port},
@@ -162,11 +162,49 @@ sensitive_io_port! {
         /// 0            BCD/Binary mode: 0 = 16-bit binary, 1 = four-digit BCD
         /// ```
         static MODE_COMMAND_PORT: IoPort<u8, WriteOnlyAccess> = IoPort::new(0x43);
+
+        static SPEAKER_CONTROL_PORT: IoPort<u8, ReadWriteAccess> = IoPort::new(0x61);
     }
 }
 
 const TIMER_RATE: u32 = 1193182;
 const TIMER_INTERRUPT: u8 = 0; // ISA interrupt.
+
+pub(in crate::arch) fn measure_tsc_frequency() -> u64 {
+    const COUNT: u32 = TIMER_RATE / 20;
+    let speaker = SPEAKER_CONTROL_PORT.read();
+    let mut best: Option<u64> = None;
+    for _ in 0..16 {
+        SPEAKER_CONTROL_PORT.write((speaker & !2) | 1);
+        MODE_COMMAND_PORT.write(0xb0);
+        CHANNEL2_PORT.write(COUNT as u8);
+        let start_before = crate::arch::read_tsc();
+        CHANNEL2_PORT.write((COUNT >> 8) as u8);
+        let start_after = crate::arch::read_tsc();
+        let mut last = start_after;
+        for _ in 0..10_000_000 {
+            let output = SPEAKER_CONTROL_PORT.read();
+            let now = crate::arch::read_tsc();
+            if output & 0x20 != 0 {
+                let start = start_before + (start_after - start_before) / 2;
+                let end = last + (now - last) / 2;
+                let elapsed = end.saturating_sub(start);
+                if elapsed > 0
+                    && start_after - start_before <= elapsed / 100
+                    && now - last <= elapsed / 100
+                {
+                    let frequency = (u128::from(elapsed) * u128::from(TIMER_RATE)
+                        / u128::from(COUNT)) as u64;
+                    best = Some(best.map_or(frequency, |old| old.min(frequency)));
+                }
+                break;
+            }
+            last = now;
+        }
+    }
+    SPEAKER_CONTROL_PORT.write(speaker);
+    best.expect("PIT channel 2 could not calibrate the TSC")
+}
 
 pub(in crate::arch) fn init(operating_mode: OperatingMode) {
     // Set PIT mode
