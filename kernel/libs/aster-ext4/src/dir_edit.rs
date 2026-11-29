@@ -99,7 +99,7 @@ pub fn add(
     let mut entries = parse(data)?;
     if entries
         .iter()
-        .any(|entry| entry.name == name || entry.ino == ino)
+        .any(|entry| entry.name == name)
     {
         return Err(DirError::Exists);
     }
@@ -121,10 +121,10 @@ pub fn remove(data: &[u8], name: &[u8], block_size: usize) -> Result<Vec<u8>, Di
     build(&entries, block_size)
 }
 
-/// Changes the name of the entry with `ino`, preserving its file type.
+/// Changes one entry by name, preserving its inode and file type.
 pub fn rename_entry(
     data: &[u8],
-    ino: u32,
+    old_name: &[u8],
     new_name: &[u8],
     block_size: usize,
 ) -> Result<Vec<u8>, DirError> {
@@ -134,7 +134,7 @@ pub fn rename_entry(
     }
     let entry = entries
         .iter_mut()
-        .find(|entry| entry.ino == ino)
+        .find(|entry| entry.name == old_name)
         .ok_or(DirError::NotFound)?;
     entry.name = new_name.to_vec();
     build(&entries, block_size)
@@ -173,11 +173,21 @@ mod tests {
         assert!(is_empty(&data).unwrap());
         data = add(&data, 11, b"a", 1, block).unwrap();
         assert!(!is_empty(&data).unwrap());
-        data = rename_entry(&data, 11, b"b", block).unwrap();
+        data = rename_entry(&data, b"a", b"b", block).unwrap();
         let entries = parse(&data).unwrap();
         assert_eq!(entries[2].name, b"b");
         data = remove(&data, b"b", block).unwrap();
         assert!(is_empty(&data).unwrap());
+    }
+
+    #[test]
+    fn renaming_an_alias_keeps_the_other_name() {
+        let block = 4096;
+        let data = add(&vec![0; block], 11, b"first", 1, block).unwrap();
+        let data = add(&data, 11, b"second", 1, block).unwrap();
+        let data = rename_entry(&data, b"second", b"third", block).unwrap();
+        let entries = parse(&data).unwrap();
+        assert_eq!(entries.iter().map(|entry| entry.name.as_slice()).collect::<Vec<_>>(), [b"first".as_slice(), b"third".as_slice()]);
     }
 
     #[test]

@@ -238,10 +238,20 @@ impl<'a, R: BlockReader, W: BlockWriter> WriteEngine<'a, R, W> {
             let free = u32::from(free).checked_sub(allocated).ok_or(WriteError::BadGeometry)?;
             desc[12..14].copy_from_slice(&(free as u16).to_le_bytes());
         }
+        let mut superblock = Vec::new();
+        let superblock_block = crate::SUPER_BLOCK_OFFSET / size;
+        if allocated != 0 {
+            superblock = self.reader.read_at((superblock_block * size) as u64, size).ok_or(WriteError::Io)?;
+            let start = crate::SUPER_BLOCK_OFFSET % size + 12;
+            let free = u32::from_le_bytes(superblock[start..start + 4].try_into().map_err(|_| WriteError::BadGeometry)?);
+            let free = free.checked_sub(allocated).ok_or(WriteError::BadGeometry)?;
+            superblock[start..start + 4].copy_from_slice(&free.to_le_bytes());
+        }
         let ordered: Vec<_> = blocks.iter().map(|(fs_block, data)|
             crate::recovery::OrderedBlock { fs_block: *fs_block, data }).collect();
         let mut metadata = vec![crate::jbd2::internal::MetadataBlock { fs_block: inode_block_offset / size as u64, data: &inode_block }];
         if allocated != 0 {
+            metadata.push(crate::jbd2::internal::MetadataBlock { fs_block: superblock_block as u64, data: &superblock });
             metadata.push(crate::jbd2::internal::MetadataBlock { fs_block: bitmap_offset / size as u64, data: &bitmap });
             metadata.push(crate::jbd2::internal::MetadataBlock { fs_block: descriptor_offset / size as u64, data: &descriptor });
         }

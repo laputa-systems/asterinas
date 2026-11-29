@@ -14,7 +14,7 @@ use core::ops::Range;
 
 use crate::{
     Admission, COMPAT_HAS_JOURNAL, Error, INCOMPAT_RECOVERY, RO_COMPAT_METADATA_CSUM, SB_CHECKSUM,
-    SB_FEATURE_RO_COMPAT, STATE_CLEAN, SUPER_BLOCK_OFFSET, analyze, analyze_from, ext4_crc32c,
+    SB_FEATURE_RO_COMPAT, STATE_CLEAN, SUPER_BLOCK_OFFSET, analyze, ext4_crc32c,
     jbd2::{self, JournalError, JournalSuperBlock, internal},
     reader::{
         BlockReader, BlockWriter, ROOT_INO, ReaderError, extent_tree_from, geometry_from,
@@ -92,8 +92,8 @@ impl PreparedInternalReplay {
 /// This does not prepare journal checkpoint or orphan cleanup writes.
 ///
 /// # Errors
-/// Rejects invalid metadata, pending orphan cleanup, unsupported journal mappings,
-/// and writes overlapping the journal. The journal must use inline extents and fit
+/// Rejects invalid metadata, unsupported journal mappings, and writes overlapping
+/// the journal. The journal must use inline extents and fit
 /// within 16 MiB.
 pub fn prepare_internal_replay(
     reader: &dyn BlockReader,
@@ -221,6 +221,34 @@ impl BlockReader for Overlay<'_> {
     }
 }
 
+fn valid_superblock_change(reader: &dyn BlockReader, blocks: &[(u64, &[u8])]) -> bool {
+    let overlay = Overlay { reader, blocks };
+    let sb_start = SUPER_BLOCK_OFFSET as u64;
+    let sb_end = sb_start + FILESYSTEM_SUPERBLOCK_SIZE as u64;
+    for &(offset, block) in blocks {
+        let end = offset + block.len() as u64;
+        if offset < sb_end && sb_start < end {
+            let Some(original) = reader.read_at(offset, block.len()) else { return false };
+            let before = (sb_start.saturating_sub(offset) as usize).min(block.len());
+            let after = (sb_end.saturating_sub(offset) as usize).min(block.len());
+            if original.len() != block.len() || original[..before] != block[..before]
+                || original[after..] != block[after..] { return false; }
+        }
+    }
+    let Some(old) = reader.read_at(SUPER_BLOCK_OFFSET as u64, FILESYSTEM_SUPERBLOCK_SIZE) else { return false };
+    let Some(new) = overlay.read_at(SUPER_BLOCK_OFFSET as u64, FILESYSTEM_SUPERBLOCK_SIZE) else { return false };
+    if old.len() != FILESYSTEM_SUPERBLOCK_SIZE || new.len() != FILESYSTEM_SUPERBLOCK_SIZE { return false; }
+    for index in 0..FILESYSTEM_SUPERBLOCK_SIZE {
+        if (0x0c..0x14).contains(&index) || (0x2c..0x38).contains(&index)
+            || (0xe8..0xec).contains(&index) || (0x3fc..0x400).contains(&index) { continue; }
+        let difference = old[index] ^ new[index];
+        if index == SB_FEATURE_INCOMPAT {
+            if difference & !(INCOMPAT_RECOVERY as u8) != 0 { return false; }
+        } else if difference != 0 { return false; }
+    }
+    true
+}
+
 fn valid_descriptors(
     reader: &dyn BlockReader, blocks: &[(u64, &[u8])],
     geometry: &crate::reader::Geometry, info: &crate::Info,
@@ -264,14 +292,14 @@ fn valid_descriptors(
 /// stays set for the subsequent filesystem recovery phases.
 ///
 /// # Errors
-/// Rejects pending orphan cleanup, invalid journal contents, and changes to the
-/// metadata needed to locate and validate the journal on a retry. Stops before
+/// Rejects invalid journal contents and changes to the metadata needed to locate
+/// and validate the journal on a retry. Stops before
 /// checkpointing on a failed home write or flush. A dirty image remains eligible
 /// for another attempt when its journal is structurally intact.
-pub fn replay_internal_journal(device: &dyn ReplayDevice) -> Result<usize, ReplayError> {
+pub fn replay_internal_journal(device: &dyn RecoveryDevice) -> Result<usize, ReplayError> {
     let plan = prepare_internal_replay(device)?;
     for (offset, block) in plan.writes() {
-        for protected in [&plan.recovery_metadata[0], &plan.recovery_metadata[2]] {
+        for protected in [&plan.recovery_metadata[2]] {
             let start = offset.max(protected.start);
             let end = (offset + block.len() as u64).min(protected.end);
             if start >= end {
@@ -287,12 +315,35 @@ pub fn replay_internal_journal(device: &dyn ReplayDevice) -> Result<usize, Repla
     let (info, _) = validate_superblock(device, Admission::InspectJournal).map_err(ReplayError::Filesystem)?;
     let geometry = geometry_from(device).map_err(ReplayError::Read)?;
     let writes: Vec<_> = plan.writes().collect();
+    for &(offset, block) in &writes {
+        if !valid_superblock_change(device, &[(offset, block)]) {
+            return Err(ReplayError::RecoveryMetadataChanged(plan.recovery_metadata[0].start));
+        }
+    }
+    if !valid_superblock_change(device, &writes) {
+        return Err(ReplayError::RecoveryMetadataChanged(plan.recovery_metadata[0].start));
+    }
     if !valid_descriptors(device, &writes, &geometry, &info) {
         return Err(ReplayError::RecoveryMetadataChanged(plan.recovery_metadata[1].start));
     }
     if let Some((checkpoint_offset, checkpoint)) = &plan.checkpoint {
         for (offset, block) in plan.writes() {
-            device.write_at(offset, block).ok_or(ReplayError::HomeWriteFailed(offset))?;
+            let sb_start = SUPER_BLOCK_OFFSET as u64;
+            if offset <= sb_start && sb_start + FILESYSTEM_SUPERBLOCK_SIZE as u64 <= offset + block.len() as u64 {
+                let mut adjusted = block.to_vec();
+                let start = (sb_start - offset) as usize;
+                let sb = &mut adjusted[start..start + FILESYSTEM_SUPERBLOCK_SIZE];
+                let incompat = u32::from_le_bytes(sb[SB_FEATURE_INCOMPAT..SB_FEATURE_INCOMPAT + 4].try_into().unwrap()) | INCOMPAT_RECOVERY;
+                sb[SB_FEATURE_INCOMPAT..SB_FEATURE_INCOMPAT + 4].copy_from_slice(&incompat.to_le_bytes());
+                if info.features_ro_compat & RO_COMPAT_METADATA_CSUM != 0 {
+                    let checksum = ext4_crc32c(!0, &sb[..SB_CHECKSUM]);
+                    sb[SB_CHECKSUM..].copy_from_slice(&checksum.to_le_bytes());
+                }
+                let superblock: &[u8; FILESYSTEM_SUPERBLOCK_SIZE] = (&*sb).try_into().map_err(|_| ReplayError::Read(ReaderError::Truncated))?;
+                device.write_recovered_superblock(superblock).ok_or(ReplayError::HomeWriteFailed(sb_start))?;
+            } else {
+                device.write_at(offset, block).ok_or(ReplayError::HomeWriteFailed(offset))?;
+            }
         }
         device.flush().ok_or(ReplayError::HomeFlushFailed)?;
         device.write_checkpoint_sector(*checkpoint_offset, checkpoint)
@@ -335,10 +386,11 @@ pub fn publish_internal_transaction(
     if ordered.len() > MAX_ORDERED_BLOCKS {
         return Err(ReplayError::Journal(internal::Error::LimitExceeded));
     }
-    analyze_from(device).map_err(ReplayError::Filesystem)?;
     let (info, uuid) = validate_superblock(device, Admission::InspectJournal)
         .map_err(ReplayError::Filesystem)?;
-    if info.features_compat & COMPAT_HAS_JOURNAL == 0 {
+    if info.features_compat & COMPAT_HAS_JOURNAL == 0
+        || info.features_incompat & INCOMPAT_RECOVERY != 0
+    {
         return Err(ReplayError::UnsupportedJournalLayout);
     }
     let geometry = geometry_from(device).map_err(ReplayError::Read)?;
@@ -410,10 +462,8 @@ pub fn publish_internal_transaction(
     let inode_start = inode_offset_from(device, &geometry, info.journal_inum)
         .map_err(ReplayError::Read)?;
     let journal_inode = inode_start..inode_start + geometry.inode_size as u64;
-    let mut protected = alloc::vec![
-        SUPER_BLOCK_OFFSET as u64..SUPER_BLOCK_OFFSET as u64 + 1024,
-    ];
-    if protected.iter().chain([&(descriptor_start..descriptor_end), &journal_inode])
+    let mut protected = Vec::new();
+    if protected.iter().chain([&(SUPER_BLOCK_OFFSET as u64..SUPER_BLOCK_OFFSET as u64 + 1024), &(descriptor_start..descriptor_end), &journal_inode])
         .any(|range| journal_ranges.iter().any(|journal|
         range.start < journal.end && journal.start < range.end)) {
         return Err(ReplayError::UnsupportedJournalLayout);
@@ -438,6 +488,9 @@ pub fn publish_internal_transaction(
     }
     for entry in ordered {
         let start = entry.fs_block * size as u64;
+        if start < SUPER_BLOCK_OFFSET as u64 + 1024 && (SUPER_BLOCK_OFFSET as u64) < start + size as u64 {
+            return Err(ReplayError::InvalidPublicationTarget(entry.fs_block));
+        }
         if start < journal_inode.end && journal_inode.start < start + size as u64 {
             return Err(ReplayError::InvalidPublicationTarget(entry.fs_block));
         }
@@ -461,6 +514,9 @@ pub fn publish_internal_transaction(
         start < descriptor_range.end && descriptor_range.start < start + size as u64
     }) { return Err(ReplayError::InvalidPublicationTarget(descriptor_start / size as u64)); }
     let writes: Vec<_> = metadata.iter().map(|entry| (entry.fs_block * size as u64, entry.data)).collect();
+    if !valid_superblock_change(device, &writes) {
+        return Err(ReplayError::InvalidPublicationTarget(SUPER_BLOCK_OFFSET as u64 / size as u64));
+    }
     if !valid_descriptors(device, &writes, &geometry, &info) {
         return Err(ReplayError::InvalidPublicationTarget(descriptor_start / size as u64));
     }
@@ -509,16 +565,16 @@ pub fn publish_internal_transaction(
 /// The caller must hold exclusive access through the final flush.
 ///
 /// # Errors
-/// Refuses pending orphan cleanup or corrupt recovery metadata, and propagates
-/// errors from home writes, checkpoints, superblock replacement and flushes.
+/// Refuses corrupt recovery metadata and propagates errors from home writes,
+/// checkpoints, superblock replacement and flushes. Orphan cleanup is separate.
 pub fn recover_internal_journal(device: &dyn RecoveryDevice) -> Result<MountOutcome, ReplayError> {
-    match analyze_from(device) {
-        Ok(_) => {
+    match validate_superblock(device, Admission::InspectJournal) {
+        Ok((info, _)) if info.features_incompat & INCOMPAT_RECOVERY == 0 => {
             device.flush().ok_or(ReplayError::CleanSuperblockFlushFailed)?;
             return Ok(MountOutcome::Clean);
         }
         Err(error) if !needs_recovery(error) => return Err(ReplayError::Filesystem(error)),
-        Err(_) => {}
+        _ => {}
     }
 
     let blocks_replayed = replay_internal_journal(device)?;
@@ -806,14 +862,13 @@ mod tests {
 
     #[test]
     #[ignore = "requires the independently generated fixtures from build-journal.sh"]
-    fn rejects_pending_orphan_cleanup_even_with_journal_recovery() {
+    fn rejects_unsupported_orphan_flags_during_journal_recovery() {
         use crate::reader::SliceReader;
 
         let mut image = fixture("journal-v1");
         for (field, flag) in [
             (SB_STATE, crate::STATE_ORPHAN_RECOVERY.to_le_bytes()[0]),
             (0x64 + 2, (crate::RO_COMPAT_ORPHAN_PRESENT >> 16) as u8),
-            (crate::orphan::ORPHAN_HEAD_OFFSET, 1),
         ] {
             image[SUPER_BLOCK_OFFSET + field] |= flag;
             assert_eq!(
@@ -822,6 +877,8 @@ mod tests {
             );
             image[SUPER_BLOCK_OFFSET + field] &= !flag;
         }
+        image[SUPER_BLOCK_OFFSET + crate::orphan::ORPHAN_HEAD_OFFSET] = 11;
+        assert!(prepare_internal_replay(&SliceReader::new(&image)).is_ok());
     }
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -923,6 +980,94 @@ mod tests {
 
     #[test]
     #[ignore = "requires the adapter image generated by qualification lock --update"]
+    fn rename_replacement_keeps_the_replaced_inode_until_reclaim() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/cache/adapter-disk.ext4");
+        let image = fs::read(path).unwrap();
+        let device = ReplayImage::new(&image, None);
+        let geom = geometry_from(&device).unwrap();
+        let inode_offset = inode_offset_from(&device, &geom, 14).unwrap();
+        let mut raw = vec![0; geom.inode_size];
+        raw[0..2].copy_from_slice(&0x81a4u16.to_le_bytes());
+        raw[0x1a..0x1c].copy_from_slice(&1u16.to_le_bytes());
+        raw[0x20..0x24].copy_from_slice(&crate::reader::INODE_EXTENTS_FLAG.to_le_bytes());
+        raw[0x28..0x2a].copy_from_slice(&crate::reader::EXTENT_MAGIC.to_le_bytes());
+        raw[0x2c..0x2e].copy_from_slice(&4u16.to_le_bytes());
+        device.write_at(inode_offset, &raw).unwrap();
+        let bitmap_offset = crate::reader::inode_bitmap_offset_from(&device, &geom, 0).unwrap();
+        let mut bitmap = device.read_at(bitmap_offset, geom.block_size).unwrap();
+        assert_eq!(bitmap[1] & 32, 0);
+        bitmap[1] |= 32;
+        device.write_at(bitmap_offset, &bitmap).unwrap();
+        let root = crate::reader::read_inode_from(&device, &geom, 2).unwrap();
+        let old = crate::reader::read_file_from(&device, &geom, &root).unwrap();
+        let new = crate::dir_edit::add(&old, 14, b"replacement", 1, geom.block_size).unwrap();
+        let extent = extent_tree_from(&device, &geom, &root).unwrap()[0];
+        device.write_at(extent.physical_block * geom.block_size as u64, &new).unwrap();
+        crate::orphan_tx::rename_replace(&device, 2, b"marker.txt", 2, b"replacement", 13, 14).unwrap();
+        let root = crate::reader::read_inode_from(&device, &geom, 2).unwrap();
+        assert_eq!(crate::reader::lookup_from(&device, &geom, &root, b"replacement"), Some(13));
+        assert_eq!(crate::reader::lookup_from(&device, &geom, &root, b"marker.txt"), None);
+        assert_eq!(crate::orphan::collect(&device, &geom).unwrap(), [14]);
+        assert_eq!(crate::reader::read_inode_from(&device, &geom, 14).unwrap().links, 0);
+    }
+
+    #[test]
+    #[ignore = "requires the adapter image generated by qualification lock --update"]
+    fn orphan_head_survives_publication_and_each_recovery_cut() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/cache/adapter-disk.ext4");
+        let image = fs::read(path).unwrap();
+        let mut block = image[..4096].to_vec();
+        let head = SUPER_BLOCK_OFFSET + crate::orphan::ORPHAN_HEAD_OFFSET;
+        block[head..head + 4].copy_from_slice(&13u32.to_le_bytes());
+        let metadata = [internal::MetadataBlock { fs_block: 0, data: &block }];
+        let success = ReplayImage::new(&image, None);
+        publish_internal_transaction(&success, &[], &metadata).unwrap();
+        assert_eq!(&success.durable.borrow()[head..head + 4], &13u32.to_le_bytes());
+        let operations = success.operations.borrow().clone();
+        for cut in 0..operations.len() {
+            for atomic_reaches_disk in [false, true] {
+                let mut device = ReplayImage::new(&image, Some(cut));
+                device.failed_atomic_write_reaches_disk = atomic_reaches_disk;
+                assert!(publish_internal_transaction(&device, &[], &metadata).is_err());
+                let retry = ReplayImage::new(&device.durable.borrow(), None);
+                recover_internal_journal(&retry).unwrap();
+                let durable = retry.durable.borrow();
+                let actual = u32::from_le_bytes(durable[head..head + 4].try_into().unwrap());
+                assert!(actual == 0 || actual == 13, "cut {cut} atomic {atomic_reaches_disk}: {actual}");
+                if cut >= operations.len() - 4 { assert_eq!(actual, 13); }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the adapter image generated by qualification lock --update"]
+    fn unlink_retains_data_until_reclaim_and_restores_accounting() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/cache/adapter-disk.ext4");
+        let image = fs::read(path).unwrap();
+        let device = ReplayImage::new(&image, None);
+        let geometry = geometry_from(&device).unwrap();
+        let before = crate::analyze_from(&device).unwrap();
+        let inode = crate::reader::read_inode_from(&device, &geometry, 13).unwrap();
+        let data = crate::reader::read_file_from(&device, &geometry, &inode).unwrap();
+        crate::orphan_tx::unlink(&device, 2, b"marker.txt", 13).unwrap();
+        assert_eq!(crate::orphan::collect(&device, &geometry).unwrap(), [13]);
+        let unlinked = crate::reader::read_inode_from(&device, &geometry, 13).unwrap();
+        assert_eq!(unlinked.links, 0);
+        assert_eq!(crate::reader::read_file_from(&device, &geometry, &unlinked).unwrap(), data);
+        crate::orphan_tx::reclaim(&device, 13).unwrap();
+        assert!(crate::orphan::collect(&device, &geometry).unwrap().is_empty());
+        let after = crate::analyze_from(&device).unwrap();
+        assert_eq!(after.free_inodes_count, before.free_inodes_count + 1);
+        assert_eq!(after.free_blocks_count, before.free_blocks_count + u64::from(inode.blocks) / (geometry.block_size / 512) as u64);
+        let root = crate::reader::read_inode_from(&device, &geometry, 2).unwrap();
+        assert!(crate::reader::lookup_from(&device, &geometry, &root, b"marker.txt").is_none());
+    }
+
+    #[test]
+    #[ignore = "requires the adapter image generated by qualification lock --update"]
     fn publication_fails_before_writes_when_atomic_superblock_replacement_is_unavailable() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../../target/qualification/inputs/cache/adapter-disk.ext4");
@@ -963,6 +1108,20 @@ mod tests {
         assert_eq!(publish_internal_transaction(&device, &[], &metadata),
             Err(ReplayError::InvalidPublicationTarget(block_offset / block_size as u64)));
         assert!(device.operations.borrow().is_empty());
+    }
+
+    #[test]
+    fn superblock_rule_allows_orphan_head_and_rejects_geometry_changes() {
+        let image = fixture("basic");
+        let reader = crate::reader::SliceReader::new(&image);
+        let mut block = image[..4096].to_vec();
+        block[SUPER_BLOCK_OFFSET + crate::orphan::ORPHAN_HEAD_OFFSET] = 11;
+        assert!(valid_superblock_change(&reader, &[(0, &block)]));
+        for offset in [0x18, 0xe0] {
+            block[SUPER_BLOCK_OFFSET + offset] ^= 1;
+            assert!(!valid_superblock_change(&reader, &[(0, &block)]));
+            block[SUPER_BLOCK_OFFSET + offset] ^= 1;
+        }
     }
 
     #[test]
@@ -1052,7 +1211,9 @@ mod tests {
             Ok(MountOutcome::Recovered { blocks_replayed: 1 }));
         assert_eq!(wrapped.durable.borrow()[target], b'Q');
         let device = ReplayImage::new(&image, None);
-        let protected = [internal::MetadataBlock { fs_block: 0, data: &image[..4096] }];
+        let mut changed_superblock = image[..4096].to_vec();
+        changed_superblock[SUPER_BLOCK_OFFSET + 0x78] ^= 1;
+        let protected = [internal::MetadataBlock { fs_block: 0, data: &changed_superblock }];
         assert_eq!(publish_internal_transaction(&device, &ordered, &protected),
             Err(ReplayError::InvalidPublicationTarget(0)));
         assert!(device.operations.borrow().is_empty());

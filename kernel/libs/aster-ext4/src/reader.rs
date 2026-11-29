@@ -407,6 +407,15 @@ pub fn extent_tree_from(
     geom: &Geometry,
     inode: &Inode,
 ) -> Result<Vec<Extent>, ReaderError> {
+    extent_tree_with_nodes_from(reader, geom, inode).map(|(extents, _)| extents)
+}
+
+/// Returns the validated data extents and allocated extent-tree blocks.
+pub fn extent_tree_with_nodes_from(
+    reader: &dyn BlockReader,
+    geom: &Geometry,
+    inode: &Inode,
+) -> Result<(Vec<Extent>, Vec<u64>), ReaderError> {
     if inode.flags & INODE_EXTENTS_FLAG == 0 {
         return Err(ReaderError::BadExtentMagic);
     }
@@ -414,6 +423,7 @@ pub fn extent_tree_from(
     let (mut extents, children) = parse_extent_body(&inode.block_ptrs, depth)?;
     let mut queue: Vec<_> = children.into_iter().map(|block| (block, depth - 1)).collect();
     let mut nodes_read = 0;
+    let mut nodes = Vec::new();
 
     while let Some((block, depth)) = queue.pop() {
         nodes_read += 1;
@@ -423,6 +433,8 @@ pub fn extent_tree_from(
         if block == 0 || block >= geom.blocks_count {
             return Err(ReaderError::BadExtentRange);
         }
+        if nodes.contains(&block) { return Err(ReaderError::BadExtentRange); }
+        nodes.push(block);
         let start = block
             .checked_mul(geom.block_size as u64)
             .ok_or(ReaderError::Truncated)?;
@@ -444,7 +456,7 @@ pub fn extent_tree_from(
         }
         end = extent.logical_block + u64::from(extent.len);
     }
-    Ok(extents)
+    Ok((extents, nodes))
 }
 
 /// A file's validated extent map for reading into caller-provided buffers.

@@ -16,6 +16,7 @@ pub mod reader;
 pub mod dir_edit;
 pub mod extent_edit;
 pub mod orphan;
+pub mod orphan_tx;
 pub mod recovery;
 pub mod transaction;
 pub mod xattr_edit;
@@ -189,6 +190,13 @@ pub fn analyze_from(reader: &dyn BlockReader) -> Result<Info, Error> {
     validate_superblock(reader, Admission::Mount).map(|(info, _)| info)
 }
 
+/// Validates a clean image that may contain legacy orphan-list entries.
+pub fn analyze_with_orphans_from(reader: &dyn BlockReader) -> Result<Info, Error> {
+    let (info, _) = validate_superblock(reader, Admission::InspectJournal)?;
+    if info.features_incompat & INCOMPAT_RECOVERY != 0 { return Err(Error::NeedsRecovery); }
+    Ok(info)
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Admission {
     Mount,
@@ -235,7 +243,7 @@ fn validate_superblock(
     if (admission == Admission::Mount && journal_pending)
         || state & STATE_ORPHAN_RECOVERY != 0
         || features_ro_compat & RO_COMPAT_ORPHAN_PRESENT != 0
-        || read_u32(&sb, orphan::ORPHAN_HEAD_OFFSET)? != 0
+        || (admission == Admission::Mount && read_u32(&sb, orphan::ORPHAN_HEAD_OFFSET)? != 0)
     {
         return Err(Error::NeedsRecovery);
     }

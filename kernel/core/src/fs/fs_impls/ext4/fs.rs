@@ -33,6 +33,7 @@ pub(super) struct Ext4 {
     flags: FsFlags,
     writable: bool,
     pub(super) write_failed: Mutex<bool>,
+    pub(super) inode_cache: Mutex<BTreeMap<u32, Weak<Ext4Inode>>>,
     fs_event_subscriber_stats: FsEventSubscriberStats,
     root_inode: Arc<Ext4Inode>,
     _block_access: BlockAccessGuard,
@@ -53,7 +54,7 @@ impl Ext4 {
         };
         let block_access = BlockAccessGuard::acquire(device.as_ref(), access)?;
         let reader = Arc::new(DeviceReader::new(device.clone()));
-        let info = analyze_device(&reader)?;
+        let info = analyze_device(&reader, writable)?;
         let geometry = geometry_from(reader.as_ref()).map_err(|error| {
             error!("ext4: invalid geometry: {:?}", error);
             errno!(EINVAL, "invalid ext4 geometry")
@@ -77,7 +78,11 @@ impl Ext4 {
                 .map_err(|_| errno!(EOPNOTSUPP, "unsupported experimental ext4 writable features"))?;
         }
 
-        Ok(Arc::new_cyclic(|fs| Self {
+        Ok(Arc::new_cyclic(|fs| {
+            let root_inode = Arc::new(Ext4Inode::from_raw(fs.clone(), raw_root));
+            let mut inode_cache = BTreeMap::new();
+            inode_cache.insert(ROOT_INO, Arc::downgrade(&root_inode));
+            Self {
             device,
             reader,
             info,
@@ -89,10 +94,11 @@ impl Ext4 {
             },
             writable,
             write_failed: Mutex::new(false),
+            inode_cache: Mutex::new(inode_cache),
             fs_event_subscriber_stats: FsEventSubscriberStats::new(),
-            root_inode: Arc::new(Ext4Inode::from_raw(fs.clone(), raw_root)),
+            root_inode,
             _block_access: block_access,
-        }))
+        }}))
     }
 
     pub(super) fn reader(&self) -> &Arc<DeviceReader> {
@@ -118,10 +124,22 @@ impl Ext4 {
 
 }
 
-fn analyze_device(reader: &DeviceReader) -> Result<aster_ext4::Info> {
+fn analyze_device(reader: &DeviceReader, writable: bool) -> Result<aster_ext4::Info> {
     let info = match aster_ext4::analyze_from(reader) {
         Err(aster_ext4::Error::NeedsRecovery) if cfg!(feature = "ext4_rw_experimental") => {
             reader.recover()?;
+            if !writable { return aster_ext4::analyze_from(reader).map_err(|_| errno!(EINVAL, "ext4 image needs orphan recovery")); }
+            let info = aster_ext4::analyze_with_orphans_from(reader)
+                .map_err(|_| errno!(EINVAL, "invalid ext4 filesystem after recovery"))?;
+            check_writable_feature_policy(&info)
+                .map_err(|_| errno!(EOPNOTSUPP, "unsupported experimental ext4 writable features"))?;
+            let geometry = geometry_from(reader).map_err(|_| errno!(EINVAL, "invalid ext4 geometry"))?;
+            let orphans = aster_ext4::orphan::collect(reader, &geometry)
+                .map_err(|_| errno!(EIO, "invalid ext4 orphan list"))?;
+            for ino in orphans {
+                aster_ext4::orphan_tx::reclaim(reader, ino)
+                    .map_err(|_| errno!(EIO, "failed to reclaim ext4 orphan"))?;
+            }
             aster_ext4::analyze_from(reader)
         }
         other => other,
