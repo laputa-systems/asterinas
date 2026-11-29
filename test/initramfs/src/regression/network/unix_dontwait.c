@@ -48,9 +48,7 @@ FN_TEST(dontwait_eagain_on_empty_stream)
 	TEST_SUCC(socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
 
 	char byte = 0;
-	errno = 0;
-	TEST_RES(recv(pair[0], &byte, 1, MSG_DONTWAIT),
-		 _ret < 0 && errno == EAGAIN);
+	TEST_ERRNO(recv(pair[0], &byte, 1, MSG_DONTWAIT), EAGAIN);
 
 	TEST_SUCC(close(pair[0]));
 	TEST_SUCC(close(pair[1]));
@@ -201,9 +199,7 @@ FN_TEST(bad_control_single_does_not_hang_stream)
 		 _ret == 1 && buf[0] == 'Q' && (msg.msg_flags & MSG_CTRUNC));
 
 	// The message was consumed, so a non-blocking read now reports EAGAIN.
-	errno = 0;
-	TEST_RES(recv(pair[1], buf, sizeof(buf), MSG_DONTWAIT),
-		 _ret < 0 && errno == EAGAIN);
+	TEST_ERRNO(recv(pair[1], buf, sizeof(buf), MSG_DONTWAIT), EAGAIN);
 
 	TEST_SUCC(close(nullfd));
 	TEST_SUCC(close(pair[0]));
