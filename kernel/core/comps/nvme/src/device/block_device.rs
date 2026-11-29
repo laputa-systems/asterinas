@@ -77,6 +77,15 @@ impl NvmeBlockDevice {
         &self.device.serial
     }
 
+    /// The `queue/write_cache` mode implied by the controller's VWC field.
+    pub fn cache_mode(&self) -> &'static str {
+        if self.device.volatile_write_cache {
+            "write back"
+        } else {
+            "write through"
+        }
+    }
+
     pub(crate) fn init(transport: NvmePciTransport) -> Result<(), NvmeDeviceError> {
         let (device, io_msix_vectors) = NvmeDeviceInner::init(transport)?;
 
@@ -169,6 +178,7 @@ struct NvmeDeviceInner {
     transport: NvmePciTransportLock,
     namespace: NvmeNamespace,
     serial: String,
+    volatile_write_cache: bool,
     dstrd: u16,
     max_io_bytes: NonZeroUsize,
     stats: NvmeStats,
@@ -295,6 +305,7 @@ impl NvmeDeviceInner {
             transport: NvmePciTransportLock::new(init_ctx.transport),
             namespace,
             serial: init_ctx.serial,
+            volatile_write_cache: init_ctx.volatile_write_cache,
             dstrd: init_ctx.dstrd,
             max_io_bytes: init_ctx.max_io_bytes,
             stats: NvmeStats::new(),
@@ -559,6 +570,7 @@ struct InitContext {
     max_io_bytes: NonZeroUsize,
     power_fail_write_unit: u16,
     serial: String,
+    volatile_write_cache: bool,
 }
 
 struct IoMsixVectors([u16; QUEUE_NUM - 1]);
@@ -615,6 +627,7 @@ impl InitContext {
             max_io_bytes: MAX_BYTES_BY_NLB,
             power_fail_write_unit: 0,
             serial: String::new(),
+            volatile_write_cache: false,
         })
     }
 
@@ -680,6 +693,7 @@ impl InitContext {
 
         self.max_io_bytes = max_io_bytes_from_mdts(result.mdts);
         self.power_fail_write_unit = u16::from_le(result.awupf);
+        self.volatile_write_cache = result.vwc & 1 != 0;
 
         info!(
             "Controller identified - Serial: {}, Model: {}, Firmware: {}, max I/O={} bytes (MDTS={})",
@@ -907,9 +921,14 @@ struct IdentifyControllerData {
     firmware: [u8; 8],
     _bytes_72_76: [u8; 5],
     mdts: u8,
-    _bytes_78_527: [u8; 450],
+    _bytes_78_524: [u8; 447],
+    vwc: u8,
+    _bytes_526_527: [u8; 2],
     awupf: u16,
 }
+
+ostd::const_assert!(core::mem::offset_of!(IdentifyControllerData, vwc) == 525);
+ostd::const_assert!(core::mem::offset_of!(IdentifyControllerData, awupf) == 528);
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod)]
