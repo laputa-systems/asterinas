@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "c00e2bdc9459e7b12712905be11655a859aab031158477803b4474ed48153ac2",
+    "recovery_disk_sha256": "34f67970cc04277631faf7188d689504ef8eb07c410a8c1a887017198b1b551a",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -31,14 +31,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "8f1fe3d32c35e47ab5bd45d5d0d1902633a6cb8f6109ba93122ae04dcfe04ecf",
+    "kernel_sha256": "6d821f934b72ab3ab6c387745b80f61fedb0438b7616b2e9bca82093a3c7d166",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "76d98759339e32360f82aca39dc3068aa5d590ef0b638875eea475d29064e8ca",
-    "source_tree_sha256": "e4d4678b0a18069890fde6968cfc2ae1baab3f422940960ae6d789789b5dab45"
+    "rw_kernel_sha256": "8e093ce5aba5fe587e91f4236d7e409b2d635056c6d7774dd59604a95e9c8523",
+    "source_tree_sha256": "4bb5f0142f4ef2f70bd2cc1903c780b815009ce0bc882c51d1677a026392db76"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -83,15 +83,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "092d0062534baf41c2669fa09f77fe78c903ba0ce4adf9e698d5aa1ab6e2da92",
+    "binary_sha256": "410eddd0d561087594d14071ed609e5fee03f65760a7352f8a8f9fd5c3fe8ae6",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "6d5c8293bbdc6b35af55d25991374988bf668bc6f6229529dc243fda4c71828e",
+    "initramfs_sha256": "b9548568412ccbbc70e0e0c0e2823df3b5d2bcdbf1ef3cfc1ecaa2776ee70a52",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "cb3b1e48843f08461504e12d3c00d3538645081ab9017939f4f2c58d4fb99589"
+    "source_sha256": "7fa16f2161d15f63d4e5fd8743852828dd0d3de3fe9902478c9b6c40502ec42f"
   },
   "python": {
     "minimum_version": "3.11"
@@ -279,7 +279,18 @@
     },
     "ext4-dir": {
       "case_ids": [
-        "ext4.dir"
+        "ext4.dir",
+        "ext4.dir-growth",
+        "ext4.dir-rmdir",
+        "ext4.dir-links",
+        "ext4.dir-rename-file",
+        "ext4.dir-rename-directory",
+        "ext4.dir-replace",
+        "ext4.dir-self",
+        "ext4.dir-noreplace",
+        "ext4.dir-exchange",
+        "ext4.dir-exchange-mixed",
+        "ext4.dir-whiteout"
       ],
       "cases": [
         {
@@ -288,14 +299,125 @@
           "deadline_seconds": 60.0,
           "id": "ext4.dir",
           "validators": [
-            "reference-contract"
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-growth",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-rmdir",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-links",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-rename-file",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-rename-directory",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-replace",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-self",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-noreplace",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-exchange",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-exchange-mixed",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc21-ext4-dir-matrix-r1",
+          "deadline_seconds": 180.0,
+          "id": "ext4.dir-whiteout",
+          "validators": [
+            "reference-contract",
+            "e2fsprogs-marker-readback"
           ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "9536c90c30f46bdafed19dd4869f8b82406c44323b564d78be3668b44bae7912",
+      "manifest_hash": "4a2e961e2506339179fe1a0da219a63648a054925b7461d5ce76fe23c289c0b6",
       "normalization_rules": [],
-      "payload_hash": "63ddd1b228733fbd5b027d462e8b7543d195a11239e66157a1d2ca86565aa739"
+      "payload_hash": "0a3bd24b144972b816c358df018b82b1a40ede8db7d7df59f91faeb6163a650f"
     },
     "ext4-durability": {
       "case_ids": [
