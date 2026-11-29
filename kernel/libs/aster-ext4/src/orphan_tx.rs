@@ -2,13 +2,13 @@
 
 extern crate alloc;
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::{collections::BTreeMap, vec, vec::Vec};
 
 use crate::{
     SUPER_BLOCK_OFFSET, dir_edit,
     jbd2::internal::MetadataBlock,
     orphan::{ORPHAN_HEAD_OFFSET, ORPHAN_NEXT_OFFSET, collect},
-    reader::{Geometry, block_bitmap_offset_from, extent_tree_from, extent_tree_with_nodes_from, geometry_from,
+    reader::{Geometry, block_bitmap_offset_from, extent_tree_with_nodes_from, geometry_from,
         inode_bitmap_offset_from, inode_number_to_group, inode_offset_from, read_file_from,
         read_inode_from},
     recovery::{RecoveryDevice, publish_internal_transaction},
@@ -21,6 +21,14 @@ pub enum Error {
     Publication,
     NameExists,
     NotFound,
+    NoSpace,
+}
+
+/// An inode created with a directory entry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NewInode {
+    File(u16),
+    Directory(u16),
 }
 
 impl core::fmt::Display for Error {
@@ -82,16 +90,126 @@ impl<'a> Transaction<'a> {
         Ok(())
     }
 
+    fn allocate_block(&mut self, preferred_group: usize) -> Result<u64, Error> {
+        let geom = self.geometry;
+        if geom.blocks_per_group > geom.block_size * 8 { return Err(Error::Invalid); }
+        let groups = (geom.blocks_count - geom.first_data_block).div_ceil(geom.blocks_per_group as u64) as usize;
+        for step in 0..groups {
+            let group = (preferred_group + step) % groups;
+            let bitmap_offset = block_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
+            let bitmap = self.block(bitmap_offset)?;
+            if let Some(bit) = (0..geom.usable_blocks(group)).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+                bitmap[bit / 8] |= 1 << (bit % 8);
+                let descriptor = geom.group_desc_table + group * geom.group_desc_size;
+                self.add_u16(descriptor as u64 + 12, -1)?;
+                self.add_u32(SUPER_BLOCK_OFFSET as u64 + 12, -1)?;
+                return Ok(geom.first_data_block + group as u64 * geom.blocks_per_group as u64 + bit as u64);
+            }
+        }
+        Err(Error::NoSpace)
+    }
+
+    fn allocate_inode(&mut self, preferred_group: usize, mode: u16, uid: u32, gid: u32) -> Result<(u32, usize), Error> {
+        let geom = self.geometry;
+        if geom.inodes_per_group == 0 || geom.inodes_per_group > geom.block_size * 8 { return Err(Error::Invalid); }
+        let groups = (geom.inodes_count as usize).div_ceil(geom.inodes_per_group);
+        for step in 0..groups {
+            let group = (preferred_group + step) % groups;
+            let start = group * geom.inodes_per_group;
+            let count = (geom.inodes_count as usize - start).min(geom.inodes_per_group);
+            let bitmap_offset = inode_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
+            let bitmap = self.block(bitmap_offset)?;
+            if let Some(bit) = (0..count).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+                bitmap[bit / 8] |= 1 << (bit % 8);
+                let number = u32::try_from(start + bit + 1).map_err(|_| Error::Invalid)?;
+                let descriptor = geom.group_desc_table + group * geom.group_desc_size;
+                self.add_u16(descriptor as u64 + 14, -1)?;
+                self.add_u32(SUPER_BLOCK_OFFSET as u64 + 16, -1)?;
+                let offset = inode_offset_from(self.device, &geom, number).map_err(|_| Error::Invalid)?;
+                let raw = self.edit(offset, geom.inode_size)?;
+                raw.fill(0);
+                raw[0..2].copy_from_slice(&mode.to_le_bytes());
+                raw[2..4].copy_from_slice(&(uid as u16).to_le_bytes());
+                raw[0x18..0x1a].copy_from_slice(&(gid as u16).to_le_bytes());
+                raw[0x1a..0x1c].copy_from_slice(&1u16.to_le_bytes());
+                raw[0x78..0x7a].copy_from_slice(&((uid >> 16) as u16).to_le_bytes());
+                raw[0x7a..0x7c].copy_from_slice(&((gid >> 16) as u16).to_le_bytes());
+                if matches!(mode & 0xf000, 0x4000 | 0x8000) {
+                    raw[0x20..0x24].copy_from_slice(&crate::reader::INODE_EXTENTS_FLAG.to_le_bytes());
+                    raw[0x28..0x2a].copy_from_slice(&crate::reader::EXTENT_MAGIC.to_le_bytes());
+                    raw[0x2c..0x2e].copy_from_slice(&4u16.to_le_bytes());
+                }
+                return Ok((number, group));
+            }
+        }
+        Err(Error::NoSpace)
+    }
+
     fn rewrite_directory(&mut self, inode: &crate::reader::Inode, old: &[u8], updated: &[u8]) -> Result<(), Error> {
         let geom = self.geometry;
-        if updated.len() != old.len() || updated.len() % geom.block_size != 0 { return Err(Error::Invalid); }
-        let extents = extent_tree_from(self.device, &geom, inode).map_err(|_| Error::Invalid)?;
+        if updated.len() < old.len() || old.len() % geom.block_size != 0 || updated.len() % geom.block_size != 0 { return Err(Error::Invalid); }
+        let (extents, mut nodes) = extent_tree_with_nodes_from(self.device, &geom, inode).map_err(|_| Error::Invalid)?;
+        let (group, _) = inode_number_to_group(&geom, inode.number);
+        let mut editor = crate::extent_edit::ExtentEditor::from_extents(extents, u64::from(u32::MAX) + 1).map_err(|_| Error::Invalid)?;
+        let mut allocated = 0i64;
+        for logical in old.len() / geom.block_size..updated.len() / geom.block_size {
+            let physical = self.allocate_block(group)?;
+            editor.insert(logical as u64, physical, 1, false).map_err(|_| Error::Invalid)?;
+            allocated += 1;
+        }
+        editor.merge();
+        let extents = editor.extents();
         for (logical, block) in updated.chunks_exact(geom.block_size).enumerate() {
-            if block == &old[logical * geom.block_size..(logical + 1) * geom.block_size] { continue; }
+            if let Some(previous) = old.get(logical * geom.block_size..(logical + 1) * geom.block_size)
+                && block == previous { continue; }
             let extent = extents.iter().find(|e| !e.unwritten && e.logical_block <= logical as u64
                 && logical as u64 - e.logical_block < u64::from(e.len)).ok_or(Error::Invalid)?;
             let physical = extent.physical_block + logical as u64 - extent.logical_block;
             self.block(physical * geom.block_size as u64)?.copy_from_slice(block);
+        }
+        let inode_offset = inode_offset_from(self.device, &geom, inode.number).map_err(|_| Error::Invalid)?;
+        if allocated != 0 {
+            let capacity = (geom.block_size - 12) / 12;
+            let needed = if nodes.is_empty() && extents.len() <= 4 { 0 } else { extents.len().div_ceil(capacity) };
+            if needed > 4 { return Err(Error::NoSpace); }
+            while nodes.len() < needed {
+                nodes.push(self.allocate_block(group)?);
+                allocated += 1;
+            }
+            while nodes.len() > needed {
+                self.free_block(nodes.pop().ok_or(Error::Invalid)?)?;
+                allocated -= 1;
+            }
+            let mut tree = [0u8; 60];
+            if nodes.is_empty() {
+                crate::write::encode_extent_block(&mut tree, inode.generation, extents).map_err(|_| Error::Invalid)?;
+            } else {
+                tree[0..2].copy_from_slice(&crate::reader::EXTENT_MAGIC.to_le_bytes());
+                tree[2..4].copy_from_slice(&(nodes.len() as u16).to_le_bytes());
+                tree[4..6].copy_from_slice(&4u16.to_le_bytes());
+                tree[6..8].copy_from_slice(&1u16.to_le_bytes());
+                tree[8..12].copy_from_slice(&inode.generation.to_le_bytes());
+                for (index, chunk) in extents.chunks(capacity).enumerate() {
+                    let mut leaf = vec![0; geom.block_size];
+                    crate::write::encode_extent_block(&mut leaf, inode.generation, chunk).map_err(|_| Error::Invalid)?;
+                    let number = nodes[index];
+                    self.block(number * geom.block_size as u64)?.copy_from_slice(&leaf);
+                    let offset = 12 + index * 12;
+                    tree[offset..offset + 4].copy_from_slice(&(chunk[0].logical_block as u32).to_le_bytes());
+                    tree[offset + 4..offset + 8].copy_from_slice(&(number as u32).to_le_bytes());
+                    tree[offset + 8..offset + 10].copy_from_slice(&((number >> 32) as u16).to_le_bytes());
+                }
+            }
+            let sectors = i64::from(inode.blocks) + allocated * (geom.block_size / 512) as i64;
+            let sectors = u32::try_from(sectors).map_err(|_| Error::Invalid)?;
+            let raw = self.edit(inode_offset, geom.inode_size)?;
+            raw[4..8].copy_from_slice(&(updated.len() as u32).to_le_bytes());
+            raw[0x6c..0x70].copy_from_slice(&((updated.len() as u64 >> 32) as u32).to_le_bytes());
+            raw[0x1c..0x20].copy_from_slice(&sectors.to_le_bytes());
+            raw[0x28..0x64].copy_from_slice(&tree);
+        }
+        if inode.flags & 0x1000 != 0 {
+            self.edit(inode_offset + 0x20, 4)?.copy_from_slice(&(inode.flags & !0x1000).to_le_bytes());
         }
         Ok(())
     }
@@ -124,6 +242,46 @@ impl<'a> Transaction<'a> {
         self.add_u16(descriptor as u64 + 12, 1)?;
         self.add_u32(SUPER_BLOCK_OFFSET as u64 + 12, 1)
     }
+}
+
+/// Creates a file or directory and its parent entry in one transaction.
+pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewInode) -> Result<u32, Error> {
+    let mut tx = Transaction::new(device)?;
+    let geom = tx.geometry;
+    let parent_inode = read_inode_from(device, &geom, parent).map_err(|_| Error::Invalid)?;
+    let parent_data = read_file_from(device, &geom, &parent_inode).map_err(|_| Error::Io)?;
+    let (file_type, mode) = match kind {
+        NewInode::File(mode) if mode & !0o7777 == 0 => (1, mode | 0x8000),
+        NewInode::Directory(mode) if mode & !0o7777 == 0 => (2, mode | 0x4000),
+        _ => return Err(Error::Invalid),
+    };
+    let (preferred, _) = inode_number_to_group(&geom, parent);
+    let (number, group) = tx.allocate_inode(preferred, mode, 0, 0)?;
+    let updated = dir_edit::add(&parent_data, number, name, file_type, geom.block_size).map_err(|error| match error {
+        dir_edit::DirError::Exists => Error::NameExists,
+        _ => Error::Invalid,
+    })?;
+    tx.rewrite_directory(&parent_inode, &parent_data, &updated)?;
+    if matches!(kind, NewInode::Directory(_)) {
+        let block = tx.allocate_block(group)?;
+        let data = dir_edit::add(&vec![0; geom.block_size], number, b".", 2, geom.block_size).map_err(|_| Error::Invalid)?;
+        let data = dir_edit::add(&data, parent, b"..", 2, geom.block_size).map_err(|_| Error::Invalid)?;
+        tx.block(block * geom.block_size as u64)?.copy_from_slice(&data);
+        let offset = inode_offset_from(device, &geom, number).map_err(|_| Error::Invalid)?;
+        let raw = tx.edit(offset, geom.inode_size)?;
+        raw[4..8].copy_from_slice(&(geom.block_size as u32).to_le_bytes());
+        raw[0x1a..0x1c].copy_from_slice(&2u16.to_le_bytes());
+        raw[0x1c..0x20].copy_from_slice(&((geom.block_size / 512) as u32).to_le_bytes());
+        raw[0x2a..0x2c].copy_from_slice(&1u16.to_le_bytes());
+        raw[0x38..0x3a].copy_from_slice(&1u16.to_le_bytes());
+        raw[0x3a..0x3c].copy_from_slice(&((block >> 32) as u16).to_le_bytes());
+        raw[0x3c..0x40].copy_from_slice(&(block as u32).to_le_bytes());
+        let parent_offset = inode_offset_from(device, &geom, parent).map_err(|_| Error::Invalid)?;
+        tx.add_u16(parent_offset + 0x1a, 1)?;
+        tx.add_u16((geom.group_desc_table + group * geom.group_desc_size + 16) as u64, 1)?;
+    }
+    tx.publish()?;
+    Ok(number)
 }
 
 /// Publishes a directory entry removal and the resulting orphan link together.

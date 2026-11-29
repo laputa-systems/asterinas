@@ -468,7 +468,7 @@ fn encode_inline_extents(tree: &mut [u8], generation: u32, extents: &[Extent]) -
     encode_extent_block(tree, generation, extents)
 }
 
-fn encode_extent_block(tree: &mut [u8], generation: u32, extents: &[Extent]) -> Result<(), WriteError> {
+pub(crate) fn encode_extent_block(tree: &mut [u8], generation: u32, extents: &[Extent]) -> Result<(), WriteError> {
     let capacity = (tree.len().checked_sub(EXTENT_HEADER_LEN).ok_or(WriteError::BadGeometry)?) / 12;
     if extents.len() > capacity { return Err(WriteError::NoSpace); }
     tree.fill(0);
