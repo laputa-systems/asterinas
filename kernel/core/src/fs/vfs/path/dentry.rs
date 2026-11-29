@@ -971,7 +971,7 @@ impl DirDentry<'_> {
                     if let Some(new_dentry) = &new_dentry {
                         new_dentry.mark_unlinked();
                     }
-                    children.delete(old_name);
+                    if mode.is_whiteout() { children.remove(old_name); } else { children.delete(old_name); }
                     old_dentry
                         .name_and_parent
                         .set(new_name, self.this())
@@ -1046,7 +1046,7 @@ impl DirDentry<'_> {
                     if let Some(new_dentry) = &new_dentry {
                         new_dentry.mark_unlinked();
                     }
-                    old_children.delete(old_name);
+                    if mode.is_whiteout() { old_children.remove(old_name); } else { old_children.delete(old_name); }
                     old_dentry
                         .name_and_parent
                         .set(new_name, new_dir.this())
@@ -1106,11 +1106,8 @@ impl DirDentry<'_> {
     }
 
     fn check_whiteout(mode: RenameMode, inode: &dyn Inode) -> Result<()> {
-        if mode.is_whiteout() {
-            Self::check_mknod_capability(&MknodType::CharDevice(0))?;
-            if !inode.supports_whiteout_rename() {
-                return Err(errno!(EINVAL, "filesystem does not support whiteout rename"));
-            }
+        if mode.is_whiteout() && !inode.supports_whiteout_rename() {
+            return Err(errno!(EINVAL, "filesystem does not support whiteout rename"));
         }
         Ok(())
     }
