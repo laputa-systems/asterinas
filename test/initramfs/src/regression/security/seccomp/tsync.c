@@ -145,10 +145,11 @@ static int run_divergent(unsigned int extra_flags, int want_esrch)
 	errno = 0;
 	long ret = syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER,
 			   SECCOMP_FILTER_FLAG_TSYNC | extra_flags, &prog);
+	int install_errno = errno;
 	divergent_go = 1;
 	pthread_join(thread, NULL);
 	if (want_esrch)
-		return (ret < 0 && errno == ESRCH) ? 0 : 5;
+		return (ret < 0 && install_errno == ESRCH) ? 0 : 5;
 	return ret > 0 ? 0 : 6;
 }
 
