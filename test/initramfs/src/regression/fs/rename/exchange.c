@@ -24,6 +24,12 @@ int main(void)
 	CHECK(stat("q/f/..", &a) == 0 && stat("q", &b) == 0 && a.st_ino == b.st_ino && a.st_dev == b.st_dev);
 	CHECK(renameat2(AT_FDCWD, "p/d", AT_FDCWD, "missing", RENAME_EXCHANGE) == -1 && errno == ENOENT);
 	CHECK(renameat2(AT_FDCWD, "p/d", AT_FDCWD, "q/f", RENAME_EXCHANGE | RENAME_NOREPLACE) == -1 && errno == EINVAL);
+	CHECK(renameat2(AT_FDCWD, "p/d", AT_FDCWD, "q/f", RENAME_EXCHANGE | RENAME_WHITEOUT) == -1 && errno == EINVAL);
+	CHECK(renameat2(AT_FDCWD, "missing", AT_FDCWD, "q/f", 1U << 31) == -1 && errno == EINVAL);
+	CHECK(renameat2(AT_FDCWD, "missing", AT_FDCWD, "q/f", RENAME_NOREPLACE | RENAME_WHITEOUT) == -1 && errno == ENOENT);
+	CHECK(link("p/d", "alias") == 0);
+	CHECK(renameat2(AT_FDCWD, "p/d", AT_FDCWD, "alias", RENAME_NOREPLACE) == -1 && errno == EEXIST);
+	CHECK(unlink("alias") == 0);
 	CHECK(unlink("p/d") == 0 && rmdir("q/f") == 0 && rmdir("p") == 0 && rmdir("q") == 0);
 	CHECK(chdir("..") == 0 && rmdir(dir) == 0);
 	puts("exchange PASS");
