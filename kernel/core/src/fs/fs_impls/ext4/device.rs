@@ -85,15 +85,19 @@ impl BlockWriter for DeviceReader {
 
         let inner = offset - first * BLOCK_SIZE;
         let total = nblocks * BLOCK_SIZE;
-        let mut buffer = self.read_at(first as u64 * BLOCK_SIZE as u64, total)?;
-        buffer
-            .get_mut(inner..inner.checked_add(data.len())?)
-            .map(|slot| slot.copy_from_slice(data))?;
+        let mut buffer;
+        let payload = if inner == 0 && data.len() == total {
+            data
+        } else {
+            buffer = self.read_at(first as u64 * BLOCK_SIZE as u64, total)?;
+            buffer.get_mut(inner..inner.checked_add(data.len())?)?.copy_from_slice(data);
+            buffer.as_slice()
+        };
 
         let segment = BioSegment::alloc(nblocks, BioDirection::ToDevice).ok()?;
         {
             let mut writer = segment.writer().ok()?;
-            let mut reader = VmReader::from(buffer.as_slice()).to_fallible();
+            let mut reader = VmReader::from(payload).to_fallible();
             writer.write_fallible(&mut reader).ok()?;
         }
         let status = self
