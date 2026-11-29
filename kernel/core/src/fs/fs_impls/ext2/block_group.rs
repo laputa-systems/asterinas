@@ -39,7 +39,7 @@ use super::{
     super_block::SuperBlock,
 };
 use crate::{
-    fs::{file::SyncMode, utils::IdBitmap, vfs::inode::Inode as VfsInode},
+    fs::utils::IdBitmap,
     vm::page_cache::PageRun,
 };
 
@@ -227,7 +227,7 @@ impl BlockGroup {
         // `inode_cache.write()`.
         let inodes: Vec<Arc<Inode>> = self.inode_cache.read().values().cloned().collect();
         for inode in inodes {
-            inode.sync(SyncMode::Full)?;
+            inode.sync_all()?;
         }
         self.sync_inode_table()
     }
