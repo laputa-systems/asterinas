@@ -1630,7 +1630,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-copy-fault"
+        "readback_of": "ext4.ops-copy-fault",
+        "expect_writes": false
       },
       "procedure": "Read back the copy-fault producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
@@ -1771,7 +1772,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-acl"
+        "readback_of": "ext4.ops-acl",
+        "expect_writes": false
       },
       "procedure": "Read back the acl producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
@@ -1912,7 +1914,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-capability"
+        "readback_of": "ext4.ops-capability",
+        "expect_writes": false
       },
       "procedure": "Read back the capability producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
@@ -2053,7 +2056,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-mmap"
+        "readback_of": "ext4.ops-mmap",
+        "expect_writes": false
       },
       "procedure": "Read back the mmap producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
@@ -2194,7 +2198,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-direct"
+        "readback_of": "ext4.ops-direct",
+        "expect_writes": false
       },
       "procedure": "Read back the direct producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
@@ -2335,7 +2340,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-inode-enospc"
+        "readback_of": "ext4.ops-inode-enospc",
+        "expect_writes": false
       },
       "procedure": "Read back the inode-enospc producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
@@ -2476,7 +2482,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-xattr-enospc"
+        "readback_of": "ext4.ops-xattr-enospc",
+        "expect_writes": false
       },
       "procedure": "Read back the xattr-enospc producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
@@ -2617,7 +2624,8 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification",
         "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
-        "readback_of": "ext4.ops-dir-enospc"
+        "readback_of": "ext4.ops-dir-enospc",
+        "expect_writes": false
       },
       "procedure": "Read back the dir-enospc producer image on Linux.",
       "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
