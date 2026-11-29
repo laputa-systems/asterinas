@@ -55,6 +55,19 @@ struct CreateDevice<'a> {
     reads: RefCell<BTreeMap<(u64, usize), Vec<u8>>>,
 }
 
+impl CreateDevice<'_> {
+    fn invalidate(&self, offset: u64, len: usize) {
+        let end = u64::try_from(len).ok().and_then(|len| offset.checked_add(len));
+        self.reads.borrow_mut().retain(|&(start, size), _| {
+            let cached_end = u64::try_from(size).ok().and_then(|size| start.checked_add(size));
+            match (end, cached_end) {
+                (Some(end), Some(cached_end)) => cached_end <= offset || end <= start,
+                _ => false,
+            }
+        });
+    }
+}
+
 impl BlockReader for CreateDevice<'_> {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
         let end = offset.checked_add(u64::try_from(len).ok()?)?;
@@ -85,7 +98,7 @@ impl BlockReader for CreateDevice<'_> {
 
 impl BlockWriter for CreateDevice<'_> {
     fn write_at(&self, offset: u64, data: &[u8]) -> Option<()> {
-        self.reads.borrow_mut().clear();
+        self.invalidate(offset, data.len());
         self.device.write_at(offset, data)
     }
 }
@@ -94,14 +107,14 @@ impl ReplayDevice for CreateDevice<'_> {
     fn flush(&self) -> Option<()> { self.device.flush() }
 
     fn write_checkpoint_sector(&self, offset: u64, sector: &[u8; 512]) -> Option<()> {
-        self.reads.borrow_mut().clear();
+        self.invalidate(offset, sector.len());
         self.device.write_checkpoint_sector(offset, sector)
     }
 }
 
 impl RecoveryDevice for CreateDevice<'_> {
     fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
-        self.reads.borrow_mut().clear();
+        self.invalidate(SUPER_BLOCK_OFFSET as u64, data.len());
         self.device.write_recovered_superblock(data)
     }
 }
@@ -758,12 +771,15 @@ mod tests {
         assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
         assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
         assert_eq!(cache.read_at(1, 2), Some(vec![0; 2]));
-        assert_eq!(device.reads.get(), 1);
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        assert_eq!(device.reads.get(), 2);
         cache.write_at(2, &[1, 2]).unwrap();
         assert_eq!(cache.read_at(0, 4), Some(vec![0, 0, 1, 2]));
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
         device.fail_write.set(true);
         assert_eq!(cache.write_checkpoint_sector(0, &[3; 512]), None);
         assert_eq!(cache.read_at(0, 4), Some(vec![3; 4]));
-        assert_eq!(device.reads.get(), 3);
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        assert_eq!(device.reads.get(), 4);
     }
 }
