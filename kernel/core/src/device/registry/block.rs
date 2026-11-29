@@ -90,7 +90,9 @@ pub(super) fn init_in_first_process() -> Result<()> {
         if let Some(virtio_disk) = device.downcast_ref::<VirtIoBlockDevice>() {
             builder = builder
                 .parent(virtio_parent(virtio_disk)?)
-                .attr_dir("queue", &VIRTIO_QUEUE_ATTRS);
+                .attr_dir("queue", &QUEUE_ATTRS);
+        } else if device.downcast_ref::<NvmeBlockDevice>().is_some() {
+            builder = builder.attr_dir("queue", &QUEUE_ATTRS);
         }
         let disk = builder.build();
         aster_device::add_device(&disk)?;
@@ -238,7 +240,7 @@ static DISK_TYPE: ModelDeviceType<ClassDevice<BlockClass>> = ModelDeviceType {
     append_uevent_vars_fn: None,
 };
 
-static VIRTIO_QUEUE_ATTRS: [Attr<ClassDevice<BlockClass>>; 1] =
+static QUEUE_ATTRS: [Attr<ClassDevice<BlockClass>>; 1] =
     [Attr::ro("write_cache", show_write_cache)];
 
 fn show_disk_serial(
@@ -262,9 +264,13 @@ fn show_write_cache(
     writer: &mut dyn core::fmt::Write,
 ) -> aster_device::common::Result<()> {
     let device = &dev.payload().device;
-    let mode = device
-        .downcast_ref::<VirtIoBlockDevice>()
-        .map_or("", |disk| disk.cache_mode());
+    let mode = if let Some(disk) = device.downcast_ref::<VirtIoBlockDevice>() {
+        disk.cache_mode()
+    } else if let Some(disk) = device.downcast_ref::<NvmeBlockDevice>() {
+        disk.cache_mode()
+    } else {
+        ""
+    };
     writeln!(writer, "{}", mode)?;
     Ok(())
 }
