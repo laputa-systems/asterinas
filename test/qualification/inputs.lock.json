@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "b7d3c741bffeaa7d1b560c31a2e9a20030c041a6e3cb52dfaa8399d57e0f75af",
+    "recovery_disk_sha256": "489b959ab242869a70e09703c63f35af3a4d6a70ee5308ad6f38375bd00f21e7",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -33,14 +33,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "beb60da09c0a4acb4731934ec6b25cbc804f2f2fefe51027347227164ddf3d4d",
+    "kernel_sha256": "b578027a86864a419702a2303daba75f1948daa3fbc8a7645dc3a0330571e530",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "9a1cf2eb10dfb3cf389f5c8eef6f42d28c0b9382798d26e6ed9640957aedd915",
-    "source_tree_sha256": "2271a4037b695e83385056b3bbd97394378186866aa44d299e61af337fb69d5b"
+    "rw_kernel_sha256": "b8e51f93e32f66d165a34de5789f69f049d364254f1051775be949c7574ab27f",
+    "source_tree_sha256": "925342b4685305a5a50c770f3ccb3b61f5c5ca7c3e8a5564ddd7c2420ab9e7c6"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
