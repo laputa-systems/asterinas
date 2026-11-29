@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
-    "recovery_disk_sha256": "933d3fb6030d23b0a26741e24726569830405a2fc88e75027b070954554743a3",
+    "recovery_disk_sha256": "80bb112bcc285231dd244ff134c63a5c2e0e90476b8d81a28815831a06dde352",
     "serial": "qual-lc06-adapter",
     "sparse_disk_path": "target/qualification/inputs/cache/adapter-sparse.ext4",
     "sparse_disk_sha256": "62a47a2d37ef5664e92acf54a15abdd3129b8b0b18b4690f801bd966f74e649a",
@@ -27,19 +27,43 @@
     "xfs_images": {
       "xfs-bad-agf-magic.xfs": {
         "path": "target/qualification/inputs/xfs/bad-agf-magic.xfs",
-        "sha256": "ee72ea32121b1d0242e6c2ba90bad5921cfe0cd9a8666718869b7eb336527906"
+        "sha256": "2ce983bb2ea0d3fceda04dae46ac2f963065e88974d0855d1ed054d92672c3b4"
       },
       "xfs-bad-superblock-crc.xfs": {
         "path": "target/qualification/inputs/xfs/bad-superblock-crc.xfs",
-        "sha256": "342c557fa69339da2436a7063a92dc8ebc446e973f0b988840a0e804b4c69c8a"
+        "sha256": "be566ae60f45a562532a8aec5bc0fa71a7a1357b4e579be8f0a1fcff5c02a9c6"
       },
       "xfs-clean.xfs": {
         "path": "target/qualification/inputs/xfs/clean.xfs",
-        "sha256": "ef38a856bfea791481bbc8f0b04c11d586b0072596658e123c7c47a9927c5092"
+        "sha256": "c8f7f71d389840772b5a91ccaa4131beb527a92f2691abb0677d1634f24ad74b"
+      },
+      "xfs-dirs.xfs": {
+        "path": "target/qualification/inputs/xfs/dirs.xfs",
+        "sha256": "4e6852fcb7e163333c69600c94158ddb02234cccbdc9d9327ca8274c3132c83e"
+      },
+      "xfs-fragmented.xfs": {
+        "path": "target/qualification/inputs/xfs/fragmented.xfs",
+        "sha256": "2ed56b9e31527200540d7b0664d7c38f3db9331949cefbf6dafc69980345504d"
+      },
+      "xfs-multi-ag.xfs": {
+        "path": "target/qualification/inputs/xfs/multi-ag.xfs",
+        "sha256": "582f763efd92d84a432da7f3a6eaf1770842e67847eeea9668405f21372551f7"
+      },
+      "xfs-nearly-full.xfs": {
+        "path": "target/qualification/inputs/xfs/nearly-full.xfs",
+        "sha256": "f45841e1c6c6c854c159bebe00abaff531bacf43c89f21cb790b4466dcf13207"
+      },
+      "xfs-sparse.xfs": {
+        "path": "target/qualification/inputs/xfs/sparse.xfs",
+        "sha256": "b64f0d23b9cac3e142a548cdd472131355628f5016b7203e6dd226a4a1b91988"
       },
       "xfs-unknown-incompat.xfs": {
         "path": "target/qualification/inputs/xfs/unknown-incompat.xfs",
-        "sha256": "d1851a810089b21c89265b39088b90ccda01c72a25f8d573b23c5392ddffbdd6"
+        "sha256": "0f67ed1458df84ec0e2aa4c0811c2b69086ce530d3e66d2141a0b2cfcb804da7"
+      },
+      "xfs-xattrs.xfs": {
+        "path": "target/qualification/inputs/xfs/xattrs.xfs",
+        "sha256": "542e15b9e18cfd9e24972d5b6bc1646d6b7bf3300050e05e2ccc6912a7991fcc"
       }
     },
     "xfsprogs_nix_path": "test/qualification/adapter/xfsprogs.nix",
@@ -51,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "fbb4c50c7679ca6086d5c6b6f3436966ede75103972ec968388d0825045919ca",
+    "kernel_sha256": "d0456e5c1381e3302eb8bfc60a63781c677712c0656cf3ae06790517788b46c8",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "b2508d8c9cd57258fad2fc77737e07172846161f6a7dd726cbd8e974de69c6f7",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "24271f188a0a04ff96391c65da69ba0cba1674f2ff56300f9643a3263cc4071b",
-    "source_tree_sha256": "0e3a8e770e49c7e4ba624bd2fa3c144291ae21a383e4645f5c5bc9339b3b33cf"
+    "rw_kernel_sha256": "643806d833fa0c9b0763d616b6e3f1f9a911f27f732845117bedda98c1d27b6b",
+    "source_tree_sha256": "bbc6f069a9e3ad9d1c73b9b241cd641682c45b2f3405116b8040a87830745bb3"
   },
   "dev_container": {
     "digest": "sha256:6a62f4eb57337e23733f3b40036bbbea5b022c972f21ed9557ad9a4437848306",
@@ -75,13 +99,13 @@
       "test/qualification/qualcore/ext_image.py": "fbd1268fd3dfc48233778949ed9ba34ddeada8d73e51001e2b5bf1147a5f332d",
       "test/qualification/qualcore/gtest.py": "dfc993b0140ff32a57fad5ab076f180dc2bab75edccc74307b3104125e9381cb",
       "test/qualification/qualcore/initramfs.py": "dc2f9dc9319a5a4ce779559e4e05eeee50e283d0a81a431eb9497b97322a9186",
-      "test/qualification/qualcore/lock.py": "df90d492e8465f8fc6cf6e94278aea66952b70d16b2870b1c460a7fa4765de21",
+      "test/qualification/qualcore/lock.py": "dea75f9e7a14e45862ec0eb8bee1b3367903ffaab443e771129df580b6a011b8",
       "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "3b484045951eddaa830bf382040e136a13045265d0ad0d32181830a2817240c6",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "b8195560d72af5868670962d40df0d6cb40a1d275d068c7cdcbe03d752913cd1",
+      "test/qualification/qualcore/runner.py": "c350926e7e97b52081c3263d6517ab34c2b194fbb583cae88cc6dd1e678594ab",
       "test/qualification/qualcore/selftest.py": "2e2236cfd45f05fac7a1665a0139e450a1bc3a19d38b85b365d7fc82e67832a9",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
@@ -103,15 +127,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "62e311f37b9366037d9aa79948a07562a0056bf7dc2c8418a79c3cd10b4950ca",
+    "binary_sha256": "07808c0cb83c5dc6675f549e2f245e0c43c0b64be7f0ea4d825428afe47f3277",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "4d74e61caefd7f25e5b8de03c14d1a5faf27b69b7a8def9e1b109e4d929dda84",
+    "initramfs_sha256": "41144d2f1d1248bc433b5cf303b45418cf043d7e5efbe08da7146ce0dd291287",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "e67ef49351d7a1530e31d4464e8f03ca4d44be11423389439c9fed39fe52e071"
+    "source_sha256": "ecbbb92a4aa8a9ece1b9faae239166777b07d9a7948b1ca0eb2630c525ba499b"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1027,6 +1051,86 @@
       "manifest_hash": "f1b8bc86fc5270d809c823f6851005ac766928de48e6688b27c6674fb460a8f2",
       "normalization_rules": [],
       "payload_hash": "6c5d2b13a14d9aa3c090029b394bda7dc039c91bd5f35f1a8389b9dc275bd2c0"
+    },
+    "xfs-read": {
+      "case_ids": [
+        "xfs.read-clean",
+        "xfs.read-multi-ag",
+        "xfs.read-sparse",
+        "xfs.read-fragmented",
+        "xfs.read-dirs",
+        "xfs.read-xattrs",
+        "xfs.read-nearly-full"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-read-r1",
+          "deadline_seconds": 900.0,
+          "id": "xfs.read-clean",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-read-r1",
+          "deadline_seconds": 900.0,
+          "id": "xfs.read-multi-ag",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-read-r1",
+          "deadline_seconds": 900.0,
+          "id": "xfs.read-sparse",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-read-r1",
+          "deadline_seconds": 900.0,
+          "id": "xfs.read-fragmented",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-read-r1",
+          "deadline_seconds": 900.0,
+          "id": "xfs.read-dirs",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-read-r1",
+          "deadline_seconds": 900.0,
+          "id": "xfs.read-xattrs",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-read-r1",
+          "deadline_seconds": 900.0,
+          "id": "xfs.read-nearly-full",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "e7756a031645365208752b3dc8af968670f70de512818897d6b561c50650c349",
+      "normalization_rules": [],
+      "payload_hash": "c7d1aa737d06160c93cba7b837d583f7ea6ac56ad367d3beae4acbdec26636ed"
     }
   }
 }
