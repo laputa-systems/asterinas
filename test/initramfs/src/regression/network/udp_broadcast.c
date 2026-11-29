@@ -145,14 +145,7 @@ FN_TEST(connect_then_disable_broadcast)
 	TEST_ERRNO(connect(sender, (struct sockaddr *)&broadcast_addr,
 			   addr_len),
 		   EACCES);
-	// FIXME: Asterinas cannot pass the following case.
-	// The problem may be that we should invalidate the connected state
-	// once the above connect fails.
-#ifdef __asterinas__
-	TEST_SUCC(send(sender, MESSAGE, MESSAGE_LEN, 0));
-#else
 	TEST_ERRNO(send(sender, MESSAGE, MESSAGE_LEN, 0), EACCES);
-#endif
 }
 END_TEST()
 

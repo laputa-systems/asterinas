@@ -318,9 +318,9 @@ impl DatagramSocket {
             return Err(errno!(EMSGSIZE, "the UDP datagram exceeds the IPv4 length limit"));
         }
         let tx_tag = self.next_tx_tag();
-        let (tos, dont_route, mtu_discovery, packet_options, can_broadcast, mark, device) = {
+        let (tos, dont_route, mtu_discovery, packet_options, can_broadcast, mark, device, cached_route) = {
             let options = self.options.read();
-            (options.ip.tos(), options.dont_route || flags.contains(SendFlags::MSG_DONTROUTE), options.mtu_discover, options.packet_options.clone(), options.socket.broadcast(), options.mark, options.device)
+            (options.ip.tos(), options.dont_route || flags.contains(SendFlags::MSG_DONTROUTE), options.mtu_discover, options.packet_options.clone(), options.socket.broadcast(), options.mark, options.device, remote.is_none() && options.route_valid)
         };
         let option_len = packet_options.as_ref().map_or(0, |options| options.bytes.len());
         if reader.sum_lens() + option_len > IPV4_MAX_UDP_PAYLOAD {
@@ -338,7 +338,7 @@ impl DatagramSocket {
             |bound_datagram, remote_endpoint| {
                 let remote_endpoint = map_unspecified_to_localhost(*remote_endpoint);
                 let route_endpoint = IpEndpoint::new(packet_options.as_ref().and_then(PacketOptions::first_hop).map_or(remote_endpoint.addr, IpAddress::Ipv4), remote_endpoint.port);
-                if !can_broadcast && is_broadcast_endpoint(&route_endpoint) {
+                if !can_broadcast && !cached_route && is_broadcast_endpoint(&route_endpoint) {
                     return Err(errno!(EACCES, "broadcast requires SO_BROADCAST"));
                 }
                 let device = device.iface()?.map(|iface| iface.index());
@@ -488,7 +488,11 @@ impl Socket for DatagramSocket {
 
     fn connect(&self, socket_addr: SocketAddr) -> Result<()> {
         let endpoint = map_unspecified_to_localhost(socket_addr.try_into()?);
-        let can_broadcast = self.options.read().socket.broadcast();
+        let can_broadcast = {
+            let mut options = self.options.write();
+            options.route_valid = false;
+            options.socket.broadcast()
+        };
         if !can_broadcast && is_broadcast_endpoint(&endpoint) {
             return Err(errno!(
                 EACCES,
