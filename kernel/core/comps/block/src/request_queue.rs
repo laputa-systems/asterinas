@@ -300,7 +300,7 @@ mod tests {
         let device = TestDevice(BioRequestSingleQueue::new());
         let mut batch = IoBatch::new();
         for sector in [8, 0] {
-            let segment = BioSegment::alloc(1, BioDirection::ToDevice);
+            let segment = BioSegment::alloc(1, BioDirection::ToDevice).unwrap();
             Bio::new(BioType::Write, Sid::new(sector), vec![segment], None)
                 .submit(&device, &mut batch).unwrap();
         }
@@ -319,7 +319,7 @@ mod tests {
         let device = TestDevice(BioRequestSingleQueue::with_max_nr_segments_per_bio(0));
         let mut batch = IoBatch::new();
         let before = crate::stats::submitted_sectors();
-        let segment = BioSegment::alloc(1, BioDirection::ToDevice);
+        let segment = BioSegment::alloc(1, BioDirection::ToDevice).unwrap();
         let result = Bio::new(BioType::Write, Sid::new(0), vec![segment], None)
             .submit(&device, &mut batch);
         assert_eq!(result, Err(BioEnqueueError::TooBig));
@@ -334,7 +334,7 @@ mod tests {
         let device = TestDevice(BioRequestSingleQueue::new());
         let mut batch = IoBatch::new();
         for sector in [0, 8, 16] {
-            let segment = BioSegment::alloc(1, BioDirection::ToDevice);
+            let segment = BioSegment::alloc(1, BioDirection::ToDevice).unwrap();
             let bio = Bio::new(BioType::Write, Sid::new(sector), vec![segment], None);
             let bio = if sector == 8 { bio.without_merging() } else { bio };
             bio.submit(&device, &mut batch).unwrap();
@@ -353,7 +353,7 @@ mod tests {
         let mut batch = IoBatch::new();
         let before = crate::stats::submitted_kib();
         for (type_, direction) in [(BioType::Read, BioDirection::FromDevice), (BioType::Write, BioDirection::ToDevice)] {
-            let segment = BioSegment::alloc_inner(1, 0, 1024, direction);
+            let segment = BioSegment::alloc_inner(1, 0, 1024, direction).unwrap();
             Bio::new(type_, Sid::new(0), vec![segment], None).submit(&device, &mut batch).unwrap();
         }
         let after = crate::stats::submitted_kib();
@@ -385,7 +385,7 @@ mod tests {
         let second = TestPartition { disk: disk.clone(), stats: Arc::new(crate::stats::IoStats::new()) };
         let mut batch = IoBatch::new();
         for (partition, sector) in [(&first, 0), (&second, 8), (&first, 16)] {
-            let segment = BioSegment::alloc(1, BioDirection::FromDevice);
+            let segment = BioSegment::alloc(1, BioDirection::FromDevice).unwrap();
             Bio::new(BioType::Read, Sid::new(sector), vec![segment], None)
                 .submit(partition, &mut batch).unwrap();
         }

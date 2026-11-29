@@ -51,7 +51,7 @@ impl BlockReader for DeviceReader {
             return None;
         }
 
-        let segment = BioSegment::alloc(nblocks, BioDirection::FromDevice);
+        let segment = BioSegment::alloc(nblocks, BioDirection::FromDevice).ok()?;
         let status = self
             .device
             .read_blocks(Bid::new(first as u64), vec![segment.clone()])
@@ -90,7 +90,7 @@ impl BlockWriter for DeviceReader {
             .get_mut(inner..inner.checked_add(data.len())?)
             .map(|slot| slot.copy_from_slice(data))?;
 
-        let segment = BioSegment::alloc(nblocks, BioDirection::ToDevice);
+        let segment = BioSegment::alloc(nblocks, BioDirection::ToDevice).ok()?;
         {
             let mut writer = segment.writer().ok()?;
             let mut reader = VmReader::from(buffer.as_slice()).to_fallible();

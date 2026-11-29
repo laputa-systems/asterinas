@@ -397,7 +397,7 @@ impl InodeInner {
             match range {
                 IoRange::Mapped(device_range) => {
                     let nblocks = device_range.len();
-                    let bio_segment = BioSegment::alloc(nblocks, BioDirection::FromDevice);
+                    let bio_segment = BioSegment::alloc(nblocks, BioDirection::FromDevice)?;
                     fs.read_blocks(device_range.start, bio_segment.clone())?;
                     let mut segment_reader = bio_segment.reader()?;
                     segment_reader.read_fallible(writer)?;
@@ -435,7 +435,7 @@ impl InodeInner {
             match range {
                 IoRange::Mapped(device_range) => {
                     let nblocks = device_range.len();
-                    let bio_segment = BioSegment::alloc(nblocks, BioDirection::ToDevice);
+                    let bio_segment = BioSegment::alloc(nblocks, BioDirection::ToDevice)?;
                     bio_segment.writer().unwrap().write_fallible(reader)?;
                     fs.write_blocks_async(device_range.start, bio_segment, None, &mut io_batch)?;
                 }

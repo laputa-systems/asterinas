@@ -84,13 +84,23 @@ impl RawDisk {
     }
 }
 
+fn bio_allocation_error(error: ostd::Error) -> Error {
+    let errno = match error {
+        ostd::Error::NoMemory => Errno::OutOfMemory,
+        ostd::Error::InvalidArgs | ostd::Error::Overflow => Errno::InvalidArgs,
+        _ => Errno::IoFailed,
+    };
+    Error::with_msg(errno, "failed to allocate DMA for block I/O")
+}
+
 impl BlockSet for RawDisk {
     fn read(&self, pos: BlockId, mut buf: BufMut) -> Result<(), Error> {
         if pos + buf.nblocks() > self.region.end {
             return_errno_with_msg!(Errno::InvalidArgs, "read position is out of range");
         }
         let sid = Sid::from_offset((self.region.start + pos) * BLOCK_SIZE);
-        let bio_segment = BioSegment::alloc(buf.nblocks(), BioDirection::FromDevice);
+        let bio_segment = BioSegment::alloc(buf.nblocks(), BioDirection::FromDevice)
+            .map_err(bio_allocation_error)?;
         let bio = Bio::new(BioType::Read, sid, vec![bio_segment.clone()], None);
 
         let res = bio.submit_and_wait(&*self.inner);
@@ -108,7 +118,8 @@ impl BlockSet for RawDisk {
             return_errno_with_msg!(Errno::InvalidArgs, "write position is out of range");
         }
         let sid = Sid::from_offset((self.region.start + pos) * BLOCK_SIZE);
-        let bio_segment = BioSegment::alloc(buf.nblocks(), BioDirection::ToDevice);
+        let bio_segment = BioSegment::alloc(buf.nblocks(), BioDirection::ToDevice)
+            .map_err(bio_allocation_error)?;
         bio_segment.write_bytes(0, buf.as_slice()).unwrap();
         let bio = Bio::new(BioType::Write, sid, vec![bio_segment], None);
 

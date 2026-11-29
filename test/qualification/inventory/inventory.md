@@ -57,13 +57,13 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `kernel/core/comps/systree/src/utils.rs:427` (comment): In general, the `offset` for attribute write operations is ignored directly.
 - `kernel/core/comps/systree/src/utils.rs:577` (comment): In general, the `offset` for attribute write operations is ignored directly.
 - `kernel/core/comps/time/src/rtc/cmos.rs:83` (warn): warn!("CMOS RTC reports unexpected status, ignoring this device");
-- `kernel/core/comps/virtio/src/device/block/device.rs:298` (warn): ostd::warn!( "Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue" );
+- `kernel/core/comps/virtio/src/device/block/device.rs:274` (warn): ostd::warn!( "Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue" );
 - `kernel/core/comps/virtio/src/device/network/device.rs:67` (warn): warn!( "unsupported device features: {:?}", device_features.difference(supported_features) );
 - `kernel/core/comps/virtio/src/device/socket/queue.rs:240` (warn): ostd::warn!("unexpected event length {}, ignoring trailing garbage", len);
 - `kernel/core/comps/virtio/src/lib.rs:137` (warn): warn!("Found unimplemented device: {:?}", device_type);
 - `kernel/core/comps/virtio/src/transport/mmio/bus/arch/x86.rs:41` (warn): warn!( "Ignore MMIO command-line device at {:#x} because its range overflows", device.base() );
 - `kernel/core/comps/virtio/src/transport/mmio/bus/arch/x86.rs:49` (warn): warn!( "Ignore MMIO command-line device at {:#x} due to an error ({:?})", device.base(), err, );
-- `kernel/core/comps/virtio/src/transport/mmio/device.rs:306` (warn): warn!( "{:?}: `single_interrupt` ignored: no support for virtio-mmio devices", self.device_type );
+- `kernel/core/comps/virtio/src/transport/mmio/device.rs:305` (warn): warn!( "{:?}: `single_interrupt` ignored: no support for virtio-mmio devices", self.device_type );
 - `kernel/core/comps/virtio/src/transport/pci/device.rs:227` (warn): warn!( "{:?}: `single_interrupt` ignored: no more IRQ lines available", self.device_type );
 - `kernel/core/comps/virtio/src/transport/pci/legacy.rs:286` (warn): warn!( "{:?}: `single_interrupt` ignored: no more IRQ lines available", self.device_type );
 - `kernel/core/src/arch/x86/cpu.rs:468` (comment): - If the L3 cache is present, it will be ignored on AMD CPUs [1] but it will be reported as
@@ -163,7 +163,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 
 ## `__asterinas__` branches
 
-- conditional branches: 52
+- conditional branches: 51
 - compile-flag definitions: 1
 
 - `test/initramfs/src/regression/common/block_device.h:31` #ifdef (positive)
@@ -186,8 +186,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `test/initramfs/src/regression/memory/mmap/mmap_err.c:104` #ifdef (positive)
 - `test/initramfs/src/regression/memory/mmap/mmap_vmrss.c:20` #ifdef (positive)
 - `test/initramfs/src/regression/memory/mmap/mmap_vmrss.c:175` #ifdef (positive)
-- `test/initramfs/src/regression/memory/mmap/rev_map_common.h:112` #ifdef (positive)
-- `test/initramfs/src/regression/memory/mmap/rev_map_common.h:170` #ifdef (positive)
+- `test/initramfs/src/regression/memory/mmap/rev_map_common.h:163` #ifdef (positive)
 - `test/initramfs/src/regression/network/addr_config.c:340` #ifdef (positive)
 - `test/initramfs/src/regression/network/link_state.c:426` #ifdef (positive)
 - `test/initramfs/src/regression/network/netlink_route.c:128` #ifdef (positive)

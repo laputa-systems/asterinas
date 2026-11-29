@@ -32,7 +32,7 @@ impl dyn BlockDevice {
         if end / SECTOR_SIZE > self.metadata().nr_sectors || !self.supports_atomic_write(start, sectors) {
             return Err(ostd::Error::InvalidArgs);
         }
-        let segment = alloc_write_segment(offset, data.len());
+        let segment = alloc_write_segment(offset, data.len())?;
         segment.write(0, &mut VmReader::from(data).to_fallible())?;
         let bio = Bio::new(BioType::Write, start, vec![segment], None).without_merging();
         if bio.submit_and_wait(self)? != BioStatus::Complete {
@@ -146,7 +146,7 @@ impl VmIo for dyn BlockDevice {
                 aligned_offset % BLOCK_SIZE,
                 aligned_len,
                 BioDirection::FromDevice,
-            );
+            )?;
 
             (
                 Bio::new(
@@ -224,7 +224,7 @@ impl VmIo for dyn BlockDevice {
         }
         if middle_sector_offset < middle_end {
             let middle_len = middle_end - middle_sector_offset;
-            let middle_segment = alloc_write_segment(middle_sector_offset, middle_len);
+            let middle_segment = alloc_write_segment(middle_sector_offset, middle_len)?;
             let mut middle_reader = reader.clone();
             middle_reader.limit(middle_len);
             middle_segment.write(0, &mut middle_reader)?;
@@ -277,7 +277,7 @@ impl dyn BlockDevice {
                 offset % BLOCK_SIZE,
                 write_len,
                 BioDirection::ToDevice,
-            );
+            )?;
             bio_segment.write(0, &mut VmReader::from(buf).to_fallible())?;
             Bio::new(
                 BioType::Write,
@@ -294,7 +294,7 @@ impl dyn BlockDevice {
     fn read_sector_for_write(&self, sector_offset: usize) -> ostd::Result<BioSegment> {
         // The segment will be submitted by the later write bio, so keep it writable
         // from the CPU side and read the preserved sector directly into it.
-        let write_segment = alloc_write_segment(sector_offset, SECTOR_SIZE);
+        let write_segment = alloc_write_segment(sector_offset, SECTOR_SIZE)?;
         let read_bio = Bio::new(
             BioType::Read,
             Sid::from_offset(sector_offset),
@@ -309,7 +309,7 @@ impl dyn BlockDevice {
     }
 }
 
-fn alloc_write_segment(offset: usize, len: usize) -> BioSegment {
+fn alloc_write_segment(offset: usize, len: usize) -> ostd::Result<BioSegment> {
     let num_blocks = {
         let first = Bid::from_offset(offset).to_raw();
         let last = Bid::from_offset(offset + len - 1).to_raw();
@@ -376,7 +376,7 @@ mod tests {
     fn writes_split_into_consecutive_requests_that_fit_the_device() {
         let disk = LimitedDisk(Mutex::new(Vec::new()));
         let device: &dyn BlockDevice = &disk;
-        let segments = (0..5).map(|_| BioSegment::alloc(1, BioDirection::ToDevice)).collect();
+        let segments = (0..5).map(|_| BioSegment::alloc(1, BioDirection::ToDevice).unwrap()).collect();
         assert_eq!(device.write_blocks(Bid::new(0), segments), Ok(BioStatus::Complete));
         let sectors_per_block = (BLOCK_SIZE / SECTOR_SIZE) as u64;
         let sid = |block| Sid::new(block * sectors_per_block);

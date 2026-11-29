@@ -409,51 +409,48 @@ pub enum BioDirection {
 }
 
 impl BioSegment {
-    /// Allocates a new `BioSegment` with the wanted blocks count and
-    /// the bio direction.
-    pub fn alloc(nblocks: usize, direction: BioDirection) -> Self {
-        Self::alloc_inner(nblocks, 0, nblocks * BLOCK_SIZE, direction)
+    /// Allocates a new `BioSegment` for the requested blocks and direction.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid size or insufficient DMA memory.
+    pub fn alloc(nblocks: usize, direction: BioDirection) -> ostd::Result<Self> {
+        let length = nblocks.checked_mul(BLOCK_SIZE).ok_or(Error::Overflow)?;
+        Self::alloc_inner(nblocks, 0, length, direction)
     }
 
-    /// The inner function that do the real segment allocation.
-    ///
-    /// Support two extended parameters:
-    /// 1. `offset_within_first_block`: the offset (in bytes) within the first block.
-    /// 2. `len`: the exact length (in bytes) of the wanted segment. (May
-    ///    less than `nblocks * BLOCK_SIZE`)
-    ///
-    /// # Panics
-    ///
-    /// If the `offset_within_first_block` or `len` is not sector aligned,
-    /// this method will panic.
     pub(super) fn alloc_inner(
         nblocks: usize,
-        offset_within_first_block: usize,
+        offset: usize,
         len: usize,
         direction: BioDirection,
-    ) -> Self {
-        let offset = offset_within_first_block;
-        assert!(
-            is_sector_aligned(offset)
-                && offset < BLOCK_SIZE
-                && is_sector_aligned(len)
-                && offset + len <= nblocks * BLOCK_SIZE
-        );
-
-        // The target segment is whether from the pool or newly-allocated
-        let bio_segment_inner = target_pool(direction)
-            .and_then(|pool| pool.alloc(nblocks, offset, len))
-            .unwrap_or_else(|| {
-                let dma_stream = DmaStream::alloc_uninit(nblocks, false).unwrap();
-                BioSegmentInner {
-                    storage: Slice::new(DmaBuffer::Direct(dma_stream), offset..offset + len),
-                    direction,
-                }
-            });
-
-        Self {
-            inner: Arc::new(bio_segment_inner),
+    ) -> ostd::Result<Self> {
+        let capacity = nblocks.checked_mul(BLOCK_SIZE).ok_or(Error::Overflow)?;
+        if capacity > isize::MAX as usize {
+            return Err(Error::Overflow);
         }
+        if !is_sector_aligned(offset)
+            || offset >= BLOCK_SIZE
+            || !is_sector_aligned(len)
+            || offset.checked_add(len).is_none_or(|end| end > capacity)
+            || nblocks == 0
+        {
+            return Err(Error::InvalidArgs);
+        }
+
+        let pooled = target_pool(direction).and_then(|pool| pool.alloc(nblocks, offset, len));
+        let inner = match pooled {
+            Some(segment) => segment,
+            None => BioSegmentInner {
+                storage: Slice::new(
+                    DmaBuffer::Direct(DmaStream::alloc_uninit(nblocks, false)?),
+                    offset..offset + len,
+                ),
+                direction,
+            },
+        };
+
+        Ok(Self { inner: Arc::new(inner) })
     }
 
     /// Constructs a new `BioSegment` with a given `USegment` and the bio direction.
@@ -600,4 +597,38 @@ fn target_pool(direction: BioDirection) -> Option<&'static Arc<BioSegmentPool>> 
 /// Checks if the given offset is aligned to sector.
 pub(crate) fn is_sector_aligned(offset: usize) -> bool {
     offset.is_multiple_of(SECTOR_SIZE)
+}
+
+#[cfg(ktest)]
+mod tests {
+    use ostd::prelude::ktest;
+
+    use super::*;
+
+    #[ktest]
+    fn segment_allocation_rejects_invalid_sizes_without_panicking() {
+        let unrepresentable = usize::MAX / BLOCK_SIZE + 1;
+        assert_eq!(
+            BioSegment::alloc(unrepresentable, BioDirection::ToDevice).err(),
+            Some(Error::Overflow)
+        );
+        assert_eq!(
+            BioSegment::alloc(isize::MAX as usize / BLOCK_SIZE + 1, BioDirection::FromDevice).err(),
+            Some(Error::Overflow)
+        );
+        assert_eq!(
+            BioSegment::alloc(0, BioDirection::ToDevice).err(),
+            Some(Error::InvalidArgs)
+        );
+        assert_eq!(
+            BioSegment::alloc_inner(1, 0, BLOCK_SIZE + SECTOR_SIZE, BioDirection::ToDevice).err(),
+            Some(Error::InvalidArgs)
+        );
+        assert_eq!(
+            BioSegment::alloc_inner(1, 1, SECTOR_SIZE, BioDirection::ToDevice).err(),
+            Some(Error::InvalidArgs)
+        );
+        let segment = BioSegment::alloc(1, BioDirection::ToDevice).unwrap();
+        assert_eq!(segment.nbytes(), BLOCK_SIZE);
+    }
 }

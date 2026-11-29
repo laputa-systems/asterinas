@@ -171,18 +171,10 @@
   {
    "directive": "ifdef",
    "kind": "branch",
-   "line": 112,
+   "line": 163,
    "path": "test/initramfs/src/regression/memory/mmap/rev_map_common.h",
    "polarity": "positive",
-   "source": "test/initramfs/src/regression/memory/mmap/rev_map_common.h:112"
-  },
-  {
-   "directive": "ifdef",
-   "kind": "branch",
-   "line": 170,
-   "path": "test/initramfs/src/regression/memory/mmap/rev_map_common.h",
-   "polarity": "positive",
-   "source": "test/initramfs/src/regression/memory/mmap/rev_map_common.h:170"
+   "source": "test/initramfs/src/regression/memory/mmap/rev_map_common.h:163"
   },
   {
    "directive": "ifdef",
@@ -39027,10 +39019,10 @@
   },
   {
    "kind": "warn",
-   "line": 298,
+   "line": 274,
    "path": "kernel/core/comps/virtio/src/device/block/device.rs",
    "snippet": "ostd::warn!( \"Multi-Queue Block IO Queueing Mechanism is not supported yet; using the first queue\" );",
-   "source": "kernel/core/comps/virtio/src/device/block/device.rs:298"
+   "source": "kernel/core/comps/virtio/src/device/block/device.rs:274"
   },
   {
    "kind": "warn",
@@ -39069,10 +39061,10 @@
   },
   {
    "kind": "warn",
-   "line": 306,
+   "line": 305,
    "path": "kernel/core/comps/virtio/src/transport/mmio/device.rs",
    "snippet": "warn!( \"{:?}: `single_interrupt` ignored: no support for virtio-mmio devices\", self.device_type );",
-   "source": "kernel/core/comps/virtio/src/transport/mmio/device.rs:306"
+   "source": "kernel/core/comps/virtio/src/transport/mmio/device.rs:305"
   },
   {
    "kind": "warn",

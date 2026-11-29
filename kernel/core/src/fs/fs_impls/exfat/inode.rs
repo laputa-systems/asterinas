@@ -685,7 +685,7 @@ impl ExfatInode {
             .page_cache
             .flush_range(read_off..read_off + read_len)?;
 
-        let bio_segment = BioSegment::alloc(1, BioDirection::FromDevice);
+        let bio_segment = BioSegment::alloc(1, BioDirection::FromDevice)?;
 
         let start_pos = inner.start_chain.walk_to_cluster_at_offset(read_off)?;
         let cluster_size = inner.fs().cluster_size();
@@ -807,7 +807,7 @@ impl ExfatInode {
 
         let inner = inner.downgrade();
 
-        let bio_segment = BioSegment::alloc(1, BioDirection::ToDevice);
+        let bio_segment = BioSegment::alloc(1, BioDirection::ToDevice)?;
         let start_pos = inner.start_chain.walk_to_cluster_at_offset(offset)?;
         let cluster_size = inner.fs().cluster_size();
         let mut cur_cluster = start_pos.0.clone();

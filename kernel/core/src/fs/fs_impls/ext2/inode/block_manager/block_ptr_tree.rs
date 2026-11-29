@@ -685,7 +685,7 @@ impl BlockPtrTree {
     fn zero_new_blocks(fs: &Ext2, block_range: &Range<Ext2Bid>) -> Result<()> {
         let mut io_batch = IoBatch::with_capacity(1);
 
-        let bio_segment = BioSegment::alloc(block_range.len(), BioDirection::ToDevice);
+        let bio_segment = BioSegment::alloc(block_range.len(), BioDirection::ToDevice)?;
         let mut segment_writer = bio_segment.writer().unwrap();
         segment_writer.fill_zeros(block_range.len() * BLOCK_SIZE);
         fs.write_blocks_async(block_range.start, bio_segment, None, &mut io_batch)?;
