@@ -28,7 +28,7 @@ class AdapterDisk:
     blkdebug_config: Path
     serial: str
     write_cache: bool = True
-    nvme_recovery: bool = False
+    nvme_atomic: bool = False
     read_only: bool = False
 
 
@@ -100,7 +100,7 @@ def qemu_command(
         write_log = adapter_disk.write_log.resolve()
         config = adapter_disk.blkdebug_config.resolve()
         read_only = ",read-only=on" if adapter_disk.read_only else ""
-        if adapter_disk.nvme_recovery:
+        if adapter_disk.nvme_atomic:
             disk_devices = (
                 "-device", f"nvme,id=adapter-controller{serial_argument}",
                 "-device", "nvme-ns,bus=adapter-controller,nsid=1,drive=adapter-disk,atomic.nawun=1,atomic.nawupf=1",
@@ -197,7 +197,7 @@ def run_qemu(
     adapter_image: Path | None = None,
     adapter_serial: str = "qual-lc06-adapter",
     adapter_write_through: bool = False,
-    adapter_nvme_recovery: bool = False,
+    adapter_nvme_atomic: bool = False,
     adapter_read_only: bool = False,
     isolated_network: bool = False,
     inject_read_errors: bool = False,
@@ -242,7 +242,7 @@ def run_qemu(
             blkdebug_config.write_text("", encoding="utf-8")
         adapter_disk = AdapterDisk(
             disk_image, write_log, blkdebug_config, adapter_serial,
-            write_cache=not adapter_write_through, nvme_recovery=adapter_nvme_recovery,
+            write_cache=not adapter_write_through, nvme_atomic=adapter_nvme_atomic,
             read_only=adapter_read_only,
         )
     command = qemu_command(

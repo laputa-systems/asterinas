@@ -49,7 +49,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `kernel/core/comps/cmdline/src/unimplemented.rs:39` (warn): ostd::warn!("kernel parameter '{}' is not yet implemented", name);
 - `kernel/core/comps/device/src/common/attr.rs:307` (comment): Names that are absent are ignored.
 - `kernel/core/comps/framebuffer/src/font.rs:75` (comment): rows in the bitmap will be ignored.
-- `kernel/core/comps/nvme/src/device/block_device.rs:485` (warn): warn!( "Ignore unexpected completion: CID {} on QID {} has no submitted request", cid, IO_QID );
+- `kernel/core/comps/nvme/src/device/block_device.rs:496` (warn): warn!( "Ignore unexpected completion: CID {} on QID {} has no submitted request", cid, IO_QID );
 - `kernel/core/comps/pci/src/arch/loongarch/mod.rs:85` (warn): warn!( "node with a non-zero bus start `{}` is not supported yet", prop.value[3] );
 - `kernel/core/comps/pci/src/arch/riscv/mod.rs:81` (warn): warn!( "node with a non-zero bus start `{}` is not supported yet", prop.value[3] );
 - `kernel/core/comps/pci/src/capability/mod.rs:118` (warn): ostd::warn!( "superfluous MSI-X Capability structures at {:?} are ignored", dev.location() );
@@ -163,7 +163,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 
 ## `__asterinas__` branches
 
-- conditional branches: 50
+- conditional branches: 49
 - compile-flag definitions: 1
 
 - `test/initramfs/src/regression/common/block_device.h:31` #ifdef (positive)
@@ -192,7 +192,6 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `test/initramfs/src/regression/network/netlink_route.c:128` #ifdef (positive)
 - `test/initramfs/src/regression/network/netlink_route.c:209` #ifdef (positive)
 - `test/initramfs/src/regression/network/netlink_route.c:222` #ifdef (positive)
-- `test/initramfs/src/regression/network/netlink_route.c:586` #ifdef (positive)
 - `test/initramfs/src/regression/network/packet_options.c:175` #ifdef (positive)
 - `test/initramfs/src/regression/network/packet_send.c:453` #ifdef (positive)
 - `test/initramfs/src/regression/network/route_config.c:293` #ifdef (positive)

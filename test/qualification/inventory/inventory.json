@@ -219,14 +219,6 @@
   {
    "directive": "ifdef",
    "kind": "branch",
-   "line": 586,
-   "path": "test/initramfs/src/regression/network/netlink_route.c",
-   "polarity": "positive",
-   "source": "test/initramfs/src/regression/network/netlink_route.c:586"
-  },
-  {
-   "directive": "ifdef",
-   "kind": "branch",
    "line": 175,
    "path": "test/initramfs/src/regression/network/packet_options.c",
    "polarity": "positive",
@@ -38955,10 +38947,10 @@
   },
   {
    "kind": "warn",
-   "line": 485,
+   "line": 496,
    "path": "kernel/core/comps/nvme/src/device/block_device.rs",
    "snippet": "warn!( \"Ignore unexpected completion: CID {} on QID {} has no submitted request\", cid, IO_QID );",
-   "source": "kernel/core/comps/nvme/src/device/block_device.rs:485"
+   "source": "kernel/core/comps/nvme/src/device/block_device.rs:496"
   },
   {
    "kind": "warn",

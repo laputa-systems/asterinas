@@ -54,7 +54,7 @@ def boot(
     argv = qemu_command(
         qemu, kernel, initramfs, result_path, context.run_id, context.nonce,
         context.manifest_hash, context.payload_hash, case_id=case_id,
-        adapter_disk=AdapterDisk(disk, log, config, case.payload["disk_serial"], nvme_recovery=nvme),
+        adapter_disk=AdapterDisk(disk, log, config, case.payload["disk_serial"], nvme_atomic=nvme),
         isolated_network=True, kernel_kind="asterinas" if nvme else "linux",
     )
     (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n", encoding="utf-8")

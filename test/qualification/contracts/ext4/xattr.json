@@ -30,7 +30,7 @@
         "ignored_fields": [],
         "mode": "exact"
       },
-      "contract_revision": "lc23-ext4-xattr-r2",
+      "contract_revision": "lc23-ext4-xattr-r3",
       "deadline_seconds": 60,
       "expected_subtests": [
         {
@@ -205,6 +205,7 @@
       "membership": "required",
       "payload": {
         "adapter": true,
+        "adapter_nvme_atomic": true,
         "disk_image": "adapter-disk.ext4",
         "features": "ext4_rw_experimental",
         "disk_serial": "qual-lc06-adapter",
@@ -212,7 +213,7 @@
         "filesystem": "ext4",
         "mount_point": "/mnt/qualification"
       },
-      "procedure": "Create an ext4 file, set, get, list and remove a user xattr, verify ENODATA, then retain a live attribute for offline readback after clean unmount.",
+      "procedure": "Create an ext4 file, set, get, list and remove a user xattr, verify ENODATA, then retain a live attribute for offline readback after clean unmount. Asterinas writes through an NVMe namespace with a declared two-sector atomic-write unit, which ordered journal publication requires; the Linux reference stays on virtio.",
       "replay": "python3 test/qualification/run.py run --profile ext4-xattr --candidate asterinas",
       "seed": 0,
       "source": {

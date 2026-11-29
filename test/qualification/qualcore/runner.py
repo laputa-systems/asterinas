@@ -448,7 +448,7 @@ def execute_backend(
             else str(case.payload.get("disk_serial", "qual-lc06-adapter"))
         ),
         adapter_write_through=control == "wrong-cache",
-        adapter_nvme_recovery=backend == "asterinas" and bool(case.payload.get("adapter_nvme_recovery")),
+        adapter_nvme_atomic=backend == "asterinas" and bool(case.payload.get("adapter_nvme_atomic")),
         adapter_read_only=bool(case.payload.get("adapter_read_only")),
         isolated_network=adapter_enabled,
         inject_read_errors=control == "failed-mount",
