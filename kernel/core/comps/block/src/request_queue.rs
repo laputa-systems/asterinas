@@ -221,7 +221,7 @@ impl BioRequest {
 
         let sectors = rq_bio.sid_range().end.to_raw() - rq_bio.sid_range().start.to_raw();
         if let Some(disk) = self.records.first_mut() { disk.merge(sectors); }
-        if let Some(stats) = &rq_bio.partition_stats {
+        if let Some(stats) = rq_bio.partition_stats() {
             if let Some(record) = self.records.iter_mut().skip(1).find(|record| record.belongs_to(stats)) {
                 record.merge(sectors);
             } else if let Some(record) = stats.start(rq_bio.type_(), sectors) {
@@ -248,7 +248,7 @@ impl BioRequest {
         let sectors = bio.sid_range().end.to_raw() - bio.sid_range().start.to_raw();
         let mut records = Vec::new();
         if let Some(record) = stats.start(bio.type_(), sectors) { records.push(record); }
-        if let Some(partition) = &bio.partition_stats
+        if let Some(partition) = bio.partition_stats()
             && let Some(record) = partition.start(bio.type_(), sectors) { records.push(record); }
         let mut sid_range = bio.sid_range().clone();
         sid_range.start = sid_range.start + bio.sid_offset();
@@ -349,7 +349,7 @@ mod tests {
 
     impl BlockDevice for TestPartition {
         fn enqueue(&self, mut bio: SubmittedBio) -> Result<(), BioEnqueueError> {
-            bio.partition_stats = Some(self.stats.clone());
+            bio.set_partition_stats(Some(self.stats.clone()));
             self.disk.enqueue(bio)
         }
         fn metadata(&self) -> BlockDeviceMeta { BlockDeviceMeta::default() }

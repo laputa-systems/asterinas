@@ -116,7 +116,13 @@ pub(crate) fn futex_wait_bitset(
     // Release the lock.
     drop(futex_bucket);
 
-    let result = waiter.pause_timeout(&timeout.into());
+    let has_timeout = timeout.is_some();
+    let result = waiter
+        .pause_timeout(&timeout.into())
+        .map_err(|err| match err.error() {
+            Errno::ERESTARTSYS if has_timeout => errno!(EINTR, "futex wait was interrupted"),
+            _ => err,
+        });
 
     // If the futex wait operation was interrupted by a signal or timed out, the
     // `FutexItem` must be dequeued and dropped. Otherwise, malicious user programs
@@ -132,10 +138,7 @@ pub(crate) fn futex_wait_bitset(
         Err(err)
     } else {
         // Spurious wakeups. Return `EINTR` anyway.
-        Err(errno!(
-            EINTR,
-            "the current thread is interrupted by a signal"
-        ))
+        Err(errno!(EINTR, "a spurious wakeup occurs on the futex"))
     }
 }
 

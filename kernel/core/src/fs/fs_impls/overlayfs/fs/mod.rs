@@ -2,7 +2,7 @@
 
 //! The overlay filesystem object and its VFS-facing superblock surface.
 //!
-//! [`OverlayFs`] is the per-mount overlay filesystem object. Its [`FileSystem`]
+//! [`OverlayFs`] is the overlay filesystem object. Its [`FileSystem`]
 //! impl forwards the superblock surface to the underlying real filesystem.
 //!
 //! The `overlay` registration and the mount requests answered under it live in
@@ -167,6 +167,10 @@ impl FileSystem for OverlayFs {
             return Err(errno!(EINVAL, "unsupported overlayfs remount delta"));
         }
         Ok(())
+    }
+
+    fn options(&self) -> Option<String> {
+        Some(self.policy.render_fs_options(self.identity.mode()))
     }
 
     fn fs_event_subscriber_stats(&self) -> &FsEventSubscriberStats {

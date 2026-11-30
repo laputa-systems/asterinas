@@ -40,11 +40,7 @@ pub(super) fn sys_waitid(
         ));
     }
 
-    let wait_status =
-        do_wait(process_filter, wait_options, ctx).map_err(|err| match err.error() {
-            Errno::EINTR => errno!(ERESTARTSYS),
-            _ => err,
-        })?;
+    let wait_status = do_wait(process_filter, wait_options, ctx)?;
 
     let Some(wait_status) = wait_status else {
         // Linux clears the caller's `siginfo_t` when `WNOHANG` finds no waitable child,
