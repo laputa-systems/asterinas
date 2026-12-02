@@ -295,6 +295,7 @@ def selftest_main() -> int:
         and compare_value("integer", {"nonnegative": True}, 7, "invariant").matched
         and not compare_value("integer", {"nonnegative": True}, -1, "invariant").matched
         and not compare_value("integer", {"nonnegative": True}, True, "invariant").matched
+        and not compare_value("integer", {"nonnegative": 1}, 7, "invariant").matched
         and not compare_value("integer", {"nonnegative": True, "at_most": 9}, 7, "invariant").matched
     )
     if normalized_match and invariant_match:
