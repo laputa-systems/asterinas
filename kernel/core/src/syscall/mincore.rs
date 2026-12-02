@@ -7,7 +7,7 @@ use super::SyscallReturn;
 use crate::{
     fs::{file::{FileLike, InodeType, Permission}, vfs::file_system::FsFlags},
     prelude::*,
-    process::{Gid, Uid, credentials::capabilities::CapSet},
+    process::{Uid, credentials::capabilities::CapSet},
     security::lsm::hooks as lsm_hooks,
     vm::vmar::VMAR_CAP_ADDR,
 };
@@ -30,10 +30,6 @@ fn may_observe(file: Option<&Arc<dyn FileLike>>, ctx: &Context) -> bool {
     if matches!(metadata.type_, InodeType::File | InodeType::Dir | InodeType::SymLink)
         && inode.fs().flags().contains(FsFlags::RDONLY)
     {
-        return false;
-    }
-    let gid_mapped = metadata.gid != Gid::INVALID && caller_ns.try_kgid_to_gid(metadata.gid).is_some();
-    if capable(CapSet::DAC_OVERRIDE) && (!uid_mapped || !gid_mapped) {
         return false;
     }
     inode.check_permission(Permission::MAY_WRITE).is_ok()
