@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
@@ -11,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -288,16 +290,171 @@ static int wait_for_text(const char *path, const char *needle, unsigned timeout_
     return ETIMEDOUT;
 }
 
-static int open_fd_count(void)
+static int count_fd_directory(const char *path, int exclude_directory_fd, int *count_out)
 {
+    DIR *directory = opendir(path);
+    if (directory == NULL) {
+        return errno;
+    }
+    int directory_fd = dirfd(directory);
+    if (directory_fd < 0) {
+        int error = errno;
+        closedir(directory);
+        return error;
+    }
     int count = 0;
-    for (int fd = 0; fd < 1024; fd++) {
+    int error = 0;
+    while (1) {
         errno = 0;
-        if (fcntl(fd, F_GETFD) >= 0 || errno != EBADF) {
+        struct dirent *entry = readdir(directory);
+        if (entry == NULL) {
+            error = errno;
+            break;
+        }
+        const char *digit = entry->d_name;
+        if (*digit < '0' || *digit > '9') {
+            continue;
+        }
+        unsigned long fd = 0;
+        for (; *digit >= '0' && *digit <= '9'; digit++) {
+            unsigned long value = (unsigned long)(*digit - '0');
+            if (fd > ((unsigned long)INT_MAX - value) / 10) {
+                error = EOVERFLOW;
+                break;
+            }
+            fd = fd * 10 + value;
+        }
+        if (error != 0) {
+            break;
+        }
+        if (*digit != '\0') {
+            continue;
+        }
+        if (!exclude_directory_fd || fd != (unsigned long)directory_fd) {
             count++;
         }
     }
-    return count;
+    if (closedir(directory) != 0 && error == 0) {
+        error = errno;
+    }
+    if (error != 0) {
+        return error;
+    }
+    *count_out = count;
+    return 0;
+}
+
+static int check_fd_counter(void)
+{
+    int unused_count = 0;
+    int error = count_fd_directory("/proc/self/fd/c0-missing-entry", 0, &unused_count);
+    if (error != ENOENT) {
+        return error == 0 ? EIO : error;
+    }
+
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) {
+        return errno;
+    }
+    if (limit.rlim_cur <= (rlim_t)1024) {
+        if (limit.rlim_max <= (rlim_t)1024) {
+            return EMFILE;
+        }
+        limit.rlim_cur = (rlim_t)1025;
+        if (setrlimit(RLIMIT_NOFILE, &limit) != 0) {
+            return errno;
+        }
+    }
+
+    int source_fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (source_fd < 0) {
+        return errno;
+    }
+    int before = 0;
+    error = count_fd_directory("/proc/self/fd", 1, &before);
+    if (error != 0) {
+        close(source_fd);
+        return error;
+    }
+    int high_fd = fcntl(source_fd, F_DUPFD_CLOEXEC, 1024);
+    if (high_fd < 0) {
+        error = errno;
+    } else if (high_fd < 1024) {
+        error = EIO;
+    }
+    int after = 0;
+    if (error == 0) {
+        error = count_fd_directory("/proc/self/fd", 1, &after);
+        if (error == 0 && after != before + 1) {
+            error = EIO;
+        }
+    }
+    if (high_fd >= 0 && close(high_fd) != 0 && error == 0) {
+        error = errno;
+    }
+    int closed_count = 0;
+    if (error == 0) {
+        error = count_fd_directory("/proc/self/fd", 1, &closed_count);
+        if (error == 0 && closed_count != before) {
+            error = EIO;
+        }
+    }
+    if (close(source_fd) != 0 && error == 0) {
+        error = errno;
+    }
+    return error;
+}
+
+static int wait_for_stable_server_fd_count(pid_t server_pid, int expected_count, int *count_out)
+{
+    struct timespec pause = {.tv_sec = 0, .tv_nsec = 50000000};
+    struct timespec deadline;
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+        return errno;
+    }
+    deadline.tv_sec += 5;
+    unsigned stable_samples = 0;
+    int previous_count = -1;
+    char path[64];
+    int length = snprintf(path, sizeof(path), "/proc/%ld/fd", (long)server_pid);
+    if (length <= 0 || (size_t)length >= sizeof(path)) {
+        return ENAMETOOLONG;
+    }
+    do {
+        if (kill(server_pid, 0) != 0) {
+            return errno;
+        }
+        int observed_count = 0;
+        int error = count_fd_directory(path, 0, &observed_count);
+        if (error != 0) {
+            return error;
+        }
+        if (observed_count <= 0) {
+            return ECHILD;
+        }
+        if ((expected_count < 0 && observed_count == previous_count)
+            || (expected_count >= 0 && observed_count == expected_count)) {
+            stable_samples++;
+        } else {
+            stable_samples = 0;
+        }
+        previous_count = observed_count;
+        if (stable_samples >= 3) {
+            *count_out = observed_count;
+            return 0;
+        }
+        int sleep_error = clock_nanosleep(CLOCK_MONOTONIC, 0, &pause, NULL);
+        if (sleep_error != 0 && sleep_error != EINTR) {
+            return sleep_error;
+        }
+        if (requested_signal != 0) {
+            return EINTR;
+        }
+    } while (clock_gettime(CLOCK_MONOTONIC, &now) == 0
+             && (now.tv_sec < deadline.tv_sec
+                 || (now.tv_sec == deadline.tv_sec && now.tv_nsec < deadline.tv_nsec)));
+    return ETIMEDOUT;
 }
 
 static int run_fork_exec(const char *self, const char *marker)
@@ -362,39 +519,26 @@ static int wait_for_process_exit(pid_t process, unsigned timeout_ms)
     return ETIMEDOUT;
 }
 
-static int wait_for_path_removal(const char *path, unsigned timeout_ms)
+static int remove_stale_socket(const char *path)
 {
-    struct timespec pause = {.tv_sec = 0, .tv_nsec = 10000000};
-    struct timespec deadline;
-    struct timespec now;
-    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+    struct stat status;
+    if (lstat(path, &status) != 0) {
+        return errno == ENOENT ? 0 : errno;
+    }
+    if (!S_ISSOCK(status.st_mode)) {
+        return EINVAL;
+    }
+    if (unlink(path) != 0 && errno != ENOENT) {
         return errno;
     }
-    deadline.tv_sec += timeout_ms / 1000;
-    deadline.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
-    if (deadline.tv_nsec >= 1000000000L) {
-        deadline.tv_sec++;
-        deadline.tv_nsec -= 1000000000L;
+    if (lstat(path, &status) == 0) {
+        return EEXIST;
     }
-    do {
-        if (access(path, F_OK) != 0 && errno == ENOENT) {
-            return 0;
-        }
-        if (requested_signal != 0) {
-            return EINTR;
-        }
-        int error = clock_nanosleep(CLOCK_MONOTONIC, 0, &pause, NULL);
-        if (error != 0 && error != EINTR) {
-            return error;
-        }
-    } while (clock_gettime(CLOCK_MONOTONIC, &now) == 0
-             && (now.tv_sec < deadline.tv_sec
-                 || (now.tv_sec == deadline.tv_sec && now.tv_nsec < deadline.tv_nsec)));
-    return ETIMEDOUT;
+    return errno == ENOENT ? 0 : errno;
 }
 
 static int run_session(const char *self, const char *directory, const char *socket,
-                       const char *config, unsigned index)
+                       const char *config, unsigned index, pid_t *server_pid_out)
 {
     char marker[PATH_MAX];
     char session[32];
@@ -418,11 +562,6 @@ static int run_session(const char *self, const char *directory, const char *sock
     if (error != 0) {
         return error;
     }
-    error = wait_for_text(marker, "READY", 5000);
-    if (error != 0) {
-        return error;
-    }
-
     char target[64];
     length = snprintf(target, sizeof(target), "%s:0.0", session);
     if (length <= 0 || (size_t)length >= sizeof(target)) {
@@ -439,6 +578,23 @@ static int run_session(const char *self, const char *directory, const char *sock
     long parsed_pid = strtol(pid_text, &end, 10);
     if (end == pid_text || parsed_pid <= 1 || parsed_pid > INT_MAX) {
         return ECHILD;
+    }
+    char server_pid_text[32] = {0};
+    char *display_server_pid[] = {(char *)C0_TMUX_PATH, "-S", (char *)socket,
+                                  "display-message", "-p", "-t", target, "#{pid}", NULL};
+    error = run_command(display_server_pid, server_pid_text, sizeof(server_pid_text));
+    if (error != 0) {
+        return error;
+    }
+    end = NULL;
+    long parsed_server_pid = strtol(server_pid_text, &end, 10);
+    if (end == server_pid_text || parsed_server_pid <= 1 || parsed_server_pid > INT_MAX) {
+        return ECHILD;
+    }
+    *server_pid_out = (pid_t)parsed_server_pid;
+    error = wait_for_text(marker, "READY", 5000);
+    if (error != 0) {
+        return error;
     }
     char *send_interrupt[] = {(char *)C0_TMUX_PATH, "-S", (char *)socket, "send-keys", "-t", target, "C-c", NULL};
     error = run_command(send_interrupt, NULL, 0);
@@ -498,9 +654,14 @@ int main(int argc, char **argv)
     const char *failure_stage = NULL;
     int failure_error = 0;
     int server_may_exist = 0;
+    pid_t server_pid = 0;
+    pid_t baseline_server_pid = 0;
     int descriptors_before = 0;
     int descriptors_after = 0;
     int fd_delta = 0;
+    int server_fd_baseline = -1;
+    int server_fd_after = 0;
+    int server_fd_delta = 0;
     int socket_removed = 0;
     unsigned execs = 0;
     int length = snprintf(socket, sizeof(socket), "%s/server.sock", directory);
@@ -522,7 +683,18 @@ int main(int argc, char **argv)
         goto cleanup;
     }
 
-    descriptors_before = open_fd_count();
+    error = check_fd_counter();
+    if (error != 0) {
+        failure_stage = "fd-counter-check";
+        failure_error = error;
+        goto cleanup;
+    }
+    error = count_fd_directory("/proc/self/fd", 1, &descriptors_before);
+    if (error != 0) {
+        failure_stage = "fd-count-before";
+        failure_error = error;
+        goto cleanup;
+    }
     for (unsigned i = 0; i < SESSIONS; i++) {
         if (requested_signal != 0) {
             failure_stage = "interrupted";
@@ -530,10 +702,49 @@ int main(int argc, char **argv)
             goto cleanup;
         }
         server_may_exist = 1;
-        error = run_session(self, directory, socket, config, i);
+        pid_t session_server_pid = 0;
+        error = run_session(self, directory, socket, config, i, &session_server_pid);
+        if (session_server_pid > 1
+            && (server_pid == 0
+                || (baseline_server_pid > 1 && session_server_pid != baseline_server_pid))) {
+            server_pid = session_server_pid;
+        }
         if (error != 0) {
             failure_stage = "session";
             failure_error = error;
+            goto cleanup;
+        }
+        if (i == 0) {
+            baseline_server_pid = session_server_pid;
+            if (server_pid != session_server_pid) {
+                failure_stage = "server-start";
+                failure_error = ECHILD;
+                goto cleanup;
+            }
+            error = wait_for_stable_server_fd_count(baseline_server_pid, -1, &server_fd_baseline);
+            if (error != 0) {
+                failure_stage = "server-fd-baseline";
+                failure_error = error;
+                goto cleanup;
+            }
+            server_fd_after = server_fd_baseline;
+        } else {
+            if (session_server_pid != baseline_server_pid) {
+                failure_stage = "server-restarted";
+                failure_error = ECHILD;
+                goto cleanup;
+            }
+            error = wait_for_stable_server_fd_count(baseline_server_pid, server_fd_baseline, &server_fd_after);
+            if (error != 0) {
+                failure_stage = "server-fd-cleanup";
+                failure_error = error;
+                goto cleanup;
+            }
+        }
+        server_fd_delta = server_fd_after - server_fd_baseline;
+        if (server_fd_delta != 0) {
+            failure_stage = "server-fd-cleanup";
+            failure_error = EIO;
             goto cleanup;
         }
         execs++;
@@ -545,17 +756,28 @@ int main(int argc, char **argv)
         failure_error = error;
         goto cleanup;
     }
+    error = wait_for_process_exit(server_pid, 5000);
+    if (error != 0) {
+        failure_stage = "server-exit";
+        failure_error = error;
+        goto cleanup;
+    }
     server_may_exist = 0;
-    error = wait_for_path_removal(socket, 5000);
+    error = remove_stale_socket(socket);
     if (error != 0) {
         failure_stage = "socket-cleanup";
         failure_error = error;
         goto cleanup;
     }
-    descriptors_after = open_fd_count();
-    socket_removed = access(socket, F_OK) != 0 && errno == ENOENT;
+    socket_removed = 1;
+    error = count_fd_directory("/proc/self/fd", 1, &descriptors_after);
+    if (error != 0) {
+        failure_stage = "fd-count-after";
+        failure_error = error;
+        goto cleanup;
+    }
     fd_delta = descriptors_after - descriptors_before;
-    if (!socket_removed || fd_delta != 0 || execs != SESSIONS) {
+    if (!socket_removed || fd_delta != 0 || server_fd_delta != 0 || execs != SESSIONS) {
         failure_stage = "cleanup-check";
         failure_error = EIO;
         goto cleanup;
@@ -564,20 +786,24 @@ int main(int argc, char **argv)
 
 cleanup:
     ;
-    int server_cleaned = !server_may_exist || (access(socket, F_OK) != 0 && errno == ENOENT);
-    if (server_may_exist && access(socket, F_OK) == 0) {
+    int server_cleaned = !server_may_exist;
+    if (server_may_exist) {
         char *kill_server[] = {(char *)C0_TMUX_PATH, "-S", socket, "kill-server", NULL};
-        int cleanup_error = run_command(kill_server, NULL, 0);
-        if (cleanup_error == 0 && wait_for_path_removal(socket, 5000) == 0) {
+        int kill_error = run_command(kill_server, NULL, 0);
+        int exit_error = server_pid > 1 ? wait_for_process_exit(server_pid, 5000) : ECHILD;
+        if (exit_error == 0) {
             server_cleaned = 1;
         } else if (failure_error == 0) {
-            failure_stage = "kill-server-cleanup";
-            failure_error = cleanup_error != 0 ? cleanup_error : ETIMEDOUT;
+            failure_stage = "server-cleanup";
+            failure_error = kill_error != 0 ? kill_error : exit_error;
         }
     }
     int cleanup_error = 0;
-    if (socket[0] != '\0' && server_cleaned && unlink(socket) != 0 && errno != ENOENT) {
-        cleanup_error = errno;
+    if (socket[0] != '\0' && server_cleaned) {
+        cleanup_error = remove_stale_socket(socket);
+        if (cleanup_error == 0) {
+            socket_removed = 1;
+        }
     }
     if (config[0] != '\0' && unlink(config) != 0 && errno != ENOENT && cleanup_error == 0) {
         cleanup_error = errno;
@@ -619,7 +845,7 @@ cleanup:
     if (failure_stage != NULL) {
         return fail(failure_stage, failure_error);
     }
-    printf("C0PASS workload=tmux libc=%s sessions=%u cancellations=%u signals=%u fork_exec=%u fd_delta=%d socket_removed=%d\n",
-           C0_LIBC, SESSIONS, SESSIONS, SESSIONS, execs, fd_delta, socket_removed);
+    printf("C0PASS workload=tmux libc=%s sessions=%u cancellations=%u signals=%u fork_exec=%u fd_delta=%d server_fd_delta=%d socket_removed=%d\n",
+           C0_LIBC, SESSIONS, SESSIONS, SESSIONS, execs, fd_delta, server_fd_delta, socket_removed);
     return exit_code;
 }
