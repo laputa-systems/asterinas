@@ -14,6 +14,18 @@ SUITE_DIR=$PJDFSTEST_DIR/tests
 HELPER=$PJDFSTEST_DIR/pjdfstest
 SUITE_CONF=$SUITE_DIR/conf
 CONFORMANCE_TEST_SELECTOR=${CONFORMANCE_TEST_SELECTOR:-}
+REPORT_DIR=
+if [ -n "${CONFORMANCE_REPORT_DIR:-}" ]; then
+    case "$CONFORMANCE_REPORT_DIR" in
+        /*) ;;
+        *) echo "Report directory must be absolute" >&2; exit 2 ;;
+    esac
+    if ! mkdir "$CONFORMANCE_REPORT_DIR"; then
+        echo "Cannot create fresh report directory: $CONFORMANCE_REPORT_DIR" >&2
+        exit 2
+    fi
+    REPORT_DIR=$(cd "$CONFORMANCE_REPORT_DIR" && pwd -P) || exit 2
+fi
 
 if [ ! -r "$SUITE_CONF" ]; then
     echo "Error: pjdfstest configuration is missing: $SUITE_CONF" >&2
@@ -35,6 +47,11 @@ TEST_TIMEOUT=${PJDFSTEST_TEST_TIMEOUT:-300}
 # value would make them resolve one directory too deep, leaving the run with no
 # log and no failed-assertion list while still exiting successfully.
 WORK_DIR=$(readlink -f "$TEST_TMP_DIR/pjdfstest")
+if [ -n "$REPORT_DIR" ]; then
+    case "$REPORT_DIR/" in
+        "$WORK_DIR/"*) echo "Report directory is inside pjdfstest work directory" >&2; exit 2 ;;
+    esac
+fi
 LOG=$WORK_DIR/pjdfstest.log
 FAILED_LOG=$WORK_DIR/failed.txt
 RESULT=0
@@ -127,7 +144,12 @@ fi
 echo "Running ${TEST_COUNT} pjdfstest test cases on ${TEST_TMP_DIR}..."
 
 (
-    prove -v --exec "timeout --kill-after=10 $TEST_TIMEOUT /bin/sh" "$@"
+    if [ -n "$REPORT_DIR" ]; then
+        export PJDFSTEST_DIR REPORT_DIR TEST_TIMEOUT
+        prove -v --exec "/bin/sh $PJDFSTEST_DIR/capture-tap.sh" "$@"
+    else
+        prove -v --exec "timeout --kill-after=10 $TEST_TIMEOUT /bin/sh" "$@"
+    fi
     echo $? > "$PROVE_STATUS_FILE"
 ) 2>&1 | tee "$LOG"
 TEE_STATUS=$?

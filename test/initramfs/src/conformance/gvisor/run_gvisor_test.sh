@@ -5,6 +5,24 @@
 SCRIPT_DIR=$(dirname "$0")
 TEST_TMP_DIR=${CONFORMANCE_TEST_WORKDIR:-/tmp}
 TEST_BIN_DIR=$SCRIPT_DIR/tests
+REPORT_DIR=
+if [ -n "${CONFORMANCE_REPORT_DIR:-}" ]; then
+    case "$CONFORMANCE_REPORT_DIR" in
+        /*) ;;
+        *) echo "Report directory must be absolute" >&2; exit 2 ;;
+    esac
+    if ! mkdir "$CONFORMANCE_REPORT_DIR"; then
+        echo "Cannot create fresh report directory: $CONFORMANCE_REPORT_DIR" >&2
+        exit 2
+    fi
+    REPORT_DIR=$(cd "$CONFORMANCE_REPORT_DIR" && pwd -P) || exit 2
+fi
+if [ -n "$REPORT_DIR" ]; then
+    TEST_TMP_ABS=$(cd "$TEST_TMP_DIR" && pwd -P) || exit 2
+    case "$REPORT_DIR/" in
+        "$TEST_TMP_ABS/"*) echo "Report directory is inside gVisor work directory" >&2; exit 2 ;;
+    esac
+fi
 BLOCKLIST_DIR=$SCRIPT_DIR/blocklists
 FAIL_CASES=$SCRIPT_DIR/fail_cases
 BLOCK=""
@@ -55,7 +73,11 @@ run_one_test(){
             get_blocklist_subtests $1
             gtest_filter="-$BLOCK"
         fi
-        cd "$TEST_BIN_DIR" && "./$1" --gtest_filter="$gtest_filter"
+        if [ -n "$REPORT_DIR" ]; then
+            cd "$TEST_BIN_DIR" && "./$1" --gtest_filter="$gtest_filter" --gtest_output="json:$REPORT_DIR/$1.json"
+        else
+            cd "$TEST_BIN_DIR" && "./$1" --gtest_filter="$gtest_filter"
+        fi
         ret=$?
         #After executing the test, it is necessary to clean the directory to ensure no residual data remains
         rm -rf $TEST_TMP_DIR/*
