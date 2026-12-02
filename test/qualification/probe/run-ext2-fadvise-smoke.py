@@ -30,7 +30,16 @@ def archive(init: Path, output: Path) -> None:
     output.write_bytes(result)
 
 
-def main() -> None:
+class Interrupted(Exception):
+    pass
+
+
+def check_interrupted(interrupted: list[int]) -> None:
+    if interrupted:
+        raise Interrupted
+
+
+def main(interrupted: list[int]) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("kernel", "disk", "init", "work", "qemu"):
         parser.add_argument(f"--{name}", type=Path, required=True)
@@ -43,11 +52,13 @@ def main() -> None:
     for name in ("kernel", "disk", "init"):
         path = getattr(args, name)
         print(f"{name}={path} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}", flush=True)
+    check_interrupted(interrupted)
     image = work / "disk.ext2"
     if sys.platform == "darwin":
         subprocess.run(["cp", "-c", str(args.disk), str(image)], check=True)
     else:
         shutil.copyfile(args.disk, image)
+    check_interrupted(interrupted)
     initramfs = work / "init.cpio"
     archive(args.init, initramfs)
     command = [str(args.qemu), "-accel", "tcg", "-machine", "q35", "-cpu", "max",
@@ -57,6 +68,7 @@ def main() -> None:
                "virtio-blk-pci,drive=disk,disable-legacy=on,disable-modern=off",
                "-kernel", str(args.kernel), "-initrd", str(initramfs), "-append",
                "console=ttyS0 earlycon loglevel=error panic=-1"]
+    check_interrupted(interrupted)
     log = work / "serial.log"
     with log.open("wb") as output:
         guest = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output,
@@ -64,6 +76,7 @@ def main() -> None:
         try:
             deadline = time.monotonic() + args.timeout
             while time.monotonic() < deadline:
+                check_interrupted(interrupted)
                 content = log.read_bytes()
                 if b"FADVISE_EXIT=" in content:
                     for line in content.decode(errors="replace").splitlines():
@@ -85,5 +98,29 @@ def main() -> None:
                 guest.wait(timeout=5)
 
 
+def run() -> None:
+    interrupted: list[int] = []
+
+    def on_signal(signum: int, _frame: object) -> None:
+        if not interrupted:
+            interrupted.append(signum)
+
+    handled = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+    previous = {signum: signal.signal(signum, on_signal) for signum in handled}
+    try:
+        try:
+            main(interrupted)
+        except Interrupted:
+            pass
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+    if interrupted:
+        signum = interrupted[0]
+        print("interrupted; guest stopped and partial results retained", file=sys.stderr)
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+
 if __name__ == "__main__":
-    main()
+    run()
