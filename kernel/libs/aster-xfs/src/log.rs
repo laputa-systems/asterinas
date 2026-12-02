@@ -276,6 +276,78 @@ pub fn decode_buffer_item(item: &LogItem) -> Result<BufferItem<'_>, Error> {
     } })
 }
 
+/// Prepares a checksummed allocation-group or short-btree buffer update.
+///
+/// This validates buffer identity and checksum, not the metadata's full structure.
+/// Equal-LSN updates are reapplied, so stage them in log order before writing.
+///
+/// # Errors
+/// Returns an error for malformed metadata or an unsupported buffer type.
+pub fn prepare_buffer_update(
+    superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
+) -> Result<Vec<u8>, Error> {
+    let buffer = decode_buffer_item(item)?;
+    let BufferAction::Update { inode_buffer: false, buffer_type, chunks } = buffer.action else {
+        return Err(Error::Unsupported);
+    };
+    if old.len() != buffer.bytes { return Err(Error::Corrupt); }
+    let log_blocks = u64::from(superblock.log_blocks) * u64::from(superblock.block_size / BASIC_BLOCK as u32);
+    let valid_lsn = |value: u64| value >> 32 != 0 && value >> 32 != u64::from(MAGIC)
+        && u64::from(value as u32) < log_blocks;
+    if !valid_lsn(lsn) { return Err(Error::Corrupt); }
+    let start = buffer.block.checked_mul(BASIC_BLOCK as u64).ok_or(Error::Corrupt)?;
+    let end = start.checked_add(buffer.bytes as u64).ok_or(Error::Corrupt)?;
+    let disk_bytes = superblock.data_blocks.checked_mul(u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
+    let log_start = superblock.fsb_offset(superblock.log_start)?;
+    let log_end = log_start.checked_add(u64::from(superblock.log_blocks) * u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
+    if end > disk_bytes || start < log_end && end > log_start { return Err(Error::Corrupt); }
+    let ag_bytes = u64::from(superblock.ag_blocks) * u64::from(superblock.block_size);
+    let agno = start / ag_bytes;
+    if agno >= u64::from(superblock.ag_count) || (end - 1) / ag_bytes != agno { return Err(Error::Corrupt); }
+    let magic = be32(old, 0)?;
+    let (crc_offset, lsn_offset, uuid_offset, owner_offset) = match (buffer_type, magic) {
+        (4, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643) => {
+            if buffer.bytes != superblock.block_size as usize || start % u64::from(superblock.block_size) != 0
+                || be64(old, 16)? != buffer.block { return Err(Error::Corrupt); }
+            (52, 24, 32, 48)
+        }
+        (5, 0x58414746) | (6, 0x5841464c) | (7, 0x58414749) => {
+            let (sector, crc, sequence, uuid, owner) = match buffer_type {
+                5 => (1, 216, 208, 64, 8),
+                6 => (3, 32, 24, 8, 4),
+                _ => (2, 312, 320, 296, 8),
+            };
+            if buffer.bytes != usize::from(superblock.sector_size)
+                || start != agno * ag_bytes + sector * u64::from(superblock.sector_size) {
+                return Err(Error::Corrupt);
+            }
+            (crc, sequence, uuid, owner)
+        }
+        _ => return Err(Error::Unsupported),
+    };
+    let identity = |data: &[u8]| -> Result<(), Error> {
+        if be32(data, 0)? != magic || data.get(uuid_offset..uuid_offset + 16) != Some(superblock.uuid.as_slice())
+            || u64::from(be32(data, owner_offset)?) != agno { return Err(Error::Corrupt); }
+        if buffer_type == 4 && be64(data, 16)? != buffer.block { return Err(Error::Corrupt); }
+        Ok(())
+    };
+    identity(old)?;
+    crate::checksum(old, crc_offset)?;
+    let old_lsn = be64(old, lsn_offset)?;
+    if old_lsn != 0 && old_lsn != u64::MAX {
+        if !valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+        if old_lsn > lsn { return Ok(old.to_vec()); }
+    }
+    let mut output = old.to_vec();
+    for chunk in chunks { output[chunk.offset..chunk.offset + chunk.data.len()].copy_from_slice(chunk.data); }
+    identity(&output)?;
+    output[lsn_offset..lsn_offset + 8].copy_from_slice(&lsn.to_be_bytes());
+    output[crc_offset..crc_offset + 4].fill(0);
+    let crc = aster_ext4::crc32c(0, &output);
+    output[crc_offset..crc_offset + 4].copy_from_slice(&crc.to_le_bytes());
+    Ok(output)
+}
+
 /// One logged inode and the fork regions accompanying its core.
 #[derive(Debug, Eq, PartialEq)]
 pub struct InodeItem<'a> {
@@ -765,6 +837,41 @@ mod tests {
         format[48..52].copy_from_slice(&8u32.to_le_bytes());
         let item = LogItem { regions: vec![format, vec![0; 176], vec![0; 8]] };
         assert_eq!(decode_inode_item(&item, 512).unwrap_err(), Error::Corrupt);
+    }
+
+    #[test]
+    fn prepares_a_checksummed_allocation_group_buffer() {
+        extern crate std;
+        use std::io::{Read, Seek, SeekFrom};
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut first = vec![0; 512]; image.read_exact(&mut first).unwrap();
+        let sb = crate::Superblock::decode(&first, crate::MountMode::ReadOnly).unwrap();
+        image.seek(SeekFrom::Start(u64::from(sb.sector_size) * 2)).unwrap();
+        let mut old = vec![0; usize::from(sb.sector_size)]; image.read_exact(&mut old).unwrap();
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[4..6].copy_from_slice(&(7u16 << 11).to_le_bytes());
+        format[6..8].copy_from_slice(&(sb.sector_size / 512).to_le_bytes());
+        format[8..16].copy_from_slice(&(u64::from(sb.sector_size) * 2 / 512).to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&1u32.to_le_bytes());
+        let mut data = old[..128].to_vec();
+        let count = be32(&data, 16).unwrap() + 1;
+        data[16..20].copy_from_slice(&count.to_be_bytes());
+        let item = LogItem { regions: vec![format, data] };
+        let output = prepare_buffer_update(&sb, &item, &old, (1u64 << 32) | 9).unwrap();
+        assert_eq!(be32(&output, 16).unwrap(), count);
+        assert_eq!(be64(&output, 320).unwrap(), (1u64 << 32) | 9);
+        crate::checksum(&output, 312).unwrap();
+        assert_eq!(prepare_buffer_update(&sb, &item, &output, (1u64 << 32) | 8).unwrap(), output);
+        let mut second = item.regions[1].clone();
+        second[16..20].copy_from_slice(&(count + 1).to_be_bytes());
+        let next = LogItem { regions: vec![item.regions[0].clone(), second] };
+        let output = prepare_buffer_update(&sb, &next, &output, (1u64 << 32) | 9).unwrap();
+        assert_eq!(be32(&output, 16).unwrap(), count + 1);
     }
 
     #[test]
