@@ -110,7 +110,8 @@ impl<R: BlockReader> Staged<'_, R> {
 /// Prepares recovery home writes from an exclusively held, unchanged device.
 ///
 /// The plan does not write or clear the log. It supports allocation-group and
-/// short-btree buffers, inode initialization, and inode updates without owner changes.
+/// allocation-group and B-tree buffers, inode initialization, and inode updates without owner changes.
+/// Replayed B-map buffers must be reachable from the owner's data fork.
 /// Deferred intents other than completed extent frees, inode-buffer items,
 /// and plans over 128 MiB are not yet supported. Callers must keep the device quiescent while using the plan.
 ///
@@ -135,6 +136,7 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
     let dispositions = log::buffer_cancellations(&transactions, superblock)?;
     let mut staged = Staged { source: reader, superblock, writes: BTreeMap::new() };
     let mut objects = BTreeSet::new();
+    let mut updated_bmap_blocks = BTreeSet::new();
     for (transaction, row) in transactions.iter().zip(dispositions) {
         for (item, disposition) in transaction.items.iter().zip(&row) {
             if *disposition != ReplayDisposition::Apply { continue; }
@@ -149,6 +151,13 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
                     objects.insert((offset, buffer.bytes));
                     let old = staged.read_at(offset, buffer.bytes).ok_or(Error::Io)?;
                     let bytes = log::prepare_buffer_update(superblock, item, &old, transaction.lsn)?;
+                    if be32(&bytes, 0)? == 0x424d4133 {
+                        let block = offset / u64::from(superblock.block_size);
+                        let agno = block / u64::from(superblock.ag_blocks);
+                        let agbno = block % u64::from(superblock.ag_blocks);
+                        let fsb = (agno << superblock.ag_block_log) | agbno;
+                        updated_bmap_blocks.insert((be64(&bytes, 56)?, fsb));
+                    }
                     staged.stage(offset, &bytes)?;
                 }
                 0x123f => {
@@ -174,6 +183,10 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
         }
     }
     validate_recovery_state(superblock, &staged)?;
+    for (owner, fsb) in updated_bmap_blocks {
+        let inode = superblock.read_inode(&staged, owner)?;
+        if !superblock.btree_contains(&staged, &inode, fsb)? { return Err(Error::Unsupported); }
+    }
     stage_counters(superblock, &mut staged)?;
     objects.insert((0, usize::from(superblock.sector_size)));
     superblock.read_root(&staged)?;
@@ -349,6 +362,13 @@ mod tests {
     }
 
     #[test]
+    fn btree_reference_check_rejects_a_block_not_owned_by_the_inode() {
+        let (superblock, image) = clean_image();
+        let root = superblock.read_root(&image).unwrap();
+        assert_eq!(superblock.btree_contains(&image, &root, 51), Ok(false));
+    }
+
+    #[test]
     fn stages_overlapping_partial_writes_without_touching_other_bytes() {
         let (superblock, image) = clean_image();
         let offset = 1024 * 1024;
@@ -435,6 +455,30 @@ mod tests {
             }
         }
         assert!(btree_roots > 0);
+        let plan = prepare_replay(&superblock, &image).unwrap();
+        assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
+        let view = Staged { source: &image, superblock: &superblock, writes: plan.writes.clone() };
+        let root = superblock.read_root(&view).unwrap();
+        let entries = superblock.read_dir(&view, &root).unwrap();
+        let spacer = entries.iter().find(|entry| entry.name == b"extent-spacer").unwrap();
+        let inode = superblock.read_inode(&view, spacer.inode).unwrap();
+        assert_eq!(superblock.btree_contains(&view, &inode, 51), Ok(true));
+        assert_eq!(superblock.btree_contains(&view, &inode, 1), Ok(false));
+        assert_eq!(superblock.read_file(&view, &inode, 0, 1).unwrap(), [1]);
+        assert_eq!(superblock.read_file(&view, &inode, 15 * 4096, 1).unwrap(), [1]);
+        for (offset, actual) in plan.writes() {
+            linux.seek(SeekFrom::Start(offset)).unwrap();
+            let mut expected = vec![0; actual.len()];
+            linux.read_exact(&mut expected).unwrap();
+            if offset == 0 {
+                let candidate = Superblock::decode(actual, crate::MountMode::ReadOnly).unwrap();
+                let reference = Superblock::decode(&expected, crate::MountMode::ReadOnly).unwrap();
+                assert_eq!((candidate.inode_count(), candidate.free_inodes(), candidate.free_blocks()),
+                           (reference.inode_count(), reference.free_inodes(), reference.free_blocks()));
+                continue;
+            }
+            assert_eq!(actual, expected, "home sector at offset {offset}");
+        }
         for offset in offsets {
             let actual = staged.read_at(offset, usize::from(superblock.inode_size)).unwrap();
             linux.seek(SeekFrom::Start(offset)).unwrap();
