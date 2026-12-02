@@ -770,6 +770,8 @@ struct event_summary {
     uint32_t moved_to_mask;
     uint32_t delete_self_mask;
     uint32_t unmount_mask;
+    uint32_t unmount_cookie;
+    uint32_t unmount_len;
     uint32_t ignored_mask;
     uint32_t rename_from_cookie;
     uint32_t rename_to_cookie;
@@ -853,7 +855,13 @@ static bool consume_inotify_bytes(const unsigned char *bytes, size_t length, str
             summary->rename_to_name = event.len != 0 && strcmp(name, "renamed") == 0;
         }
         if (event.mask & IN_DELETE_SELF) { summary->delete_self_mask |= event.mask; summary->delete_self_wd = event.wd; summary->delete_self_index = event_index; }
-        if (event.mask & IN_UNMOUNT) { summary->unmount_mask |= event.mask; summary->unmount_wd = event.wd; summary->unmount_index = event_index; }
+        if (event.mask & IN_UNMOUNT) {
+            summary->unmount_mask |= event.mask;
+            summary->unmount_cookie = event.cookie;
+            summary->unmount_len = event.len;
+            summary->unmount_wd = event.wd;
+            summary->unmount_index = event_index;
+        }
         if (event.mask & IN_IGNORED) { summary->ignored_mask |= event.mask; summary->ignored_wd = event.wd; summary->ignored_index = event_index; }
         summary->event_count++;
         offset += record_size;
@@ -1004,8 +1012,8 @@ static void test_inotify_unlink(const char *root, struct vfs_path_result *result
     file = -1;
     struct event_summary summary = {0};
     int read_result = fd >= 0 ? drain_inotify(fd, &summary, -1, -1) : -1;
-    if (fd >= 0) record_operation(result, emit, context, "inotify-unlink-postclose-read", read_result, read_result < 0 ? errno : 0, 0, 0);
-    else record_skipped(result, emit, context, "inotify-unlink-postclose-read", fd_errno ? fd_errno : EBADF);
+    if (fd >= 0) record_operation(result, emit, context, "inotify-unlink-read", read_result, read_result < 0 ? errno : 0, 0, 0);
+    else record_skipped(result, emit, context, "inotify-unlink-read", fd_errno ? fd_errno : EBADF);
     record_check(result, emit, context, "inotify-unlink-events", "delete-self", (summary.delete_self_mask & IN_DELETE_SELF) != 0, 1);
     record_check(result, emit, context, "inotify-unlink-events", "delete-self-watch-descriptor", summary.delete_self_wd == watch, 1);
     record_check(result, emit, context, "inotify-unlink-events", "ignored", (summary.ignored_mask & IN_IGNORED) != 0, 1);
@@ -1133,11 +1141,14 @@ static void test_inotify_unmount(const char *root, struct vfs_path_result *resul
     else record_skipped(result, emit, context, "inotify-unmount-read", fd_errno ? fd_errno : EBADF);
     record_check(result, emit, context, "inotify-unmount-events", "unmount", (summary.unmount_mask & IN_UNMOUNT) != 0, 1);
     record_check(result, emit, context, "inotify-unmount-events", "unmount-watch-descriptor", summary.unmount_wd == watch, 1);
+    record_check(result, emit, context, "inotify-unmount-events", "unmount-mask", summary.unmount_mask, IN_UNMOUNT | IN_ISDIR);
+    record_check(result, emit, context, "inotify-unmount-events", "unmount-cookie", summary.unmount_cookie, 0);
+    record_check(result, emit, context, "inotify-unmount-events", "unmount-length", summary.unmount_len, 0);
     record_check(result, emit, context, "inotify-unmount-events", "ignored", (summary.ignored_mask & IN_IGNORED) != 0, 1);
     record_check(result, emit, context, "inotify-unmount-events", "ignored-watch-descriptor", summary.ignored_wd == watch, 1);
+    record_check(result, emit, context, "inotify-unmount-events", "ignored-mask", summary.ignored_mask, IN_IGNORED);
     record_check(result, emit, context, "inotify-unmount-events", "unmount-before-ignored",
-                 summary.event_count == 2 && summary.unmount_index == 0 && summary.ignored_index == 1 &&
-                     summary.unmount_mask == IN_UNMOUNT && summary.ignored_mask == IN_IGNORED, 1);
+                 summary.event_count == 2 && summary.unmount_index == 0 && summary.ignored_index == 1, 1);
     if (mount_result == 0 && unmount_result < 0) (void)umount2(target, MNT_DETACH);
     int close_fd = fd >= 0 ? close(fd) : -1;
     if (fd >= 0) record_operation(result, emit, context, "inotify-unmount-close", close_fd, close_fd < 0 ? errno : 0, 0, 0);

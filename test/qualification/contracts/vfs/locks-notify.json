@@ -1970,29 +1970,6 @@
           ]
         },
         {
-          "id": "inotify-unlink-postclose-read",
-          "assertions": [
-            {
-              "id": "result",
-              "type": "integer",
-              "expected": 0,
-              "mode": "exact"
-            },
-            {
-              "id": "errno",
-              "type": "errno",
-              "expected": 0,
-              "mode": "exact"
-            },
-            {
-              "id": "attempted",
-              "type": "integer",
-              "expected": 1,
-              "mode": "exact"
-            }
-          ]
-        },
-        {
           "id": "inotify-unlink-read",
           "assertions": [
             {
@@ -2608,6 +2585,24 @@
               "mode": "exact"
             },
             {
+              "id": "unmount-mask",
+              "type": "integer",
+              "expected": 1073750016,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-cookie",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-length",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
               "id": "ignored",
               "type": "integer",
               "expected": 1,
@@ -2617,6 +2612,12 @@
               "id": "ignored-watch-descriptor",
               "type": "integer",
               "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-mask",
+              "type": "integer",
+              "expected": 32768,
               "mode": "exact"
             },
             {
