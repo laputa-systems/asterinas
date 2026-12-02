@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use alloc::{collections::BTreeMap, vec, vec::Vec};
+use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{Error, be32, be64};
 
@@ -289,6 +289,39 @@ struct PendingTransaction {
     continued: bool,
 }
 
+/// Refuses transactions with unfinished deferred intents.
+///
+/// This checks intent pairing; callers must also validate each item's contents.
+///
+/// # Errors
+/// Returns an error for unsupported item types, malformed headers, or unmatched intents.
+pub fn ensure_completed_intents(transactions: &[Transaction]) -> Result<(), Error> {
+    let mut pending = BTreeSet::new();
+    for transaction in transactions {
+        for item in &transaction.items {
+            let first = item.regions.first().ok_or(Error::Corrupt)?;
+            let kind = u16::from_le_bytes(first.get(..2).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            let regions = u16::from_le_bytes(first.get(2..4).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            if usize::from(regions) != item.regions.len() { return Err(Error::Corrupt); }
+            let (family, is_intent) = match kind {
+                0x1236 => (0x1236, true),
+                0x1237 => (0x1236, false),
+                0x1240..=0x1249 => (kind & !1, kind & 1 == 0),
+                0x123b | 0x123c | 0x123f => continue,
+                _ => return Err(Error::Unsupported),
+            };
+            let id = u64::from_le_bytes(first.get(8..16).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            if is_intent {
+                if !pending.insert((family, id)) { return Err(Error::Corrupt); }
+            } else {
+                pending.remove(&(family, id));
+            }
+        }
+    }
+    if !pending.is_empty() { return Err(Error::Unsupported); }
+    Ok(())
+}
+
 /// Reads committed transactions from a validated log in commit order.
 ///
 /// # Errors
@@ -442,6 +475,31 @@ mod tests {
         }
         Record { lsn: 1 << 32, tail_lsn: 1 << 32, previous_block: 0,
             operation_count: operations.len() as u32, data }
+    }
+
+    fn intent_item(kind: u16, id: u64) -> LogItem {
+        let mut region = vec![0; 16];
+        region[..2].copy_from_slice(&kind.to_le_bytes());
+        region[2..4].copy_from_slice(&1u16.to_le_bytes());
+        region[8..16].copy_from_slice(&id.to_le_bytes());
+        LogItem { regions: vec![region] }
+    }
+
+    #[test]
+    fn refuses_unmatched_intents_before_recovery() {
+        let intent = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42)] };
+        assert_eq!(ensure_completed_intents(&[intent]), Err(Error::Unsupported));
+        let intent = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42)] };
+        let done = Transaction { lsn: 2, items: vec![intent_item(0x1241, 42)] };
+        assert_eq!(ensure_completed_intents(&[intent, done]), Ok(()));
+    }
+
+    #[test]
+    fn refuses_wrong_intent_family_and_duplicate_identifiers() {
+        let intent = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42), intent_item(0x1243, 42)] };
+        assert_eq!(ensure_completed_intents(&[intent]), Err(Error::Unsupported));
+        let duplicate = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42), intent_item(0x1240, 42)] };
+        assert_eq!(ensure_completed_intents(&[duplicate]), Err(Error::Corrupt));
     }
 
     #[test]
