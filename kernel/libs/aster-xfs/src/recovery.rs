@@ -1,8 +1,138 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use alloc::{collections::BTreeSet, vec, vec::Vec};
+use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
-use crate::{BlockReader, Error, Superblock, be16, be32, be64, checksum};
+use crate::{
+    BlockReader, Error, Superblock, be16, be32, be64, checksum,
+    log::{self, BufferAction, ReplayDisposition},
+};
+
+const SECTOR_SIZE: usize = 512;
+const MAX_STAGED_BYTES: usize = 128 * 1024 * 1024;
+const MAX_STAGED_SECTORS: usize = MAX_STAGED_BYTES / SECTOR_SIZE;
+
+/// Validated home-sector updates that have not been written to the device.
+#[derive(Debug)]
+pub struct PreparedReplay {
+    writes: BTreeMap<u64, Vec<u8>>,
+}
+
+impl PreparedReplay {
+    /// Iterates over 512-byte home updates in increasing byte-offset order.
+    pub fn writes(&self) -> impl Iterator<Item = (u64, &[u8])> + '_ {
+        self.writes.iter().map(|(&sector, bytes)| (sector * SECTOR_SIZE as u64, bytes.as_slice()))
+    }
+}
+
+struct Staged<'a, R> {
+    source: &'a R,
+    superblock: &'a Superblock,
+    writes: BTreeMap<u64, Vec<u8>>,
+}
+
+impl<R: BlockReader> BlockReader for Staged<'_, R> {
+    fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        let end = offset.checked_add(len as u64)?;
+        let mut data = self.source.read_at(offset, len)?;
+        if data.len() != len { return None; }
+        if len == 0 { return Some(data); }
+        for sector in offset / SECTOR_SIZE as u64..=(end - 1) / SECTOR_SIZE as u64 {
+            let Some(bytes) = self.writes.get(&sector) else { continue; };
+            let start = sector * SECTOR_SIZE as u64;
+            let first = offset.max(start);
+            let last = end.min(start + SECTOR_SIZE as u64);
+            data[(first - offset) as usize..(last - offset) as usize]
+                .copy_from_slice(&bytes[(first - start) as usize..(last - start) as usize]);
+        }
+        Some(data)
+    }
+}
+
+impl<R: BlockReader> Staged<'_, R> {
+    fn stage(&mut self, offset: u64, data: &[u8]) -> Result<(), Error> {
+        if data.is_empty() { return Err(Error::Corrupt); }
+        let end = offset.checked_add(data.len() as u64).ok_or(Error::Corrupt)?;
+        let disk_end = self.superblock.data_blocks.checked_mul(u64::from(self.superblock.block_size)).ok_or(Error::Corrupt)?;
+        let log_start = self.superblock.fsb_offset(self.superblock.log_start)?;
+        let log_end = log_start.checked_add(u64::from(self.superblock.log_blocks) * u64::from(self.superblock.block_size)).ok_or(Error::Corrupt)?;
+        if end > disk_end || offset < log_end && end > log_start { return Err(Error::Corrupt); }
+        for sector in offset / SECTOR_SIZE as u64..=(end - 1) / SECTOR_SIZE as u64 {
+            let start = sector * SECTOR_SIZE as u64;
+            let first = offset.max(start);
+            let last = end.min(start + SECTOR_SIZE as u64);
+            let mut bytes = if first == start && last == start + SECTOR_SIZE as u64 {
+                vec![0; SECTOR_SIZE]
+            } else {
+                self.read_at(start, SECTOR_SIZE).ok_or(Error::Io)?
+            };
+            bytes[(first - start) as usize..(last - start) as usize]
+                .copy_from_slice(&data[(first - offset) as usize..(last - offset) as usize]);
+            self.writes.insert(sector, bytes);
+            if self.writes.len() > MAX_STAGED_SECTORS { return Err(Error::Unsupported); }
+        }
+        Ok(())
+    }
+}
+
+/// Prepares recovery home writes from an exclusively held, unchanged device.
+///
+/// The plan does not write or clear the log. It supports allocation-group and
+/// short-btree buffers, inode initialization, and non-btree inode updates.
+/// Completed deferred intents, inode-buffer items, and plans over 128 MiB are
+/// not yet supported. Callers must keep the device quiescent while using the plan.
+///
+/// # Errors
+/// Returns an error for invalid metadata, unsupported recovery items, or I/O failure.
+pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Result<PreparedReplay, Error> {
+    match superblock.check_clean_log(reader) {
+        Ok(()) => return Ok(PreparedReplay { writes: BTreeMap::new() }),
+        Err(Error::NeedsRecovery) => {},
+        Err(error) => return Err(error),
+    }
+    let log_offset = superblock.fsb_offset(superblock.log_start)?;
+    let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
+    if log_size > crate::MAX_LOG_BYTES { return Err(Error::Unsupported); }
+    let raw = reader.read_at(log_offset, usize::try_from(log_size).map_err(|_| Error::Corrupt)?).ok_or(Error::Io)?;
+    let transactions = log::transactions(&raw, &superblock.filesystem_uuid)?;
+    log::ensure_completed_intents(&transactions)?;
+    let dispositions = log::buffer_cancellations(&transactions, superblock)?;
+    let mut staged = Staged { source: reader, superblock, writes: BTreeMap::new() };
+    for (transaction, row) in transactions.iter().zip(dispositions) {
+        for (item, disposition) in transaction.items.iter().zip(&row) {
+            if *disposition != ReplayDisposition::Apply { continue; }
+            let kind = u16::from_le_bytes(item.regions[0][..2].try_into().map_err(|_| Error::Corrupt)?);
+            match kind {
+                0x123c => {
+                    let buffer = log::decode_buffer_item(item)?;
+                    if !matches!(buffer.action, BufferAction::Update { inode_buffer: false, .. }) {
+                        return Err(Error::Unsupported);
+                    }
+                    let offset = buffer.block.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
+                    let old = staged.read_at(offset, buffer.bytes).ok_or(Error::Io)?;
+                    let bytes = log::prepare_buffer_update(superblock, item, &old, transaction.lsn)?;
+                    staged.stage(offset, &bytes)?;
+                }
+                0x123f => {
+                    for write in log::prepare_inode_creation(superblock, item)? { staged.stage(write.offset, &write.data)?; }
+                }
+                0x123b => {},
+                _ => return Err(Error::Unsupported),
+            }
+        }
+        for (item, disposition) in transaction.items.iter().zip(&row) {
+            if *disposition != ReplayDisposition::Apply || item.regions[0][..2] != 0x123bu16.to_le_bytes() { continue; }
+            let inode = log::decode_inode_item(item, usize::from(superblock.inode_size))?;
+            let offset = inode.block.checked_mul(SECTOR_SIZE as u64)
+                .and_then(|start| start.checked_add(inode.offset as u64)).ok_or(Error::Corrupt)?;
+            let old = staged.read_at(offset, usize::from(superblock.inode_size)).ok_or(Error::Io)?;
+            let bytes = log::prepare_inode_update(superblock, item, &old, transaction.lsn)?;
+            staged.stage(offset, &bytes)?;
+        }
+    }
+    validate_recovery_state(superblock, &staged)?;
+    superblock.read_root(&staged)?;
+    Ok(PreparedReplay { writes: staged.writes })
+}
 
 /// Validates recovery's deferred-cleanup conditions against the staged filesystem.
 ///
@@ -96,4 +226,87 @@ fn validate_refcount_tree(
     }
     if seen.len() != blocks as usize { return Err(Error::Corrupt); }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use std::{fs::File, io::{Read, Seek, SeekFrom}, sync::Mutex};
+
+    use super::*;
+
+    struct Image(Mutex<File>);
+
+    impl BlockReader for Image {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            let mut file = self.0.lock().ok()?;
+            file.seek(SeekFrom::Start(offset)).ok()?;
+            let mut bytes = vec![0; len];
+            file.read_exact(&mut bytes).ok()?;
+            Some(bytes)
+        }
+    }
+
+    fn clean_image() -> (Superblock, Image) {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let image = Image(Mutex::new(File::open(path).unwrap()));
+        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        (superblock, image)
+    }
+
+    #[test]
+    fn clean_log_prepares_no_home_writes() {
+        let (superblock, image) = clean_image();
+        assert_eq!(prepare_replay(&superblock, &image).unwrap().writes().count(), 0);
+    }
+
+    #[test]
+    fn stages_overlapping_partial_writes_without_touching_other_bytes() {
+        let (superblock, image) = clean_image();
+        let offset = 1024 * 1024;
+        let original = image.read_at(offset, 512).unwrap();
+        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        staged.stage(offset + 10, &[1, 2, 3, 4]).unwrap();
+        staged.stage(offset + 12, &[5, 6]).unwrap();
+        let result = staged.read_at(offset, 512).unwrap();
+        assert_eq!(&result[..10], &original[..10]);
+        assert_eq!(&result[10..14], &[1, 2, 5, 6]);
+        assert_eq!(&result[14..], &original[14..]);
+        assert_eq!(image.read_at(offset, 512).unwrap(), original);
+    }
+
+    #[test]
+    fn refuses_to_stage_writes_into_the_log() {
+        let (superblock, image) = clean_image();
+        let offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        assert_eq!(staged.stage(offset, &[1; 512]), Err(Error::Corrupt));
+        assert!(staged.writes.is_empty());
+    }
+
+    #[test]
+    #[ignore = "requires independently generated dirty and Linux-recovered XFS images"]
+    fn prepares_linux_log_home_updates_matching_linux_recovery() {
+        let dirty = std::env::var("XFS_DIRTY_FIXTURE").unwrap();
+        let recovered = std::env::var("XFS_LINUX_RECOVERED").unwrap();
+        let image = Image(Mutex::new(File::open(dirty).unwrap()));
+        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let plan = prepare_replay(&superblock, &image).unwrap();
+        assert!(!plan.writes.is_empty());
+        let mut linux = File::open(recovered).unwrap();
+        for (offset, bytes) in plan.writes() {
+            linux.seek(SeekFrom::Start(offset)).unwrap();
+            let mut expected = vec![0; bytes.len()];
+            linux.read_exact(&mut expected).unwrap();
+            assert_eq!(bytes, expected, "offset {offset}");
+        }
+        let staged = Staged { source: &image, superblock: &superblock, writes: plan.writes.clone() };
+        let root = superblock.read_root(&staged).unwrap();
+        let entries = superblock.read_dir(&staged, &root).unwrap();
+        let marker = entries.iter().find(|entry| entry.name == b"dirty-marker").unwrap();
+        let inode = superblock.read_inode(&staged, marker.inode).unwrap();
+        assert_eq!(superblock.read_file(&staged, &inode, 0, 10).unwrap(), b"dirty-xfs\n");
+    }
 }
