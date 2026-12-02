@@ -7,6 +7,23 @@ set -eu
 # RUNTIME_PATH is substituted by the Nix build.
 export PATH=__RUNTIME_PATH__
 
+REPORT_DIR=
+if [ -n "${CONFORMANCE_REPORT_DIR:-}" ]; then
+    case "$CONFORMANCE_REPORT_DIR" in
+        /*) ;;
+        *) echo "Report directory must be absolute" >&2; exit 2 ;;
+    esac
+    if ! mkdir "$CONFORMANCE_REPORT_DIR"; then
+        echo "Cannot create fresh report directory: $CONFORMANCE_REPORT_DIR" >&2
+        exit 2
+    fi
+    REPORT_DIR=$(cd "$CONFORMANCE_REPORT_DIR" && pwd -P) || exit 2
+fi
+if [ -n "$REPORT_DIR" ]; then
+    RESULT_BASE=$REPORT_DIR
+    export RESULT_BASE
+fi
+
 XFSTESTS_FS_TYPE=${XFSTESTS_FS_TYPE:-ext2}
 export FSTYP="$XFSTESTS_FS_TYPE"
 
@@ -144,4 +161,8 @@ while IFS= read -r test_name || [ -n "$test_name" ]; do
     set -- "$@" "$test_name"
 done < "$SELECTED_TESTS"
 
-./check -R xunit-quiet "$@"
+if [ -n "$REPORT_DIR" ]; then
+    ./check -R xunit-quiet "$@"
+else
+    ./check "$@"
+fi
