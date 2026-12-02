@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "name": "c0-apps",
+  "inherits": [],
+  "cases": [
+    "process.apps-pthread-glibc",
+    "process.apps-pthread-musl",
+    "process.apps-tmux-supervisor"
+  ],
+  "excludes": []
+}

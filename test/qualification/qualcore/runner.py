@@ -67,6 +67,7 @@ class RunSnapshot:
     payload_hash: str
     case_ids: tuple[str, ...]
     expected_hashes: dict[str, str]
+    initramfs_path: Path
 
     @property
     def backend_identity(self) -> dict[str, str]:
@@ -105,12 +106,13 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
     policy_selection = document["selections"].get(selection.profile_name)
     if policy_selection is None:
         raise RunFailure(f"profile has no verified selection: {selection.profile_name}")
+    initramfs_key = "apps_initramfs" if selection.profile_name == "c0-apps" else "initramfs"
     expected_hashes = {
         "linux-bzImage": document["linux"]["bzimage_sha256"],
         "linux-config": document["linux"]["config_sha256"],
         "asterinas-kernel": document["asterinas_build"]["kernel_sha256"],
         "asterinas-kernel-rw": document["asterinas_build"]["rw_kernel_sha256"],
-        "initramfs.cpio": document["probe"]["initramfs_sha256"],
+        "initramfs.cpio": document["probe"][f"{initramfs_key}_sha256"],
         "probe": document["probe"]["binary_sha256"],
         "probe-input.txt": document["probe"]["input_payload_sha256"],
         "inputs.lock.json": verification.lock_hash,
@@ -136,6 +138,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         payload_hash=policy_selection["payload_hash"],
         case_ids=tuple(policy_selection["case_ids"]),
         expected_hashes=expected_hashes,
+        initramfs_path=Path(document["probe"][f"{initramfs_key}_path"]),
     )
     assert_selection_snapshot(selection, snapshot)
     assert_backend_snapshot(snapshot.qemu_path, snapshot)
@@ -233,7 +236,7 @@ def copy_run_inputs(
         "linux-config": repo / "test/qualification/linux/config",
         "asterinas-kernel": repo / CACHE_DIR / "asterinas-kernel",
         "asterinas-kernel-rw": repo / CACHE_DIR / "asterinas-kernel-rw",
-        "initramfs.cpio": repo / CACHE_DIR / "initramfs.cpio",
+        "initramfs.cpio": repo / snapshot.initramfs_path,
         "probe": repo / CACHE_DIR / "probe",
         "probe-input.txt": repo / "test/qualification/probe/input.txt",
         "inputs.lock.json": repo / LOCK_PATH,
