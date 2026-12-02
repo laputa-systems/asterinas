@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "revision": "xfs-v5-v1",
+  "features": {
+    "crc": "on: required for v5",
+    "ftype": "on: required for v5",
+    "finobt": "on: xfsprogs default supported by Linux 6.18",
+    "sparse": "on: xfsprogs default supported by Linux 6.18",
+    "rmapbt": "on: xfsprogs default supported by Linux 6.18",
+    "reflink": "on: xfsprogs default supported by Linux 6.18",
+    "inobtcount": "on: xfsprogs default supported by Linux 6.18",
+    "bigtime": "on: xfsprogs default supported by Linux 6.18",
+    "nrext64": "on: xfsprogs default supported by Linux 6.18",
+    "exchange": "on: xfsprogs default supported by Linux 6.18",
+    "parent": "on: xfsprogs default supported by Linux 6.18",
+    "metadir": "off: Linux 6.18 marks it experimental",
+    "realtime": "off: no realtime volume",
+    "rtgroups": "off: no realtime volume; Linux 6.18 marks metadir experimental",
+    "quota": "off: xfsprogs default",
+    "external_log": "off: xfsprogs default is an internal log",
+    "zoned": "off: no realtime volume",
+    "ascii-ci": "off: xfsprogs default",
+    "attr2": "on: xfsprogs default",
+    "projid32bit": "on: xfsprogs default",
+    "lazy-count": "on: xfsprogs default",
+    "autofsck": "unset: xfsprogs default leaves the property absent",
+    "max_atomic_write": "unset: xfsprogs default"
+  },
+  "fixtures": [
+    {
+      "name": "clean",
+      "size_bytes": 335544320,
+      "sha256": "c8f7f71d389840772b5a91ccaa4131beb527a92f2691abb0677d1634f24ad74b",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "multi-ag",
+      "size_bytes": 335544320,
+      "sha256": "582f763efd92d84a432da7f3a6eaf1770842e67847eeea9668405f21372551f7",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "sparse",
+      "size_bytes": 335544320,
+      "sha256": "b64f0d23b9cac3e142a548cdd472131355628f5016b7203e6dd226a4a1b91988",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "fragmented",
+      "size_bytes": 335544320,
+      "sha256": "2ed56b9e31527200540d7b0664d7c38f3db9331949cefbf6dafc69980345504d",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "dirs",
+      "size_bytes": 335544320,
+      "sha256": "4e6852fcb7e163333c69600c94158ddb02234cccbdc9d9327ca8274c3132c83e",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "xattrs",
+      "size_bytes": 335544320,
+      "sha256": "542e15b9e18cfd9e24972d5b6bc1646d6b7bf3300050e05e2ccc6912a7991fcc",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "nearly-full",
+      "size_bytes": 335544320,
+      "sha256": "f45841e1c6c6c854c159bebe00abaff531bacf43c89f21cb790b4466dcf13207",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "bad-superblock-crc",
+      "size_bytes": 335544320,
+      "sha256": "be566ae60f45a562532a8aec5bc0fa71a7a1357b4e579be8f0a1fcff5c02a9c6",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "bad-agf-magic",
+      "size_bytes": 335544320,
+      "sha256": "2ce983bb2ea0d3fceda04dae46ac2f963065e88974d0855d1ed054d92672c3b4",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0xeb",
+        "features_log_incompat = 0"
+      ]
+    },
+    {
+      "name": "unknown-incompat",
+      "size_bytes": 335544320,
+      "sha256": "0f67ed1458df84ec0e2aa4c0811c2b69086ce530d3e66d2141a0b2cfcb804da7",
+      "features": [
+        "versionnum = 0xb4b5",
+        "features2 = 0x18a",
+        "features_compat = 0",
+        "features_ro_compat = 0xf",
+        "features_incompat = 0x800000eb",
+        "features_log_incompat = 0"
+      ]
+    }
+  ]
+}

@@ -18,6 +18,7 @@ pub(crate) mod ramfs;
 pub(crate) mod sysfs;
 pub(crate) mod tmpfs;
 pub(crate) mod virtiofs;
+pub(crate) mod xfs;
 
 pub(super) fn init() {
     sysfs::init();
@@ -32,6 +33,7 @@ pub(super) fn init() {
 
     ext2::init();
     ext4::init();
+    xfs::init();
     exfat::init();
     overlayfs::init();
     virtiofs::init();

@@ -99,12 +99,14 @@ name = "aster-block"
 version = "0.1.0"
 dependencies = [
  "align_ext",
+ "aster-softirq",
  "aster-util",
  "component",
  "device-id",
  "dma-pool",
  "id-alloc",
  "int-to-c-enum",
+ "intrusive-collections",
  "io-util",
  "ostd",
  "ostd-pod",
@@ -155,6 +157,7 @@ dependencies = [
  "aster-time",
  "aster-util",
  "aster-virtio",
+ "aster-xfs",
  "atomic-integer-wrapper",
  "bitflags 2.13.0",
  "bitvec",
@@ -486,6 +489,13 @@ dependencies = [
  "tdx-guest",
  "typeflags-util",
  "zerocopy",
+]
+
+[[package]]
+name = "aster-xfs"
+version = "0.1.0"
+dependencies = [
+ "aster-ext4",
 ]
 
 [[package]]
@@ -2081,9 +2091,7 @@ dependencies = [
 
 [[package]]
 name = "unwinding"
-version = "0.2.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b134ada16dda9e435abe2a6d76a01d497bc60707357845a15f9b0ed42dc88ce"
+version = "0.2.11"
 dependencies = [
  "gimli 0.34.0",
 ]

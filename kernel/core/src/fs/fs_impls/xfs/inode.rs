@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use device_id::{DeviceId, MajorId, MinorId};
+use io_util::batch::IoBatch;
+use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
+
+use super::fs::Xfs;
+use crate::{
+    fs::{
+        file::{InodeMode, InodeType, StatusFlags},
+        utils::DirentVisitor,
+        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
+    },
+    prelude::*,
+    process::{Gid, Uid},
+    time::FileTime,
+    util::ReadWithLen,
+    vm::page_cache::{LockedCachePage, PageCache, PageCacheBackend, Vmo},
+};
+
+pub(super) struct XfsInode {
+    fs: Weak<Xfs>,
+    raw: aster_xfs::Inode,
+    entries: Mutex<Option<Arc<Vec<aster_xfs::DirEntry>>>>,
+    mapping: Option<Arc<aster_xfs::FileMapping>>,
+    cache: Option<PageCache>,
+    _backend: Option<Arc<XfsPageBackend>>,
+    extension: Extension,
+}
+
+struct XfsPageBackend {
+    fs: Weak<Xfs>,
+    raw: aster_xfs::Inode,
+    mapping: Arc<aster_xfs::FileMapping>,
+}
+
+impl PageCacheBackend for XfsPageBackend {
+    fn read_page_async(&self, index: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
+        let offset = index.checked_mul(PAGE_SIZE).ok_or_else(|| errno!(EINVAL))?;
+        if offset as u64 >= self.raw.size { return Err(errno!(EINVAL)); }
+        let fs = self.fs.upgrade().ok_or_else(|| errno!(EIO))?;
+        let data = fs.format().read_mapped(&fs.reader(), &self.mapping, offset as u64, PAGE_SIZE).map_err(|_| errno!(EIO))?;
+        page.writer().fill_zeros(PAGE_SIZE);
+        page.write_bytes(0, &data)?;
+        page.set_up_to_date();
+        Ok(())
+    }
+
+    fn write_page_async(&self, _index: usize, _page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
+        Err(errno!(EROFS))
+    }
+}
+
+impl XfsInode {
+    pub(super) fn new(fs: Weak<Xfs>, raw: aster_xfs::Inode) -> Self {
+        Self { fs, raw, entries: Mutex::new(None), mapping: None, cache: None, _backend: None, extension: Extension::new() }
+    }
+
+    fn load(fs: &Arc<Xfs>, number: u64) -> Result<Arc<dyn Inode>> {
+        let raw = fs.format().read_inode(&fs.reader(), number).map_err(|_| errno!(EIO))?;
+        let mut inode = Self::new(Arc::downgrade(fs), raw);
+        if inode.type_() == InodeType::File {
+            let size = usize::try_from(inode.raw.size).map_err(|_| errno!(EOVERFLOW))?;
+            let size = size.checked_add(PAGE_SIZE - 1).ok_or_else(|| errno!(EOVERFLOW))? / PAGE_SIZE * PAGE_SIZE;
+            let mapping = Arc::new(fs.format().file_mapping(&fs.reader(), &inode.raw).map_err(|_| errno!(EIO))?);
+            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), raw: inode.raw.clone(), mapping: mapping.clone() });
+            inode.mapping = Some(mapping);
+            let weak: Weak<dyn PageCacheBackend> = Arc::downgrade(&backend) as _;
+            inode.cache = Some(PageCache::new_with_backend(size, weak)?);
+            inode._backend = Some(backend);
+        }
+        Ok(Arc::new(inode))
+    }
+
+    fn filesystem(&self) -> Result<Arc<Xfs>> {
+        self.fs.upgrade().ok_or_else(|| errno!(EIO, "xfs filesystem is gone"))
+    }
+
+    fn entries(&self, fs: &Xfs) -> Result<Arc<Vec<aster_xfs::DirEntry>>> {
+        if let Some(entries) = self.entries.lock().as_ref() { return Ok(entries.clone()); }
+        let entries = Arc::new(fs.format().read_dir(&fs.reader(), &self.raw).map_err(|_| errno!(EIO))?);
+        let mut cache = self.entries.lock();
+        Ok(cache.get_or_insert(entries).clone())
+    }
+
+    fn file_time(time: aster_xfs::Timestamp) -> FileTime {
+        FileTime::new(time.seconds, time.nanoseconds as _)
+    }
+
+    fn seek_extent(&self, offset: usize, data: bool) -> Result<usize> {
+        if self.type_() != InodeType::File { return Err(errno!(EINVAL)); }
+        if offset >= self.size() { return Err(errno!(ENXIO)); }
+        let fs = self.filesystem()?;
+        let extents = self.mapping.as_ref().ok_or_else(|| errno!(EIO))?.extents();
+        if self.raw.is_local() {
+            return if data { Ok(offset) } else { Ok(self.size()) };
+        }
+        let block_size = fs.block_size();
+        let mut current = offset;
+        for extent in extents.iter().filter(|extent| !extent.unwritten) {
+            let start = usize::try_from(extent.logical).ok().and_then(|n| n.checked_mul(block_size)).ok_or_else(|| errno!(EIO))?;
+            let end = usize::try_from(extent.logical + u64::from(extent.blocks)).ok().and_then(|n| n.checked_mul(block_size)).ok_or_else(|| errno!(EIO))?;
+            if current < start { if !data { return Ok(current); } current = start; }
+            if current < end { if data { return Ok(current); } current = end; }
+            if current >= self.size() { break; }
+        }
+        if data { Err(errno!(ENXIO)) } else { Ok(current.min(self.size())) }
+    }
+
+    fn attributes(&self, namespace: XattrNamespace) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+        let fs = self.filesystem()?;
+        let attrs = fs.format().xattrs(&fs.reader(), &self.raw).map_err(|_| errno!(EIO))?;
+        let mut result = Vec::new();
+        for attr in attrs {
+            if attr.flags & 0x88 != 0 || core::str::from_utf8(&attr.name).is_err() { continue; }
+            if attr.flags & 2 != 0 {
+                if attr.name == b"SGI_ACL_FILE" || attr.name == b"SGI_ACL_DEFAULT" {
+                    let name = if attr.name == b"SGI_ACL_FILE" { b"system.posix_acl_access".as_slice() } else { b"system.posix_acl_default".as_slice() };
+                    let value = aster_xfs::posix_acl(&attr.value).map_err(|_| errno!(EIO))?;
+                    result.push((name.to_vec(), value));
+                }
+                if namespace == XattrNamespace::User { continue; }
+            }
+            let prefix = if attr.flags & 2 != 0 { b"trusted.".as_slice() } else if attr.flags & 4 != 0 { b"security.".as_slice() } else { b"user.".as_slice() };
+            let mut name = prefix.to_vec();
+            name.extend_from_slice(&attr.name);
+            result.push((name, attr.value));
+        }
+        Ok(result)
+    }
+}
+
+impl FileOps for XfsInode {
+    fn read_at(&self, offset: usize, writer: &mut VmWriter, _flags: StatusFlags) -> Result<usize> {
+        if self.type_() == InodeType::Dir { return Err(errno!(EISDIR)); }
+        let cache = self.cache.as_ref().ok_or_else(|| errno!(EINVAL))?;
+        let count = self.size().saturating_sub(offset).min(writer.avail());
+        cache.read_with_len(offset, writer, count)?;
+        Ok(count)
+    }
+    fn write_at(&self, _offset: usize, _reader: &mut VmReader, _flags: StatusFlags) -> Result<usize> { Err(errno!(EROFS)) }
+    fn readdir_at(&self, offset: usize, visitor: &mut dyn DirentVisitor) -> Result<usize> {
+        let fs = self.filesystem()?;
+        let entries = self.entries(&fs)?;
+        let mut current = offset;
+        for (index, entry) in entries.iter().enumerate() {
+            let next = (index + 1).checked_mul(8).ok_or_else(|| errno!(EOVERFLOW))?;
+            if next <= offset { continue; }
+            let kind = match entry.file_type { 1 => InodeType::File, 2 => InodeType::Dir, 3 => InodeType::CharDevice, 4 => InodeType::BlockDevice, 5 => InodeType::NamedPipe, 6 => InodeType::Socket, 7 => InodeType::SymLink, _ => InodeType::Unknown };
+            if let Err(error) = visitor.visit_bytes(&entry.name, entry.inode, kind, next) {
+                if current > offset { return Ok(current - offset); }
+                return Err(error);
+            }
+            current = next;
+        }
+        Ok(current - offset)
+    }
+}
+
+impl Inode for XfsInode {
+    fn size(&self) -> usize { usize::try_from(self.raw.size).unwrap_or(usize::MAX) }
+    fn resize(&self, _dentry: &Dentry, _size: usize) -> Result<()> { Err(errno!(EROFS)) }
+    fn fallocate(&self, _mode: FallocMode, _offset: usize, _len: usize) -> Result<()> { Err(errno!(EROFS)) }
+    fn create(&self, _dentry: &Dentry, _name: &str, _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn create_bytes(&self, _dentry: &Dentry, _name: &[u8], _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn create_symlink(&self, _dentry: &Dentry, _name: &str, _target: &str, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn create_symlink_bytes(&self, _dentry: &Dentry, _name: &[u8], _target: &[u8], _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn create_tmpfile(&self, _dentry: &Dentry, _mode: InodeMode, _linkability: HardLinkability) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn mknod(&self, _dentry: &Dentry, _name: &str, _mode: InodeMode, _type: MknodType) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn mknod_bytes(&self, _dentry: &Dentry, _name: &[u8], _mode: InodeMode, _type: MknodType) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn link(&self, _dentry: &Dentry, _old: &Dentry, _name: &str) -> Result<()> { Err(errno!(EROFS)) }
+    fn link_bytes(&self, _dentry: &Dentry, _old: &Dentry, _name: &[u8]) -> Result<()> { Err(errno!(EROFS)) }
+    fn unlink(&self, _dentry: &Dentry) -> Result<()> { Err(errno!(EROFS)) }
+    fn rmdir(&self, _dentry: &Dentry) -> Result<()> { Err(errno!(EROFS)) }
+    fn rename(&self, _old: &Dentry, _dir: &Dentry, _name: &str, _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
+    fn rename_bytes(&self, _old: &Dentry, _dir: &Dentry, _name: &[u8], _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
+    fn access_acl(&self) -> Result<Option<PosixAcl>> { posix_acl::read_stored_acl(self) }
+    fn update_access_acl(&self, _dentry: &Dentry, _update: AccessAclUpdate) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_xattr(&self, _dentry: &Dentry, _name: XattrName, _value: &mut VmReader, _flags: XattrSetFlags) -> Result<()> { Err(errno!(EROFS)) }
+    fn remove_xattr(&self, _dentry: &Dentry, _name: XattrName) -> Result<()> { Err(errno!(EROFS)) }
+    fn metadata(&self) -> Result<Metadata> {
+        let fs = self.filesystem()?;
+        Ok(Metadata {
+            ino: self.raw.number, size: self.size(), optimal_block_size: fs.block_size(),
+            nr_sectors_allocated: self.raw.blocks.saturating_mul((fs.block_size() / 512) as u64) as usize,
+            last_access_at: self.atime(), last_modify_at: self.mtime(), last_meta_change_at: self.ctime(),
+            type_: self.type_(), mode: self.mode()?, nr_hard_links: self.raw.links as usize,
+            uid: self.owner()?, gid: self.group()?, container_dev_id: fs.device().id(),
+            self_dev_id: if self.type_().is_device() {
+                let major = MajorId::try_from((self.raw.rdev >> 18) as u16).map_err(|_| errno!(EIO))?;
+                let minor = MinorId::try_from(self.raw.rdev & 0x3ffff).map_err(|_| errno!(EIO))?;
+                Some(DeviceId::new(major, minor))
+            } else { None }, birth_at: Some(Self::file_time(self.raw.birthtime)),
+        })
+    }
+    fn ino(&self) -> u64 { self.raw.number }
+    fn type_(&self) -> InodeType { InodeType::from_raw_mode(self.raw.mode).unwrap_or(InodeType::Unknown) }
+    fn mode(&self) -> Result<InodeMode> { Ok(InodeMode::from_bits_truncate(self.raw.mode)) }
+    fn set_mode(&self, _dentry: &Dentry, _mode: InodeMode) -> Result<()> { Err(errno!(EROFS)) }
+    fn owner(&self) -> Result<Uid> { Ok(Uid::new(self.raw.uid)) }
+    fn set_owner(&self, _dentry: &Dentry, _uid: Uid) -> Result<()> { Err(errno!(EROFS)) }
+    fn group(&self) -> Result<Gid> { Ok(Gid::new(self.raw.gid)) }
+    fn set_group(&self, _dentry: &Dentry, _gid: Gid) -> Result<()> { Err(errno!(EROFS)) }
+    fn atime(&self) -> FileTime { Self::file_time(self.raw.atime) }
+    fn set_atime(&self, _dentry: &Dentry, _time: FileTime) {}
+    fn mtime(&self) -> FileTime { Self::file_time(self.raw.mtime) }
+    fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) {}
+    fn ctime(&self) -> FileTime { Self::file_time(self.raw.ctime) }
+    fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) {}
+    fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, true) }
+    fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, false) }
+    fn page_cache(&self) -> Option<Arc<Vmo>> { self.cache.as_ref().map(|cache| cache.as_vmo().clone()) }
+    fn lookup(&self, name: &str) -> Result<Arc<dyn Inode>> { self.lookup_bytes(name.as_bytes()) }
+    fn lookup_bytes(&self, name: &[u8]) -> Result<Arc<dyn Inode>> {
+        if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
+        let fs = self.filesystem()?;
+        let entries = self.entries(&fs)?;
+        let child = entries.iter().find(|entry| entry.name == name).ok_or_else(|| errno!(ENOENT))?;
+        Self::load(&fs, child.inode)
+    }
+    fn read_link(&self) -> Result<SymbolicLink> {
+        if self.type_() != InodeType::SymLink { return Err(errno!(EINVAL)); }
+        let fs = self.filesystem()?;
+        let target = fs.format().read_link(&fs.reader(), &self.raw).map_err(|_| errno!(EIO))?;
+        Ok(SymbolicLink::Plain(target))
+    }
+    fn get_xattr(&self, name: XattrName<'_>, writer: &mut VmWriter) -> Result<usize> {
+        let attrs = self.attributes(XattrNamespace::Trusted)?;
+        let (_, value) = attrs.iter().find(|(key, _)| key == name.full_name().as_bytes()).ok_or_else(|| errno!(ENODATA))?;
+        if writer.avail() == 0 { return Ok(value.len()); }
+        if writer.avail() < value.len() { return Err(errno!(ERANGE)); }
+        writer.write_fallible(&mut VmReader::from(value.as_slice()))?;
+        Ok(value.len())
+    }
+    fn list_xattr(&self, namespace: XattrNamespace, writer: &mut VmWriter) -> Result<usize> {
+        let attrs = self.attributes(namespace)?;
+        let total = attrs.iter().map(|(name, _)| name.len() + 1).sum();
+        if writer.avail() == 0 { return Ok(total); }
+        if writer.avail() < total { return Err(errno!(ERANGE)); }
+        for (name, _) in attrs {
+            writer.write_fallible(&mut VmReader::from(name.as_slice()))?;
+            writer.write_fallible(&mut VmReader::from(&[0u8][..]))?;
+        }
+        Ok(total)
+    }
+    fn fs(&self) -> Arc<dyn FileSystem> { self.filesystem().expect("xfs inode outlives its filesystem") }
+    fn extension(&self) -> &Extension { &self.extension }
+}

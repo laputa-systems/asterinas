@@ -124,6 +124,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         "adapter-wrong-disk.ext2": document["adapter"]["wrong_disk_sha256"],
         "adapter-wrong-filesystem.img": document["adapter"]["wrong_filesystem_sha256"],
     }
+    expected_hashes.update({name: image["sha256"] for name, image in document["adapter"]["xfs_images"].items()})
     snapshot = RunSnapshot(
         policy_hash=verification.lock_hash,
         qemu_path=Path(qemu["path"]),
@@ -154,6 +155,17 @@ def verify_copied_input_hashes(copied: dict[str, Path], expected: dict[str, str]
         if actual != wanted:
             failures.append(f"copied input hash drift: {name} got {actual} expected {wanted}")
     return failures
+
+
+def expected_storage_writes(payload: dict[str, Any], backend: str) -> bool | None:
+    if "expect_writes_by_backend" in payload:
+        expectations = payload["expect_writes_by_backend"]
+        if not isinstance(expectations, dict) or set(expectations) != {"linux", "asterinas"} or any(type(value) is not bool for value in expectations.values()):
+            raise RunFailure("invalid backend write expectations")
+        if backend not in expectations:
+            raise RunFailure(f"unknown storage backend: {backend}")
+        return expectations[backend]
+    return payload.get("expect_writes", True)
 
 
 def verify_backend_identity(path: Path, expected_hash: str, expected_version: str | None) -> list[str]:
@@ -240,6 +252,11 @@ def copy_run_inputs(
                 "adapter-wrong-filesystem.img": repo / CACHE_DIR / "adapter-wrong-filesystem.img",
             }
         )
+        if any(case_id.startswith("xfs.") for case_id in snapshot.case_ids):
+            names = {"clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"}
+            names.update(case_id.removeprefix("xfs.read-") for case_id in snapshot.case_ids if case_id.startswith("xfs.read-"))
+            for name in names:
+                sources[f"xfs-{name}.xfs"] = repo / "target/qualification/inputs/xfs" / f"{name}.xfs"
     copied: dict[str, Path] = {}
     for name, source in sources.items():
         if not source.is_file():
@@ -482,7 +499,7 @@ def execute_backend(
             if write_log.is_file():
                 bundle.register_file(f"{label}/blklogwrites.log", write_log)
             storage_failures.extend(
-                validate_blklogwrites(write_log, expect_writes=case.payload.get("expect_writes", True))
+                validate_blklogwrites(write_log, expect_writes=expected_storage_writes(case.payload, backend))
             )
     storage_diagnostics = tuple(storage_failures)
     stream_text = stream_bytes.decode("utf-8", errors="replace")

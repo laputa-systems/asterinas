@@ -267,7 +267,7 @@ struct PartitionNode {
 impl BlockDevice for PartitionNode {
     fn enqueue(&self, mut bio: SubmittedBio) -> Result<(), BioEnqueueError> {
         bio.set_sid_offset(self.info.start_sector());
-        bio.partition_stats = Some(self.stats.clone());
+        bio.set_partition_stats(Some(self.stats.clone()));
         self.device.enqueue(bio)
     }
 

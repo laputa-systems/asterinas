@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use alloc::{vec, vec::Vec};
+
+use crate::{be16, be32, be64, checksum, BlockReader, Error, Inode, Superblock};
+
+/// A validated mapping between logical and physical filesystem blocks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Extent {
+    pub logical: u64,
+    pub physical: u64,
+    pub blocks: u32,
+    pub unwritten: bool,
+}
+
+/// A validated file mapping retained for repeated reads.
+#[derive(Clone, Debug)]
+pub struct FileMapping {
+    uuid: [u8; 16],
+    inode: Inode,
+    extents: Vec<Extent>,
+}
+
+impl FileMapping {
+    /// Returns the validated on-disk extents.
+    pub fn extents(&self) -> &[Extent] { &self.extents }
+}
+
+impl Extent {
+    fn decode(bytes: &[u8]) -> Result<Self, Error> {
+        let high = be64(bytes, 0)?;
+        let low = be64(bytes, 8)?;
+        let extent = Self {
+            logical: (high >> 9) & ((1u64 << 54) - 1),
+            physical: ((high & 0x1ff) << 43) | (low >> 21),
+            blocks: (low & ((1 << 21) - 1)) as u32,
+            unwritten: high >> 63 != 0,
+        };
+        if extent.blocks == 0 { return Err(Error::Corrupt); }
+        Ok(extent)
+    }
+}
+
+impl Superblock {
+    fn check_extent(&self, extent: Extent, extents: &mut Vec<Extent>) -> Result<(), Error> {
+        let last = extent.physical.checked_add(u64::from(extent.blocks) - 1).ok_or(Error::Corrupt)?;
+        let first_offset = self.fsb_offset(extent.physical)?;
+        let last_offset = self.fsb_offset(last)?;
+        if last_offset != first_offset.checked_add(u64::from(extent.blocks - 1) * u64::from(self.block_size)).ok_or(Error::Corrupt)? {
+            return Err(Error::Corrupt);
+        }
+        if let Some(previous) = extents.last() {
+            if previous.logical.checked_add(u64::from(previous.blocks)).ok_or(Error::Corrupt)? > extent.logical {
+                return Err(Error::Corrupt);
+            }
+        }
+        extents.push(extent);
+        Ok(())
+    }
+
+    fn read_bmap_node(&self, reader: &impl BlockReader, inode: &Inode, fsb: u64, level: u16, seen: &mut Vec<u64>, extents: &mut Vec<Extent>) -> Result<(), Error> {
+        if seen.len() as u64 >= inode.blocks || seen.contains(&fsb) { return Err(Error::Corrupt); }
+        seen.push(fsb);
+        let offset = self.fsb_offset(fsb)?;
+        let data = reader.read_at(offset, self.block_size as usize).ok_or(Error::Io)?;
+        if data.len() != self.block_size as usize || be32(&data, 0)? != 0x424d4133 || be16(&data, 4)? != level
+            || be64(&data, 24)? != offset / 512 || data.get(40..56) != Some(self.uuid.as_slice())
+            || be64(&data, 56)? != inode.number { return Err(Error::Corrupt); }
+        checksum(&data, 64)?;
+        let count = usize::from(be16(&data, 6)?);
+        let max = (data.len() - 72) / 16;
+        if count == 0 || count > max { return Err(Error::Corrupt); }
+        if level == 0 {
+            for index in 0..count {
+                if extents.len() as u64 >= inode.nextents { return Err(Error::Corrupt); }
+                let extent = Extent::decode(&data[72 + index * 16..72 + (index + 1) * 16])?;
+                self.check_extent(extent, extents)?;
+            }
+        } else {
+            for index in 0..count {
+                let pointer = be64(&data, 72 + max * 8 + index * 8)?;
+                self.read_bmap_node(reader, inode, pointer, level - 1, seen, extents)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads and validates the data fork extent map.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed metadata or failed reads.
+    pub fn extents(&self, reader: &impl BlockReader, inode: &Inode) -> Result<Vec<Extent>, Error> {
+        let mut extents = Vec::new();
+        match inode.format {
+            1 if inode.nextents == 0 => return Ok(extents),
+            2 => {
+                let count = usize::try_from(inode.nextents).map_err(|_| Error::Corrupt)?;
+                if count > inode.data_fork.len() / 16 { return Err(Error::Corrupt); }
+                for entry in inode.data_fork[..count * 16].chunks_exact(16) {
+                    self.check_extent(Extent::decode(entry)?, &mut extents)?;
+                }
+            }
+            3 => {
+                let level = be16(&inode.data_fork, 0)?;
+                let count = usize::from(be16(&inode.data_fork, 2)?);
+                let max = inode.data_fork.len().checked_sub(4).ok_or(Error::Corrupt)? / 16;
+                if level == 0 || level > 9 || count == 0 || count > max { return Err(Error::Corrupt); }
+                let mut seen = Vec::new();
+                for index in 0..count {
+                    let pointer = be64(&inode.data_fork, 4 + max * 8 + index * 8)?;
+                    self.read_bmap_node(reader, inode, pointer, level - 1, &mut seen, &mut extents)?;
+                }
+            }
+            _ => return Err(Error::Corrupt),
+        }
+        if extents.len() as u64 != inode.nextents { return Err(Error::Corrupt); }
+        Ok(extents)
+    }
+
+    /// Reads file data, returning zeros for holes and unwritten extents.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed metadata or failed reads.
+    pub fn read_file(&self, reader: &impl BlockReader, inode: &Inode, offset: u64, length: usize) -> Result<Vec<u8>, Error> {
+        let mapping = self.file_mapping(reader, inode)?;
+        self.read_mapped(reader, &mapping, offset, length)
+    }
+
+    /// Validates a file mapping for repeated read-only access.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid metadata or failed reads.
+    pub fn file_mapping(&self, reader: &impl BlockReader, inode: &Inode) -> Result<FileMapping, Error> {
+        Ok(FileMapping { uuid: self.uuid, inode: inode.clone(), extents: self.extents(reader, inode)? })
+    }
+
+    /// Reads bytes using a previously validated file mapping.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the mapping belongs to a different filesystem or a read fails.
+    pub fn read_mapped(&self, reader: &impl BlockReader, mapping: &FileMapping, offset: u64, length: usize) -> Result<Vec<u8>, Error> {
+        if self.uuid != mapping.uuid { return Err(Error::Corrupt); }
+        let inode = &mapping.inode;
+        let count = usize::try_from(inode.size.saturating_sub(offset).min(length as u64)).map_err(|_| Error::Corrupt)?;
+        if count == 0 { return Ok(Vec::new()); }
+        if inode.format == 1 {
+            let start = usize::try_from(offset).map_err(|_| Error::Corrupt)?;
+            return Ok(inode.data_fork.get(start..start.checked_add(count).ok_or(Error::Corrupt)?).ok_or(Error::Corrupt)?.to_vec());
+        }
+        let mut result = vec![0; count];
+        let block_size = u64::from(self.block_size);
+        let end = offset.checked_add(count as u64).ok_or(Error::Corrupt)?;
+        for extent in &mapping.extents {
+            if extent.unwritten { continue; }
+            let start = extent.logical.checked_mul(block_size).ok_or(Error::Corrupt)?;
+            let extent_end = start.checked_add(u64::from(extent.blocks) * block_size).ok_or(Error::Corrupt)?;
+            let from = offset.max(start);
+            let to = end.min(extent_end);
+            if from >= to { continue; }
+            let disk = self.fsb_offset(extent.physical)?.checked_add(from - start).ok_or(Error::Corrupt)?;
+            let size = usize::try_from(to - from).map_err(|_| Error::Corrupt)?;
+            let bytes = reader.read_at(disk, size).ok_or(Error::Io)?;
+            if bytes.len() != size { return Err(Error::Io); }
+            let at = usize::try_from(from - offset).map_err(|_| Error::Corrupt)?;
+            result[at..at + size].copy_from_slice(&bytes);
+        }
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extent_descriptor_preserves_hole_and_unwritten_state() {
+        let high = (17u64 << 9) | (1u64 << 63) | 3;
+        let low = (42u64 << 21) | 7;
+        let mut bytes = [0; 16];
+        bytes[..8].copy_from_slice(&high.to_be_bytes());
+        bytes[8..].copy_from_slice(&low.to_be_bytes());
+        assert_eq!(Extent::decode(&bytes), Ok(Extent { logical: 17, physical: (3u64 << 43) | 42, blocks: 7, unwritten: true }));
+        bytes[8..].copy_from_slice(&0u64.to_be_bytes());
+        assert_eq!(Extent::decode(&bytes), Err(Error::Corrupt));
+    }
+}
+
+impl Superblock {
+    /// Reads a symbolic link target, validating remote block headers.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed link data or failed reads.
+    pub fn read_link(&self, reader: &impl BlockReader, inode: &Inode) -> Result<Vec<u8>, Error> {
+        if inode.mode & 0xf000 != 0xa000 || inode.size == 0 || inode.size > 1024 { return Err(Error::Corrupt); }
+        if inode.format == 1 { return self.read_file(reader, inode, 0, inode.size as usize); }
+        let map = self.extents(reader, inode)?;
+        let mut target = Vec::new();
+        let mut expected_block = 0;
+        for extent in map {
+            if extent.unwritten || extent.logical != expected_block { return Err(Error::Corrupt); }
+            for block in 0..extent.blocks {
+                if target.len() == inode.size as usize { return Ok(target); }
+                let offset = self.fsb_offset(extent.physical + u64::from(block))?;
+                let bytes = reader.read_at(offset, self.block_size as usize).ok_or(Error::Io)?;
+                if bytes.len() != self.block_size as usize || be32(&bytes, 0)? != 0x58534c4d
+                    || be32(&bytes, 4)? as usize != target.len() || bytes.get(16..32) != Some(self.uuid.as_slice())
+                    || be64(&bytes, 32)? != inode.number || be64(&bytes, 40)? != offset / 512 { return Err(Error::Corrupt); }
+                checksum(&bytes, 12)?;
+                let size = be32(&bytes, 8)? as usize;
+                if size == 0 || size > bytes.len() - 56 || size > inode.size as usize - target.len() { return Err(Error::Corrupt); }
+                target.extend_from_slice(&bytes[56..56 + size]);
+                expected_block += 1;
+            }
+        }
+        if target.len() != inode.size as usize { return Err(Error::Corrupt); }
+        Ok(target)
+    }
+}

@@ -5,15 +5,16 @@
 //! [`init`] creates the sysfs roots, and [`get`] provides access to them through [`Registry`].
 //! The registry also keeps registered buses and classes alive.
 
-use alloc::{sync::Arc, vec::Vec};
+use alloc::{boxed::Box, sync::Arc, vec::Vec};
+use core::fmt::Write;
 
-use aster_systree::SysObj;
-use ostd::sync::Mutex;
+use aster_systree::{SysObj, SysPerms};
+use ostd::{cpu::num_cpus, sync::Mutex};
 use spin::Once;
 
 use crate::common::{
-    DevKind, Result, SysStr,
-    node::{Dir, GlueDirs, SysTreeEdit},
+    DevKind, Error, Result, SysStr,
+    node::{Dir, DirAttrOps, GlueDirs, SysTreeEdit},
     subsystem::SubsystemOps,
 };
 
@@ -87,6 +88,14 @@ impl Registry {
 
     fn new() -> Result<Self> {
         let devices = Dir::new(SysStr::from("devices"));
+        let system = Dir::new(SysStr::from("system"));
+        let cpu = Dir::with_attrs(
+            SysStr::from("cpu"),
+            &[("possible", SysPerms::DEFAULT_RO_ATTR_PERMS)],
+        )?;
+        cpu.set_ops(Box::new(CpuAttributes));
+        system.attach_child(cpu)?;
+        devices.attach_child(system)?;
         let virtual_dir = Dir::new(SysStr::from("virtual"));
         let bus = Dir::new(SysStr::from("bus"));
         let class = Dir::new(SysStr::from("class"));
@@ -117,3 +126,18 @@ impl Registry {
 }
 
 static REGISTRY: Once<Registry> = Once::new();
+
+struct CpuAttributes;
+
+impl DirAttrOps for CpuAttributes {
+    fn show(&self, name: &str, w: &mut dyn Write) -> Result<()> {
+        if name != "possible" {
+            return Err(Error::NotFound);
+        }
+        match num_cpus() {
+            1 => writeln!(w, "0")?,
+            count => writeln!(w, "0-{}", count - 1)?,
+        }
+        Ok(())
+    }
+}

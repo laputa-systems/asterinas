@@ -31,6 +31,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/xattr.h>
 #include <sys/sysmacros.h>
@@ -613,6 +614,7 @@ static bool is_ext4_case(void) {
 }
 
 static const char *expected_mount_filesystem(void) {
+    if (strncmp(active_case_id, "xfs.", 4) == 0) return "xfs";
     return is_ext4_case() ? "ext4" : "ext2";
 }
 
@@ -648,14 +650,14 @@ static void setup_storage_volume(struct storage_setup *setup) {
     mkdir("/mnt", 0555);
     mkdir(ADAPTER_MOUNT_POINT, 0555);
     int mount_flags =
-        (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_XATTR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DURABILITY_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ERRORS_CASE_ID) != 0 &&
-         strcmp(active_case_id, EXT4_OVERSIZED_SPARSE_CASE_ID) != 0) ? MS_RDONLY : 0;
+         strcmp(active_case_id, EXT4_OVERSIZED_SPARSE_CASE_ID) != 0)) ? MS_RDONLY : 0;
     if (mount(setup->device_path, ADAPTER_MOUNT_POINT, expected_mount_filesystem(), mount_flags, NULL) != 0) {
         setup->mount_errno = errno;
         diagnostic("filesystem mount failed: %s", strerror(errno));
@@ -2036,6 +2038,166 @@ static void run_block_stalled_case(const char *run_id, const char *nonce, const 
                serial_ok && setup.cache_ok && setup.privilege_ok && initial_read && write_failed && retry_consistent, 6, 6);
 }
 
+struct xfs_observation {
+    unsigned long long entries, metadata, content, links, xattrs, holes;
+    bool ok;
+};
+
+static unsigned long long xfs_hash(unsigned long long hash, const void *data, size_t size) {
+    const unsigned char *bytes = data;
+    for (size_t i = 0; i < size; i++) hash = (hash ^ bytes[i]) * 1099511628211ULL;
+    return hash;
+}
+
+static unsigned long long xfs_hash_number(unsigned long long hash, unsigned long long number) {
+    unsigned char bytes[8];
+    for (unsigned int i = 0; i < 8; i++) bytes[i] = (unsigned char)(number >> (i * 8));
+    return xfs_hash(hash, bytes, sizeof(bytes));
+}
+
+static int xfs_name_compare(const void *left, const void *right) {
+    const char *const *a = left, *const *b = right;
+    return strcmp(*a, *b);
+}
+
+static bool xfs_walk(const char *path, const char *relative, unsigned int depth, struct xfs_observation *obs) {
+    if (depth > 16) return false;
+    struct stat st;
+    if (lstat(path, &st) != 0) return false;
+    obs->metadata = xfs_hash(obs->metadata, relative, strlen(relative) + 1);
+    unsigned long long fields[] = {st.st_mode, st.st_uid, st.st_gid, st.st_nlink, st.st_size, st.st_blocks,
+        st.st_atim.tv_sec, st.st_atim.tv_nsec, st.st_mtim.tv_sec, st.st_mtim.tv_nsec, st.st_ctim.tv_sec, st.st_ctim.tv_nsec, st.st_rdev};
+    for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) obs->metadata = xfs_hash_number(obs->metadata, fields[i]);
+    struct statx extended;
+    if (statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, STATX_BTIME, &extended) != 0 || !(extended.stx_mask & STATX_BTIME)) return false;
+    obs->metadata = xfs_hash_number(obs->metadata, extended.stx_btime.tv_sec);
+    obs->metadata = xfs_hash_number(obs->metadata, extended.stx_btime.tv_nsec);
+    ssize_t names_len = llistxattr(path, NULL, 0);
+    if (names_len < 0 || names_len > 65536) return false;
+    char *names = malloc((size_t)names_len + 1);
+    if (!names) return false;
+    if (names_len && llistxattr(path, names, (size_t)names_len) != names_len) { free(names); return false; }
+    char *sorted[1024]; size_t count = 0;
+    for (size_t pos = 0; pos < (size_t)names_len;) {
+        size_t length = strnlen(names + pos, (size_t)names_len - pos);
+        if (length == (size_t)names_len - pos || count == 1024) { free(names); return false; }
+        sorted[count++] = names + pos;
+        pos += length + 1;
+    }
+    qsort(sorted, count, sizeof(sorted[0]), xfs_name_compare);
+    obs->xattrs = xfs_hash(obs->xattrs, relative, strlen(relative) + 1);
+    for (size_t i = 0; i < count; i++) {
+        ssize_t length = lgetxattr(path, sorted[i], NULL, 0);
+        if (length < 0 || length > 65536) { free(names); return false; }
+        unsigned char *value = malloc((size_t)length + 1);
+        if (!value) { free(names); return false; }
+        ssize_t actual = lgetxattr(path, sorted[i], value, (size_t)length);
+        if (actual != length) { free(value); free(names); return false; }
+        obs->xattrs = xfs_hash(obs->xattrs, sorted[i], strlen(sorted[i]) + 1);
+        obs->xattrs = xfs_hash_number(obs->xattrs, (unsigned long long)length);
+        obs->xattrs = xfs_hash(obs->xattrs, value, (size_t)length);
+        free(value);
+    }
+    free(names);
+    if (S_ISLNK(st.st_mode)) {
+        char target[1025];
+        ssize_t length = readlink(path, target, sizeof(target));
+        if (length < 0 || length == (ssize_t)sizeof(target)) return false;
+        obs->links = xfs_hash(obs->links, relative, strlen(relative) + 1);
+        obs->links = xfs_hash(obs->links, target, (size_t)length);
+    } else if (S_ISREG(st.st_mode)) {
+        int fd = open(path, O_RDONLY);
+        if (fd < 0) return false;
+        obs->holes = xfs_hash(obs->holes, relative, strlen(relative) + 1);
+        off_t pos = 0;
+        while (pos < st.st_size) {
+            errno = 0;
+            off_t data = lseek(fd, pos, SEEK_DATA);
+            if (data < 0) { if (errno != ENXIO) { diagnostic("xfs SEEK_DATA %s: %s", path, strerror(errno)); close(fd); return false; } break; }
+            off_t hole = lseek(fd, data, SEEK_HOLE);
+            if (hole <= data || hole > st.st_size) { diagnostic("xfs SEEK_HOLE %s: data=%lld hole=%lld size=%lld errno=%d", path, (long long)data, (long long)hole, (long long)st.st_size, errno); close(fd); return false; }
+            obs->holes = xfs_hash_number(xfs_hash_number(obs->holes, data), hole);
+            pos = hole;
+        }
+        if (lseek(fd, 0, SEEK_SET) != 0) { close(fd); return false; }
+        unsigned char buffer[65536];
+        obs->content = xfs_hash(obs->content, relative, strlen(relative) + 1);
+        ssize_t got;
+        while ((got = read(fd, buffer, sizeof(buffer))) > 0) obs->content = xfs_hash(obs->content, buffer, (size_t)got);
+        if (got < 0) { close(fd); return false; }
+        close(fd);
+    } else if (S_ISDIR(st.st_mode)) {
+        struct dirent **entries = NULL;
+        int count_dir = scandir(path, &entries, NULL, alphasort);
+        if (count_dir < 0) return false;
+        bool ok = true;
+        obs->entries = xfs_hash(obs->entries, relative, strlen(relative) + 1);
+        for (int i = 0; i < count_dir; i++) {
+            struct dirent *item = entries[i];
+            obs->entries = xfs_hash(obs->entries, item->d_name, strlen(item->d_name) + 1);
+            obs->entries = xfs_hash_number(obs->entries, item->d_type);
+            if (strcmp(item->d_name, ".") && strcmp(item->d_name, "..")) {
+                char child[4096], rel[4096];
+                int a = snprintf(child, sizeof(child), "%s/%s", path, item->d_name);
+                int b = snprintf(rel, sizeof(rel), "%s/%s", relative, item->d_name);
+                if (a < 0 || (size_t)a >= sizeof(child) || b < 0 || (size_t)b >= sizeof(rel) || !xfs_walk(child, rel, depth + 1, obs)) { diagnostic("xfs traversal failed at %s: %s", child, strerror(errno)); ok = false; }
+            }
+            free(item);
+        }
+        free(entries);
+        if (!ok) return false;
+    }
+    return true;
+}
+
+static void run_xfs_read_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    struct xfs_observation obs = {14695981039346656037ULL, 14695981039346656037ULL, 14695981039346656037ULL,
+        14695981039346656037ULL, 14695981039346656037ULL, 14695981039346656037ULL, true};
+    obs.ok = xfs_walk(ADAPTER_MOUNT_POINT, "", 0, &obs);
+    const char *names[] = {"entries", "metadata", "content", "links", "xattrs", "holes"};
+    unsigned long long values[] = {obs.entries, obs.metadata, obs.content, obs.links, obs.xattrs, obs.holes};
+    for (size_t i = 0; i < 6; i++) {
+        unsigned char bytes[8]; char encoded[16];
+        for (size_t j = 0; j < 8; j++) bytes[j] = (unsigned char)(values[i] >> (8 * j));
+        base64_encode(bytes, sizeof(bytes), encoded, sizeof(encoded));
+        emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, names[i], "digest", encoded, obs.ok);
+    }
+    unmount_adapter_volume();
+    emit_final(run_id, nonce, manifest_hash, payload_hash, obs.ok, SETUP_SUBTESTS + 6, SETUP_ASSERTIONS + 6);
+}
+
+static void run_xfs_policy_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    setup_storage_volume(&setup);
+    bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
+    bool clean = strcmp(active_case_id, "xfs.clean") == 0;
+    int expected_errno = strcmp(active_case_id, "xfs.read-write") == 0 ? EROFS :
+                         strcmp(active_case_id, "xfs.unknown-incompat") == 0 ? EINVAL :
+                         strcmp(active_case_id, "xfs.bad-agf") == 0 ? EIO : EUCLEAN;
+    bool mount_ok = clean ? setup.mounted : !setup.mounted && setup.mount_errno == expected_errno;
+    struct stat st;
+    struct statfs fs;
+    bool root_ok = clean ? setup.mounted && stat(ADAPTER_MOUNT_POINT, &st) == 0 && S_ISDIR(st.st_mode) : true;
+    bool statfs_ok = clean ? setup.mounted && statfs(ADAPTER_MOUNT_POINT, &fs) == 0 && (unsigned long)fs.f_type == 0x58465342UL : true;
+    int mount_error = setup.mounted ? 0 : setup.mount_errno;
+    if (setup.mounted) unmount_adapter_volume();
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "setup-disk-identity", "serial", setup.serial, serial_ok);
+    emit_text_named(run_id, nonce, manifest_hash, payload_hash, "setup-write-cache", "mode", setup.write_cache, setup.cache_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "setup-privilege", "uid", setup.uid, setup.privilege_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mount", "errno", mount_error, mount_ok);
+    if (clean) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "root-stat", "ok", root_ok, root_ok);
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "statfs", "ok", statfs_ok, statfs_ok);
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               serial_ok && setup.cache_ok && setup.privilege_ok && mount_ok && root_ok && statfs_ok, clean ? 6 : 4, clean ? 6 : 4);
+}
+
 static void run_ext4_bad_root_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     setup_storage_volume(&setup);
@@ -3397,6 +3559,10 @@ int main(void) {
         run_nft_effect(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, "xfs.read-", 9) == 0) {
+        run_xfs_read_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, "xfs.", 4) == 0) {
+        run_xfs_policy_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_READ_CASE_ID) == 0 ||
                strcmp(active_case_id, EXT4_READ_CSUM_CASE_ID) == 0) {
         run_ext4_read_case(run_id, nonce, manifest_hash, payload_hash);
