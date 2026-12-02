@@ -66,6 +66,25 @@ static int fdinfo_lock(int fd, const struct stat *st, const char *kind, pid_t pi
 	return count;
 }
 
+FN_TEST(ofd_lock_listing)
+{
+	char path[] = "/tmp/proc-ofd-locks-XXXXXX";
+	int fd = CHECK(mkstemp(path));
+	CHECK(unlink(path));
+	int duplicate = CHECK(dup(fd));
+	struct stat st;
+	CHECK(fstat(fd, &st));
+	struct flock lock = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+	TEST_SUCC(fcntl(fd, F_OFD_SETLK, &lock));
+	TEST_RES(lock_rows(&st, "OFDLCK", -1), _ret == 1);
+	TEST_RES(fdinfo_lock(duplicate, &st, "OFDLCK", -1), _ret == 1);
+	TEST_SUCC(close(fd));
+	TEST_RES(lock_rows(&st, "OFDLCK", -1), _ret == 1);
+	TEST_SUCC(close(duplicate));
+	TEST_RES(lock_rows(&st, "OFDLCK", -1), _ret == 0);
+}
+END_TEST()
+
 FN_TEST(exited_flock_owner)
 {
 	char path[] = "/tmp/proc-locks-XXXXXX";
