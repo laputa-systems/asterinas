@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "name": "c0-sync",
+  "inherits": [],
+  "cases": [
+    "sync.futex-private",
+    "sync.futex-shared",
+    "sync.futex-requeue",
+    "sync.futex-robust",
+    "sync.signals-restart",
+    "sync.poll-modes",
+    "sync.event-signal-timer",
+    "sync.scm-rights"
+  ],
+  "excludes": []
+}

@@ -630,6 +630,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "pilot-ext2": _selection_lock(pilot_selection),
             "pilot-fd": _selection_lock(fd_selection),
             "c0-lifecycle": _selection_lock(_load_selection(repo, "c0-lifecycle")),
+            "c0-sync": _selection_lock(_load_selection(repo, "c0-sync")),
             "effects": _selection_lock(effects_selection),
             "s0-errors": _selection_lock(errors_selection),
             "s0-block": _selection_lock(block_selection),
@@ -828,11 +829,17 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("selections", "pilot-ext2", "excluded"),
         ("selections", "pilot-ext2", "normalization_rules"),
         ("selections", "c0-lifecycle", "manifest_hash"),
+        ("selections", "c0-sync", "manifest_hash"),
         ("selections", "c0-lifecycle", "payload_hash"),
+        ("selections", "c0-sync", "payload_hash"),
         ("selections", "c0-lifecycle", "case_ids"),
+        ("selections", "c0-sync", "case_ids"),
         ("selections", "c0-lifecycle", "cases"),
+        ("selections", "c0-sync", "cases"),
         ("selections", "c0-lifecycle", "excluded"),
+        ("selections", "c0-sync", "excluded"),
         ("selections", "c0-lifecycle", "normalization_rules"),
+        ("selections", "c0-sync", "normalization_rules"),
         ("selections", "pilot-fd", "manifest_hash"),
         ("selections", "pilot-fd", "payload_hash"),
         ("selections", "pilot-fd", "case_ids"),
@@ -1012,7 +1019,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "c0-lifecycle", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "c0-lifecycle", "c0-sync", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:
