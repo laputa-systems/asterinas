@@ -793,6 +793,9 @@ def _case_label(prefix: str, case_id: str) -> str:
 
 
 def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool = False) -> int:
+    if profile_name == "xfs-read-write-refusal":
+        print("HARNESS_ERROR xfs-read-write-refusal is candidate-only; use check-xfs-read-write-refusal.py", file=sys.stderr)
+        return 2
     if candidate not in {"linux", "asterinas"}:
         print(f"HARNESS_ERROR unsupported candidate {candidate!r}; supported candidates are linux and asterinas", file=sys.stderr)
         return 2

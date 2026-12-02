@@ -77,7 +77,11 @@ impl Superblock {
                 self.check_extent(extent, extents)?;
             }
         } else {
+            let mut prior = None;
             for index in 0..count {
+                let key = be64(&data, 72 + index * 8)?;
+                if prior.is_some_and(|previous| key <= previous) { return Err(Error::Corrupt); }
+                prior = Some(key);
                 let pointer = be64(&data, 72 + max * 8 + index * 8)?;
                 self.read_bmap_node(reader, inode, pointer, level - 1, seen, extents)?;
             }
@@ -91,9 +95,18 @@ impl Superblock {
     ///
     /// Returns an error for malformed metadata or failed reads.
     pub fn extents(&self, reader: &impl BlockReader, inode: &Inode) -> Result<Vec<Extent>, Error> {
+        self.extents_and_btree_blocks(reader, inode).map(|(extents, _)| extents)
+    }
+
+    pub(crate) fn btree_contains(&self, reader: &impl BlockReader, inode: &Inode, fsb: u64) -> Result<bool, Error> {
+        Ok(self.extents_and_btree_blocks(reader, inode)?.1.contains(&fsb))
+    }
+
+    fn extents_and_btree_blocks(&self, reader: &impl BlockReader, inode: &Inode) -> Result<(Vec<Extent>, Vec<u64>), Error> {
         let mut extents = Vec::new();
+        let mut seen = Vec::new();
         match inode.format {
-            1 if inode.nextents == 0 => return Ok(extents),
+            1 if inode.nextents == 0 => return Ok((extents, seen)),
             2 => {
                 let count = usize::try_from(inode.nextents).map_err(|_| Error::Corrupt)?;
                 if count > inode.data_fork.len() / 16 { return Err(Error::Corrupt); }
@@ -106,7 +119,6 @@ impl Superblock {
                 let count = usize::from(be16(&inode.data_fork, 2)?);
                 let max = inode.data_fork.len().checked_sub(4).ok_or(Error::Corrupt)? / 16;
                 if level == 0 || level > 9 || count == 0 || count > max { return Err(Error::Corrupt); }
-                let mut seen = Vec::new();
                 for index in 0..count {
                     let pointer = be64(&inode.data_fork, 4 + max * 8 + index * 8)?;
                     self.read_bmap_node(reader, inode, pointer, level - 1, &mut seen, &mut extents)?;
@@ -115,7 +127,7 @@ impl Superblock {
             _ => return Err(Error::Corrupt),
         }
         if extents.len() as u64 != inode.nextents { return Err(Error::Corrupt); }
-        Ok(extents)
+        Ok((extents, seen))
     }
 
     /// Reads file data, returning zeros for holes and unwritten extents.

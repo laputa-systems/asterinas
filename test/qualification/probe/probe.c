@@ -3578,7 +3578,7 @@ int main(void) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-marker") == 0) {
         run_xfs_recovery_case(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strncmp(active_case_id, "xfs.read-", 9) == 0) {
+    } else if (strncmp(active_case_id, "xfs.read-", 9) == 0 && strcmp(active_case_id, "xfs.read-write") != 0) {
         run_xfs_read_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.", 4) == 0) {
         run_xfs_policy_case(run_id, nonce, manifest_hash, payload_hash);
