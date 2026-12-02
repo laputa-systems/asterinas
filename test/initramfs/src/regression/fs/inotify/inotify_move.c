@@ -125,6 +125,33 @@ FN_TEST(replaced_open_inode_can_be_watched)
 }
 END_TEST()
 
+FN_TEST(reopened_unlinked_file_keeps_late_watch)
+{
+	char name[] = "/tmp/inotify-reopen-XXXXXX";
+	int original = TEST_SUCC(mkstemp(name));
+	TEST_SUCC(unlink(name));
+	char fd_path[64];
+	snprintf(fd_path, sizeof(fd_path), "/proc/self/fd/%d", original);
+	int fd = TEST_SUCC(inotify_init1(IN_NONBLOCK));
+	int wd = TEST_SUCC(inotify_add_watch(fd, fd_path, IN_DELETE_SELF));
+	int reopened = TEST_SUCC(open(fd_path, O_RDONLY));
+	TEST_SUCC(close(original));
+	char buffer[128] __attribute__((aligned(8)));
+	TEST_ERRNO(read(fd, buffer, sizeof(buffer)), EAGAIN);
+	TEST_SUCC(close(reopened));
+	ssize_t count = TEST_RES(read(fd, buffer, sizeof(buffer)), _ret >= (ssize_t)(2 * sizeof(struct inotify_event)));
+	if (count >= (ssize_t)(2 * sizeof(struct inotify_event))) {
+		struct inotify_event *event = (struct inotify_event *)buffer;
+		if ((size_t)count >= sizeof(*event) + event->len + sizeof(*event)) {
+			struct inotify_event *ignored = (struct inotify_event *)(buffer + sizeof(*event) + event->len);
+			TEST_RES(event->wd == wd && event->mask == IN_DELETE_SELF, _ret);
+			TEST_RES(ignored->wd == wd && ignored->mask == IN_IGNORED, _ret);
+		} else TEST_RES(0, _ret != 0);
+	}
+	TEST_SUCC(close(fd));
+}
+END_TEST()
+
 FN_TEST(queue_retains_the_documented_limit)
 {
 	char dir[] = "/tmp/inotify-queue-XXXXXX";
