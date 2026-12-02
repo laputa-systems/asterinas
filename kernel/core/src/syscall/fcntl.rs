@@ -10,10 +10,10 @@ use crate::{
             file_table::{FdFlags, FileDesc, FileTable, RawFileDesc, WithFileTable, get_file_fast},
         },
         ramfs::memfd::{FileSeals, MemfdInodeHandle},
-        vfs::range_lock::{FileRange, OFFSET_MAX, RangeLockItem, RangeLockOwner, RangeLockType},
+        vfs::range_lock::{FileRange, OFFSET_MAX, RangeLockHolder, RangeLockItem, RangeLockOwner, RangeLockType},
     },
     prelude::*,
-    process::{Pid, PidNamespace},
+    process::PidNamespace,
 };
 
 pub(super) fn sys_fcntl(
@@ -114,14 +114,37 @@ enum RangeLockKind {
     OpenFile,
 }
 
+fn range_lock_holder(
+    kind: RangeLockKind,
+    process_owner: RangeLockOwner,
+    file: &Arc<dyn FileLike>,
+    ctx: &Context,
+) -> Result<RangeLockHolder> {
+    match kind {
+        RangeLockKind::Process => {
+            let RangeLockOwner::Process(file_table) = process_owner else {
+                unreachable!("file table has process lock identity");
+            };
+            Ok(RangeLockHolder::Process {
+                file_table,
+                pid_chain: ctx.process.pid_chain().clone(),
+            })
+        }
+        RangeLockKind::OpenFile => {
+            let handle = file.as_inode_handle_or_err()?;
+            let RangeLockOwner::OpenFile(address) = RangeLockOwner::open_file(handle) else {
+                unreachable!("inode handle has open file lock identity");
+            };
+            Ok(RangeLockHolder::OpenFile(address))
+        }
+    }
+}
+
 fn handle_getlk(fd: FileDesc, arg: u64, kind: RangeLockKind, ctx: &Context) -> Result<SyscallReturn> {
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
     let process_owner = FileTable::range_lock_owner(&file_table);
     let file = get_file_fast!(&mut file_table, fd).into_owned();
-    let owner = match kind {
-        RangeLockKind::Process => process_owner,
-        RangeLockKind::OpenFile => RangeLockOwner::open_file(file.as_inode_handle_or_err()?),
-    };
+    let holder = range_lock_holder(kind, process_owner, &file, ctx)?;
 
     let lock_mut_ptr = arg as Vaddr;
     let mut lock_mut_c = ctx.user_space().read_val::<c_flock>(lock_mut_ptr)?;
@@ -133,9 +156,7 @@ fn handle_getlk(fd: FileDesc, arg: u64, kind: RangeLockKind, ctx: &Context) -> R
         return Err(errno!(EINVAL, "invalid flock type for getlk"));
     }
     let lock = RangeLockItem::new(
-        owner,
-        if kind == RangeLockKind::OpenFile { Pid::MAX } else { ctx.process.pid() },
-        ctx.process.pid_chain().clone(),
+        holder,
         &file,
         lock_type,
         from_c_flock_and_file(&lock_mut_c, &*file)?,
@@ -159,10 +180,7 @@ fn handle_setlk(
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
     let process_owner = FileTable::range_lock_owner(&file_table);
     let file = get_file_fast!(&mut file_table, fd).into_owned();
-    let owner = match kind {
-        RangeLockKind::Process => process_owner,
-        RangeLockKind::OpenFile => RangeLockOwner::open_file(file.as_inode_handle_or_err()?),
-    };
+    let holder = range_lock_holder(kind, process_owner, &file, ctx)?;
 
     let lock_mut_ptr = arg as Vaddr;
     let lock_mut_c = ctx.user_space().read_val::<c_flock>(lock_mut_ptr)?;
@@ -171,9 +189,7 @@ fn handle_setlk(
     }
     let lock_type = RangeLockType::try_from(lock_mut_c.l_type)?;
     let lock = RangeLockItem::new(
-        owner,
-        if kind == RangeLockKind::OpenFile { Pid::MAX } else { ctx.process.pid() },
-        ctx.process.pid_chain().clone(),
+        holder,
         &file,
         lock_type,
         from_c_flock_and_file(&lock_mut_c, &*file)?,
@@ -194,7 +210,7 @@ fn handle_setlk(
             .is_ok_and(|current_file| Arc::ptr_eq(current_file, &file))
     });
     if !file_is_still_open {
-        inode_file.release_range_locks(owner);
+        inode_file.release_range_locks(process_owner);
         return Err(errno!(
             EBADF,
             "the file descriptor was closed while setting a range lock"
@@ -306,7 +322,7 @@ struct c_flock {
     /// Size of the locked area, 0 means until EOF
     pub l_len: off_t,
     /// Process holding the lock
-    pub l_pid: Pid,
+    pub l_pid: i32,
 }
 
 impl c_flock {
@@ -320,7 +336,7 @@ impl c_flock {
             } else {
                 lock.range().len() as off_t
             };
-            self.l_pid = lock.visible_pid(ns).unwrap_or(0);
+            self.l_pid = lock.reported_owner(ns).map_or(0, |owner| owner.pid());
         }
     }
 }
