@@ -3,12 +3,23 @@
 #include "../common/test.h"
 
 #include <elf.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/auxv.h>
 #include <time.h>
 #include <unistd.h>
+
+FN_TEST(the_auxiliary_vector_carries_process_ids)
+{
+	const unsigned long keys[] = { AT_UID, AT_EUID, AT_GID, AT_EGID };
+	const unsigned long ids[] = { getuid(), geteuid(), getgid(), getegid() };
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		TEST_RES(getauxval(keys[i]), _ret == ids[i] && errno == 0);
+	}
+}
+END_TEST()
 
 FN_TEST(the_auxiliary_vector_carries_the_clock_tick_frequency)
 {

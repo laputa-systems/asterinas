@@ -92,9 +92,14 @@ pub(in crate::process) struct ExecCred {
     permitted: CapSet,
     effective: CapSet,
     ambient: CapSet,
+    secure: bool,
 }
 
 impl ExecCred {
+    pub(in crate::process) const fn is_secure(&self) -> bool {
+        self.secure
+    }
+
     pub(in crate::process) const fn will_change_ids(&self) -> bool {
         self.setuid.is_some() || self.setgid.is_some()
     }
@@ -686,12 +691,22 @@ impl Credentials_ {
             new_egid,
         )?;
 
+        let secure = file_capabilities.is_some()
+            || setuid.is_some()
+            || setgid.is_some()
+            || self.ruid() != new_euid
+            || self.rgid() != new_egid
+            || self.permitted_capset().bits() != permitted.bits()
+            || self.effective_capset().bits() != effective.bits()
+            || self.ambient_capset().bits() != ambient.bits();
+
         Ok(ExecCred {
             setuid,
             setgid,
             permitted,
             effective,
             ambient,
+            secure,
         })
     }
 

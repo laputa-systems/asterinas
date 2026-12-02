@@ -160,7 +160,7 @@ impl UserNamespace {
 
     /// Translates a global kernel UID into an ID in this namespace,
     /// or returns `None` if the ID is not mapped.
-    fn try_kuid_to_uid(&self, kuid: Uid) -> Option<u32> {
+    pub(crate) fn try_kuid_to_uid(&self, kuid: Uid) -> Option<u32> {
         let Some(parent) = self.parent.as_ref() else {
             // The initial user namespace maps every ID onto itself.
             return Some(u32::from(kuid));
@@ -175,7 +175,7 @@ impl UserNamespace {
 
     /// Translates a global kernel GID into an ID in this namespace,
     /// or returns `None` if the ID is not mapped.
-    fn try_kgid_to_gid(&self, kgid: Gid) -> Option<u32> {
+    pub(crate) fn try_kgid_to_gid(&self, kgid: Gid) -> Option<u32> {
         let Some(parent) = self.parent.as_ref() else {
             // The initial user namespace maps every ID onto itself.
             return Some(u32::from(kgid));
