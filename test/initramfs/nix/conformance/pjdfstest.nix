@@ -65,6 +65,7 @@ stdenv.mkDerivation rec {
       install -m 00644 ${conformanceSrc}/pjdfstest/runlists/$fs.list $out/runlists/$fs.list
     done
     install -m 00755 ${conformanceSrc}/pjdfstest/run_pjdfstest_test.sh $out/run_pjdfstest_test.sh
+    install -m 00755 ${conformanceSrc}/pjdfstest/capture-tap.sh $out/capture-tap.sh
     substituteInPlace $out/run_pjdfstest_test.sh \
       --replace-fail '__RUNTIME_PATH__' '${runtimePath}'
 

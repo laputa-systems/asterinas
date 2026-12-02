@@ -350,6 +350,24 @@ def selftest_main() -> int:
 
     evaluate("gtest-all-skipped", all_skipped)
 
+    def missing_gtest() -> tuple[bool, str]:
+        report = parse_gtest_report(
+            b'<testsuites tests="2"><testsuite name="Clock" tests="2">'
+            b'<testcase name="Forward" status="run"/></testsuite></testsuites>'
+        )
+        return bool(report.diagnostics), ", ".join(report.diagnostics) or "missing gtest counted"
+
+    def failed_gtest_json() -> tuple[bool, str]:
+        report = parse_gtest_report(
+            b'{"tests":1,"failures":1,"testsuites":[{"name":"Clock","tests":1,"failures":1,'
+            b'"testsuite":[{"name":"Forward","status":"RUN","result":"COMPLETED",'
+            b'"failures":[{"failure":"clock went backwards"}]}]}]}'
+        )
+        return report.failures == 1 and not report.diagnostics, f"observed {report.failures} failures"
+
+    evaluate("gtest-missing-case", missing_gtest)
+    evaluate("gtest-json-assertion-failure", failed_gtest_json)
+
     evaluate(
         "unknown-case",
         lambda: ingestion_control(
@@ -1105,6 +1123,26 @@ def selftest_main() -> int:
         return detected, detail
 
     evaluate("source-hash-vendored-and-cargo-sensitivity", source_hash_input_sensitivity)
+
+    def source_hash_ignores_generated_outputs() -> tuple[bool, str]:
+        fixture = bundle.work_dir / "source-hash-generated-outputs"
+        fixture.mkdir()
+        baseline = asterinas_source_tree_hash(fixture)
+        for name in (
+            ".git",
+            "test/qualification/qualcore/__pycache__/lock.cpython-313.pyc",
+            "test/qualification/linux/bzImage",
+            "test/initramfs/build/ext2.img",
+            "kernel/libs/short-vis-path/tests/syntax-and-behavior/Cargo.lock",
+        ):
+            path = fixture / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"checkout-local output")
+            if asterinas_source_tree_hash(fixture) != baseline:
+                return False, f"{name} changed the source digest"
+        return True, "checkout metadata and generated test outputs leave the source digest unchanged"
+
+    evaluate("source-hash-generated-outputs", source_hash_ignores_generated_outputs)
 
     def probe_cache_container_identity() -> tuple[bool, str]:
         path = bundle.work_dir / "probe-cache-binary"

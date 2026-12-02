@@ -93,6 +93,15 @@ def build_parser() -> argparse.ArgumentParser:
     fixtures.add_argument("--build", choices=["ext4", "xfs"], help="build fixtures for the given filesystem")
     fixtures.add_argument("--check", action="store_true", help="rebuild and verify fixture hashes and feature masks")
 
+    registry = subparsers.add_parser("regression-registry", help="list packaged regressions and their selection sources")
+    registry.add_argument("--platform", default="x86_64-linux")
+
+    corpus = subparsers.add_parser("corpus-report", help="account for a native suite report against a selected case list")
+    corpus.add_argument("--format", required=True, choices=("gtest", "tap", "ktap", "kirk", "xfstests"))
+    corpus.add_argument("--report", required=True, type=Path)
+    corpus.add_argument("--selection", required=True, type=Path, help="JSON list of selected names or TAP number paths")
+    corpus.add_argument("--wrapper-exit", required=True, type=int)
+
     run = subparsers.add_parser("run", help="run a qualification profile")
     run.add_argument("--profile", required=True, help="profile name")
     run.add_argument("--candidate", default=None, help="candidate backend")
@@ -139,6 +148,23 @@ def main(argv: list[str]) -> int:
             print(f"fixture manifest written: {path}")
             return 0
         parser.error("fixtures requires --build or --check")
+    if arguments.command == "regression-registry":
+        from registry.registry import build_registry
+
+        print(json.dumps(build_registry(repo, arguments.platform), sort_keys=True))
+        return 0
+    if arguments.command == "corpus-report":
+        from qualcore.corpus import compatibility_report
+        from qualcore.util import read_json_file
+
+        try:
+            report = compatibility_report(arguments.format, arguments.report.read_bytes(),
+                                          read_json_file(arguments.selection), arguments.wrapper_exit)
+        except (OSError, ValueError) as error:
+            print(json.dumps({"passed": False, "diagnostics": [str(error)]}))
+            return 1
+        print(json.dumps(report))
+        return 0 if report["passed"] else 1
     if arguments.command == "run":
         if arguments.controls:
             return run_with_interrupt_policy(lambda: run_controls(repo, arguments.profile))

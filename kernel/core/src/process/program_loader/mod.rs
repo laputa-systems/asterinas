@@ -3,6 +3,8 @@
 pub(super) mod elf;
 mod shebang;
 
+use aster_rights::ReadWriteOp;
+
 use self::{
     elf::{ElfHeaders, ElfLoadInfo, load_elf_to_vmar},
     shebang::parse_shebang_line,
@@ -17,8 +19,33 @@ use crate::{
         },
     },
     prelude::*,
+    process::{Credentials, UserNamespace, credentials::{Gid, Uid}},
     vm::vmar::Vmar,
 };
+
+pub(super) struct ExecAuxIdentity {
+    uid: u64,
+    euid: u64,
+    gid: u64,
+    egid: u64,
+    secure: bool,
+}
+
+impl ExecAuxIdentity {
+    pub(super) fn new(credentials: &Credentials<ReadWriteOp>, user_ns: &UserNamespace, secure: bool) -> Self {
+        let uid = user_ns.try_kuid_to_uid(credentials.ruid());
+        let euid = user_ns.try_kuid_to_uid(credentials.euid());
+        let gid = user_ns.try_kgid_to_gid(credentials.rgid());
+        let egid = user_ns.try_kgid_to_gid(credentials.egid());
+        Self {
+            uid: uid.unwrap_or_else(|| u32::from(Uid::new_overflow())) as u64,
+            euid: euid.unwrap_or_else(|| u32::from(Uid::new_overflow())) as u64,
+            gid: gid.unwrap_or_else(|| u32::from(Gid::new_overflow())) as u64,
+            egid: egid.unwrap_or_else(|| u32::from(Gid::new_overflow())) as u64,
+            secure: secure || uid.is_none() || euid.is_none() || gid.is_none() || egid.is_none(),
+        }
+    }
+}
 
 /// An opened executable whose format has not yet been detected.
 ///
@@ -206,6 +233,7 @@ impl ProgramToLoad {
         self,
         vmar: &Vmar,
         path_resolver: &PathResolver,
+        identity: ExecAuxIdentity,
     ) -> Result<ElfLoadInfo> {
         load_elf_to_vmar(
             vmar,
@@ -214,6 +242,7 @@ impl ProgramToLoad {
             self.elf_headers,
             self.argv,
             self.envp,
+            identity,
         )
     }
 }

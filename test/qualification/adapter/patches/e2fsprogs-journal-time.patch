@@ -1,0 +1,22 @@
+--- a/debugfs/do_journal.c
++++ b/debugfs/do_journal.c
+@@ -124,0 +125,5 @@
++	if (trans->fs->now ||
++	    (trans->fs->flags2 & EXT2_FLAG2_USE_FAKE_TIME)) {
++		commit->h_commit_sec = ext2fs_cpu_to_be64(trans->fs->now);
++		commit->h_commit_nsec = 0;
++	} else {
+@@ -126,3 +131,3 @@
+-	gettimeofday(&tv, NULL);
+-	commit->h_commit_sec = ext2fs_cpu_to_be32(tv.tv_sec);
+-	commit->h_commit_nsec = ext2fs_cpu_to_be32(tv.tv_usec * 1000);
++		gettimeofday(&tv, NULL);
++		commit->h_commit_sec = ext2fs_cpu_to_be32(tv.tv_sec);
++		commit->h_commit_nsec = ext2fs_cpu_to_be32(tv.tv_usec * 1000);
+@@ -130,2 +135,2 @@
+-	commit->h_commit_sec = 0;
+-	commit->h_commit_nsec = 0;
++		commit->h_commit_sec = 0;
++		commit->h_commit_nsec = 0;
+@@ -132,0 +138 @@
++	}
