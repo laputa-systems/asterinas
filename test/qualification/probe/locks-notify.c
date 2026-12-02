@@ -100,12 +100,6 @@ static void record_fd_skipped(struct vfs_path_result *result, vfs_path_emit_fn e
     record(result, emit, context, subtest, "attempted", 0, 0, false);
 }
 
-static int close_saved(int fd) {
-    if (fd < 0) return 0;
-    int result = close(fd);
-    return result < 0 ? errno : 0;
-}
-
 static int make_path(char *out, size_t out_size, const char *root, const char *name) {
     int length = snprintf(out, out_size, "%s/%s", root, name);
     return length >= 0 && (size_t)length < out_size ? 0 : -1;
