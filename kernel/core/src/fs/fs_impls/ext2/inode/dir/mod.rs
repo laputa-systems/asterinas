@@ -897,6 +897,20 @@ mod test {
     };
 
     #[ktest]
+    fn open_reservation_survives_unlink_until_release() {
+        let (_fixture, root) = default_fixture();
+        let file = create_file(&root, "reserved");
+        let inode = file.clone() as Arc<dyn crate::fs::vfs::inode::Inode>;
+        let reservation = crate::fs::vfs::notify::reserve_open_description(&inode).unwrap();
+        root.unlink_bytes(b"reserved", &file).unwrap();
+        crate::fs::vfs::notify::on_inode_removed(&inode);
+        let second = crate::fs::vfs::notify::reserve_open_description(&inode).unwrap();
+        drop(second);
+        drop(reservation);
+        assert_errno!(crate::fs::vfs::notify::reserve_open_description(&inode), Errno::ENOENT);
+    }
+
+    #[ktest]
     fn filesystem_sync_persists_anonymous_file_data() {
         let (fixture, root) = default_fixture();
         let file = root

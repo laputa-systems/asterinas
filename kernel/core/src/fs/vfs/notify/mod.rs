@@ -369,6 +369,23 @@ pub(crate) fn register_open_description(inode: &Arc<dyn Inode>) {
     inode.extension().open_lifecycle.lock().open_count += 1;
 }
 
+pub(crate) struct OpenReservation(Arc<dyn Inode>);
+
+pub(crate) fn reserve_open_description(inode: &Arc<dyn Inode>) -> Result<OpenReservation> {
+    let mut lifecycle = inode.extension().open_lifecycle.lock();
+    if lifecycle.removed && lifecycle.open_count == 0 {
+        return Err(errno!(ENOENT, "the inode was unlinked before open"));
+    }
+    lifecycle.open_count += 1;
+    Ok(OpenReservation(inode.clone()))
+}
+
+impl Drop for OpenReservation {
+    fn drop(&mut self) {
+        close_description(&self.0);
+    }
+}
+
 pub(crate) fn close_description(inode: &Arc<dyn Inode>) {
     let pending = {
         let mut lifecycle = inode.extension().open_lifecycle.lock();
