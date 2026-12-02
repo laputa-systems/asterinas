@@ -57,12 +57,13 @@ static const struct field tmux_fields[] = {
     {"signals", "signal-delivery", "count", APPS_INTEGER, 8},
     {"fork_exec", "fork-exec", "count", APPS_INTEGER, 8},
     {"fd_delta", "fd-cleanup", "delta", APPS_INTEGER, 0},
+    {"server_fd_delta", "server-fd-cleanup", "delta", APPS_INTEGER, 0},
     {"socket_removed", "server-cleanup", "socket_removed", APPS_INTEGER, 1},
 };
 static const struct app_case cases[] = {
     {"process.apps-pthread-glibc", "/qual/apps/c0-pthread-glibc", "pthread", "glibc", pthread_fields, 8, 80, false},
     {"process.apps-pthread-musl", "/qual/apps/c0-pthread-musl", "pthread", "musl", pthread_fields, 8, 80, false},
-    {"process.apps-tmux-supervisor", "/qual/apps/c0-tmux-supervisor-glibc", "tmux", "glibc", tmux_fields, 7, 105, true},
+    {"process.apps-tmux-supervisor", "/qual/apps/c0-tmux-supervisor-glibc", "tmux", "glibc", tmux_fields, 8, 105, true},
 };
 
 static const struct app_case *find_case(const char *id) {
@@ -247,9 +248,17 @@ struct probe_result apps_run(const char *case_id, apps_emit_fn emit, void *conte
             break;
         }
         if (!exited) {
-            pid_t waited = waitpid(child, &status, WNOHANG);
-            if (waited == child) exited = true;
-            else if (waited < 0 && errno != EINTR) { capture_ok = false; break; }
+            int child_status;
+            pid_t waited = waitpid(-1, &child_status, WNOHANG);
+            if (waited == child) {
+                status = child_status;
+                exited = true;
+            } else if (waited > 0) {
+                continue;
+            } else if (waited < 0 && errno != EINTR) {
+                capture_ok = false;
+                break;
+            }
         }
         if (!eof) {
             struct pollfd descriptor = { .fd = descriptors[0], .events = POLLIN };
