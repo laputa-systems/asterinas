@@ -5,11 +5,11 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import selectors
 import signal
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 from qualcore.lock import _selection_lock
@@ -28,6 +28,8 @@ class ReadWriteRefusalSelectionTests(unittest.TestCase):
             root = Path(temporary)
             executable = root / "git"
             marker = root / "started"
+            os.mkfifo(marker)
+            reader = os.open(marker, os.O_RDWR | os.O_NONBLOCK)
             executable.write_text('#!/bin/sh\nprintf "%s" "$$" > "$XFS_TEST_MARKER"\nexec sleep 30\n')
             executable.chmod(0o755)
             qualified = root / "qualified"
@@ -38,11 +40,10 @@ class ReadWriteRefusalSelectionTests(unittest.TestCase):
                 str(qualified), str(bundle), str(ROOT.parents[1] / "target/qualification/unused-signal-test")],
                 env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
-                deadline = time.monotonic() + 10
-                while not marker.exists() and process.poll() is None and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                self.assertTrue(marker.exists(), "preflight child did not start")
-                child_pid = int(marker.read_text())
+                with selectors.DefaultSelector() as selector:
+                    selector.register(reader, selectors.EVENT_READ)
+                    self.assertTrue(selector.select(timeout=10), "preflight child did not start")
+                child_pid = int(os.read(reader, 32))
                 process.send_signal(signal.SIGTERM)
                 _, stderr = process.communicate(timeout=10)
                 self.assertEqual(process.returncode, -signal.SIGTERM)
@@ -50,6 +51,7 @@ class ReadWriteRefusalSelectionTests(unittest.TestCase):
                 with self.assertRaises(ProcessLookupError):
                     os.kill(child_pid, 0)
             finally:
+                os.close(reader)
                 if process.poll() is None:
                     process.kill()
                     process.wait(timeout=5)
