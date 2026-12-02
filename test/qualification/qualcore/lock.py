@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .errors import ManifestError
 from .initramfs import write_selfcheck_initramfs
 from .manifest import Selection, load_case_index, load_profile
 from .qemu import BASE_CMDLINE, qemu_version, resolve_qemu_path
@@ -317,7 +318,7 @@ def verify_corpus_lock(repo: Path) -> tuple[LockVerification, Selection, dict[st
         raise LockError(f"Python is below the locked minimum: {sys.version.split()[0]}")
     try:
         selection = _load_selection(repo, "corpus-smoke")
-    except Exception as error:
+    except (ManifestError, OSError, ValueError) as error:
         raise LockError(f"corpus-smoke selection resolution failed: {error}") from error
     failures: list[str] = []
     checked: list[str] = []
