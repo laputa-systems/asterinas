@@ -1,0 +1,920 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "sync.futex-private",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Check private futex mismatch, timeout and thread wake.",
+      "expected_subtests": [
+        {
+          "id": "mismatch",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "timeout",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "wake-count",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "wait-return",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "sync.futex-shared",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Wake a process waiting on a shared anonymous futex.",
+      "expected_subtests": [
+        {
+          "id": "wake-count",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "child-wait",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "sync.futex-requeue",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Check compare mismatch, requeue and wake on the target futex.",
+      "expected_subtests": [
+        {
+          "id": "compare-mismatch",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "requeued",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "source-empty",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "target-wake",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "wait-return",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "sync.futex-robust",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Recover a robust mutex after its owner exits.",
+      "expected_subtests": [
+        {
+          "id": "owner-dead",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "consistent",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unlock",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "relock",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "sync.signals-restart",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Observe interruption and SA_RESTART on blocking pipe reads and interruption of poll.",
+      "expected_subtests": [
+        {
+          "id": "interrupt",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interrupt-child",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "restart",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "restart-child",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "poll-interrupt",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "poll-child",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "sync.poll-modes",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Check poll, select, level, edge and one-shot epoll, and pipe hangup.",
+      "expected_subtests": [
+        {
+          "id": "poll-empty",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "select-empty",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "poll-readable",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "select-readable",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "epoll-level",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "epoll-edge",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "epoll-oneshot",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "epoll-rearm",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "pipe-hangup",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "pipe-eof",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "sync.event-signal-timer",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Observe eventfd counter and semaphore, signalfd delivery and timerfd expiration.",
+      "expected_subtests": [
+        {
+          "id": "eventfd-empty",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "eventfd-counter",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "eventfd-semaphore",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "signalfd-delivery",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "timerfd-ready",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "timerfd-expirations",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "sync.scm-rights",
+      "contract_revision": "lc27-sync-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "sync-r1",
+        "upstream": "asterinas-qualification-sync"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Pass a pipe descriptor over a Unix socket with close-on-exec.",
+      "expected_subtests": [
+        {
+          "id": "send",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "receive",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "cloexec",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "transferred-pipe",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "children-reaped",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c0-sync --candidate asterinas",
+      "payload": {}
+    }
+  ]
+}
