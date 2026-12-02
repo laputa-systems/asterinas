@@ -77,11 +77,9 @@ pub(crate) fn snapshot(ns: &PidNamespace) -> Vec<(Arc<dyn Inode>, Lock, Vec<Lock
     let mut result = Vec::new();
     for inode in inodes.into_iter().filter_map(|inode| inode.upgrade()) {
         let Some(context) = inode.fs_lock_context() else { continue };
-        for (ofd, pid, type_, start, end, waiting) in context.range_lock_list().snapshot(ns) {
-            let waiting = waiting.into_iter().map(|(ofd, pid, type_, start, end)| {
-                Lock::Range { ofd, pid, type_, start, end }
-            }).collect();
-            result.push((inode.clone(), Lock::Range { ofd, pid, type_, start, end }, waiting));
+        for row in context.range_lock_list().snapshot(ns) {
+            let waiting = row.waiting.into_iter().map(Lock::Range).collect();
+            result.push((inode.clone(), Lock::Range(row.held), waiting));
         }
         for (pid, type_, waiting) in context.flock_list().snapshot(ns) {
             let waiting = waiting.into_iter().map(|(pid, type_)| Lock::Flock { pid, type_ }).collect();
@@ -92,6 +90,6 @@ pub(crate) fn snapshot(ns: &PidNamespace) -> Vec<(Arc<dyn Inode>, Lock, Vec<Lock
 }
 
 pub(crate) enum Lock {
-    Range { ofd: super::range_lock::RangeLockOwner, pid: u32, type_: super::range_lock::RangeLockType, start: usize, end: usize },
+    Range(super::range_lock::RangeLockSnapshot),
     Flock { pid: u32, type_: crate::fs::file::flock::FlockType },
 }

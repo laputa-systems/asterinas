@@ -52,14 +52,14 @@ fn write_lock(
     lock: &Lock,
 ) -> Result<()> {
     let (kind, mode, pid, start, end) = match lock {
-        Lock::Range { ofd, pid, type_, start, end } => (
-            if ofd.is_open_file() { "OFDLCK" } else { "POSIX" },
-            match type_ {
+        Lock::Range(lock) => (
+            lock.owner.kind(),
+            match lock.type_ {
                 RangeLockType::ReadLock => "READ",
                 RangeLockType::WriteLock => "WRITE",
                 RangeLockType::Unlock => return Ok(()),
             },
-            *pid as i32, *start, *end,
+            lock.owner.pid(), lock.start, lock.end,
         ),
         Lock::Flock { pid, type_ } => (
             "FLOCK",
