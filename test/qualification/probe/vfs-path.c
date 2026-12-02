@@ -52,8 +52,25 @@ static void record(struct vfs_path_result *result, vfs_path_emit_fn emit, void *
         .error_number = error_number,
         .passed = passed,
     };
+    int saved_errno = errno;
     emit(context, &observation);
+    errno = saved_errno;
     result->emitted++;
+}
+
+static void clobber_errno_emit(void *context, const struct vfs_path_observation *observation) {
+    (void)context;
+    (void)observation;
+    errno = ERANGE;
+}
+
+static bool emitter_preserves_errno(void) {
+    struct vfs_path_result scratch = {.emitted = 0, .error = VFS_PATH_OK};
+    errno = ENOSPC;
+    record(&scratch, clobber_errno_emit, NULL, "emitter-errno-test", "value", 1, 0, true);
+    bool preserved = errno == ENOSPC;
+    errno = 0;
+    return preserved;
 }
 
 static void record_syscall(struct vfs_path_result *result, vfs_path_emit_fn emit, void *context,
@@ -136,11 +153,55 @@ bool vfs_path_is_case(const char *case_id) {
     return case_id != NULL && strcmp(case_id, "vfs.paths") == 0;
 }
 
-static bool dirent_name_is(const struct linux_dirent64 *entry, const char *name) {
-    size_t available = entry->record_length - offsetof(struct linux_dirent64, name);
-    const char *end = memchr(entry->name, '\0', available);
+static bool dirent_name_is(const char *entry_name, size_t available, const char *name) {
+    const char *end = memchr(entry_name, '\0', available);
     size_t expected = strlen(name);
-    return end != NULL && (size_t)(end - entry->name) == expected && memcmp(entry->name, name, expected) == 0;
+    return end != NULL && (size_t)(end - entry_name) == expected && memcmp(entry_name, name, expected) == 0;
+}
+
+static bool parse_dirents(const void *buffer, size_t length, bool *saw_target, bool *saw_alias) {
+    const size_t fixed_header = offsetof(struct linux_dirent64, name);
+    const unsigned char *bytes = buffer;
+    size_t offset = 0;
+    while (offset < length) {
+        if (length - offset < fixed_header + 1) return false;
+        unsigned short record_length;
+        memcpy(&record_length, bytes + offset + offsetof(struct linux_dirent64, record_length),
+               sizeof(record_length));
+        if (record_length < fixed_header + 1 || (record_length % sizeof(uint64_t)) != 0 ||
+            record_length > length - offset)
+            return false;
+        const char *name = (const char *)(bytes + offset + fixed_header);
+        size_t name_capacity = record_length - fixed_header;
+        if (memchr(name, '\0', name_capacity) == NULL) return false;
+        if (saw_target != NULL && dirent_name_is(name, name_capacity, "target")) *saw_target = true;
+        if (saw_alias != NULL && dirent_name_is(name, name_capacity, "alias")) *saw_alias = true;
+        offset += record_length;
+    }
+    return true;
+}
+
+static void parser_fixture_results(bool *truncated_rejected, bool *crossing_rejected,
+                                  bool *unterminated_rejected, bool *valid_accepted) {
+    const size_t fixed_header = offsetof(struct linux_dirent64, name);
+    unsigned char truncated[offsetof(struct linux_dirent64, name)];
+    unsigned char crossing[24] = {0};
+    unsigned char unterminated[24];
+    unsigned char valid[24] = {0};
+    unsigned short record_length = sizeof(crossing) + sizeof(uint64_t);
+    memset(truncated, 0, sizeof(truncated));
+    memcpy(crossing + offsetof(struct linux_dirent64, record_length), &record_length, sizeof(record_length));
+    memset(unterminated, 'x', sizeof(unterminated));
+    record_length = sizeof(valid);
+    memcpy(unterminated + offsetof(struct linux_dirent64, record_length), &record_length, sizeof(record_length));
+    memcpy(valid + offsetof(struct linux_dirent64, record_length), &record_length, sizeof(record_length));
+    valid[fixed_header] = '\0';
+
+    bool target = false, alias = false;
+    *truncated_rejected = !parse_dirents(truncated, sizeof(truncated), &target, &alias);
+    *crossing_rejected = !parse_dirents(crossing, sizeof(crossing), &target, &alias);
+    *unterminated_rejected = !parse_dirents(unterminated, sizeof(unterminated), &target, &alias);
+    *valid_accepted = parse_dirents(valid, sizeof(valid), &target, &alias);
 }
 
 struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emit, void *context) {
@@ -160,6 +221,19 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
         mkdirat(rootfd, "bind-source", 0700) != 0 || write_file(rootfd, "bind-source/target") != 0 ||
         mkdirat(rootfd, "bind-target", 0700) != 0 || mkdirat(rootfd, "tree-target", 0700) != 0) goto cleanup;
     result.error = VFS_PATH_OK;
+
+    bool errno_preserved = emitter_preserves_errno();
+    record(&result, emit, context, "emitter-errno", "preserved", errno_preserved, 0, errno_preserved);
+    bool truncated_rejected, crossing_rejected, unterminated_rejected, valid_accepted;
+    parser_fixture_results(&truncated_rejected, &crossing_rejected, &unterminated_rejected, &valid_accepted);
+    record(&result, emit, context, "getdents-parser-bounds", "truncated-rejected", truncated_rejected, 0,
+           truncated_rejected);
+    record(&result, emit, context, "getdents-parser-bounds", "crossing-rejected", crossing_rejected, 0,
+           crossing_rejected);
+    record(&result, emit, context, "getdents-parser-bounds", "unterminated-rejected", unterminated_rejected, 0,
+           unterminated_rejected);
+    record(&result, emit, context, "getdents-parser-bounds", "valid-accepted", valid_accepted, 0,
+           valid_accepted);
 
     struct open_how how = {.flags = O_RDONLY | O_CLOEXEC, .resolve = RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS};
     int fd = (int)syscall(SYS_openat2, rootfd, "target", &how, sizeof(how));
@@ -280,18 +354,10 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
     do {
         dir_result = syscall(SYS_getdents64, scanfd, dir_buffer, sizeof(dir_buffer));
         if (dir_result < 0) { dir_error = errno; break; }
-        size_t offset = 0;
-        while (offset < (size_t)dir_result) {
-            struct linux_dirent64 *entry = (struct linux_dirent64 *)(dir_buffer + offset);
-            if (entry->record_length < offsetof(struct linux_dirent64, name) + 1 ||
-                offset + entry->record_length > (size_t)dir_result) {
-                dir_error = EIO;
-                dir_result = -1;
-                break;
-            }
-            if (dirent_name_is(entry, "target")) saw_target = true;
-            if (dirent_name_is(entry, "alias")) saw_alias = true;
-            offset += entry->record_length;
+        if (!parse_dirents(dir_buffer, (size_t)dir_result, &saw_target, &saw_alias)) {
+            dir_error = EIO;
+            dir_result = -1;
+            break;
         }
     } while (dir_result > 0);
     int scan_close = close(scanfd);
@@ -304,16 +370,19 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
 
     old_namespace_fd = open("/proc/self/ns/mnt", O_RDONLY | O_CLOEXEC);
     saved = old_namespace_fd < 0 ? errno : 0;
+    int namespace_save_errno = saved;
     record_fd_syscall(&result, emit, context, "mount-namespace-save", old_namespace_fd, saved);
     int unshare_result = old_namespace_fd >= 0 ? unshare(CLONE_NEWNS) : -1;
-    saved = unshare_result < 0 ? errno : 0;
+    int unshare_errno = unshare_result < 0 ? errno : 0;
+    saved = old_namespace_fd < 0 ? namespace_save_errno : unshare_errno;
     if (old_namespace_fd >= 0)
         record_syscall(&result, emit, context, "mount-namespace", unshare_result, saved, 0, 0);
     else
         record_unattempted(&result, emit, context, "mount-namespace", saved);
     namespace_created = unshare_result == 0;
     int private_result = namespace_created ? mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) : -1;
-    saved = private_result < 0 ? errno : 0;
+    int private_errno = private_result < 0 ? (namespace_created ? errno : saved) : 0;
+    saved = private_errno;
     if (namespace_created)
         record_syscall(&result, emit, context, "mount-propagation-private", private_result, saved, 0, 0);
     else
@@ -383,7 +452,7 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
             }
         }
     } else {
-        int cause_errno = saved;
+        int cause_errno = namespace_created ? private_errno : saved;
         record_unattempted(&result, emit, context, "bind-mount", cause_errno);
         record_unattempted(&result, emit, context, "bind-mount-visible", cause_errno);
         record_unattempted(&result, emit, context, "open-tree", cause_errno);
