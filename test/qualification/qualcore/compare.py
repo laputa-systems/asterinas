@@ -135,7 +135,7 @@ def compare_value(kind: str, expected: Any, actual: Any, mode: str = "exact", no
     if kind == "integer":
         actual_integer = isinstance(actual, int) and not isinstance(actual, bool)
         if mode == "invariant" and isinstance(expected, dict):
-            if expected == {"nonnegative": True}:
+            if expected.keys() == {"nonnegative"} and expected["nonnegative"] is True:
                 return Comparison(actual_integer and actual >= 0, kind, mode, f"integer {actual!r} must be nonnegative")
             return Comparison(False, kind, mode, "unsupported integer invariant")
         expected_integer = isinstance(expected, int) and not isinstance(expected, bool)
