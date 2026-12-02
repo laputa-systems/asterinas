@@ -111,8 +111,8 @@ impl<R: BlockReader> Staged<'_, R> {
 ///
 /// The plan does not write or clear the log. It supports allocation-group and
 /// short-btree buffers, inode initialization, and non-btree inode updates.
-/// Completed deferred intents, inode-buffer items, and plans over 128 MiB are
-/// not yet supported. Callers must keep the device quiescent while using the plan.
+/// Deferred intents other than completed extent frees, inode-buffer items,
+/// and plans over 128 MiB are not yet supported. Callers must keep the device quiescent while using the plan.
 ///
 /// # Errors
 /// Returns an error for invalid metadata, unsupported recovery items, or I/O failure.
@@ -157,6 +157,7 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
                         staged.stage(write.offset, &write.data)?;
                     }
                 }
+                0x1236 | 0x1237 => log::validate_extent_intent(item)?,
                 0x123b => {},
                 _ => return Err(Error::Unsupported),
             }
