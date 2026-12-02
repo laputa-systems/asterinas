@@ -18,8 +18,24 @@ int main(int argc, char **argv)
     if (snprintf(path, sizeof(path), "%s/fadvise-XXXXXX", argv[1]) >= (int)sizeof(path)) return 2;
     int fd = mkstemp(path);
     if (fd < 0) { perror("mkstemp"); return 2; }
+    char *data = NULL;
     int status = 2;
-    char *data = malloc((size_t)page * 3);
+    int residency_matches = 1;
+    int path_fd = open(path, O_PATH);
+    if (path_fd < 0) { perror("open O_PATH"); goto out; }
+    errno = 0;
+    int path_result = posix_fadvise(path_fd, 0, 0, POSIX_FADV_DONTNEED);
+    if (path_result == -1) path_result = errno;
+    errno = 0;
+    int path_invalid = posix_fadvise(path_fd, 0, 0, 999);
+    if (path_invalid == -1) path_invalid = errno;
+    errno = 0;
+    int bad_fd_invalid = posix_fadvise(-1, 0, 0, 999);
+    if (bad_fd_invalid == -1) bad_fd_invalid = errno;
+    printf("fd-errors=%d,%d,%d\n", path_result, path_invalid, bad_fd_invalid);
+    residency_matches &= path_result == EBADF && path_invalid == EBADF && bad_fd_invalid == EBADF;
+    if (close(path_fd)) goto out;
+    data = malloc((size_t)page * 3);
     if (!data) goto out;
     memset(data, 'a', (size_t)page);
     memset(data + page, 'b', (size_t)page);
@@ -35,6 +51,7 @@ int main(int argc, char **argv)
         goto out;
     }
     printf("partial-range-resident=%u,%u,%u\n", resident[0] & 1, resident[1] & 1, resident[2] & 1);
+    residency_matches &= (resident[0] & 1) && !(resident[1] & 1) && (resident[2] & 1);
     if (memcmp(mapping, data, (size_t)page * 3) != 0) {
         munmap(mapping, (size_t)page * 3);
         goto out;
@@ -49,6 +66,7 @@ int main(int argc, char **argv)
         goto out;
     }
     printf("to-eof-resident=%u,%u,%u\n", resident[0] & 1, resident[1] & 1, resident[2] & 1);
+    residency_matches &= (resident[0] & 1) && !(resident[1] & 1) && !(resident[2] & 1);
     if (memcmp(mapping, data, (size_t)page * 3) != 0) {
         munmap(mapping, (size_t)page * 3);
         goto out;
@@ -59,7 +77,7 @@ int main(int argc, char **argv)
         goto out;
     }
     printf("mapped-resident=%u,%u,%u\n", resident[0] & 1, resident[1] & 1, resident[2] & 1);
-    if ((resident[0] & resident[1] & resident[2] & 1) &&
+    if (residency_matches && (resident[0] & resident[1] & resident[2] & 1) &&
         memcmp(mapping, data, (size_t)page * 3) == 0) status = 0;
     if (munmap(mapping, (size_t)page * 3)) status = 2;
 out:
