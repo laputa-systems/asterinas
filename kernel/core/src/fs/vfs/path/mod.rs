@@ -1154,6 +1154,7 @@ impl Path {
             return Err(errno!(EXDEV, "the operation cannot cross mounts"));
         }
 
+        let _reservation = notify::reserve_open_description(old.inode())?;
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
         old.check_hardlink_source()?;
         let _mount_writer = self.check_dir_entry_mutation()?;

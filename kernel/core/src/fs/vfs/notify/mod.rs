@@ -360,7 +360,11 @@ pub(crate) fn on_inode_removed(inode: &Arc<dyn Inode>) {
     let pending = {
         let mut lifecycle = inode.extension().open_lifecycle.lock();
         lifecycle.removed = true;
-        (lifecycle.open_count == 0).then(|| inode.fs_event_publisher_or_init().stage_inode_removal())
+        if lifecycle.open_count == 0 {
+            inode.fs_event_publisher().map(FsEventPublisher::stage_inode_removal)
+        } else {
+            None
+        }
     };
     if let Some(pending) = pending { flush_pending(pending); }
 }
@@ -391,8 +395,11 @@ pub(crate) fn close_description(inode: &Arc<dyn Inode>) {
         let mut lifecycle = inode.extension().open_lifecycle.lock();
         debug_assert!(lifecycle.open_count > 0);
         lifecycle.open_count -= 1;
-        (lifecycle.removed && lifecycle.open_count == 0)
-            .then(|| inode.fs_event_publisher_or_init().stage_inode_removal())
+        if lifecycle.removed && lifecycle.open_count == 0 {
+            inode.fs_event_publisher().map(FsEventPublisher::stage_inode_removal)
+        } else {
+            None
+        }
     };
     if let Some(pending) = pending { flush_pending(pending); }
 }
@@ -450,6 +457,7 @@ pub(crate) fn on_link<N: AsRef<[u8]>>(
     inode: &Arc<dyn Inode>,
     name: impl FnOnce() -> N,
 ) {
+    inode.extension().open_lifecycle.lock().removed = false;
     if !dir_inode
         .fs()
         .fs_event_subscriber_stats()

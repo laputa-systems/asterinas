@@ -143,7 +143,10 @@ impl InotifyFile {
         options: InotifyControls,
     ) -> Result<u32> {
         let mut watch_map = self.watch_map.lock();
-        let _lifecycle = path.inode().extension().open_lifecycle.lock();
+        let lifecycle = path.inode().extension().open_lifecycle.lock();
+        if lifecycle.removed && lifecycle.open_count == 0 {
+            return Err(errno!(ENOENT, "the inode was removed"));
+        }
 
         // Try to find and update the existing subscriber first.
         let inode_weak = Arc::downgrade(path.inode());
