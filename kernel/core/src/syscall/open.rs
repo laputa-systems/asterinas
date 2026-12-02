@@ -233,6 +233,7 @@ fn do_open_resolved(
             }
 
             let (parent, tail_name) = result.into_parent_and_basename();
+            let _mount_writer = parent.check_mount_writable()?;
             let new_path =
                 parent.new_child_bytes_inheriting(&tail_name, InodeType::File, open_args.inode_mode, umask)?;
             fs::vfs::notify::on_create(&parent, || tail_name.clone());
@@ -262,6 +263,7 @@ fn do_open_tmpfile(
     } else {
         HardLinkability::Linkable
     };
+    let _mount_writer = dir_path.check_mount_writable()?;
     let tmpfile_path = dir_path.create_tmpfile_inheriting(open_args.inode_mode, umask, hard_linkability)?;
 
     Ok(Arc::new(InodeHandle::new_unchecked_access(

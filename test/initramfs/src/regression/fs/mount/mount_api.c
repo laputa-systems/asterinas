@@ -7,6 +7,7 @@
 #include <linux/stat.h>
 #include <sched.h>
 #include <sys/mount.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -244,6 +245,51 @@ FN_TEST(open_tree_clone_can_be_used_and_published)
 	TEST_SUCC(close(marker));
 	TEST_SUCC(syscall(SYS_move_mount, tree, "", AT_FDCWD, dst,
 			  MOVE_MOUNT_F_EMPTY_PATH));
+	TEST_SUCC(close(tree));
+	TEST_SUCC(umount(dst));
+	TEST_SUCC(umount(src));
+	TEST_SUCC(rmdir(src));
+	TEST_SUCC(rmdir(dst));
+}
+END_TEST()
+
+FN_TEST(mount_setattr_readonly_waits_for_writers_and_shared_mapping)
+{
+	const char *src = "/tmp/mount_setattr_src";
+	const char *dst = "/tmp/mount_setattr_dst";
+	const char *name = "/tmp/mount_setattr_src/marker";
+	const char *published = "/tmp/mount_setattr_dst/marker";
+	struct mount_attr attr = { .attr_set = MOUNT_ATTR_RDONLY };
+
+	TEST_SUCC(unshare(CLONE_NEWNS));
+	TEST_SUCC(mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL));
+	ensure_dir(src);
+	ensure_dir(dst);
+	TEST_SUCC(mount("tmpfs", src, "tmpfs", 0, NULL));
+	int marker = TEST_SUCC(open(name, O_CREAT | O_RDWR, 0600));
+	TEST_SUCC(ftruncate(marker, 4096));
+	TEST_SUCC(close(marker));
+	int tree = TEST_SUCC(syscall(SYS_open_tree, AT_FDCWD, src,
+				     OPEN_TREE_CLONE | OPEN_TREE_CLOEXEC));
+	marker = TEST_SUCC(openat(tree, "marker", O_RDWR));
+	TEST_ERRNO(syscall(SYS_mount_setattr, tree, "", AT_EMPTY_PATH, &attr,
+			   sizeof(attr)), EBUSY);
+	void *mapping = TEST_RES(mmap(NULL, 4096, PROT_READ | PROT_WRITE,
+				      MAP_SHARED, marker, 0), _ret != MAP_FAILED);
+	TEST_SUCC(close(marker));
+	TEST_ERRNO(syscall(SYS_mount_setattr, tree, "", AT_EMPTY_PATH, &attr,
+			   sizeof(attr)), EBUSY);
+	TEST_SUCC(munmap(mapping, 4096));
+	TEST_SUCC(syscall(SYS_mount_setattr, tree, "", AT_EMPTY_PATH, &attr,
+			  sizeof(attr)));
+	TEST_ERRNO(openat(tree, "marker", O_WRONLY), EROFS);
+	marker = TEST_SUCC(openat(tree, "marker", O_RDONLY));
+	TEST_SUCC(close(marker));
+	TEST_SUCC(syscall(SYS_move_mount, tree, "", AT_FDCWD, dst,
+			  MOVE_MOUNT_F_EMPTY_PATH));
+	TEST_ERRNO(open(published, O_WRONLY), EROFS);
+	marker = TEST_SUCC(open(published, O_RDONLY));
+	TEST_SUCC(close(marker));
 	TEST_SUCC(close(tree));
 	TEST_SUCC(umount(dst));
 	TEST_SUCC(umount(src));

@@ -16,7 +16,7 @@ use crate::{
             inode::{FallocMode, FileOps},
             inode_ext::InodeExt,
             lock_registry,
-            path::{Path, PerMountFlags},
+            path::{MountWriteGuard, Path, PerMountFlags},
             range_lock::{RangeLockItem, RangeLockOwner, RangeLockType},
             xattr::clear_file_priv,
         },
@@ -37,6 +37,7 @@ pub(crate) struct InodeHandle {
     /// and `ioctl` will be provided by the per-open file object instead of `path`.
     open_file: Option<Box<dyn PerOpenFileOps>>,
     offset: Mutex<usize>,
+    _mount_writer: Option<MountWriteGuard>,
     /// Path and common states of the handle.
     //
     // This field is placed last so that its `Path` keeps the corresponding filesystem alive
@@ -71,6 +72,11 @@ impl InodeHandle {
     ) -> Result<Self> {
         let inode = path.inode();
         let inode_type = inode.type_();
+        let mount_writer = if inode_type.is_regular_file() && access_mode.is_writable() && !status_flags.contains(StatusFlags::O_PATH) {
+            Some(path.mount_node().acquire_write()?)
+        } else {
+            None
+        };
         let open_file = if status_flags.contains(StatusFlags::O_PATH) {
             // The file is opened with `O_PATH`. We follow Linux to report `O_RDONLY` here (e.g.,
             // in `/proc/[pid]/fdinfo/[n]`).
@@ -101,6 +107,7 @@ impl InodeHandle {
         Ok(Self {
             open_file,
             offset: Mutex::new(0),
+            _mount_writer: mount_writer,
             common,
         })
     }
