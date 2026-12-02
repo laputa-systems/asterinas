@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "xfs-recovery",
+  "inherits": [],
+  "cases": ["xfs.recover-marker"],
+  "excludes": []
+}

@@ -1,0 +1,1494 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
+
+use crate::{Error, be32, be64};
+
+pub(crate) const MAGIC: u32 = 0xfeed_babe;
+const BASIC_BLOCK: usize = 512;
+const CYCLE_DATA_BLOCKS: usize = 64;
+const MAX_RECORD_BYTES: usize = 256 * 1024;
+const MAX_RECORD_BLOCKS: usize = MAX_RECORD_BYTES / BASIC_BLOCK + MAX_RECORD_BYTES / 32768;
+
+/// The position and recovery state of an XFS log.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LogState {
+    Clean { head: usize },
+    NeedsReplay { head: usize, tail: usize },
+}
+
+/// Finds the log head and tail, rolling back a partial final record.
+///
+/// # Errors
+/// Returns an error when the log cannot be interpreted safely.
+pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
+    if log.len() < BASIC_BLOCK * 2 || log.len() % BASIC_BLOCK != 0 { return Err(Error::Corrupt); }
+    let blocks = log.len() / BASIC_BLOCK;
+    let first_cycle = block_cycle(log, 0)?;
+    if first_cycle == 0 { return Err(Error::Corrupt); }
+    let last_cycle = block_cycle(log, blocks - 1)?;
+    let mut head = if last_cycle == 0 {
+        let estimate = cycle_start(log, blocks - 1, 0)?;
+        let start = estimate.saturating_sub(4096);
+        first_cycle_in(log, start, estimate, 0)?.unwrap_or(estimate)
+    } else if first_cycle == last_cycle {
+        let start = blocks.saturating_sub(4096);
+        first_cycle_in(log, start, blocks, last_cycle.wrapping_sub(1))?.unwrap_or(blocks)
+    } else {
+        let estimate = cycle_start(log, blocks - 1, last_cycle)?;
+        let scan = blocks.min(4096);
+        if estimate >= scan {
+            first_cycle_in(log, estimate - scan, estimate, last_cycle)?.unwrap_or(estimate)
+        } else {
+            let start = blocks - (scan - estimate);
+            first_cycle_in(log, start, blocks, last_cycle.wrapping_sub(1))?
+                .or(first_cycle_in(log, 0, estimate, last_cycle)?)
+                .unwrap_or(estimate)
+        }
+    };
+    let mut previous = previous_header(log, head % blocks, MAX_RECORD_BLOCKS)?;
+    let header = &log[previous * BASIC_BLOCK..(previous + 1) * BASIC_BLOCK];
+    let size = be32(header, 12)? as usize;
+    let capacity = be32(header, 320)? as usize;
+    if size == 0 || size > MAX_RECORD_BYTES || capacity == 0 || capacity > MAX_RECORD_BYTES {
+        return Err(Error::Corrupt);
+    }
+    let headers = if be32(header, 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
+    let end = (previous + headers + size.div_ceil(BASIC_BLOCK)) % blocks;
+    if end != head % blocks {
+        head = previous;
+        previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
+    } else {
+        head %= blocks;
+    }
+    let last = decode_record(log, previous, uuid)?;
+    if last.operation_count == 1 && last.data.get(9).is_some_and(|flags| flags & 0x20 != 0) {
+        Ok(LogState::Clean { head })
+    } else {
+        Ok(LogState::NeedsReplay { head, tail: last.tail_lsn as u32 as usize })
+    }
+}
+
+fn block_cycle(log: &[u8], block: usize) -> Result<u32, Error> {
+    let offset = block.checked_mul(BASIC_BLOCK).ok_or(Error::Corrupt)?;
+    let first = be32(log, offset)?;
+    if first == MAGIC { be32(log, offset + 4) } else { Ok(first) }
+}
+
+fn cycle_start(log: &[u8], mut end: usize, cycle: u32) -> Result<usize, Error> {
+    let mut start = 0;
+    while end - start > 1 {
+        let middle = start + (end - start) / 2;
+        if block_cycle(log, middle)? == cycle { end = middle; } else { start = middle; }
+    }
+    Ok(end)
+}
+
+fn first_cycle_in(log: &[u8], start: usize, end: usize, cycle: u32) -> Result<Option<usize>, Error> {
+    for block in start..end {
+        if block_cycle(log, block)? == cycle { return Ok(Some(block)); }
+    }
+    Ok(None)
+}
+
+fn previous_header(log: &[u8], head: usize, limit: usize) -> Result<usize, Error> {
+    let blocks = log.len() / BASIC_BLOCK;
+    for distance in 1..=blocks.min(limit) {
+        let block = (head + blocks - distance) % blocks;
+        if be32(log, block * BASIC_BLOCK)? == MAGIC { return Ok(block); }
+    }
+    Err(Error::Corrupt)
+}
+
+/// A verified XFS log record with cycle stamps removed from its data.
+#[derive(Debug)]
+pub struct Record {
+    pub lsn: u64,
+    pub tail_lsn: u64,
+    pub previous_block: u32,
+    pub operation_count: u32,
+    pub data: Vec<u8>,
+}
+
+/// Decodes a record from a circular log expressed in 512-byte basic blocks.
+///
+/// # Errors
+/// Returns an error for malformed headers, mismatched identities, or bad checksums.
+pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record, Error> {
+    if log.len() < BASIC_BLOCK * 2 || log.len() % BASIC_BLOCK != 0 || block >= log.len() / BASIC_BLOCK {
+        return Err(Error::Corrupt);
+    }
+    let header = circular_bytes(log, block * BASIC_BLOCK, BASIC_BLOCK)?;
+    if be32(&header, 0)? != MAGIC || matches!(be32(&header, 4)?, 0 | MAGIC)
+        || be32(&header, 8)? & !3 != 0 || be32(&header, 8)? == 0
+        || header.get(304..320) != Some(uuid.as_slice()) {
+        return Err(Error::Corrupt);
+    }
+    if be32(&header, 300)? != 1 { return Err(Error::Unsupported); }
+    let cycle = be32(&header, 4)?;
+    let lsn = be64(&header, 16)?;
+    let tail_lsn = be64(&header, 24)?;
+    if lsn >> 32 != u64::from(cycle) || lsn as u32 as usize != block
+        || tail_lsn >> 32 == 0 || tail_lsn >> 32 == u64::from(MAGIC)
+        || tail_lsn as u32 as usize >= log.len() / BASIC_BLOCK {
+        return Err(Error::Corrupt);
+    }
+    let size = be32(&header, 12)? as usize;
+    let record_capacity = be32(&header, 320)? as usize;
+    if size == 0 || size > MAX_RECORD_BYTES || size % BASIC_BLOCK != 0
+        || record_capacity < size || record_capacity > MAX_RECORD_BYTES {
+        return Err(Error::Corrupt);
+    }
+    let header_blocks = if be32(&header, 8)? & 2 != 0 {
+        record_capacity.div_ceil(CYCLE_DATA_BLOCKS * BASIC_BLOCK)
+    } else {
+        1
+    };
+    let header_len = header_blocks.checked_mul(BASIC_BLOCK).ok_or(Error::Corrupt)?;
+    let total = header_len.checked_add(size).ok_or(Error::Corrupt)?;
+    if total > log.len() { return Err(Error::Corrupt); }
+    let headers = circular_bytes(log, block * BASIC_BLOCK, header_len)?;
+    let mut data = circular_bytes(log, (block * BASIC_BLOCK + header_len) % log.len(), size)?;
+    let stored = u32::from_le_bytes(header[32..36].try_into().map_err(|_| Error::Corrupt)?);
+    if stored != record_checksum(&headers, &data, 328)
+        && stored != record_checksum(&headers, &data, 324) {
+        return Err(Error::Corrupt);
+    }
+    for index in 0..size / BASIC_BLOCK {
+        let data_offset = index * BASIC_BLOCK;
+        let cycle_header = index / CYCLE_DATA_BLOCKS;
+        let cycle_index = index % CYCLE_DATA_BLOCKS;
+        let saved = if cycle_header == 0 { 44 + cycle_index * 4 }
+            else { cycle_header * BASIC_BLOCK + 4 + cycle_index * 4 };
+        if cycle_header != 0 && be32(&headers, cycle_header * BASIC_BLOCK)? != cycle {
+            return Err(Error::Corrupt);
+        }
+        data[data_offset..data_offset + 4].copy_from_slice(headers.get(saved..saved + 4).ok_or(Error::Corrupt)?);
+    }
+    Ok(Record { lsn, tail_lsn, previous_block: be32(&header, 36)?,
+        operation_count: be32(&header, 40)?, data })
+}
+
+/// One transaction operation in a decoded log record.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Operation<'a> {
+    pub transaction: u32,
+    pub client: u8,
+    pub flags: u8,
+    pub data: &'a [u8],
+}
+
+impl Record {
+    /// Decodes the operation headers and their associated regions.
+    ///
+    /// # Errors
+    /// Returns an error if an operation crosses the record boundary or has an unknown client.
+    pub fn operations(&self) -> Result<Vec<Operation<'_>>, Error> {
+        let mut operations = Vec::new();
+        let mut offset = 0usize;
+        for _ in 0..self.operation_count {
+            let header = self.data.get(offset..offset.checked_add(12).ok_or(Error::Corrupt)?)
+                .ok_or(Error::Corrupt)?;
+            let length = be32(header, 4)? as usize;
+            if !matches!(header[8], 0x69 | 0xaa) { return Err(Error::Corrupt); }
+            offset += 12;
+            let end = offset.checked_add(length).ok_or(Error::Corrupt)?;
+            let data = self.data.get(offset..end).ok_or(Error::Corrupt)?;
+            operations.push(Operation { transaction: be32(header, 0)?, client: header[8], flags: header[9], data });
+            offset = end;
+        }
+        Ok(operations)
+    }
+}
+
+/// A committed log item and its ordered regions.
+#[derive(Debug, Eq, PartialEq)]
+pub struct LogItem {
+    pub regions: Vec<Vec<u8>>,
+}
+
+/// A logged buffer identified in 512-byte disk blocks.
+#[derive(Debug, Eq, PartialEq)]
+pub struct BufferItem<'a> {
+    pub block: u64,
+    pub bytes: usize,
+    pub action: BufferAction<'a>,
+}
+
+/// A buffer cancellation or the regions to apply to an existing buffer.
+#[derive(Debug, Eq, PartialEq)]
+pub enum BufferAction<'a> {
+    Cancel,
+    Update { inode_buffer: bool, buffer_type: u8, chunks: Vec<BufferChunk<'a>> },
+}
+
+/// One logged byte range within a buffer.
+#[derive(Debug, Eq, PartialEq)]
+pub struct BufferChunk<'a> {
+    pub offset: usize,
+    pub data: &'a [u8],
+}
+
+/// Validates and decodes a buffer log item without modifying the filesystem.
+///
+/// # Errors
+/// Returns an error when the bitmap, regions, or buffer address are invalid.
+pub fn decode_buffer_item(item: &LogItem) -> Result<BufferItem<'_>, Error> {
+    let format = item.regions.first().ok_or(Error::Corrupt)?;
+    let read16 = |offset| -> Result<u16, Error> {
+        Ok(u16::from_le_bytes(format.get(offset..offset + 2).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?))
+    };
+    let read32 = |offset| -> Result<u32, Error> {
+        Ok(u32::from_le_bytes(format.get(offset..offset + 4).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?))
+    };
+    if read16(0)? != 0x123c || usize::from(read16(2)?) != item.regions.len() { return Err(Error::Corrupt); }
+    let flags = read16(4)?;
+    if flags & 0x07fc != 0 { return Err(Error::Unsupported); }
+    let bytes = usize::from(read16(6)?) * BASIC_BLOCK;
+    if bytes == 0 || bytes > 65536 { return Err(Error::Corrupt); }
+    let block = u64::from_le_bytes(format.get(8..16).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+    if block > i64::MAX as u64 || block.checked_mul(BASIC_BLOCK as u64)
+        .and_then(|offset| offset.checked_add(bytes as u64)).is_none() { return Err(Error::Corrupt); }
+    let words = read32(16)? as usize;
+    if words > (bytes / 128).div_ceil(32) || format.len() < 20 + words * 4 { return Err(Error::Corrupt); }
+    if flags & 2 != 0 {
+        if flags & 1 != 0 || item.regions.len() != 1 { return Err(Error::Corrupt); }
+        return Ok(BufferItem { block, bytes, action: BufferAction::Cancel });
+    }
+    let mut chunks = Vec::new();
+    let mut regions = item.regions[1..].iter();
+    let mut bit = 0usize;
+    let max_bits = bytes / 128;
+    while bit < words * 32 {
+        let set = |bit: usize| -> Result<bool, Error> { Ok(read32(20 + bit / 32 * 4)? & (1 << (bit % 32)) != 0) };
+        if !set(bit)? { bit += 1; continue; }
+        if bit >= max_bits { return Err(Error::Corrupt); }
+        let data = regions.next().ok_or(Error::Corrupt)?;
+        if data.is_empty() || data.len() % 128 != 0 { return Err(Error::Corrupt); }
+        let count = data.len() / 128;
+        if bit.checked_add(count).is_none_or(|end| end > max_bits || end > words * 32) { return Err(Error::Corrupt); }
+        for index in bit..bit + count { if !set(index)? { return Err(Error::Corrupt); } }
+        chunks.push(BufferChunk { offset: bit * 128, data });
+        bit += count;
+    }
+    if chunks.is_empty() || regions.next().is_some() { return Err(Error::Corrupt); }
+    Ok(BufferItem { block, bytes, action: BufferAction::Update {
+        inode_buffer: flags & 1 != 0, buffer_type: (flags >> 11) as u8, chunks,
+    } })
+}
+
+/// Prepares a checksummed allocation-group or short-btree buffer update.
+///
+/// This validates buffer identity and checksum, not the metadata's full structure.
+/// Equal-LSN updates are reapplied, so stage them in log order before writing.
+///
+/// # Errors
+/// Returns an error for malformed metadata or an unsupported buffer type.
+pub fn prepare_buffer_update(
+    superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
+) -> Result<Vec<u8>, Error> {
+    let buffer = decode_buffer_item(item)?;
+    let BufferAction::Update { inode_buffer: false, buffer_type, chunks } = buffer.action else {
+        return Err(Error::Unsupported);
+    };
+    if old.len() != buffer.bytes { return Err(Error::Corrupt); }
+    if !superblock.valid_lsn(lsn) { return Err(Error::Corrupt); }
+    let start = buffer.block.checked_mul(BASIC_BLOCK as u64).ok_or(Error::Corrupt)?;
+    let end = start.checked_add(buffer.bytes as u64).ok_or(Error::Corrupt)?;
+    let disk_bytes = superblock.data_blocks.checked_mul(u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
+    let log_start = superblock.fsb_offset(superblock.log_start)?;
+    let log_end = log_start.checked_add(u64::from(superblock.log_blocks) * u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
+    if end > disk_bytes || start < log_end && end > log_start { return Err(Error::Corrupt); }
+    let ag_bytes = u64::from(superblock.ag_blocks) * u64::from(superblock.block_size);
+    let agno = start / ag_bytes;
+    if agno >= u64::from(superblock.ag_count) || (end - 1) / ag_bytes != agno { return Err(Error::Corrupt); }
+    let magic = be32(old, 0)?;
+    let (crc_offset, lsn_offset, uuid_offset, owner_offset) = match (buffer_type, magic) {
+        (4, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643) => {
+            if buffer.bytes != superblock.block_size as usize || start % u64::from(superblock.block_size) != 0
+                || be64(old, 16)? != buffer.block { return Err(Error::Corrupt); }
+            (52, 24, 32, 48)
+        }
+        (5, 0x58414746) | (6, 0x5841464c) | (7, 0x58414749) => {
+            let (sector, crc, sequence, uuid, owner) = match buffer_type {
+                5 => (1, 216, 208, 64, 8),
+                6 => (3, 32, 24, 8, 4),
+                _ => (2, 312, 320, 296, 8),
+            };
+            if buffer.bytes != usize::from(superblock.sector_size)
+                || start != agno * ag_bytes + sector * u64::from(superblock.sector_size) {
+                return Err(Error::Corrupt);
+            }
+            (crc, sequence, uuid, owner)
+        }
+        _ => return Err(Error::Unsupported),
+    };
+    let identity = |data: &[u8]| -> Result<(), Error> {
+        if be32(data, 0)? != magic || data.get(uuid_offset..uuid_offset + 16) != Some(superblock.uuid.as_slice())
+            || u64::from(be32(data, owner_offset)?) != agno { return Err(Error::Corrupt); }
+        if buffer_type == 4 && be64(data, 16)? != buffer.block { return Err(Error::Corrupt); }
+        Ok(())
+    };
+    identity(old)?;
+    crate::checksum(old, crc_offset)?;
+    let old_lsn = be64(old, lsn_offset)?;
+    if old_lsn != 0 && old_lsn != u64::MAX {
+        if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+        if old_lsn > lsn { return Ok(old.to_vec()); }
+    }
+    let mut output = old.to_vec();
+    for chunk in chunks { output[chunk.offset..chunk.offset + chunk.data.len()].copy_from_slice(chunk.data); }
+    identity(&output)?;
+    output[lsn_offset..lsn_offset + 8].copy_from_slice(&lsn.to_be_bytes());
+    output[crc_offset..crc_offset + 4].fill(0);
+    let crc = aster_ext4::crc32c(0, &output);
+    output[crc_offset..crc_offset + 4].copy_from_slice(&crc.to_le_bytes());
+    Ok(output)
+}
+
+/// One logged inode and the fork regions accompanying its core.
+#[derive(Debug, Eq, PartialEq)]
+pub struct InodeItem<'a> {
+    pub inode: u64,
+    pub block: u64,
+    pub buffer_bytes: usize,
+    pub offset: usize,
+    pub fields: u32,
+    pub device: u32,
+    pub core: &'a [u8],
+    pub data_fork: Option<LoggedFork<'a>>,
+    pub attribute_fork: Option<LoggedFork<'a>>,
+}
+
+/// A logged inode fork in its recorded format.
+#[derive(Debug, Eq, PartialEq)]
+pub enum LoggedFork<'a> {
+    Local(&'a [u8]),
+    Extents(&'a [u8]),
+    Btree(&'a [u8]),
+}
+
+/// Validates and decodes a v3 inode log item.
+///
+/// # Errors
+/// Returns an error for malformed inode locations, core data, or fork regions.
+pub fn decode_inode_item(item: &LogItem, inode_size: usize) -> Result<InodeItem<'_>, Error> {
+    let format = item.regions.first().ok_or(Error::Corrupt)?;
+    if format.len() != 56 || !(256..=2048).contains(&inode_size) || !inode_size.is_power_of_two() {
+        return Err(Error::Corrupt);
+    }
+    let read16 = |offset| u16::from_le_bytes([format[offset], format[offset + 1]]);
+    let read32 = |offset| u32::from_le_bytes([format[offset], format[offset + 1], format[offset + 2], format[offset + 3]]);
+    let read64 = |offset| u64::from(read32(offset)) | (u64::from(read32(offset + 4)) << 32);
+    if read16(0) != 0x123b || usize::from(read16(2)) != item.regions.len() { return Err(Error::Corrupt); }
+    let fields = read32(4);
+    let data_flags = fields & 0x00e;
+    let attr_flags = fields & 0x1c0;
+    if fields & !0x7ff != 0 || fields & 1 == 0 || data_flags.count_ones() > 1 || attr_flags.count_ones() > 1
+        || fields & 0x200 != 0 && data_flags != 8 || fields & 0x400 != 0 && attr_flags != 0x100 {
+        return Err(Error::Corrupt);
+    }
+    if item.regions.len() != 2 + usize::from(data_flags != 0) + usize::from(attr_flags != 0) { return Err(Error::Corrupt); }
+    let inode = read64(16);
+    let block = read64(40);
+    let buffer_bytes = usize::try_from(read32(48)).map_err(|_| Error::Corrupt)?
+        .checked_mul(BASIC_BLOCK).ok_or(Error::Corrupt)?;
+    let offset = usize::try_from(read32(52)).map_err(|_| Error::Corrupt)?;
+    if inode == 0 || block > i64::MAX as u64 || buffer_bytes == 0 || buffer_bytes > 65536
+        || offset % inode_size != 0 || offset.checked_add(inode_size).is_none_or(|end| end > buffer_bytes)
+        || block.checked_mul(BASIC_BLOCK as u64).and_then(|start| start.checked_add(buffer_bytes as u64)).is_none() {
+        return Err(Error::Corrupt);
+    }
+    let core = item.regions.get(1).ok_or(Error::Corrupt)?;
+    if core.len() != 176 || core[..2] != [0x4e, 0x49] || core[4] != 3 { return Err(Error::Corrupt); }
+    let mut regions = item.regions[2..].iter();
+    let mut fork = |flags: u32, size: usize, local: u32, extents: u32, btree: u32| -> Result<Option<LoggedFork<'_>>, Error> {
+        if flags == 0 { if size != 0 { return Err(Error::Corrupt); } return Ok(None); }
+        let bytes = regions.next().ok_or(Error::Corrupt)?;
+        if size == 0 || bytes.len() != size.next_multiple_of(4) { return Err(Error::Corrupt); }
+        let bytes = &bytes[..size];
+        Ok(Some(if flags == local { LoggedFork::Local(bytes) } else if flags == extents {
+            LoggedFork::Extents(bytes)
+        } else if flags == btree { LoggedFork::Btree(bytes) } else { return Err(Error::Corrupt); }))
+    };
+    let data_fork = fork(data_flags, usize::from(read16(10)), 2, 4, 8)?;
+    let attribute_fork = fork(attr_flags, usize::from(read16(8)), 0x40, 0x80, 0x100)?;
+    Ok(InodeItem { inode, block, buffer_bytes, offset, fields, device: read32(24), core,
+        data_fork, attribute_fork })
+}
+
+/// Prepares a v3 inode update without writing to the filesystem.
+///
+/// # Errors
+/// Returns an error for malformed metadata, btree or owner updates, or unlinked inodes.
+pub fn prepare_inode_update(
+    superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
+) -> Result<Vec<u8>, Error> {
+    let inode_size = usize::from(superblock.inode_size);
+    let inode = decode_inode_item(item, inode_size)?;
+    if old.len() != inode_size || !superblock.valid_lsn(lsn) || crate::be16(old, 0)? != 0x494e || old[4] != 3
+        || be64(old, 152)? != inode.inode || old.get(160..176) != Some(superblock.uuid.as_slice()) {
+        return Err(Error::Corrupt);
+    }
+    crate::checksum(old, 100)?;
+    let shift = u32::from(superblock.inodes_per_block_log);
+    let expected = superblock.fsb_offset(inode.inode >> shift)?
+        .checked_add((inode.inode & ((1u64 << shift) - 1)) * inode_size as u64).ok_or(Error::Corrupt)?;
+    let target = inode.block.checked_mul(BASIC_BLOCK as u64)
+        .and_then(|block| block.checked_add(inode.offset as u64)).ok_or(Error::Corrupt)?;
+    if target != expected { return Err(Error::Corrupt); }
+    let core = inode.core;
+    if u64::from_le_bytes(core[152..160].try_into().map_err(|_| Error::Corrupt)?) != inode.inode
+        || core.get(160..176) != Some(superblock.uuid.as_slice()) { return Err(Error::Corrupt); }
+    if inode.fields & 0x600 != 0 || matches!(inode.data_fork, Some(LoggedFork::Btree(_)))
+        || matches!(inode.attribute_fork, Some(LoggedFork::Btree(_))) { return Err(Error::Unsupported); }
+    let old_lsn = be64(old, 112)?;
+    if old_lsn != 0 && old_lsn != u64::MAX {
+        if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+        if old_lsn > lsn { return Ok(old.to_vec()); }
+    }
+    let mut output = old.to_vec();
+    for offset in [0usize, 2, 6, 20, 22, 80, 88, 90] {
+        output[offset..offset + 2].copy_from_slice(&[core[offset + 1], core[offset]]);
+    }
+    for offset in [8usize, 12, 16, 72, 76, 84, 92, 128] {
+        output[offset..offset + 4].copy_from_slice(&[core[offset + 3], core[offset + 2], core[offset + 1], core[offset]]);
+    }
+    for offset in [56usize, 64, 104, 120, 152] {
+        for index in 0..8 { output[offset + index] = core[offset + 7 - index]; }
+    }
+    output[4..6].copy_from_slice(&core[4..6]);
+    output[82..84].copy_from_slice(&core[82..84]);
+    output[112..120].copy_from_slice(&lsn.to_be_bytes());
+    output[132..144].fill(0);
+    output[160..176].copy_from_slice(&core[160..176]);
+    let flags2 = u64::from_le_bytes(core[120..128].try_into().map_err(|_| Error::Corrupt)?);
+    if flags2 & 16 != 0 {
+        for index in 0..8 { output[24 + index] = core[31 - index]; }
+    } else {
+        output[24..32].fill(0);
+    }
+    for offset in [32usize, 40, 48, 144] {
+        if flags2 & 8 != 0 {
+            for index in 0..8 { output[offset + index] = core[offset + 7 - index]; }
+        } else {
+            for half in [0, 4] { for index in 0..4 { output[offset + half + index] = core[offset + half + 3 - index]; } }
+        }
+    }
+    let fork_end = if output[82] == 0 { inode_size } else {
+        176usize.checked_add(usize::from(output[82]) * 8).ok_or(Error::Corrupt)?
+    };
+    if fork_end > inode_size { return Err(Error::Corrupt); }
+    let mut index = 2;
+    if inode.fields & 0x10 != 0 {
+        if 180 > fork_end { return Err(Error::Corrupt); }
+        output[176..180].copy_from_slice(&inode.device.to_be_bytes());
+    }
+    if inode.data_fork.is_some() {
+        let region = &item.regions[index];
+        let end = 176usize.checked_add(region.len()).ok_or(Error::Corrupt)?;
+        if end > fork_end { return Err(Error::Corrupt); }
+        output[176..end].copy_from_slice(region);
+        index += 1;
+    }
+    if inode.attribute_fork.is_some() {
+        let region = &item.regions[index];
+        let end = fork_end.checked_add(region.len()).ok_or(Error::Corrupt)?;
+        if output[82] == 0 || end > inode_size { return Err(Error::Corrupt); }
+        output[fork_end..end].copy_from_slice(region);
+    }
+    output[100..104].fill(0);
+    let crc = aster_ext4::crc32c(0, &output);
+    output[100..104].copy_from_slice(&crc.to_le_bytes());
+    struct InodeReader<'a> { offset: u64, bytes: &'a [u8] }
+    impl crate::BlockReader for InodeReader<'_> {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            (offset == self.offset && len == self.bytes.len()).then(|| self.bytes.to_vec())
+        }
+    }
+    if be32(&output, 16)? == 0 { return Err(Error::Unsupported); }
+    superblock.read_inode(&InodeReader { offset: expected, bytes: &output }, inode.inode)?;
+    Ok(output)
+}
+
+/// A complete transaction in commit order.
+#[derive(Debug, Eq, PartialEq)]
+pub struct Transaction {
+    pub lsn: u64,
+    pub items: Vec<LogItem>,
+}
+
+struct PendingTransaction {
+    lsn: u64,
+    regions: Vec<Vec<u8>>,
+    continued: bool,
+}
+
+/// The action for one log item after accounting for buffer cancellations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplayDisposition {
+    Apply,
+    Cancelled,
+    Cancellation,
+}
+
+/// Resolves buffer cancellations in transaction order.
+///
+/// Cancellation items take effect after the other items in their transaction.
+/// The returned rows correspond to the input transactions and item positions.
+///
+/// # Errors
+/// Returns an error for malformed items or unsupported log item types.
+pub fn buffer_cancellations(
+    transactions: &[Transaction], superblock: &crate::Superblock,
+) -> Result<Vec<Vec<ReplayDisposition>>, Error> {
+    enum Item {
+        Other,
+        Buffer((u64, usize)),
+        Create(Vec<(u64, usize)>),
+        Cancel((u64, usize)),
+    }
+    let mut counts = BTreeMap::<(u64, usize), usize>::new();
+    let mut items = Vec::new();
+    for transaction in transactions {
+        let mut row = Vec::new();
+        for item in &transaction.items {
+            let first = item.regions.first().ok_or(Error::Corrupt)?;
+            let kind = u16::from_le_bytes(first.get(..2).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            let entry = match kind {
+                0x123c => {
+                    let buffer = decode_buffer_item(item)?;
+                    let key = (buffer.block, buffer.bytes);
+                    if matches!(buffer.action, BufferAction::Cancel) {
+                        let count = counts.entry(key).or_insert(0);
+                        *count = count.checked_add(1).ok_or(Error::Corrupt)?;
+                        Item::Cancel(key)
+                    } else { Item::Buffer(key) }
+                }
+                0x123b => {
+                    let inode = decode_inode_item(item, usize::from(superblock.inode_size))?;
+                    Item::Buffer((inode.block, inode.buffer_bytes))
+                }
+                0x123f => Item::Create(inode_creation_buffers(superblock, item)?),
+                0x1236 | 0x1237 | 0x1240..=0x1249 => Item::Other,
+                _ => return Err(Error::Unsupported),
+            };
+            row.push(entry);
+        }
+        items.push(row);
+    }
+    let mut dispositions = Vec::new();
+    for row in items {
+        let mut results = Vec::new();
+        for item in &row {
+            results.push(match item {
+                Item::Other => ReplayDisposition::Apply,
+                Item::Buffer(key) if counts.contains_key(key) => ReplayDisposition::Cancelled,
+                Item::Buffer(_) => ReplayDisposition::Apply,
+                Item::Create(keys) if keys.iter().any(|key| counts.contains_key(key)) => ReplayDisposition::Cancelled,
+                Item::Create(_) => ReplayDisposition::Apply,
+                Item::Cancel(_) => ReplayDisposition::Cancellation,
+            });
+        }
+        for item in row {
+            if let Item::Cancel(key) = item {
+                let count = counts.get_mut(&key).ok_or(Error::Corrupt)?;
+                *count = count.checked_sub(1).ok_or(Error::Corrupt)?;
+                if *count == 0 { counts.remove(&key); }
+            }
+        }
+        dispositions.push(results);
+    }
+    Ok(dispositions)
+}
+
+fn inode_creation_buffers(superblock: &crate::Superblock, item: &LogItem) -> Result<Vec<(u64, usize)>, Error> {
+    let format = item.regions.first().ok_or(Error::Corrupt)?;
+    if item.regions.len() != 1 || format.len() != 28 || format[2..4] != 1u16.to_le_bytes() {
+        return Err(Error::Corrupt);
+    }
+    let agno = be32(format, 4)?;
+    let agbno = be32(format, 8)?;
+    let count = be32(format, 12)?;
+    let size = be32(format, 16)?;
+    let length = be32(format, 20)?;
+    let per_block = superblock.block_size / u32::from(superblock.inode_size);
+    let full = 64u32.max(per_block) / per_block;
+    let sparse = if superblock.sparse_inode_alignment == 0 { full } else { superblock.sparse_inode_alignment };
+    let scaled = 8192u32.checked_mul(u32::from(superblock.inode_size) / 256).ok_or(Error::Corrupt)?;
+    let raw_cluster = if superblock.inode_alignment >= scaled / superblock.block_size { scaled } else { 8192 };
+    let cluster = (raw_cluster / superblock.block_size).max(1);
+    if agno >= superblock.ag_count || agbno == 0 || size != u32::from(superblock.inode_size)
+        || !sparse.is_power_of_two() || sparse > full
+        || superblock.inode_alignment != 0 && !superblock.inode_alignment.is_power_of_two()
+        || length == 0 || (length != full && length != sparse) || length % cluster != 0
+        || agbno.checked_add(length).is_none_or(|end| end > superblock.ag_blocks)
+        || count != length.checked_mul(per_block).ok_or(Error::Corrupt)? {
+        return Err(Error::Corrupt);
+    }
+    let cluster_bytes = usize::try_from(cluster.checked_mul(superblock.block_size).ok_or(Error::Corrupt)?)
+        .map_err(|_| Error::Corrupt)?;
+    let log_start = superblock.fsb_offset(superblock.log_start)?;
+    let log_end = log_start.checked_add(u64::from(superblock.log_blocks) * u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
+    let mut buffers = Vec::new();
+    for offset in (0..length).step_by(cluster as usize) {
+        let fsb = (u64::from(agno) << superblock.ag_block_log) | u64::from(agbno + offset);
+        let start = superblock.fsb_offset(fsb)?;
+        let end = start.checked_add(cluster_bytes as u64).ok_or(Error::Corrupt)?;
+        if end > superblock.data_blocks.checked_mul(u64::from(superblock.block_size)).ok_or(Error::Corrupt)?
+            || start < log_end && end > log_start { return Err(Error::Corrupt); }
+        buffers.push((start / BASIC_BLOCK as u64, cluster_bytes));
+    }
+    Ok(buffers)
+}
+
+/// A validated in-memory write prepared for recovery.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PreparedWrite {
+    pub offset: u64,
+    pub data: Vec<u8>,
+}
+
+/// Prepares v3 inode-cluster initialization without writing the device.
+///
+/// Callers must resolve cancellations before using these writes.
+///
+/// # Errors
+/// Returns an error for malformed or out-of-range inode creation records.
+pub fn prepare_inode_creation(superblock: &crate::Superblock, item: &LogItem) -> Result<Vec<PreparedWrite>, Error> {
+    let buffers = inode_creation_buffers(superblock, item)?;
+    let format = &item.regions[0];
+    let agno = be32(format, 4)?;
+    let agbno = be32(format, 8)?;
+    let generation = be32(format, 24)?;
+    let mut ino = ((u64::from(agno) << superblock.ag_block_log) | u64::from(agbno))
+        .checked_shl(u32::from(superblock.inodes_per_block_log)).ok_or(Error::Corrupt)?;
+    let inode_size = usize::from(superblock.inode_size);
+    let mut writes = Vec::new();
+    for (block, bytes) in buffers {
+        let mut data = vec![0; bytes];
+        for inode in data.chunks_exact_mut(inode_size) {
+            inode[..2].copy_from_slice(&0x494eu16.to_be_bytes());
+            inode[4] = 3;
+            inode[92..96].copy_from_slice(&generation.to_be_bytes());
+            inode[96..100].copy_from_slice(&u32::MAX.to_be_bytes());
+            inode[152..160].copy_from_slice(&ino.to_be_bytes());
+            inode[160..176].copy_from_slice(&superblock.uuid);
+            let crc = aster_ext4::crc32c(0, inode);
+            inode[100..104].copy_from_slice(&crc.to_le_bytes());
+            ino = ino.checked_add(1).ok_or(Error::Corrupt)?;
+        }
+        writes.push(PreparedWrite { offset: block * BASIC_BLOCK as u64, data });
+    }
+    Ok(writes)
+}
+
+/// Refuses transactions with unfinished deferred intents.
+///
+/// This checks intent pairing; callers must also validate each item's contents.
+///
+/// # Errors
+/// Returns an error for unsupported item types, malformed headers, or unmatched intents.
+pub fn ensure_completed_intents(transactions: &[Transaction]) -> Result<(), Error> {
+    let mut pending = BTreeSet::new();
+    for transaction in transactions {
+        for item in &transaction.items {
+            let first = item.regions.first().ok_or(Error::Corrupt)?;
+            let kind = u16::from_le_bytes(first.get(..2).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            let regions = u16::from_le_bytes(first.get(2..4).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            if usize::from(regions) != item.regions.len() { return Err(Error::Corrupt); }
+            let (family, is_intent) = match kind {
+                0x1236 => (0x1236, true),
+                0x1237 => (0x1236, false),
+                0x1240..=0x1249 => (kind & !1, kind & 1 == 0),
+                0x123b | 0x123c | 0x123f => continue,
+                _ => return Err(Error::Unsupported),
+            };
+            let id = u64::from_le_bytes(first.get(8..16).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            if is_intent {
+                if !pending.insert((family, id)) { return Err(Error::Corrupt); }
+            } else {
+                pending.remove(&(family, id));
+            }
+        }
+    }
+    if !pending.is_empty() { return Err(Error::Unsupported); }
+    Ok(())
+}
+
+/// Reads committed transactions from a validated log in commit order.
+///
+/// # Errors
+/// Returns an error for invalid log records or transaction regions.
+pub fn transactions(log: &[u8], uuid: &[u8; 16]) -> Result<Vec<Transaction>, Error> {
+    let state = discover(log, uuid)?;
+    let LogState::NeedsReplay { head, tail } = state else { return Ok(Vec::new()); };
+    let blocks = log.len() / BASIC_BLOCK;
+    let last = decode_record(log, previous_header(log, head, MAX_RECORD_BLOCKS)?, uuid)?;
+    let mut lsn = last.tail_lsn;
+    let mut block = tail;
+    let mut seen = 0usize;
+    let mut records = Vec::new();
+    let mut previous = None;
+    loop {
+        let record = decode_record(log, block, uuid)?;
+        if record.lsn != lsn || previous.is_some_and(|prev| record.previous_block as usize != prev) {
+            return Err(Error::Corrupt);
+        }
+        let offset = block * BASIC_BLOCK;
+        let capacity = be32(log, offset + 320)? as usize;
+        let header_blocks = if be32(log, offset + 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
+        let length = header_blocks.checked_add(record.data.len().div_ceil(BASIC_BLOCK)).ok_or(Error::Corrupt)?;
+        seen = seen.checked_add(length).ok_or(Error::Corrupt)?;
+        if seen > blocks { return Err(Error::Corrupt); }
+        let next = (block + length) % blocks;
+        let cycle = (lsn >> 32) as u32;
+        let mut next_cycle = if block + length >= blocks { cycle.wrapping_add(1) } else { cycle };
+        if next_cycle == MAGIC { next_cycle = next_cycle.wrapping_add(1); }
+        lsn = (u64::from(next_cycle) << 32) | next as u64;
+        previous = Some(block);
+        records.push(record);
+        if next == head { break; }
+        block = next;
+    }
+    assemble_transactions(&records)
+}
+
+fn assemble_transactions(records: &[Record]) -> Result<Vec<Transaction>, Error> {
+    let bytes = records.iter().try_fold(0usize, |sum, record| sum.checked_add(record.data.len()))
+        .ok_or(Error::Corrupt)?;
+    if bytes as u64 > crate::MAX_LOG_BYTES { return Err(Error::Corrupt); }
+    let mut pending = BTreeMap::<u32, PendingTransaction>::new();
+    let mut committed = Vec::new();
+    for record in records {
+        for op in record.operations()? {
+            if op.flags == 1 {
+                if !op.data.is_empty() || pending.contains_key(&op.transaction) { return Err(Error::Corrupt); }
+                pending.insert(op.transaction, PendingTransaction { lsn: record.lsn, regions: Vec::new(), continued: false });
+                continue;
+            }
+            let Some(transaction) = pending.get_mut(&op.transaction) else { continue; };
+            if op.flags == 2 {
+                if !op.data.is_empty() || transaction.continued { return Err(Error::Corrupt); }
+                let transaction = pending.remove(&op.transaction).ok_or(Error::Corrupt)?;
+                committed.push(transaction.finish()?);
+                continue;
+            }
+            let is_continuation = op.flags & 8 != 0;
+            if op.flags & !0x1c != 0 || op.flags & 0x10 != 0 && !is_continuation
+                || is_continuation != transaction.continued { return Err(Error::Corrupt); }
+            if is_continuation {
+                transaction.regions.last_mut().ok_or(Error::Corrupt)?.extend_from_slice(op.data);
+            } else if !op.data.is_empty() {
+                transaction.regions.push(op.data.to_vec());
+            }
+            transaction.continued = op.flags & 4 != 0 && (!op.data.is_empty() || is_continuation);
+        }
+    }
+    Ok(committed)
+}
+
+impl PendingTransaction {
+    fn finish(self) -> Result<Transaction, Error> {
+        let mut regions = self.regions.into_iter();
+        let header = regions.next().ok_or(Error::Corrupt)?;
+        if header.len() != 16 || header[..4] != [0x4e, 0x41, 0x52, 0x54]
+            || u32::from_le_bytes(header[4..8].try_into().map_err(|_| Error::Corrupt)?) != 40 {
+            return Err(Error::Corrupt);
+        }
+        let mut items = Vec::new();
+        while let Some(first) = regions.next() {
+            let count = u16::from_le_bytes(first.get(2..4).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?) as usize;
+            if count == 0 { return Err(Error::Corrupt); }
+            let mut item = LogItem { regions: vec![first] };
+            for _ in 1..count { item.regions.push(regions.next().ok_or(Error::Corrupt)?); }
+            items.push(item);
+        }
+        Ok(Transaction { lsn: self.lsn, items })
+    }
+}
+
+pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Option<(usize, [u8; 1024])>, Error> {
+    let state = discover(log, uuid)?;
+    let LogState::NeedsReplay { head, .. } = state else { return Ok(None); };
+    let blocks = log.len() / BASIC_BLOCK;
+    if head.checked_add(2).is_none_or(|end| end > blocks) { return Err(Error::Unsupported); }
+    let previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
+    let record = decode_record(log, previous, uuid)?;
+    let capacity = be32(log, previous * BASIC_BLOCK + 320)? as usize;
+    let headers = if be32(log, previous * BASIC_BLOCK + 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
+    let length = headers.checked_add(record.data.len() / BASIC_BLOCK).ok_or(Error::Corrupt)?;
+    let mut cycle = (record.lsn >> 32) as u32;
+    if previous + length >= blocks {
+        cycle = cycle.wrapping_add(1);
+        if cycle == MAGIC { cycle = cycle.wrapping_add(1); }
+    }
+    if cycle == 0 { return Err(Error::Unsupported); }
+    let lsn = (u64::from(cycle) << 32) | head as u64;
+    let mut checkpoint = [0; 1024];
+    checkpoint[0..4].copy_from_slice(&MAGIC.to_be_bytes());
+    checkpoint[4..8].copy_from_slice(&cycle.to_be_bytes());
+    checkpoint[8..12].copy_from_slice(&2u32.to_be_bytes());
+    checkpoint[12..16].copy_from_slice(&(BASIC_BLOCK as u32).to_be_bytes());
+    checkpoint[16..24].copy_from_slice(&lsn.to_be_bytes());
+    checkpoint[24..32].copy_from_slice(&lsn.to_be_bytes());
+    checkpoint[36..40].copy_from_slice(&(previous as u32).to_be_bytes());
+    checkpoint[40..44].copy_from_slice(&1u32.to_be_bytes());
+    checkpoint[300..304].copy_from_slice(&1u32.to_be_bytes());
+    checkpoint[304..320].copy_from_slice(uuid);
+    checkpoint[320..324].copy_from_slice(&32768u32.to_be_bytes());
+    checkpoint[512..516].copy_from_slice(&cycle.to_be_bytes());
+    checkpoint[516..520].copy_from_slice(&8u32.to_be_bytes());
+    checkpoint[520] = 0xaa;
+    checkpoint[521] = 0x20;
+    checkpoint[524..526].copy_from_slice(&0x556eu16.to_le_bytes());
+    let crc = record_checksum(&checkpoint[..512], &checkpoint[512..], 328);
+    checkpoint[32..36].copy_from_slice(&crc.to_le_bytes());
+    Ok(Some((head, checkpoint)))
+}
+
+fn circular_bytes(log: &[u8], offset: usize, size: usize) -> Result<Vec<u8>, Error> {
+    if offset >= log.len() || size > log.len() { return Err(Error::Corrupt); }
+    let first = size.min(log.len() - offset);
+    let mut bytes = vec![0; size];
+    bytes[..first].copy_from_slice(&log[offset..offset + first]);
+    bytes[first..].copy_from_slice(&log[..size - first]);
+    Ok(bytes)
+}
+
+fn record_checksum(headers: &[u8], data: &[u8], header_size: usize) -> u32 {
+    let mut crc = aster_ext4::crc32c(0, &headers[..32]);
+    crc = aster_ext4::crc32c(crc, &[0; 4]);
+    crc = aster_ext4::crc32c(crc, &headers[36..header_size]);
+    for header in 1..data.len().div_ceil(CYCLE_DATA_BLOCKS * BASIC_BLOCK) {
+        let offset = header * BASIC_BLOCK;
+        crc = aster_ext4::crc32c(crc, &headers[offset..offset + 260]);
+    }
+    aster_ext4::crc32c(crc, data)
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use crate::recovery::validate_recovery_state;
+    use super::*;
+    use alloc::vec;
+
+    fn record(payload_len: usize, header_blocks: usize) -> Vec<u8> {
+        let mut log = vec![0; (header_blocks + payload_len / 512 + 2) * 512];
+        log[0..4].copy_from_slice(&MAGIC.to_be_bytes());
+        log[4..8].copy_from_slice(&1u32.to_be_bytes());
+        log[8..12].copy_from_slice(&2u32.to_be_bytes());
+        log[12..16].copy_from_slice(&(payload_len as u32).to_be_bytes());
+        log[16..24].copy_from_slice(&(1u64 << 32).to_be_bytes());
+        log[24..32].copy_from_slice(&(1u64 << 32).to_be_bytes());
+        log[40..44].copy_from_slice(&1u32.to_be_bytes());
+        log[300..304].copy_from_slice(&1u32.to_be_bytes());
+        log[304..320].copy_from_slice(&[1; 16]);
+        log[320..324].copy_from_slice(&((header_blocks * 32768) as u32).to_be_bytes());
+        for block in 0..payload_len / 512 {
+            let header = if block < 64 { 44 + block * 4 } else { (block / 64) * 512 + 4 + (block % 64) * 4 };
+            log[header..header + 4].copy_from_slice(&(block as u32 + 7).to_be_bytes());
+            let start = (header_blocks + block) * 512;
+            log[start..start + 4].copy_from_slice(&1u32.to_be_bytes());
+        }
+        for header in 1..header_blocks {
+            log[header * 512..header * 512 + 4].copy_from_slice(&1u32.to_be_bytes());
+        }
+        let sum = record_checksum(&log[..header_blocks * 512], &log[header_blocks * 512..(header_blocks * 512 + payload_len)], 328);
+        log[32..36].copy_from_slice(&sum.to_le_bytes());
+        log
+    }
+
+    struct GuardFixture {
+        file: std::sync::Mutex<std::fs::File>,
+        patches: BTreeMap<u64, Vec<u8>>,
+    }
+
+    impl crate::BlockReader for GuardFixture {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            use std::io::{Read, Seek, SeekFrom};
+            if let Some(bytes) = self.patches.get(&offset) {
+                return (bytes.len() == len).then(|| bytes.clone());
+            }
+            let mut file = self.file.lock().ok()?;
+            file.seek(SeekFrom::Start(offset)).ok()?;
+            let mut bytes = vec![0; len];
+            file.read_exact(&mut bytes).ok()?;
+            Some(bytes)
+        }
+    }
+
+    fn guard_fixture() -> GuardFixture {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        GuardFixture { file: std::sync::Mutex::new(std::fs::File::open(path).unwrap()), patches: BTreeMap::new() }
+    }
+
+    #[test]
+    fn rejects_reserved_log_cycle_in_allocation_group() {
+        let sb = clean_superblock();
+        let reader = guard_fixture();
+        let size = usize::from(sb.sector_size);
+        let mut agf = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size), size).unwrap();
+        let agi = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size) * 2, size).unwrap();
+        let agfl = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size) * 3, size).unwrap();
+        agf[208..216].copy_from_slice(&(u64::from(MAGIC) << 32).to_be_bytes());
+        agf[216..220].fill(0);
+        let crc = aster_ext4::crc32c(0, &agf);
+        agf[216..220].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(sb.validate_ag(0, &agf, &agi, &agfl), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn rejects_unlinked_buckets_after_replay() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        assert_eq!(validate_recovery_state(&sb, &reader), Ok(()));
+        let offset = u64::from(sb.sector_size) * 2;
+        let mut agi = crate::BlockReader::read_at(&reader, offset, usize::from(sb.sector_size)).unwrap();
+        agi[40..44].copy_from_slice(&42u32.to_be_bytes());
+        agi[312..316].fill(0);
+        let crc = aster_ext4::crc32c(0, &agi);
+        agi[312..316].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, agi);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Unsupported));
+    }
+
+    #[test]
+    fn rejects_refcount_tree_cycles() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        let agf_offset = u64::from(sb.sector_size);
+        let mut agf = crate::BlockReader::read_at(&reader, agf_offset, usize::from(sb.sector_size)).unwrap();
+        let root = be32(&agf, 88).unwrap();
+        agf[84..88].copy_from_slice(&2u32.to_be_bytes());
+        agf[92..96].copy_from_slice(&2u32.to_be_bytes());
+        agf[216..220].fill(0);
+        let crc = aster_ext4::crc32c(0, &agf);
+        agf[216..220].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(agf_offset, agf);
+        let offset = u64::from(root) * u64::from(sb.block_size);
+        let mut tree = crate::BlockReader::read_at(&reader, offset, sb.block_size as usize).unwrap();
+        tree[4..6].copy_from_slice(&1u16.to_be_bytes());
+        tree[6..8].copy_from_slice(&1u16.to_be_bytes());
+        tree[56..60].copy_from_slice(&0u32.to_be_bytes());
+        let pointers = 56 + ((sb.block_size as usize - 56) / 8) * 4;
+        tree[pointers..pointers + 4].copy_from_slice(&root.to_be_bytes());
+        tree[52..56].fill(0);
+        let crc = aster_ext4::crc32c(0, &tree);
+        tree[52..56].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, tree);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn rejects_refcount_tree_with_invalid_lsn() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        let agf = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size), usize::from(sb.sector_size)).unwrap();
+        let root = be32(&agf, 88).unwrap();
+        let offset = u64::from(root) * u64::from(sb.block_size);
+        let mut tree = crate::BlockReader::read_at(&reader, offset, sb.block_size as usize).unwrap();
+        tree[24..32].copy_from_slice(&1u64.to_be_bytes());
+        tree[52..56].fill(0);
+        let crc = aster_ext4::crc32c(0, &tree);
+        tree[52..56].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, tree);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn rejects_cow_staging_records_after_replay() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        let agf = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size), usize::from(sb.sector_size)).unwrap();
+        let root = be32(&agf, 88).unwrap();
+        let offset = u64::from(root) * u64::from(sb.block_size);
+        let mut tree = crate::BlockReader::read_at(&reader, offset, sb.block_size as usize).unwrap();
+        assert_eq!(crate::be16(&tree, 4).unwrap(), 0);
+        tree[6..8].copy_from_slice(&1u16.to_be_bytes());
+        tree[56..60].copy_from_slice(&0x80000001u32.to_be_bytes());
+        tree[60..64].copy_from_slice(&1u32.to_be_bytes());
+        tree[64..68].copy_from_slice(&1u32.to_be_bytes());
+        tree[52..56].fill(0);
+        let crc = aster_ext4::crc32c(0, &tree);
+        tree[52..56].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, tree);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Unsupported));
+    }
+
+    fn operations_record(operations: &[(u32, u8, &[u8])]) -> Record {
+        let mut data = Vec::new();
+        for (tid, flags, bytes) in operations {
+            data.extend_from_slice(&tid.to_be_bytes());
+            data.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+            data.extend_from_slice(&[0x69, *flags, 0, 0]);
+            data.extend_from_slice(bytes);
+        }
+        Record { lsn: 1 << 32, tail_lsn: 1 << 32, previous_block: 0,
+            operation_count: operations.len() as u32, data }
+    }
+
+    fn intent_item(kind: u16, id: u64) -> LogItem {
+        let mut region = vec![0; 16];
+        region[..2].copy_from_slice(&kind.to_le_bytes());
+        region[2..4].copy_from_slice(&1u16.to_le_bytes());
+        region[8..16].copy_from_slice(&id.to_le_bytes());
+        LogItem { regions: vec![region] }
+    }
+
+    #[test]
+    fn refuses_unmatched_intents_before_recovery() {
+        let intent = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42)] };
+        assert_eq!(ensure_completed_intents(&[intent]), Err(Error::Unsupported));
+        let intent = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42)] };
+        let done = Transaction { lsn: 2, items: vec![intent_item(0x1241, 42)] };
+        assert_eq!(ensure_completed_intents(&[intent, done]), Ok(()));
+    }
+
+    #[test]
+    fn refuses_wrong_intent_family_and_duplicate_identifiers() {
+        let intent = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42), intent_item(0x1243, 42)] };
+        assert_eq!(ensure_completed_intents(&[intent]), Err(Error::Unsupported));
+        let duplicate = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42), intent_item(0x1240, 42)] };
+        assert_eq!(ensure_completed_intents(&[duplicate]), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn prepares_inode_core_and_preserves_unlinked_pointer() {
+        extern crate std;
+        use std::io::{Read, Seek, SeekFrom};
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut first = vec![0; 512]; image.read_exact(&mut first).unwrap();
+        let sb = crate::Superblock::decode(&first, crate::MountMode::ReadOnly).unwrap();
+        let inode = sb.root_inode;
+        let shift = u32::from(sb.inodes_per_block_log);
+        let offset = sb.fsb_offset(inode >> shift).unwrap() + (inode & ((1u64 << shift) - 1)) * u64::from(sb.inode_size);
+        image.seek(SeekFrom::Start(offset)).unwrap();
+        let mut old = vec![0; usize::from(sb.inode_size)]; image.read_exact(&mut old).unwrap();
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[4..8].copy_from_slice(&1u32.to_le_bytes());
+        format[16..24].copy_from_slice(&inode.to_le_bytes());
+        format[40..48].copy_from_slice(&(offset / 512).to_le_bytes());
+        format[48..52].copy_from_slice(&1u32.to_le_bytes());
+        let mut core = vec![0; 176];
+        core[..2].copy_from_slice(&0x494eu16.to_le_bytes());
+        core[2..4].copy_from_slice(&0o100644u16.to_le_bytes());
+        core[4] = 3; core[5] = 2;
+        core[8..12].copy_from_slice(&1234u32.to_le_bytes());
+        core[16..20].copy_from_slice(&1u32.to_le_bytes());
+        core[32..40].copy_from_slice(&0x123456789u64.to_le_bytes());
+        core[120..128].copy_from_slice(&8u64.to_le_bytes());
+        core[152..160].copy_from_slice(&inode.to_le_bytes());
+        core[160..176].copy_from_slice(&sb.uuid);
+        let item = LogItem { regions: vec![format, core] };
+        let result = prepare_inode_update(&sb, &item, &old, (1u64 << 32) | 7).unwrap();
+        assert_eq!(&result[2..4], &0o100644u16.to_be_bytes());
+        assert_eq!(&result[8..12], &1234u32.to_be_bytes());
+        assert_eq!(&result[32..40], &0x123456789u64.to_be_bytes());
+        assert_eq!(&result[96..100], &old[96..100]);
+        assert_eq!(&result[112..120], &((1u64 << 32) | 7).to_be_bytes());
+        crate::checksum(&result, 100).unwrap();
+        assert_eq!(prepare_inode_update(&sb, &item, &result, (1u64 << 32) | 6).unwrap(), result);
+        let invalid_lsn = (1u64 << 32) | u64::from(sb.log_blocks * (sb.block_size / 512));
+        assert_eq!(prepare_inode_update(&sb, &item, &old, invalid_lsn), Err(Error::Corrupt));
+        let mut unlinked_core = item.regions[1].clone();
+        unlinked_core[16..20].fill(0);
+        let unlinked = LogItem { regions: vec![item.regions[0].clone(), unlinked_core] };
+        assert_eq!(prepare_inode_update(&sb, &unlinked, &old, (1u64 << 32) | 8), Err(Error::Unsupported));
+        let mut corrupt = result;
+        corrupt[8] ^= 1;
+        assert_eq!(prepare_inode_update(&sb, &item, &corrupt, (1u64 << 32) | 8), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn refuses_an_inode_replay_without_valid_item_and_destination() {
+        extern crate std;
+        use std::io::Read;
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut bytes = vec![0; 512];
+        image.read_exact(&mut bytes).unwrap();
+        let sb = crate::Superblock::decode(&bytes, crate::MountMode::ReadOnly).unwrap();
+        let item = LogItem { regions: vec![] };
+        assert_eq!(prepare_inode_update(&sb, &item, &bytes, 1 << 32), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn decodes_inode_item_and_its_padded_data_fork() {
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&3u16.to_le_bytes());
+        format[4..8].copy_from_slice(&3u32.to_le_bytes());
+        format[10..12].copy_from_slice(&5u16.to_le_bytes());
+        format[16..24].copy_from_slice(&128u64.to_le_bytes());
+        format[40..48].copy_from_slice(&42u64.to_le_bytes());
+        format[48..52].copy_from_slice(&8u32.to_le_bytes());
+        format[52..56].copy_from_slice(&512u32.to_le_bytes());
+        let mut core = vec![0; 176];
+        core[..2].copy_from_slice(&0x494eu16.to_le_bytes());
+        core[4] = 3;
+        let item = LogItem { regions: vec![format, core, vec![1, 2, 3, 4, 5, 0, 0, 0]] };
+        let inode = decode_inode_item(&item, 512).unwrap();
+        assert_eq!((inode.inode, inode.block, inode.buffer_bytes, inode.offset), (128, 42, 4096, 512));
+        assert_eq!(inode.data_fork, Some(LoggedFork::Local(&[1, 2, 3, 4, 5])));
+        assert_eq!(inode.attribute_fork, None);
+    }
+
+    #[test]
+    fn rejects_conflicting_inode_fork_formats() {
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&3u16.to_le_bytes());
+        format[4..8].copy_from_slice(&7u32.to_le_bytes());
+        format[48..52].copy_from_slice(&8u32.to_le_bytes());
+        let item = LogItem { regions: vec![format, vec![0; 176], vec![0; 8]] };
+        assert_eq!(decode_inode_item(&item, 512).unwrap_err(), Error::Corrupt);
+    }
+
+    fn buffer_item(block: u64, cancel: bool) -> LogItem {
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&(if cancel { 1u16 } else { 2u16 }).to_le_bytes());
+        format[4..6].copy_from_slice(&(if cancel { 2u16 } else { 7u16 << 11 }).to_le_bytes());
+        format[6..8].copy_from_slice(&1u16.to_le_bytes());
+        format[8..16].copy_from_slice(&block.to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&1u32.to_le_bytes());
+        let mut regions = vec![format];
+        if !cancel { regions.push(vec![0; 128]); }
+        LogItem { regions }
+    }
+
+    #[test]
+    fn cancels_earlier_buffers_and_allows_updates_after_last_cancel() {
+        let transactions = vec![
+            Transaction { lsn: 1, items: vec![buffer_item(2, false)] },
+            Transaction { lsn: 2, items: vec![buffer_item(2, true), buffer_item(2, false)] },
+            Transaction { lsn: 3, items: vec![buffer_item(2, false)] },
+        ];
+        assert_eq!(buffer_cancellations(&transactions, &clean_superblock()).unwrap(), vec![
+            vec![ReplayDisposition::Cancelled],
+            vec![ReplayDisposition::Cancellation, ReplayDisposition::Cancelled],
+            vec![ReplayDisposition::Apply],
+        ]);
+    }
+
+    fn clean_superblock() -> crate::Superblock {
+        extern crate std;
+        use std::io::Read;
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut first = vec![0; 512]; image.read_exact(&mut first).unwrap();
+        crate::Superblock::decode(&first, crate::MountMode::ReadOnly).unwrap()
+    }
+
+    #[test]
+    fn cancels_inode_creation_when_any_cluster_was_cancelled() {
+        let sb = clean_superblock();
+        let mut format = vec![0; 28];
+        format[..2].copy_from_slice(&0x123fu16.to_le_bytes());
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[8..12].copy_from_slice(&1024u32.to_be_bytes());
+        format[12..16].copy_from_slice(&64u32.to_be_bytes());
+        format[16..20].copy_from_slice(&512u32.to_be_bytes());
+        format[20..24].copy_from_slice(&8u32.to_be_bytes());
+        let creation = LogItem { regions: vec![format] };
+        let mut cancel = buffer_item(1024 * 8, true);
+        cancel.regions[0][6..8].copy_from_slice(&32u16.to_le_bytes());
+        let transactions = vec![Transaction { lsn: 1, items: vec![creation, cancel] }];
+        assert_eq!(buffer_cancellations(&transactions, &sb).unwrap(), vec![
+            vec![ReplayDisposition::Cancelled, ReplayDisposition::Cancellation],
+        ]);
+    }
+
+    #[test]
+    fn prepares_initialized_inode_clusters() {
+        let sb = clean_superblock();
+        let mut format = vec![0; 28];
+        format[..2].copy_from_slice(&0x123fu16.to_le_bytes());
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[8..12].copy_from_slice(&1024u32.to_be_bytes());
+        format[12..16].copy_from_slice(&64u32.to_be_bytes());
+        format[16..20].copy_from_slice(&512u32.to_be_bytes());
+        format[20..24].copy_from_slice(&8u32.to_be_bytes());
+        format[24..28].copy_from_slice(&77u32.to_be_bytes());
+        let item = LogItem { regions: vec![format] };
+        let writes = prepare_inode_creation(&sb, &item).unwrap();
+        assert_eq!(writes.len(), 2);
+        assert_eq!(writes[0].offset, 1024 * 4096);
+        assert_eq!(writes[0].data.len(), 4 * 4096);
+        for (index, bytes) in writes.iter().flat_map(|write| write.data.chunks_exact(512)).enumerate() {
+            assert_eq!(crate::be16(bytes, 0).unwrap(), 0x494e);
+            assert_eq!(bytes[4], 3);
+            assert_eq!(be32(bytes, 92).unwrap(), 77);
+            assert_eq!(be32(bytes, 96).unwrap(), u32::MAX);
+            assert_eq!(be64(bytes, 152).unwrap(), 1024 * 8 + index as u64);
+            assert_eq!(&bytes[160..176], sb.uuid.as_slice());
+            crate::checksum(bytes, 100).unwrap();
+        }
+    }
+
+    #[test]
+    fn rejects_inode_creation_overlapping_the_log() {
+        let sb = clean_superblock();
+        let mut format = vec![0; 28];
+        format[..2].copy_from_slice(&0x123fu16.to_le_bytes());
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[4..8].copy_from_slice(&((sb.log_start >> sb.ag_block_log) as u32).to_be_bytes());
+        format[8..12].copy_from_slice(&((sb.log_start & ((1u64 << sb.ag_block_log) - 1)) as u32).to_be_bytes());
+        format[12..16].copy_from_slice(&64u32.to_be_bytes());
+        format[16..20].copy_from_slice(&512u32.to_be_bytes());
+        format[20..24].copy_from_slice(&8u32.to_be_bytes());
+        let item = LogItem { regions: vec![format] };
+        let transactions = vec![Transaction { lsn: 1, items: vec![item] }];
+        assert_eq!(buffer_cancellations(&transactions, &sb), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn cancels_inode_items_in_the_same_buffer() {
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[4..8].copy_from_slice(&1u32.to_le_bytes());
+        format[16..24].copy_from_slice(&128u64.to_le_bytes());
+        format[40..48].copy_from_slice(&2u64.to_le_bytes());
+        format[48..52].copy_from_slice(&1u32.to_le_bytes());
+        let mut core = vec![0; 176];
+        core[..2].copy_from_slice(&0x494eu16.to_le_bytes());
+        core[4] = 3;
+        let inode = LogItem { regions: vec![format, core] };
+        let transactions = vec![Transaction { lsn: 1, items: vec![buffer_item(2, true), inode] }];
+        assert_eq!(buffer_cancellations(&transactions, &clean_superblock()).unwrap(), vec![
+            vec![ReplayDisposition::Cancellation, ReplayDisposition::Cancelled],
+        ]);
+    }
+
+    #[test]
+    fn retains_cancellation_until_all_matching_records_are_consumed() {
+        let transactions = vec![
+            Transaction { lsn: 1, items: vec![buffer_item(2, true)] },
+            Transaction { lsn: 2, items: vec![buffer_item(2, false), buffer_item(2, true)] },
+            Transaction { lsn: 3, items: vec![buffer_item(2, false), buffer_item(3, false)] },
+        ];
+        assert_eq!(buffer_cancellations(&transactions, &clean_superblock()).unwrap(), vec![
+            vec![ReplayDisposition::Cancellation],
+            vec![ReplayDisposition::Cancelled, ReplayDisposition::Cancellation],
+            vec![ReplayDisposition::Apply, ReplayDisposition::Apply],
+        ]);
+    }
+
+    #[test]
+    fn prepares_a_checksummed_allocation_group_buffer() {
+        extern crate std;
+        use std::io::{Read, Seek, SeekFrom};
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut first = vec![0; 512]; image.read_exact(&mut first).unwrap();
+        let sb = crate::Superblock::decode(&first, crate::MountMode::ReadOnly).unwrap();
+        image.seek(SeekFrom::Start(u64::from(sb.sector_size) * 2)).unwrap();
+        let mut old = vec![0; usize::from(sb.sector_size)]; image.read_exact(&mut old).unwrap();
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[4..6].copy_from_slice(&(7u16 << 11).to_le_bytes());
+        format[6..8].copy_from_slice(&(sb.sector_size / 512).to_le_bytes());
+        format[8..16].copy_from_slice(&(u64::from(sb.sector_size) * 2 / 512).to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&1u32.to_le_bytes());
+        let mut data = old[..128].to_vec();
+        let count = be32(&data, 16).unwrap() + 1;
+        data[16..20].copy_from_slice(&count.to_be_bytes());
+        let item = LogItem { regions: vec![format, data] };
+        let output = prepare_buffer_update(&sb, &item, &old, (1u64 << 32) | 9).unwrap();
+        assert_eq!(be32(&output, 16).unwrap(), count);
+        assert_eq!(be64(&output, 320).unwrap(), (1u64 << 32) | 9);
+        crate::checksum(&output, 312).unwrap();
+        assert_eq!(prepare_buffer_update(&sb, &item, &output, (1u64 << 32) | 8).unwrap(), output);
+        let mut second = item.regions[1].clone();
+        second[16..20].copy_from_slice(&(count + 1).to_be_bytes());
+        let next = LogItem { regions: vec![item.regions[0].clone(), second] };
+        let output = prepare_buffer_update(&sb, &next, &output, (1u64 << 32) | 9).unwrap();
+        assert_eq!(be32(&output, 16).unwrap(), count + 1);
+    }
+
+    #[test]
+    fn decodes_buffer_dirty_chunks_and_cancellation() {
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&3u16.to_le_bytes());
+        format[6..8].copy_from_slice(&8u16.to_le_bytes());
+        format[8..16].copy_from_slice(&42u64.to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&5u32.to_le_bytes());
+        let item = LogItem { regions: vec![format.clone(), vec![1; 128], vec![2; 128]] };
+        let buffer = decode_buffer_item(&item).unwrap();
+        assert_eq!(buffer.block, 42);
+        assert_eq!(buffer.bytes, 4096);
+        let BufferAction::Update { chunks, .. } = buffer.action else { panic!("expected update"); };
+        assert_eq!(chunks.iter().map(|chunk| chunk.offset).collect::<Vec<_>>(), vec![0, 256]);
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[4..6].copy_from_slice(&2u16.to_le_bytes());
+        let cancel_item = LogItem { regions: vec![format] };
+        let cancelled = decode_buffer_item(&cancel_item).unwrap();
+        assert_eq!(cancelled.action, BufferAction::Cancel);
+    }
+
+    #[test]
+    fn rejects_buffer_chunks_outside_the_logged_buffer() {
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[6..8].copy_from_slice(&1u16.to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&16u32.to_le_bytes());
+        let item = LogItem { regions: vec![format, vec![1; 128]] };
+        assert_eq!(decode_buffer_item(&item).unwrap_err(), Error::Corrupt);
+    }
+
+    #[test]
+    fn reads_committed_transaction_from_a_log() {
+        let header = [0x4e, 0x41, 0x52, 0x54, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        let operations = operations_record(&[(7, 1, &[]), (7, 0, &header),
+            (7, 0, &[0x3c, 0x12, 1, 0]), (7, 2, &[])]);
+        let mut log = record(512, 1);
+        log[40..44].copy_from_slice(&4u32.to_be_bytes());
+        log[44..48].copy_from_slice(&operations.data[..4]);
+        log[516..512 + operations.data.len()].copy_from_slice(&operations.data[4..]);
+        let crc = record_checksum(&log[..512], &log[512..1024], 328);
+        log[32..36].copy_from_slice(&crc.to_le_bytes());
+        let result = transactions(&log, &[1; 16]).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].items[0].regions, vec![vec![0x3c, 0x12, 1, 0]]);
+    }
+
+    #[test]
+    fn assembles_committed_transaction_across_records() {
+        let header = [0x4e, 0x41, 0x52, 0x54, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        let first = operations_record(&[(7, 1, &[]), (7, 4, &header[..8])]);
+        let second = operations_record(&[(7, 0x0c, &[]), (7, 0x18, &header[8..]), (7, 0, &[0x3c, 0x12, 2, 0]),
+            (7, 4, &[1, 2]), (7, 0x18, &[3, 4]), (7, 2, &[])]);
+        let result = assemble_transactions(&[first, second]).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].items[0].regions, vec![vec![0x3c, 0x12, 2, 0], vec![1, 2, 3, 4]]);
+    }
+
+    #[test]
+    fn ignores_uncommitted_transaction_and_rejects_incomplete_commits() {
+        let header = [0x4e, 0x41, 0x52, 0x54, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        let pending = operations_record(&[(7, 1, &[]), (7, 0, &header), (7, 0, &[0x3c, 0x12, 2, 0])]);
+        assert!(assemble_transactions(&[pending]).unwrap().is_empty());
+        let incomplete = operations_record(&[(7, 1, &[]), (7, 0, &header), (7, 0, &[0x3c, 0x12, 2, 0]), (7, 2, &[])]);
+        assert_eq!(assemble_transactions(&[incomplete]).unwrap_err(), Error::Corrupt);
+    }
+
+    #[test]
+    fn rejects_operation_payload_crossing_record_boundary() {
+        let record = Record { lsn: 1 << 32, tail_lsn: 1 << 32, previous_block: 0,
+            operation_count: 1, data: vec![0, 0, 0, 1, 0, 0, 2, 0, 0x69, 0, 0, 0] };
+        assert_eq!(record.operations(), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn decodes_operation_headers_and_payload() {
+        let record = Record { lsn: 1 << 32, tail_lsn: 1 << 32, previous_block: 0,
+            operation_count: 1, data: vec![0, 0, 0, 7, 0, 0, 0, 4, 0x69, 2, 0, 0, 1, 2, 3, 4] };
+        assert_eq!(record.operations().unwrap(), vec![Operation { transaction: 7, client: 0x69, flags: 2, data: &[1, 2, 3, 4] }]);
+    }
+
+    #[test]
+    fn discovers_clean_unmount_in_a_used_log() {
+        let mut log = record(512, 1);
+        log[44..48].copy_from_slice(&0x01020304u32.to_be_bytes());
+        log[512 + 9] = 0x20;
+        log[32..36].fill(0);
+        let crc = record_checksum(&log[..512], &log[512..1024], 328);
+        log[32..36].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(discover(&log, &[1; 16]).unwrap(), LogState::Clean { head: 2 });
+    }
+
+    #[test]
+    fn discards_partially_written_last_record() {
+        let mut log = vec![0; 8 * 512];
+        let first = record(512, 1);
+        log[..1024].copy_from_slice(&first[..1024]);
+        let mut second = record(512, 1);
+        second[16..24].copy_from_slice(&((1u64 << 32) | 2).to_be_bytes());
+        log[1024..1536].copy_from_slice(&second[..512]);
+        assert_eq!(discover(&log, &[1; 16]).unwrap(), LogState::NeedsReplay { head: 2, tail: 0 });
+    }
+
+    #[test]
+    fn discovers_a_maximum_size_record() {
+        let log = record(MAX_RECORD_BYTES, 8);
+        assert_eq!(discover(&log, &[1; 16]).unwrap(), LogState::NeedsReplay { head: 520, tail: 0 });
+    }
+
+    #[test]
+    fn restores_cycle_stamped_data_in_extended_records() {
+        let log = record(65 * 512, 2);
+        let decoded = decode_record(&log, 0, &[1; 16]).unwrap();
+        assert_eq!(decoded.data.len(), 65 * 512);
+        assert_eq!(&decoded.data[..4], &7u32.to_be_bytes());
+        assert_eq!(&decoded.data[64 * 512..64 * 512 + 4], &71u32.to_be_bytes());
+    }
+
+    #[test]
+    fn rejects_log_records_with_incompatible_item_byte_order() {
+        let mut log = record(512, 1);
+        log[300..304].copy_from_slice(&2u32.to_be_bytes());
+        let crc = record_checksum(&log[..512], &log[512..1024], 328);
+        log[32..36].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Unsupported);
+    }
+
+    #[test]
+    fn rejects_reserved_log_cycle_in_a_record() {
+        let mut log = record(512, 1);
+        log[4..8].copy_from_slice(&MAGIC.to_be_bytes());
+        log[16..24].copy_from_slice(&(u64::from(MAGIC) << 32).to_be_bytes());
+        log[24..32].copy_from_slice(&(u64::from(MAGIC) << 32).to_be_bytes());
+        log[512..516].copy_from_slice(&MAGIC.to_be_bytes());
+        let crc = record_checksum(&log[..512], &log[512..1024], 328);
+        log[32..36].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Corrupt);
+    }
+
+    #[test]
+    fn rejects_zero_checksum_on_a_replay_record() {
+        let mut log = record(512, 1);
+        log[32..36].fill(0);
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Corrupt);
+    }
+
+    #[test]
+    fn rejects_corrupted_record_data() {
+        let mut log = record(512, 1);
+        log[1024 - 1] ^= 1;
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Corrupt);
+    }
+
+    #[test]
+    fn restores_wrapped_record() {
+        let source = record(512, 1);
+        let mut log = vec![0; 4 * 512];
+        log[3 * 512..].copy_from_slice(&source[..512]);
+        log[..512].copy_from_slice(&source[512..1024]);
+        log[3 * 512 + 16..3 * 512 + 24].copy_from_slice(&((1u64 << 32) | 3).to_be_bytes());
+        let mut header = log[3 * 512..].to_vec();
+        header[32..36].fill(0);
+        let crc = record_checksum(&header, &log[..512], 328);
+        log[3 * 512 + 32..3 * 512 + 36].copy_from_slice(&crc.to_le_bytes());
+        let decoded = decode_record(&log, 3, &[1; 16]).unwrap();
+        assert_eq!(&decoded.data[..4], &7u32.to_be_bytes());
+    }
+}

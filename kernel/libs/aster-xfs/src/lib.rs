@@ -17,6 +17,8 @@ extern crate alloc;
 
 mod data;
 mod directory;
+pub mod log;
+pub mod recovery;
 mod xattr;
 pub use data::{Extent, FileMapping};
 pub use directory::DirEntry;
@@ -68,12 +70,15 @@ pub trait BlockReader {
 }
 
 /// A validated XFS v5 superblock.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Superblock {
     block_size: u32,
     sector_size: u16,
     inode_size: u16,
     inodes_per_block_log: u8,
+    inode_alignment: u32,
+    sparse_inode_alignment: u32,
+    reflink: bool,
     dir_block_log: u8,
     ag_block_log: u8,
     ag_blocks: u32,
@@ -195,7 +200,8 @@ impl Superblock {
         if incompat & 4 != 0 { uuid.copy_from_slice(&data[248..264]); }
         if uuid == [0; 16] || filesystem_uuid == [0; 16] { return Err(Error::Corrupt); }
         let sb = Self {
-            block_size, sector_size, inode_size, inodes_per_block_log, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
+            block_size, sector_size, inode_size, inodes_per_block_log, inode_alignment: be32(data, 180)?,
+            sparse_inode_alignment: be32(data, 228)?, reflink: be32(data, 212)? & 4 != 0, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
             free_blocks: be64(data, 144)?, inode_count: be64(data, 128)?, free_inodes: be64(data, 136)?,
             root_inode: be64(data, 56)?, log_start: be64(data, 48)?, log_blocks: be32(data, 96)?, uuid, filesystem_uuid,
         };
@@ -207,6 +213,12 @@ impl Superblock {
             || log_agblock + u64::from(sb.log_blocks) > u64::from(ag_blocks)
             || sb.free_blocks > sb.data_blocks || sb.free_inodes > sb.inode_count { return Err(Error::Corrupt); }
         Ok(sb)
+    }
+
+    fn valid_lsn(&self, lsn: u64) -> bool {
+        let cycle = lsn >> 32;
+        let blocks = u64::from(self.log_blocks) * u64::from(self.block_size / 512);
+        cycle != 0 && cycle != u64::from(log::MAGIC) && u64::from(lsn as u32) < blocks
     }
 
     pub fn block_size(&self) -> u32 { self.block_size }
@@ -292,7 +304,7 @@ impl Superblock {
             if data.len() != usize::from(self.sector_size) || be32(data, 0)? != magic || be32(data, seq)? != agno || data.get(uuid..uuid + 16) != Some(self.uuid.as_slice()) { return Err(Error::Corrupt); }
             checksum(data, crc)?;
             let sequence = be64(data, lsn)?;
-            if sequence != 0 && ((sequence >> 32) == 0 || (sequence as u32) >= self.log_blocks.saturating_mul(self.block_size / 512)) { return Err(Error::Corrupt); }
+            if sequence != 0 && !self.valid_lsn(sequence) { return Err(Error::Corrupt); }
         }
         if be32(agf, 4)? != 1 || be32(agi, 4)? != 1 { return Err(Error::Corrupt); }
         Ok(())
@@ -308,7 +320,7 @@ impl Superblock {
         let size = u64::from(self.log_blocks) * u64::from(self.block_size);
         if size > MAX_LOG_BYTES { return Err(Error::NeedsRecovery); }
         let first = reader.read_at(start, 1024).ok_or(Error::Io)?;
-        if first.len() != 1024 || be32(&first, 0)? != 0xfeed_babe || be32(&first, 4)? != 1
+        if first.len() != 1024 || be32(&first, 0)? != log::MAGIC || be32(&first, 4)? != 1
             || be32(&first, 8)? != 2 || be32(&first, 12)? != 512 || be64(&first, 16)? != 1u64 << 32
             || be64(&first, 24)? != 1u64 << 32 || be32(&first, 32)? != 0
             || be32(&first, 36)? != u32::MAX || be32(&first, 40)? != 1
