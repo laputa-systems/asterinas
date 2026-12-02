@@ -1029,6 +1029,9 @@ impl Inode for Ext4Inode {
         }
         let fs = self.fs()?;
         let raw = Self::read_raw(&fs, self.number)?;
+        if fs.reader().staged_name_is_absent(self.number, name)? {
+            return Err(errno!(ENOENT, "no such ext4 directory entry"));
+        }
         let ino = lookup_from(fs.reader().as_ref(), fs.geometry(), &raw, name)
             .ok_or_else(|| errno!(ENOENT, "no such ext4 directory entry"))?;
         Ext4Inode::try_new(fs, ino)

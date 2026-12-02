@@ -92,6 +92,18 @@ impl DeviceReader {
         result
     }
 
+    pub(super) fn staged_name_is_absent(&self, parent: u32, name: &[u8]) -> Result<bool> {
+        if self.io_failed.load(Ordering::Acquire) { return Err(errno!(EIO, "ext4 device I/O failed")); }
+        #[cfg(ktest)]
+        if let Some(signal) = &self.before_pending { signal.store(true, Ordering::Release); }
+        let pending = self.pending.lock();
+        if self.io_failed.load(Ordering::Acquire) { return Err(errno!(EIO, "ext4 device I/O failed")); }
+        match pending.as_ref() {
+            Some(batch) => batch.name_is_absent(parent, name).map_err(|_| errno!(EIO, "ext4 journal publication failed")),
+            None => Ok(false),
+        }
+    }
+
     pub(super) fn drain_creates(&self) -> Result<()> {
         if self.io_failed.load(Ordering::Acquire) { return Err(errno!(EIO, "ext4 device I/O failed")); }
         #[cfg(ktest)]
@@ -376,7 +388,7 @@ mod tests {
     }
 
     fn pending_waiter_stops_after_concurrent_io_failure() {
-        for stage in [false, true] {
+        for operation in 0..3 {
             let device = Arc::new(FailingDevice { requests: AtomicUsize::new(0), refuse: false });
             let guard = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Exclusive).unwrap();
             let mut reader = DeviceReader::new(device.clone(), guard);
@@ -390,9 +402,11 @@ mod tests {
             let worker_complete = complete.clone();
             let worker_rejected = rejected.clone();
             let _thread = ThreadOptions::new(move || {
-                let failed = if stage {
-                    matches!(worker_reader.stage_create(2, b"file", 0o644), Err(aster_ext4::orphan_tx::Error::Publication))
-                } else { worker_reader.drain_creates().is_err() };
+                let failed = match operation {
+                    0 => worker_reader.drain_creates().is_err(),
+                    1 => matches!(worker_reader.stage_create(2, b"file", 0o644), Err(aster_ext4::orphan_tx::Error::Publication)),
+                    _ => worker_reader.staged_name_is_absent(2, b"file").is_err(),
+                };
                 worker_rejected.store(failed, Ordering::Release);
                 drop(worker_reader);
                 worker_complete.store(true, Ordering::Release);
