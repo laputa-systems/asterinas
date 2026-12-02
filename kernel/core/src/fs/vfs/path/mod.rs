@@ -215,6 +215,7 @@ impl Path {
     ///
     /// Returns an `InodeHandle` on success.
     pub(crate) fn open(&self, open_args: OpenArgs) -> Result<InodeHandle> {
+        let _reservation = notify::reserve_open_description(self.inode())?;
         let inode = self.inode().as_ref();
         let inode_type = inode.type_();
         let creation_flags = &open_args.creation_flags;

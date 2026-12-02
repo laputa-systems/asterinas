@@ -16,6 +16,7 @@ use crate::{
 pub(crate) mod inotify;
 
 use crate::fs::vfs::{inode::Inode, inode_ext::InodeExt};
+use crate::fs::vfs::file_system::FileSystem;
 
 /// Publishes filesystem events to subscribers.
 ///
@@ -68,6 +69,7 @@ impl FsEventPublisher {
         self.all_interesting_events
             .store(current | subscriber.interesting_events(), Ordering::Relaxed);
 
+        subscriber.on_added();
         subscribers.push(subscriber);
 
         true
@@ -77,72 +79,92 @@ impl FsEventPublisher {
     pub(crate) fn remove_subscriber(&self, subscriber: &Arc<dyn FsEventSubscriber>) -> bool {
         let mut subscribers = self.subscribers.write();
 
-        let orig_len = subscribers.len();
-        self.retain_and_recalc_events(&mut subscribers, |m| !Arc::ptr_eq(m, subscriber));
-
-        let removed = subscribers.len() != orig_len;
-        if removed {
-            subscriber.deliver_event(FsEvents::IN_IGNORED, None);
-        }
-
-        removed
+        let Some(index) = subscribers.iter().position(|m| Arc::ptr_eq(m, subscriber)) else {
+            return false;
+        };
+        let (_, dispatch) = subscriber.queue_event(FsEvents::IN_IGNORED, 0, None);
+        subscriber.on_removed();
+        subscribers.remove(index);
+        self.retain_and_recalc_events(&mut subscribers, |_| true);
+        drop(subscribers);
+        if let Some(dispatch) = dispatch { dispatch.flush_events(); }
+        true
     }
 
-    /// Removes all subscribers from this publisher.
-    pub(crate) fn remove_all_subscribers(&self) -> usize {
-        let mut subscribers = self.subscribers.write();
-
-        for subscriber in subscribers.iter() {
-            subscriber.deliver_event(FsEvents::IN_IGNORED, None);
-        }
-
-        let num_subscribers = subscribers.len();
-        subscribers.clear();
-
-        self.all_interesting_events
-            .store(FsEvents::empty(), Ordering::Relaxed);
-
-        num_subscribers
-    }
-
-    /// Forbids new subscribers from attaching to this publisher and removes all existing
-    /// subscribers.
-    pub(crate) fn disable_new_and_remove_subscribers(&self) -> usize {
-        // Do this before calling `remove_all_subscribers` so that the `self.subscribers.write()`
-        // lock will synchronize this variable.
+    fn unmount_and_remove_subscribers(&self) -> usize {
         self.accepts_new_subscribers.store(false, Ordering::Relaxed);
+        let mut subscribers = self.subscribers.write();
+        let removed = core::mem::take(&mut *subscribers);
+        let mut pending = Vec::new();
+        for subscriber in &removed {
+            pending.extend(subscriber.queue_event(FsEvents::UNMOUNT, 0, None).1);
+            pending.extend(subscriber.queue_event(FsEvents::IN_IGNORED, 0, None).1);
+            subscriber.on_removed();
+        }
+        let count = removed.len();
+        self.all_interesting_events.store(FsEvents::empty(), Ordering::Relaxed);
+        drop(subscribers);
+        flush_pending(pending);
+        count
+    }
 
-        self.remove_all_subscribers()
+    fn stage_inode_removal(&self) -> Vec<Arc<dyn EventDispatch>> {
+        self.accepts_new_subscribers.store(false, Ordering::Relaxed);
+        let mut subscribers = self.subscribers.write();
+        let removed = core::mem::take(&mut *subscribers);
+        let mut pending = Vec::new();
+        for subscriber in &removed {
+            let (oneshot, dispatch) = subscriber.queue_event(FsEvents::DELETE_SELF, 0, None);
+            pending.extend(dispatch);
+            if !oneshot { pending.extend(subscriber.queue_event(FsEvents::IN_IGNORED, 0, None).1); }
+            subscriber.on_removed();
+        }
+        self.all_interesting_events.store(FsEvents::empty(), Ordering::Relaxed);
+        pending
     }
 
     /// Broadcasts an event to all the subscribers of this publisher.
     pub(crate) fn publish_event(&self, events: FsEvents, name: Option<Vec<u8>>) {
+        self.publish_event_with_cookie(events, 0, name);
+    }
+
+    fn publish_event_with_cookie(&self, events: FsEvents, cookie: u32, name: Option<Vec<u8>>) {
         let interesting = self.all_interesting_events.load(Ordering::Relaxed);
         if !interesting.intersects(events) {
             return;
         }
 
-        let subscribers = self.subscribers.read();
-        let mut has_oneshot = false;
-        for subscriber in subscribers.iter() {
-            has_oneshot |= subscriber.deliver_event(events, name.clone());
+        let mut subscribers = self.subscribers.write();
+        let snapshot = subscribers.clone();
+        let mut pending = Vec::new();
+        for subscriber in &snapshot {
+            let (oneshot, dispatch) = subscriber.queue_event(events, cookie, name.clone());
+            pending.extend(dispatch);
+            if oneshot {
+                subscriber.on_removed();
+            }
         }
+        self.retain_and_recalc_events(&mut subscribers, |m| !m.is_oneshot_and_dead());
         drop(subscribers);
-
-        if has_oneshot {
-            let mut subscribers = self.subscribers.write();
-            // The `deliver_event()` method should already deliver the `FsEvents::IN_IGNORED`
-            // events for one-shot subscribers. Here, we simply remove them.
-            self.retain_and_recalc_events(&mut subscribers, |m| !m.is_oneshot_and_dead());
-        }
+        drop(snapshot);
+        flush_pending(pending);
     }
 
     /// Updates the aggregated events when a subscriber's interesting events change.
-    pub(crate) fn update_subscriber_events(&self) {
+    pub(crate) fn update_subscriber_events(
+        &self,
+        subscriber: &Arc<dyn FsEventSubscriber>,
+        update: impl FnOnce() -> Result<()>,
+    ) -> Result<bool> {
         // Take a write lock to avoid race conditions that may change `all_interesting_events` to
         // an outdated value.
         let mut subscribers = self.subscribers.write();
+        if !subscribers.iter().any(|existing| Arc::ptr_eq(existing, subscriber)) {
+            return Ok(false);
+        }
+        update()?;
         self.retain_and_recalc_events(&mut subscribers, |_| true);
+        Ok(true)
     }
 
     /// Retains only the subscribers specified by the predicate and recalculates the aggregated
@@ -195,15 +217,18 @@ impl FsEventPublisher {
 /// occurs, the publisher (attached to an inode) broadcasts it to all subscribers whose
 /// interesting events match the event type.
 pub(crate) trait FsEventSubscriber: Any + Send + Sync {
-    /// Delivers a filesystem event notification to the subscriber.
+    /// Stages a filesystem event and returns its deferred wakeup.
     ///
-    /// Returns whether the subscriber is a one-shot subscriber and the event has been
-    /// delivered. If there are no one-shot subscribers, simply return `false` here.
+    /// The first return value indicates that a one-shot subscriber was consumed.
     /// Otherwise, [`Self::is_oneshot_and_dead`] should be implemented correspondingly.
     ///
     /// Invariant: This method must not sleep or perform blocking operations. The publisher
     /// may hold a spin lock when calling this method.
-    fn deliver_event(&self, events: FsEvents, name: Option<Vec<u8>>) -> bool;
+    fn queue_event(&self, events: FsEvents, cookie: u32, name: Option<Vec<u8>>) -> (bool, Option<Arc<dyn EventDispatch>>);
+
+    fn on_added(&self);
+
+    fn on_removed(&self);
 
     /// Returns the events that this subscriber is interested in.
     fn interesting_events(&self) -> FsEvents;
@@ -212,10 +237,14 @@ pub(crate) trait FsEventSubscriber: Any + Send + Sync {
     /// delivered.
     ///
     /// This method should return `true` if and only if a previous call to
-    /// [`Self::deliver_event`] has already returned `true`.
+    /// [`Self::queue_event`] has already returned `true`.
     fn is_oneshot_and_dead(&self) -> bool {
         false
     }
+}
+
+pub(crate) trait EventDispatch: Send + Sync {
+    fn flush_events(&self);
 }
 
 bitflags! {
@@ -328,10 +357,91 @@ pub(crate) fn on_link_count(inode: &Arc<dyn Inode>) {
 
 /// Notifies that an inode was removed (link count reached 0).
 pub(crate) fn on_inode_removed(inode: &Arc<dyn Inode>) {
-    if !inode.fs().fs_event_subscriber_stats().has_any_subscribers() {
+    let pending = {
+        let mut lifecycle = inode.extension().open_lifecycle.lock();
+        lifecycle.removed = true;
+        (lifecycle.open_count == 0).then(|| inode.fs_event_publisher_or_init().stage_inode_removal())
+    };
+    if let Some(pending) = pending { flush_pending(pending); }
+}
+
+pub(crate) fn register_open_description(inode: &Arc<dyn Inode>) {
+    inode.extension().open_lifecycle.lock().open_count += 1;
+}
+
+pub(crate) struct OpenReservation(Arc<dyn Inode>);
+
+pub(crate) fn reserve_open_description(inode: &Arc<dyn Inode>) -> Result<OpenReservation> {
+    let mut lifecycle = inode.extension().open_lifecycle.lock();
+    if lifecycle.removed && lifecycle.open_count == 0 {
+        return Err(errno!(ENOENT, "the inode was unlinked before open"));
+    }
+    lifecycle.open_count += 1;
+    Ok(OpenReservation(inode.clone()))
+}
+
+impl Drop for OpenReservation {
+    fn drop(&mut self) {
+        close_description(&self.0);
+    }
+}
+
+pub(crate) fn close_description(inode: &Arc<dyn Inode>) {
+    let pending = {
+        let mut lifecycle = inode.extension().open_lifecycle.lock();
+        debug_assert!(lifecycle.open_count > 0);
+        lifecycle.open_count -= 1;
+        (lifecycle.removed && lifecycle.open_count == 0)
+            .then(|| inode.fs_event_publisher_or_init().stage_inode_removal())
+    };
+    if let Some(pending) = pending { flush_pending(pending); }
+}
+
+fn flush_pending(pending: Vec<Arc<dyn EventDispatch>>) {
+    for dispatch in pending { dispatch.flush_events(); }
+}
+
+pub(crate) fn on_unmount(fs: &Arc<dyn FileSystem>) {
+    let stats = fs.fs_event_subscriber_stats();
+    for inode in stats.take_watched_inodes().into_iter().filter_map(|inode| inode.upgrade()) {
+        if let Some(publisher) = inode.fs_event_publisher() {
+            publisher.unmount_and_remove_subscribers();
+        }
+    }
+}
+
+pub(crate) fn on_move(
+    old_dir: &Arc<dyn Inode>,
+    new_dir: &Arc<dyn Inode>,
+    inode: &Arc<dyn Inode>,
+    old_name: &[u8],
+    new_name: &[u8],
+) {
+    if !old_dir.fs().fs_event_subscriber_stats().has_any_subscribers() {
         return;
     }
-    notify_inode(inode, FsEvents::DELETE_SELF);
+    static NEXT_COOKIE: AtomicU32 = AtomicU32::new(1);
+    let cookie = loop {
+        let cookie = NEXT_COOKIE.fetch_add(1, Ordering::Relaxed);
+        if cookie != 0 { break cookie; }
+    };
+    let is_dir = if inode.type_() == InodeType::Dir { FsEvents::ISDIR } else { FsEvents::empty() };
+    if let Some(publisher) = old_dir.fs_event_publisher() {
+        publisher.publish_event_with_cookie(FsEvents::MOVED_FROM | is_dir, cookie, Some(old_name.to_vec()));
+    }
+    if let Some(publisher) = new_dir.fs_event_publisher() {
+        publisher.publish_event_with_cookie(FsEvents::MOVED_TO | is_dir, cookie, Some(new_name.to_vec()));
+    }
+    notify_inode(inode, FsEvents::MOVE_SELF);
+}
+
+pub(crate) fn on_replaced(inode: &Arc<dyn Inode>) {
+    on_link_count(inode);
+    match inode.metadata() {
+        Ok(metadata) if metadata.nr_hard_links == 0 => on_inode_removed(inode),
+        Ok(_) => (),
+        Err(error) => error!("failed to inspect renamed inode link count: {:?}", error),
+    }
 }
 
 /// Notifies that a file was linked to a directory.
@@ -462,5 +572,56 @@ fn notify_inode_with_name<N: AsRef<[u8]>>(
 ) {
     if let Some(publisher) = inode.fs_event_publisher() {
         publisher.publish_event(events, Some(name().as_ref().to_vec()));
+    }
+}
+
+#[cfg(ktest)]
+mod tests {
+    use ostd::prelude::ktest;
+
+    use super::*;
+
+    struct LockCheckingSubscriber {
+        publisher: Weak<FsEventPublisher>,
+        this: Weak<LockCheckingSubscriber>,
+        staged: SpinLock<Vec<FsEvents>>,
+        flushed: SpinLock<Vec<FsEvents>>,
+    }
+
+    impl FsEventSubscriber for LockCheckingSubscriber {
+        fn queue_event(&self, events: FsEvents, _cookie: u32, _name: Option<Vec<u8>>) -> (bool, Option<Arc<dyn EventDispatch>>) {
+            self.staged.lock().push(events);
+            (false, self.this.upgrade().map(|subscriber| subscriber as Arc<dyn EventDispatch>))
+        }
+
+        fn on_added(&self) {}
+        fn on_removed(&self) {}
+        fn interesting_events(&self) -> FsEvents { FsEvents::MODIFY }
+    }
+
+    impl EventDispatch for LockCheckingSubscriber {
+        fn flush_events(&self) {
+            let publisher = self.publisher.upgrade().unwrap();
+            assert!(publisher.subscribers.try_write().is_some());
+            self.flushed.lock().extend(core::mem::take(&mut *self.staged.lock()));
+        }
+
+    }
+
+    #[ktest]
+    fn callbacks_run_outside_publisher_lock() {
+        let publisher = Arc::new(FsEventPublisher::new());
+        let subscriber = Arc::new_cyclic(|this| LockCheckingSubscriber {
+            publisher: Arc::downgrade(&publisher),
+            this: this.clone(),
+            staged: SpinLock::new(Vec::new()),
+            flushed: SpinLock::new(Vec::new()),
+        });
+        let erased = subscriber.clone() as Arc<dyn FsEventSubscriber>;
+        assert!(publisher.add_subscriber(erased.clone()));
+        publisher.publish_event(FsEvents::MODIFY, None);
+        assert!(publisher.remove_subscriber(&erased));
+        let events = subscriber.flushed.lock().iter().map(|event| event.bits()).collect::<Vec<_>>();
+        assert_eq!(events, vec![FsEvents::MODIFY.bits(), FsEvents::IN_IGNORED.bits()]);
     }
 }

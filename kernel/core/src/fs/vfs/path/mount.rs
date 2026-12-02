@@ -173,6 +173,7 @@ impl Mount {
             unmounted: AtomicBool::new(false),
             this: weak_self.clone(),
         });
+        mount.fs.fs_event_subscriber_stats().register_mount();
         // `upgrade` returns `None` for pseudo mounts (no namespace) and for
         // mounts still being built by `MountNamespace::new_with_root` (the
         // namespace is a `UniqueArc` at that point). The latter are
@@ -318,6 +319,7 @@ impl Mount {
             unmounted: AtomicBool::new(false),
             this: weak_self.clone(),
         });
+        mount.fs.fs_event_subscriber_stats().register_mount();
         if let Some(ns) = mount.mnt_ns.upgrade() {
             ns.register_mount(&mount);
         }
@@ -928,6 +930,10 @@ impl Debug for Mount {
 
 impl Drop for Mount {
     fn drop(&mut self) {
+        let last_mount = self.fs.fs_event_subscriber_stats().unregister_mount();
+        if last_mount {
+            crate::fs::vfs::notify::on_unmount(&self.fs);
+        }
         if self.unmounted.load(Ordering::Acquire) && Arc::strong_count(&self.fs) == 1 {
             if let Err(err) = self.fs.sync() {
                 error!("failed to sync the unmounted filesystem: {:?}", err);
