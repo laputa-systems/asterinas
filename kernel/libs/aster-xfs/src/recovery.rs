@@ -348,6 +348,44 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "writes a disposable Linux-produced dirty XFS clone"]
+    fn applies_prepared_home_writes_and_clean_checkpoint_to_clone() {
+        use std::io::Write;
+        let path = std::env::var("XFS_RECOVERY_OUTPUT").unwrap();
+        let image = Image(Mutex::new(std::fs::OpenOptions::new().read(true).write(true).open(path).unwrap()));
+        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let plan = prepare_replay(&superblock, &image).unwrap();
+        let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
+        let raw = image.read_at(log_offset, log_size as usize).unwrap();
+        let (head, checkpoint) = log::prepare_clean_checkpoint(&raw, &superblock.filesystem_uuid).unwrap().unwrap();
+        let checkpoint_offset = log_offset + (head * SECTOR_SIZE) as u64;
+        for (offset, bytes) in plan.writes() {
+            if image.read_at(offset, bytes.len()).unwrap() == bytes { continue; }
+            {
+                let mut file = image.0.lock().unwrap();
+                file.seek(SeekFrom::Start(offset)).unwrap();
+                file.write_all(bytes).unwrap();
+                file.sync_all().unwrap();
+            }
+            let partial = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+            let retry = prepare_replay(&partial, &image).unwrap();
+            let view = Staged { source: &image, superblock: &partial, writes: retry.writes };
+            for (expected_offset, expected) in plan.writes() {
+                assert_eq!(view.read_at(expected_offset, expected.len()).unwrap(), expected);
+            }
+        }
+        let mut file = image.0.lock().unwrap();
+        file.seek(SeekFrom::Start(checkpoint_offset)).unwrap();
+        file.write_all(&checkpoint).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        let recovered = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let retry = prepare_replay(&recovered, &image).unwrap();
+        assert!(retry.writes.is_empty());
+    }
+
+    #[test]
     #[ignore = "requires independently generated dirty and Linux-recovered XFS images"]
     fn prepares_linux_log_home_updates_matching_linux_recovery() {
         let dirty = std::env::var("XFS_DIRTY_FIXTURE").unwrap();

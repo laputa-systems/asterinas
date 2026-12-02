@@ -808,6 +808,46 @@ impl PendingTransaction {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Option<(usize, [u8; 1024])>, Error> {
+    let state = discover(log, uuid)?;
+    let LogState::NeedsReplay { head, .. } = state else { return Ok(None); };
+    let blocks = log.len() / BASIC_BLOCK;
+    if head.checked_add(2).is_none_or(|end| end > blocks) { return Err(Error::Unsupported); }
+    let previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
+    let record = decode_record(log, previous, uuid)?;
+    let capacity = be32(log, previous * BASIC_BLOCK + 320)? as usize;
+    let headers = if be32(log, previous * BASIC_BLOCK + 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
+    let length = headers.checked_add(record.data.len() / BASIC_BLOCK).ok_or(Error::Corrupt)?;
+    let mut cycle = (record.lsn >> 32) as u32;
+    if previous + length >= blocks {
+        cycle = cycle.wrapping_add(1);
+        if cycle == MAGIC { cycle = cycle.wrapping_add(1); }
+    }
+    if cycle == 0 { return Err(Error::Unsupported); }
+    let lsn = (u64::from(cycle) << 32) | head as u64;
+    let mut checkpoint = [0; 1024];
+    checkpoint[0..4].copy_from_slice(&MAGIC.to_be_bytes());
+    checkpoint[4..8].copy_from_slice(&cycle.to_be_bytes());
+    checkpoint[8..12].copy_from_slice(&2u32.to_be_bytes());
+    checkpoint[12..16].copy_from_slice(&(BASIC_BLOCK as u32).to_be_bytes());
+    checkpoint[16..24].copy_from_slice(&lsn.to_be_bytes());
+    checkpoint[24..32].copy_from_slice(&lsn.to_be_bytes());
+    checkpoint[36..40].copy_from_slice(&(previous as u32).to_be_bytes());
+    checkpoint[40..44].copy_from_slice(&1u32.to_be_bytes());
+    checkpoint[300..304].copy_from_slice(&1u32.to_be_bytes());
+    checkpoint[304..320].copy_from_slice(uuid);
+    checkpoint[320..324].copy_from_slice(&32768u32.to_be_bytes());
+    checkpoint[512..516].copy_from_slice(&cycle.to_be_bytes());
+    checkpoint[516..520].copy_from_slice(&8u32.to_be_bytes());
+    checkpoint[520] = 0xaa;
+    checkpoint[521] = 0x20;
+    checkpoint[524..526].copy_from_slice(&0x556eu16.to_le_bytes());
+    let crc = record_checksum(&checkpoint[..512], &checkpoint[512..], 328);
+    checkpoint[32..36].copy_from_slice(&crc.to_le_bytes());
+    Ok(Some((head, checkpoint)))
+}
+
 fn circular_bytes(log: &[u8], offset: usize, size: usize) -> Result<Vec<u8>, Error> {
     if offset >= log.len() || size > log.len() { return Err(Error::Corrupt); }
     let first = size.min(log.len() - offset);
