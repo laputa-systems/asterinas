@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "abc239b0f4466be21080829a8caf9dafa65566a040aa31d08a6c4f3c7872c1f2",
+    "kernel_sha256": "ce3f19cf12535a2ed4d9b20b70dc1b5cb29b23b9d1c0a42c72e4fc5fdaea2732",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "70fea621df9df2740c38ee1ed288141ece1df9418eeedecca9956d0fc12414a3",
-    "source_tree_sha256": "a019a41e717dc9e35826ee0934ab5efa69731a1a1679f1ccaab4a4935f3a462a"
+    "rw_kernel_sha256": "c173e8836f1dc454f69b9f2877a2690ca572809e1f9730b8474449d53932237a",
+    "source_tree_sha256": "fbda9897fd6a299ff0bf09ed84401459a5e829fb266d101a4625c0e18aa6de11"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -110,13 +110,13 @@
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
       "test/qualification/qualcore/initramfs.py": "50f32a4d01ba8d2b82c9bc6b3b6785aa4dc78d303fab20b4fc7e03f8eafe7494",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "7fcfdf62737f8a5a54156d8c35e95763be5c92fe7b8d634afa03ed306863bc96",
-      "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
+      "test/qualification/qualcore/lock.py": "a728788d4b0639090c1c8811c9167827e60047d6d519f7a4032cb64a19177ee3",
+      "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "c39c118750b13ccb70d227909c2ee5ff1906a9ad90fc60a26917fba3ed7384cf",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "353c691a72fe4892a10ff89e7e97668335fc054e50cb4ef2072d3e55b2a77fb3",
+      "test/qualification/qualcore/runner.py": "46b844a67e67fb0a8735925efab40e1edd38ffed820161ada50b39710355583b",
       "test/qualification/qualcore/selftest.py": "b40549b0cc9f97671c1c0843e52fc872ddbf9afc731df72148e0804ef7f794a0",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
@@ -148,11 +148,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "5b4c5671d76cc63092d33504dbe65b0eb032aaf3cbf975eac28236c4b0027728",
+    "apps_initramfs_sha256": "670ea46793976859e10b7dd5d02a01cceee29f84e810e2534dbee20276278ac4",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "cbd7171ae768dbfaa69b75fd15f8056387084a649fd5fe3f5600853bc9cc4eff",
+    "binary_sha256": "d49d6f7bca093e66e2efa05bdf01425068a43714c9bf955371350a38f27bbcb0",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "4c791b10012ff8339a4aef2a7cf8b0828ecb93bf6cd1f605bc36887df83635ca",
+    "initramfs_sha256": "e95e9958efc0cbee24e2ec146025236b3afc23b4e81548d68d9694f868074a62",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -166,6 +166,8 @@
       "lifecycle.c": "17c4c14893f55b5455564821bc77036c50046c6d8dc602800d00e53c0032d08c",
       "lifecycle.h": "894175ad993270dbbe7d0a16e7b8631b199ea176ad3a9758dcf890309e327945",
       "lifecycle_failure_test.c": "8539f0428a35ecda1c1cd6d0eb759285f6780a2aa27743e345aac1c7879ae19c",
+      "locks-notify.c": "54faec7b90df135898319682a3faace1cfb4f538ef8ef3da9056e593fee8779f",
+      "locks-notify.h": "843eeaa6f49c9fbef73e61a6b31c49cd1b3425644e492747a3935ea059eace22",
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
@@ -176,9 +178,9 @@
       "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"
     },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "8318b6a1704d23b6d949a4c1cc8c6c9f0763824e13560291ddc5135e0a3b5a0a",
+    "nix_sha256": "3389f2f4511a472ae69380ad4065cba6e3e517e88b3ef7244906e0986c36e113",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "3fe74f6984376e974e87b4a344358665900d2a655e440418b8439c298214e1ed"
+    "source_sha256": "b8a9583e7f236da922d06d3f607668272907979cae38856c3e5515e3327adf8c"
   },
   "python": {
     "minimum_version": "3.11"
@@ -576,6 +578,26 @@
       "manifest_hash": "ebb9708db24ffd18c446d99472afa9713641fd6eea14a5517edc2e913fe3e18a",
       "normalization_rules": [],
       "payload_hash": "112f417381dae71cd045338d65ca4907d69375d232c29114776b638e49aa460e"
+    },
+    "c2-locks-notify": {
+      "case_ids": [
+        "vfs.locks-notify"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc30-locks-notify-r2",
+          "deadline_seconds": 90.0,
+          "id": "vfs.locks-notify",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "6c5e9e869a3c784fd171ab8f8815e461e9460fb1044f77fccc648022f6b8e59b",
+      "normalization_rules": [],
+      "payload_hash": "46065a470584f9973391179938216ce6c6fe4bab15667e4307df7ef1542b1569"
     },
     "c2-vfs": {
       "case_ids": [
@@ -1800,12 +1822,13 @@
           ]
         },
         {
-          "artifacts": [
+          "artifacts": [],
+          "contract_revision": "lc33-inet-retransmission-r1",
+          "deadline_seconds": 25.0,
+          "host_artifacts": [
             "inet-retransmission.json",
             "inet-frame-trace.jsonl"
           ],
-          "contract_revision": "lc33-inet-retransmission-r1",
-          "deadline_seconds": 25.0,
           "id": "inet.tcp-retransmission",
           "validators": [
             "reference-contract",
@@ -1814,7 +1837,7 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "85dd0575d8a5f739c0ad16b707ada5608d5b55b0f26f76d5553a72fba8d81c9c",
+      "manifest_hash": "90d7b213c4cf6edc09f3df1eaffeb7070a61e42983b17a9d7f1cc6e2888ed022",
       "normalization_rules": [],
       "payload_hash": "de1c80cfc39ddba9846808aeffe9f8118239d5ac1190fa7bd0479b32a8d21fb9"
     },
