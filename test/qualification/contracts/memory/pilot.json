@@ -855,7 +855,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "In a bounded child, set RLIMIT_MEMLOCK to one page, drop root to uid 1000, lock one page, repeat an overlapping lock on that same page, and observe the Linux-reference failure errno when locking a second page. Unlock the first page, verify locking the second page then succeeds, and unlock it. Results and errno values are separate observations.",
+      "procedure": "In a bounded child, set RLIMIT_MEMLOCK to one page, drop root to uid 1000, lock one page, repeat an overlapping lock on that same page, and observe the Linux mlock errno when a second page exceeds the limit. Unlock the first page, verify locking the second page then succeeds, and unlock it. Results and errno values are separate observations; Linux mlock reports ENOMEM (12) for this limit failure.",
       "expected_subtests": [
         {
           "id": "child-reaped",
@@ -1006,7 +1006,7 @@
             {
               "id": "value",
               "type": "integer",
-              "expected": 11,
+              "expected": 12,
               "mode": "exact"
             }
           ]
