@@ -2,7 +2,7 @@
 
 use aster_bigtcp::{
     diagnostic::{TcpAddressFamily, TcpDiagnosticIdentity},
-    socket::{NeedIfacePoll, RawTcpOption, RawTcpSetOption},
+    socket::{NeedIfacePoll, RawTcpOption, RawTcpSetOption, TCP_WINDOW_ROUNDING_RESERVE},
     time::Duration,
     wire::IpEndpoint,
 };
@@ -62,7 +62,6 @@ pub(crate) mod options;
 const TCP_BUFFER_MAX: u32 = 4 * 1024 * 1024;
 const TCP_SEND_BUFFER_MIN: u32 = 4608;
 const TCP_RECV_BUFFER_MIN: u32 = 2304;
-const TCP_WINDOW_ROUNDING_RESERVE: usize = (1 << 14) - 1;
 mod util;
 
 pub(crate) struct StreamSocket {

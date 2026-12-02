@@ -1271,6 +1271,23 @@ impl<'a> Socket<'a> {
         self.rx_limit
     }
 
+    /// Returns the physical receive storage capacity.
+    pub fn recv_storage_capacity(&self) -> usize {
+        self.rx_buffer.capacity()
+    }
+
+    /// Sets passive socket budgets before a handshake without expanding storage.
+    ///
+    /// # Panics
+    /// Panics unless the socket is closed or listening, or a budget exceeds 1 GiB.
+    pub fn set_passive_buffer_limits(&mut self, recv: usize, send: usize) {
+        assert!(matches!(self.state, State::Closed | State::Listen));
+        assert!(recv <= 1 << 30 && send <= 1 << 30);
+        self.rx_limit = recv;
+        self.tx_limit = send;
+        self.remote_win_shift = receive_window_shift(recv);
+    }
+
     /// Updates the receive limit while retaining unread and out-of-order bytes.
     ///
     /// # Panics
@@ -1315,6 +1332,11 @@ impl<'a> Socket<'a> {
     #[inline]
     pub fn send_capacity(&self) -> usize {
         self.tx_limit
+    }
+
+    /// Returns the physical transmit storage capacity.
+    pub fn send_storage_capacity(&self) -> usize {
+        self.tx_buffer.capacity()
     }
 
     /// Updates the transmit limit while retaining queued bytes.
@@ -3118,6 +3140,46 @@ mod test {
     fn receive_window_shift_never_exceeds_tcp_limit() {
         assert_eq!(receive_window_shift(65535), 0);
         assert_eq!(receive_window_shift(1 << 30), 14);
+    }
+
+    #[test]
+    fn passive_budgets_keep_small_physical_buffers() {
+        let mut s = socket_with_buffer_sizes(8192, 8192);
+        s.set_passive_buffer_limits(524288, 524288);
+        assert_eq!(s.recv_capacity(), 524288);
+        assert_eq!(s.send_capacity(), 524288);
+        assert_eq!(s.recv_storage_capacity(), 8192);
+        assert_eq!(s.send_storage_capacity(), 8192);
+        assert_eq!(s.remote_win_shift, receive_window_shift(524288));
+        assert!(s.receive_window() <= s.recv_storage_capacity());
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn passive_buffer_expansion_preserves_preaccept_data() {
+        let mut s = socket_with_buffer_sizes(8, 8);
+        s.set_passive_buffer_limits(32, 32);
+        assert_eq!(s.rx_buffer.enqueue_slice(&[1, 2, 3]), 3);
+        assert_eq!(s.rx_buffer.write_unallocated(2, &[6, 7][..]), 2);
+        s.set_recv_buffer(32, vec![0; 32]);
+        assert_eq!(s.rx_buffer.get_allocated(0, 3), &[1, 2, 3]);
+        assert_eq!(s.rx_buffer.get_unallocated(2, 2), &[6, 7]);
+        s.set_send_buffer(32, vec![0; 32]);
+        assert_eq!(s.send_storage_capacity(), 32);
+        assert_eq!(s.recv_storage_capacity(), 32);
+    }
+
+    #[test]
+    fn passive_buffers_remain_usable_without_expansion() {
+        let mut s = socket_with_buffer_sizes(8, 8);
+        s.set_passive_buffer_limits(32, 32);
+        s.state = State::Established;
+        assert_eq!(s.rx_buffer.enqueue_slice(&[1, 2, 3]), 3);
+        assert_eq!(s.send_slice(&[9; 16]), Ok(8));
+        assert!(!s.can_send());
+        let mut data = [0; 3];
+        assert_eq!(s.recv_slice(&mut data), Ok(3));
+        assert_eq!(data, [1, 2, 3]);
     }
 
     #[cfg(feature = "alloc")]

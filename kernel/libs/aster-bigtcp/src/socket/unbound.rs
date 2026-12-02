@@ -40,6 +40,8 @@ pub(super) fn new_tcp_socket(recv_len: usize, send_len: usize) -> Option<Box<Raw
 // TODO: Consider allowing user programs to set the socket buffer length via `setsockopt` system calls.
 pub const TCP_RECV_BUF_LEN: usize = 65536 * 2;
 pub const TCP_SEND_BUF_LEN: usize = 65536 * 2;
+/// Maximum storage needed to round a scaled TCP receive window.
+pub const TCP_WINDOW_ROUNDING_RESERVE: usize = (1 << 14) - 1;
 
 // UDP socket buffer sizes:
 pub const UDP_SEND_PAYLOAD_LEN: usize = 65536;
