@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "12b030e0bba661a5c098f6b51ee49a87b3bf9048eae3c8f92ec86e5dc9293432",
+    "kernel_sha256": "6c37e9f50cd4163816332038fddf90cdf8b91b76b436c6d797f0a8e22a8b67ee",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "7888c54c668ec3ac43f249c781b234a0d233aa86f3b2e7fc22f2bf661c83f196",
-    "source_tree_sha256": "c654d9b92819760b70eda7ef8f228798fd3cdad1bdbe53f8813aed63313160f2"
+    "rw_kernel_sha256": "126c550f6c4e9a4fb83c8836bddea312e7f4b8fd46247d6124bbea7fc029664b",
+    "source_tree_sha256": "6a91c1eb8bbe5b49945b181cdc2ee392e979c71a2479da68b359f2d5abbb6257"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -146,15 +146,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "197c89b93fa854c69fe89818e54d7d5768752b071c781eeb306fbd06982f34a7",
+    "binary_sha256": "40c618269e3eb0f6db41e85fd66f9c02445ea8030506de5605c482876dbd3013",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "4e3de37ce961489cb103a2e48f8beb908fb085c06555127c8345b4959ea7e3f5",
+    "initramfs_sha256": "6864fc5e0f04c4b019363357b301575f9bcb4dd7bc3e88a171c0a4060bd909c6",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
-      "lifecycle.c": "b097c0029875f778dba4f7b6cc4c760ef4d249f0f8be11108ae3c7725ce72a6d",
+      "lifecycle.c": "346fe64fb709eea4a5f1589500f1c3642c21037d8c5009d731458252a179c71f",
       "lifecycle.h": "5244bc57d7c03b6cdd816642e3cb3f4e4d2b55ce24f0cd3fe57f9f5c0f13ad49",
-      "lifecycle_failure_test.c": "70d70b0bf7a54f6339aaa3114d46141bdb80d45ccfae984aefc19f00ae10ddda"
+      "lifecycle_failure_test.c": "fe329d30814ea1f59da5db66167bc613be8d4b988cd9adae7fffd6d4425779f4"
     },
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "21561c259863649f4c43fe221097ac2bdd18d676ecb6eba41e5c5b02c4538de2",
