@@ -152,7 +152,7 @@ fn handle_getlk(fd: FileDesc, arg: u64, kind: RangeLockKind, ctx: &Context) -> R
         return Err(errno!(EINVAL, "ofd lock pid must be zero"));
     }
     let lock_type = RangeLockType::try_from(lock_mut_c.l_type)?;
-    if lock_type == RangeLockType::Unlock {
+    if kind == RangeLockKind::Process && lock_type == RangeLockType::Unlock {
         return Err(errno!(EINVAL, "invalid flock type for getlk"));
     }
     let lock = RangeLockItem::new(

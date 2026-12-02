@@ -221,6 +221,16 @@ FN_TEST(ofd_owner_lifetime_and_conflicts)
 	TEST_SUCC(fcntl(duplicate, F_OFD_GETLK, &query));
 	TEST_RES(query.l_type, _ret == F_UNLCK);
 	query = lock;
+	query.l_type = F_UNLCK;
+	TEST_SUCC(fcntl(duplicate, F_OFD_GETLK, &query));
+	TEST_RES(query.l_type, _ret == F_WRLCK);
+	TEST_RES(query.l_pid, _ret == -1);
+	query = lock;
+	query.l_type = F_UNLCK;
+	TEST_SUCC(fcntl(other, F_OFD_GETLK, &query));
+	TEST_RES(query.l_type, _ret == F_UNLCK);
+	TEST_ERRNO(fcntl(other, F_GETLK, &query), EINVAL);
+	query = lock;
 	query.l_pid = 1;
 	TEST_ERRNO(fcntl(other, F_OFD_GETLK, &query), EINVAL);
 	TEST_ERRNO(fcntl(other, F_OFD_SETLK, &query), EINVAL);
