@@ -952,6 +952,43 @@ def verify_lock(repo: Path, build_missing: bool = True) -> LockVerification:
     )
 
 
+def verify_paired_policy(repo: Path, copied_policy: Path, report: dict[str, Any], effective: Path) -> LockVerification:
+    """Bind a paired run's policy and effective lock to the current checkout.
+
+    This read-only check does not build or replace missing inputs.
+    """
+    document, current_hash = _load_lock(repo)
+    if _sha256_file(copied_policy) != current_hash or report["lock_hash"] != current_hash:
+        raise LockError("paired policy differs from the current checkout policy")
+    effective_bytes = effective.read_bytes()
+    if sha256_bytes(effective_bytes) != report["effective_lock_sha256"]:
+        raise LockError("paired effective lock differs from its report")
+    prior = parse_json(effective_bytes)
+    identity = repository_provenance(repo)
+    if prior["policy_lock_sha256"] != current_hash or prior["profile"] != "xfs-recovery" or prior["repository"] != identity:
+        raise LockError("paired effective lock differs from the current checkout identity")
+    selection = document["selections"]["xfs-recovery"]
+    if prior["selection"] != selection or (report["manifest_hash"], report["payload_hash"]) != (
+        selection["manifest_hash"], selection["payload_hash"],
+    ) or prior["input_hashes"] != report["input_hashes"] or prior["backend"] != report["backend_identity"]:
+        raise LockError("paired effective lock disagrees with its policy or report")
+    if asterinas_source_tree_hash(repo) != document["asterinas_build"]["source_tree_sha256"]:
+        raise LockError("current source tree differs from the pinned kernel source")
+    if _sha256_file(repo / LOCK_PATH) != current_hash:
+        raise LockError("current checkout policy changed during verification")
+    return LockVerification(current_hash, tuple(prior["checked_inputs"]) + (
+        "current paired policy", "current checkout identity", "current source tree",
+    ), identity, document)
+
+
+def require_current_policy(repo: Path, copied_policy: Path, verification: LockVerification) -> None:
+    """Reject policy or checkout identity drift after the paired run was bound."""
+    if _sha256_file(repo / LOCK_PATH) != verification.lock_hash or _sha256_file(copied_policy) != verification.lock_hash:
+        raise LockError("paired policy changed after verification")
+    if repository_provenance(repo) != verification.repository:
+        raise LockError("checkout identity changed after verification")
+
+
 def effective_lock_bytes(
     verification: LockVerification,
     selection: Selection,

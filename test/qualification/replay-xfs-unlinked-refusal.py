@@ -8,7 +8,7 @@ import secrets
 
 from fixtures.xfs_dirty import UNLINKED_IMAGE_SHA256, materialize_unlinked
 from qualcore.adapter import validate_blklogwrites
-from qualcore.lock import LockVerification, write_effective_lock
+from qualcore.lock import LockVerification, require_current_policy, verify_paired_policy, write_effective_lock
 from qualcore.qemu import VmExclusion, run_qemu
 from qualcore.results import ResultContext, ingest_result_stream
 from qualcore.runner import compare_against_contract, load_selection
@@ -44,9 +44,11 @@ def main() -> int:
     if sha256(qemu) != report["backend_identity"]["qemu_sha256"]:
         raise RuntimeError("QEMU hash differs from the paired run")
 
+    prior_effective = bundle / "inputs/effective-inputs.lock.json"
+    verified = verify_paired_policy(repo, inputs["inputs.lock.json"], report, prior_effective)
     selection = load_selection(repo, "xfs-recovery-refusal")
     case = next(iter(selection.cases))
-    lock = json.loads(inputs["inputs.lock.json"].read_text(encoding="utf-8"))
+    lock = verified.document
     selected = lock["selections"][selection.profile_name]
     if (selection.manifest_hash, selection.payload_hash, list(selection.case_ids)) != (
         selected["manifest_hash"], selected["payload_hash"], selected["case_ids"],
@@ -65,19 +67,11 @@ def main() -> int:
         raise RuntimeError("clean image differs from the pinned lock")
     if sha256(qemu) != lock["qemu"]["sha256"]:
         raise RuntimeError("QEMU differs from the pinned lock")
-    prior_effective = bundle / "inputs/effective-inputs.lock.json"
-    if sha256(prior_effective) != report["effective_lock_sha256"]:
-        raise RuntimeError("positive effective lock differs from the passing report")
-    prior = json.loads(prior_effective.read_text(encoding="utf-8"))
-    if (report["lock_hash"], prior["policy_lock_sha256"], prior["profile"]) != (
-        sha256(inputs["inputs.lock.json"]), sha256(inputs["inputs.lock.json"]), "xfs-recovery",
-    ):
-        raise RuntimeError("positive report, effective lock and policy lock disagree")
     output.mkdir()
     disk = output / "unlinked.xfs"
     materialize_unlinked(inputs["xfs-clean.xfs"], disk)
-    verification = LockVerification(sha256(inputs["inputs.lock.json"]),
-        tuple(prior["checked_inputs"]) + ("Linux open-unlinked image",), prior["repository"], lock)
+    verification = LockVerification(verified.lock_hash,
+        verified.checked + ("Linux open-unlinked image",), verified.repository, lock)
     hashes = {name: sha256(path) for name, path in inputs.items()}
     hashes["xfs-unlinked.xfs"] = sha256(disk)
     hashes["refusal-driver"] = sha256(Path(__file__))
@@ -85,6 +79,10 @@ def main() -> int:
                                           selection, hashes, report["backend_identity"])
     with VmExclusion(results_root / "vm.lock"):
         for attempt in (1, 2):
+            require_current_policy(repo, inputs["inputs.lock.json"], verified)
+            for name, path in inputs.items():
+                if sha256(path) != hashes[name]:
+                    raise RuntimeError(f"input changed before attempt {attempt}: {name}")
             context = ResultContext(f"{output.name}-unlinked-{attempt}", secrets.token_hex(16),
                                     selection.manifest_hash, selection.payload_hash, {case.case_id: case})
             execution = run_qemu(qemu, inputs["asterinas-kernel"], inputs["initramfs.cpio"], output,
@@ -111,6 +109,11 @@ def main() -> int:
                 failures.append("refused image changed")
             if failures or stream.finals.get(case.case_id, {}).get("status") != "pass":
                 raise RuntimeError(f"attempt {attempt}: refusal evidence failed: {failures}")
+    require_current_policy(repo, inputs["inputs.lock.json"], verified)
+    for name, path in inputs.items():
+        if sha256(path) != hashes[name]:
+            raise RuntimeError(f"input changed during the run: {name}")
+    verify_paired_policy(repo, inputs["inputs.lock.json"], report, prior_effective)
     outcome = {"profile": selection.profile_name, "case": case.case_id, "disposition": "PASS",
                "policy_lock_sha256": verification.lock_hash, "effective_lock_sha256": effective_hash,
                "input_hashes": hashes, "positive_bundle": bundle.name, "backend_identity": report["backend_identity"],

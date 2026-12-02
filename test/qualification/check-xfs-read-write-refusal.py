@@ -59,22 +59,20 @@ def main() -> int:
             raise RuntimeError(f"input hash mismatch for {name}")
     policy_hash = sha256(inputs["inputs.lock.json"])
     lock = json.loads(inputs["inputs.lock.json"].read_text(encoding="utf-8"))
-    if policy_hash != report["lock_hash"]:
-        raise RuntimeError("positive report and policy lock disagree")
+    if policy_hash != report["lock_hash"] or sha256(qualified / "test/qualification/inputs.lock.json") != policy_hash:
+        raise RuntimeError("positive report, copied policy and current checkout policy disagree")
     for relative, expected in lock["harness"]["files"].items():
         if sha256(qualified / relative) != expected:
             raise RuntimeError(f"locked harness input changed: {relative}")
     sys.path.insert(0, str(qualified / "test/qualification"))
     from qualcore.adapter import validate_blklogwrites
-    from qualcore.lock import LockVerification, asterinas_source_tree_hash, write_effective_lock
+    from qualcore.lock import LockVerification, require_current_policy, verify_paired_policy, write_effective_lock
     from qualcore.manifest import load_case_index, load_profile
     from qualcore.qemu import VmExclusion, run_qemu
     from qualcore.results import ResultContext, ingest_result_stream
     from qualcore.runner import compare_against_contract
     from qualcore.util import atomic_write_bytes
 
-    if asterinas_source_tree_hash(qualified) != lock["asterinas_build"]["source_tree_sha256"]:
-        raise RuntimeError("qualified source tree differs from the pinned kernel source")
     base_source = qualified / lock["probe"]["source_path"]
     base_recipe = qualified / lock["probe"]["nix_path"]
     if sha256(base_source) != lock["probe"]["source_sha256"] or sha256(base_recipe) != lock["probe"]["nix_sha256"]:
@@ -92,13 +90,10 @@ def main() -> int:
     if sha256(qemu) != report["backend_identity"]["qemu_sha256"] or sha256(qemu) != lock["qemu"]["sha256"]:
         raise RuntimeError("QEMU differs from the pinned lock")
     effective = bundle / "inputs/effective-inputs.lock.json"
-    if sha256(effective) != report["effective_lock_sha256"]:
-        raise RuntimeError("positive effective lock differs from the report")
-    prior = json.loads(effective.read_text(encoding="utf-8"))
-    if (prior["policy_lock_sha256"], prior["profile"], prior["repository"]["asterinas_commit"]) != (
-        policy_hash, "xfs-recovery", commit,
-    ):
-        raise RuntimeError("positive effective lock has different provenance")
+    verified = verify_paired_policy(qualified, inputs["inputs.lock.json"], report, effective)
+    if verified.repository["asterinas_commit"] != commit:
+        raise RuntimeError("qualified checkout changed during verification")
+    lock = verified.document
 
     contracts = sorted((qualified / "test/qualification/contracts").glob("*/*.json"))
     profiles = qualified / "test/qualification/profiles"
@@ -111,14 +106,15 @@ def main() -> int:
     hashes["candidate-only-driver"] = sha256(Path(__file__))
     guest_initramfs = inputs["initramfs.cpio"]
     qualification = "candidate-only selection and probe bound by policy lock"
-    verification = LockVerification(policy_hash, tuple(prior["checked_inputs"]) + (
+    verification = LockVerification(policy_hash, verified.checked + (
         "locked source tree and XFS read-write contract", qualification,
-    ), prior["repository"], lock)
+    ), verified.repository, lock)
     effective_hash = write_effective_lock(output / "effective-inputs.lock.json", verification,
                                           selection, hashes, report["backend_identity"])
     disk = inputs["xfs-clean.xfs"]
     with VmExclusion(results_root / "vm.lock"):
         for attempt in (1, 2):
+            require_current_policy(qualified, inputs["inputs.lock.json"], verified)
             for name, path in inputs.items():
                 if sha256(path) != hashes[name]:
                     raise RuntimeError(f"input changed before attempt {attempt}: {name}")
@@ -150,11 +146,13 @@ def main() -> int:
                 failures.append("refused image changed")
             if failures or stream.finals.get(case.case_id, {}).get("status") != "pass":
                 raise RuntimeError(f"attempt {attempt}: refusal evidence failed: {failures}")
+    require_current_policy(qualified, inputs["inputs.lock.json"], verified)
     for name, path in inputs.items():
         if sha256(path) != hashes[name]:
             raise RuntimeError(f"input changed during the run: {name}")
     if sha256(qemu) != lock["qemu"]["sha256"]:
         raise RuntimeError("QEMU changed during the run")
+    verify_paired_policy(qualified, inputs["inputs.lock.json"], report, effective)
     outcome = {"profile": selection.profile_name, "case": case.case_id, "disposition": "PASS",
                "policy_lock_sha256": policy_hash, "effective_lock_sha256": effective_hash,
                "input_hashes": hashes, "positive_bundle": bundle.name, "backend_identity": report["backend_identity"],
