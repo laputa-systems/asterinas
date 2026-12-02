@@ -1187,8 +1187,7 @@ def run_adapter_controls(repo: Path, profile_name: str) -> int:
         _delegate_lc02_controls(repo, bundle, controls)
 
         with VmExclusion(repo / "target/qualification/vm.lock"):
-            control_case = selection.case_map.get("fd.epoll", selection.cases[0])
-            base = execute_backend(repo, bundle, inputs, snapshot, selection, "control-base", case=control_case)
+            base = execute_backend(repo, bundle, inputs, snapshot, selection, "control-base")
             control_backends["base"] = _backend_json(base)
             qemu_command_text = ""
             qemu_command_path = bundle.artifacts_dir / "control-base/qemu-command.json"
@@ -1579,7 +1578,8 @@ def run_controls(repo: Path, profile_name: str) -> int:
             controls["lock-control-selection-drift"] = {"detected": False, "detail": "mutated control-selection lock verification passed"}
 
         with VmExclusion(repo / "target/qualification/vm.lock"):
-            base = execute_backend(repo, bundle, inputs, snapshot, selection, "control-base")
+            control_case = selection.case_map["fd.epoll"] if profile_name == "pilot-fd" else selection.cases[0]
+            base = execute_backend(repo, bundle, inputs, snapshot, selection, "control-base", case=control_case)
             if base.execution_outcome != "exit" or base.ingestion_diagnostics or base.final_status != "pass":
                 internal_failures.append(
                     f"control base stream is not valid: outcome={base.execution_outcome} final={base.final_status} diagnostics={list(base.ingestion_diagnostics)}"
