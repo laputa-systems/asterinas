@@ -241,7 +241,7 @@ static int write_config(const char *path)
     if (fd < 0) {
         return errno;
     }
-    static const char config[] = "set-option -g remain-on-exit on\n";
+    static const char config[] = "set-option -g remain-on-exit on\nset-option -s exit-empty off\n";
     ssize_t amount = write(fd, config, sizeof(config) - 1);
     int error = amount == (ssize_t)(sizeof(config) - 1) ? 0 : (amount < 0 ? errno : EIO);
     if (close(fd) != 0 && error == 0) {
