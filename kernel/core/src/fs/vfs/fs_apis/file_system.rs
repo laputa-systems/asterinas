@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use core::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicI64, AtomicU32, AtomicUsize, Ordering};
 
 use atomic_integer_wrapper::define_atomic_version_of_integer_like_type;
 use device_id::DeviceId;
@@ -190,12 +190,16 @@ define_atomic_version_of_integer_like_type!(FsFlags, {
 pub(crate) struct FsEventSubscriberStats {
     // The number of subscribers to this file system.
     num_subscribers: AtomicI64,
+    mounts: AtomicUsize,
+    watched_inodes: SpinLock<Vec<Weak<dyn Inode>>>,
 }
 
 impl FsEventSubscriberStats {
     pub(crate) fn new() -> Self {
         Self {
             num_subscribers: AtomicI64::new(0),
+            mounts: AtomicUsize::new(0),
+            watched_inodes: SpinLock::new(Vec::new()),
         }
     }
 
@@ -226,5 +230,26 @@ impl FsEventSubscriberStats {
 
     pub(crate) fn has_any_subscribers(&self) -> bool {
         self.num_subscribers.load(Ordering::Acquire) > 0
+    }
+
+    pub(crate) fn register_mount(&self) {
+        self.mounts.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn unregister_mount(&self) -> bool {
+        self.mounts.fetch_sub(1, Ordering::AcqRel) == 1
+    }
+
+    pub(crate) fn register_watched_inode(&self, inode: &Arc<dyn Inode>) {
+        let weak = Arc::downgrade(inode);
+        let mut watched = self.watched_inodes.lock();
+        watched.retain(|entry| entry.strong_count() != 0);
+        if !watched.iter().any(|entry| Weak::ptr_eq(entry, &weak)) {
+            watched.push(weak);
+        }
+    }
+
+    pub(crate) fn take_watched_inodes(&self) -> Vec<Weak<dyn Inode>> {
+        core::mem::take(&mut *self.watched_inodes.lock())
     }
 }

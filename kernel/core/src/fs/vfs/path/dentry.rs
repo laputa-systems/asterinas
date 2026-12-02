@@ -17,7 +17,6 @@ use crate::{
         file::{InodeMode, InodeType, Permission},
         vfs::{
             inode::{Inode, MknodType, RevalidationPolicy},
-            inode_ext::InodeExt,
         },
     },
     prelude::*,
@@ -771,23 +770,11 @@ impl DirDentry<'_> {
 
         let nlinks = child_inode.metadata()?.nr_hard_links;
         fs::vfs::notify::on_link_count(child_inode);
-        if nlinks == 0 {
-            // FIXME: `DELETE_SELF` should be generated after closing the last FD.
-            fs::vfs::notify::on_inode_removed(child_inode);
-        }
         fs::vfs::notify::on_delete(dir_inode, child_inode, || {
             name.to_vec()
         });
         if nlinks == 0 {
-            // Ideally, we would use `fs_event_publisher()` here to avoid creating a
-            // `FsEventPublisher` instance on a dying inode. However, it isn't possible because we
-            // need to disable new subscribers.
-            let publisher = child_inode.fs_event_publisher_or_init();
-            let removed_nr_subscribers = publisher.disable_new_and_remove_subscribers();
-            child_inode
-                .fs()
-                .fs_event_subscriber_stats()
-                .remove_subscribers(removed_nr_subscribers);
+            fs::vfs::notify::on_inode_removed(child_inode);
         }
         Ok(())
     }
@@ -813,23 +800,11 @@ impl DirDentry<'_> {
         let child_inode = child_dentry.inode();
 
         let nlinks = child_inode.metadata()?.nr_hard_links;
-        if nlinks == 0 {
-            // FIXME: `DELETE_SELF` should be generated after closing the last FD.
-            fs::vfs::notify::on_inode_removed(child_inode);
-        }
         fs::vfs::notify::on_delete(dir_inode, child_inode, || {
             name.to_vec()
         });
         if nlinks == 0 {
-            // Ideally, we would use `fs_event_publisher()` here to avoid creating a
-            // `FsEventPublisher` instance on a dying inode. However, it isn't possible because we
-            // need to disable new subscribers.
-            let publisher = child_inode.fs_event_publisher_or_init();
-            let removed_nr_subscribers = publisher.disable_new_and_remove_subscribers();
-            child_inode
-                .fs()
-                .fs_event_subscriber_stats()
-                .remove_subscribers(removed_nr_subscribers);
+            fs::vfs::notify::on_inode_removed(child_inode);
         }
         Ok(())
     }
@@ -956,6 +931,12 @@ impl DirDentry<'_> {
             Self::check_whiteout(mode, old_dir_inode.as_ref())?;
 
             let replaced_inode = new_dentry.as_ref().map(|dentry| dentry.inode());
+            let replaced_last_link = if mode != RenameMode::Exchange
+                && old_dir_inode.fs().fs_event_subscriber_stats().has_any_subscribers() {
+                replaced_inode.map(|inode| inode.metadata().map(|metadata| {
+                    metadata.type_ == InodeType::Dir || metadata.nr_hard_links == 1
+                })).transpose()?.unwrap_or(false)
+            } else { false };
 
             if self.has_sticky_bit()? {
                 self.check_sticky_bit_permission(old_inode)?;
@@ -965,6 +946,16 @@ impl DirDentry<'_> {
             }
 
             old_dir_inode.rename_bytes(&old_dentry, self, new_name, replaced_inode, mode)?;
+
+            fs::vfs::notify::on_move(old_dir_inode, old_dir_inode, old_inode, old_name, new_name);
+            if mode != RenameMode::Exchange && let Some(replaced) = replaced_inode {
+                fs::vfs::notify::on_replaced(replaced, replaced_last_link);
+            }
+            if mode == RenameMode::Exchange
+                && let Some(replaced) = replaced_inode
+            {
+                fs::vfs::notify::on_move(old_dir_inode, old_dir_inode, replaced, new_name, old_name);
+            }
 
             match mode {
                 RenameMode::Replace | RenameMode::NoReplace | RenameMode::Whiteout | RenameMode::WhiteoutNoReplace => {
@@ -1018,6 +1009,12 @@ impl DirDentry<'_> {
             Self::check_whiteout(mode, old_dir_inode.as_ref())?;
 
             let replaced_inode = new_dentry.as_ref().map(|dentry| dentry.inode());
+            let replaced_last_link = if mode != RenameMode::Exchange
+                && old_dir_inode.fs().fs_event_subscriber_stats().has_any_subscribers() {
+                replaced_inode.map(|inode| inode.metadata().map(|metadata| {
+                    metadata.type_ == InodeType::Dir || metadata.nr_hard_links == 1
+                })).transpose()?.unwrap_or(false)
+            } else { false };
 
             if self.has_sticky_bit()? {
                 self.check_sticky_bit_permission(old_inode)?;
@@ -1040,6 +1037,16 @@ impl DirDentry<'_> {
             }
 
             old_dir_inode.rename_bytes(&old_dentry, new_dir, new_name, replaced_inode, mode)?;
+
+            fs::vfs::notify::on_move(old_dir_inode, new_dir.inode(), old_inode, old_name, new_name);
+            if mode != RenameMode::Exchange && let Some(replaced) = replaced_inode {
+                fs::vfs::notify::on_replaced(replaced, replaced_last_link);
+            }
+            if mode == RenameMode::Exchange
+                && let Some(replaced) = replaced_inode
+            {
+                fs::vfs::notify::on_move(new_dir.inode(), old_dir_inode, replaced, new_name, old_name);
+            }
 
             match mode {
                 RenameMode::Replace | RenameMode::NoReplace | RenameMode::Whiteout | RenameMode::WhiteoutNoReplace => {

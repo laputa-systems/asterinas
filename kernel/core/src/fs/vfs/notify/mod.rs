@@ -16,6 +16,7 @@ use crate::{
 pub(crate) mod inotify;
 
 use crate::fs::vfs::{inode::Inode, inode_ext::InodeExt};
+use crate::fs::vfs::file_system::FileSystem;
 
 /// Publishes filesystem events to subscribers.
 ///
@@ -82,7 +83,7 @@ impl FsEventPublisher {
 
         let removed = subscribers.len() != orig_len;
         if removed {
-            subscriber.deliver_event(FsEvents::IN_IGNORED, None);
+            subscriber.deliver_event(FsEvents::IN_IGNORED, 0, None);
         }
 
         removed
@@ -93,7 +94,7 @@ impl FsEventPublisher {
         let mut subscribers = self.subscribers.write();
 
         for subscriber in subscribers.iter() {
-            subscriber.deliver_event(FsEvents::IN_IGNORED, None);
+            subscriber.deliver_event(FsEvents::IN_IGNORED, 0, None);
         }
 
         let num_subscribers = subscribers.len();
@@ -115,8 +116,25 @@ impl FsEventPublisher {
         self.remove_all_subscribers()
     }
 
+    fn unmount_and_remove_subscribers(&self) -> usize {
+        self.accepts_new_subscribers.store(false, Ordering::Relaxed);
+        let mut subscribers = self.subscribers.write();
+        for subscriber in subscribers.iter() {
+            subscriber.deliver_event(FsEvents::UNMOUNT, 0, None);
+            subscriber.deliver_event(FsEvents::IN_IGNORED, 0, None);
+        }
+        let count = subscribers.len();
+        subscribers.clear();
+        self.all_interesting_events.store(FsEvents::empty(), Ordering::Relaxed);
+        count
+    }
+
     /// Broadcasts an event to all the subscribers of this publisher.
     pub(crate) fn publish_event(&self, events: FsEvents, name: Option<Vec<u8>>) {
+        self.publish_event_with_cookie(events, 0, name);
+    }
+
+    fn publish_event_with_cookie(&self, events: FsEvents, cookie: u32, name: Option<Vec<u8>>) {
         let interesting = self.all_interesting_events.load(Ordering::Relaxed);
         if !interesting.intersects(events) {
             return;
@@ -125,7 +143,7 @@ impl FsEventPublisher {
         let subscribers = self.subscribers.read();
         let mut has_oneshot = false;
         for subscriber in subscribers.iter() {
-            has_oneshot |= subscriber.deliver_event(events, name.clone());
+            has_oneshot |= subscriber.deliver_event(events, cookie, name.clone());
         }
         drop(subscribers);
 
@@ -203,7 +221,7 @@ pub(crate) trait FsEventSubscriber: Any + Send + Sync {
     ///
     /// Invariant: This method must not sleep or perform blocking operations. The publisher
     /// may hold a spin lock when calling this method.
-    fn deliver_event(&self, events: FsEvents, name: Option<Vec<u8>>) -> bool;
+    fn deliver_event(&self, events: FsEvents, cookie: u32, name: Option<Vec<u8>>) -> bool;
 
     /// Returns the events that this subscriber is interested in.
     fn interesting_events(&self) -> FsEvents;
@@ -328,10 +346,74 @@ pub(crate) fn on_link_count(inode: &Arc<dyn Inode>) {
 
 /// Notifies that an inode was removed (link count reached 0).
 pub(crate) fn on_inode_removed(inode: &Arc<dyn Inode>) {
-    if !inode.fs().fs_event_subscriber_stats().has_any_subscribers() {
+    let ready = {
+        let mut lifecycle = inode.extension().open_lifecycle.lock();
+        lifecycle.removed = true;
+        lifecycle.open_count == 0
+    };
+    if ready { finish_inode_removal(inode); }
+}
+
+pub(crate) fn register_open_description(inode: &Arc<dyn Inode>) {
+    inode.extension().open_lifecycle.lock().open_count += 1;
+}
+
+pub(crate) fn close_description(inode: &Arc<dyn Inode>) {
+    let ready = {
+        let mut lifecycle = inode.extension().open_lifecycle.lock();
+        debug_assert!(lifecycle.open_count > 0);
+        lifecycle.open_count -= 1;
+        lifecycle.removed && lifecycle.open_count == 0
+    };
+    if ready { finish_inode_removal(inode); }
+}
+
+fn finish_inode_removal(inode: &Arc<dyn Inode>) {
+    notify_inode(inode, FsEvents::DELETE_SELF);
+    let publisher = inode.fs_event_publisher_or_init();
+    let count = publisher.disable_new_and_remove_subscribers();
+    inode.fs().fs_event_subscriber_stats().remove_subscribers(count);
+}
+
+pub(crate) fn on_unmount(fs: &Arc<dyn FileSystem>) {
+    let stats = fs.fs_event_subscriber_stats();
+    for inode in stats.take_watched_inodes().into_iter().filter_map(|inode| inode.upgrade()) {
+        if let Some(publisher) = inode.fs_event_publisher() {
+            stats.remove_subscribers(publisher.unmount_and_remove_subscribers());
+        }
+    }
+}
+
+pub(crate) fn on_move(
+    old_dir: &Arc<dyn Inode>,
+    new_dir: &Arc<dyn Inode>,
+    inode: &Arc<dyn Inode>,
+    old_name: &[u8],
+    new_name: &[u8],
+) {
+    if !old_dir.fs().fs_event_subscriber_stats().has_any_subscribers() {
         return;
     }
-    notify_inode(inode, FsEvents::DELETE_SELF);
+    static NEXT_COOKIE: AtomicU32 = AtomicU32::new(1);
+    let cookie = loop {
+        let cookie = NEXT_COOKIE.fetch_add(1, Ordering::Relaxed);
+        if cookie != 0 { break cookie; }
+    };
+    let is_dir = if inode.type_() == InodeType::Dir { FsEvents::ISDIR } else { FsEvents::empty() };
+    if let Some(publisher) = old_dir.fs_event_publisher() {
+        publisher.publish_event_with_cookie(FsEvents::MOVED_FROM | is_dir, cookie, Some(old_name.to_vec()));
+    }
+    if let Some(publisher) = new_dir.fs_event_publisher() {
+        publisher.publish_event_with_cookie(FsEvents::MOVED_TO | is_dir, cookie, Some(new_name.to_vec()));
+    }
+    notify_inode(inode, FsEvents::MOVE_SELF);
+}
+
+pub(crate) fn on_replaced(inode: &Arc<dyn Inode>, last_link: bool) {
+    on_link_count(inode);
+    if last_link {
+        on_inode_removed(inode);
+    }
 }
 
 /// Notifies that a file was linked to a directory.
