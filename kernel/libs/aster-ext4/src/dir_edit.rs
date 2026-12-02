@@ -30,10 +30,18 @@ fn align4(value: usize) -> usize {
 }
 
 pub fn parse(data: &[u8]) -> Result<Vec<RawDirEntry>, DirError> {
-    if data.iter().all(|byte| *byte == 0) {
-        return Ok(Vec::new());
-    }
     let mut entries = Vec::new();
+    visit(data, |ino, name, file_type| {
+        entries.push(RawDirEntry { ino, name: name.to_vec(), file_type });
+        Ok(())
+    })?;
+    Ok(entries)
+}
+
+fn visit(data: &[u8], mut visit: impl FnMut(u32, &[u8], u8) -> Result<(), DirError>) -> Result<(), DirError> {
+    if data.iter().all(|byte| *byte == 0) {
+        return Ok(());
+    }
     let mut cursor = 0usize;
     while cursor + 8 <= data.len() {
         let ino = u32::from_le_bytes(
@@ -52,62 +60,76 @@ pub fn parse(data: &[u8]) -> Result<Vec<RawDirEntry>, DirError> {
             return Err(DirError::Truncated);
         }
         if ino != 0 {
-            entries.push(RawDirEntry {
-                ino,
-                name: data[cursor + 8..cursor + 8 + name_len].to_vec(),
-                file_type,
-            });
+            visit(ino, &data[cursor + 8..cursor + 8 + name_len], file_type)?;
         }
         cursor += rec_len;
     }
-    Ok(entries)
+    Ok(())
+}
+
+struct Builder {
+    data: Vec<u8>,
+    block_size: usize,
+    last: Option<usize>,
+}
+
+impl Builder {
+    fn new(block_size: usize, minimum_len: usize) -> Result<Self, DirError> {
+        if block_size < 8 || block_size > u16::MAX as usize || minimum_len % block_size != 0 {
+            return Err(DirError::Truncated);
+        }
+        Ok(Self { data: Vec::new(), block_size, last: None })
+    }
+
+    fn append(&mut self, ino: u32, name: &[u8], file_type: u8) -> Result<(), DirError> {
+        if name.len() > 255 {
+            return Err(DirError::NameTooLong);
+        }
+        let used = align4(8 + name.len());
+        if used > self.block_size {
+            return Err(DirError::Truncated);
+        }
+        let remaining = self.block_size - self.data.len() % self.block_size;
+        if remaining < used {
+            let previous = self.last.ok_or(DirError::Truncated)?;
+            let length = u16::try_from(self.data.len() + remaining - previous).map_err(|_| DirError::Truncated)?;
+            self.data[previous + 4..previous + 6].copy_from_slice(&length.to_le_bytes());
+            self.data.resize(self.data.len() + remaining, 0);
+        }
+        let start = self.data.len();
+        self.data.extend_from_slice(&ino.to_le_bytes());
+        self.data.extend_from_slice(&(used as u16).to_le_bytes());
+        self.data.push(name.len() as u8);
+        self.data.push(file_type);
+        self.data.extend_from_slice(name);
+        self.data.resize(start + used, 0);
+        self.last = Some(start);
+        Ok(())
+    }
+
+    fn finish(mut self, minimum_len: usize) -> Result<Vec<u8>, DirError> {
+        if let Some(previous) = self.last {
+            let remainder = self.data.len() % self.block_size;
+            if remainder != 0 {
+                let padding = self.block_size - remainder;
+                let length = u16::try_from(self.data.len() + padding - previous).map_err(|_| DirError::Truncated)?;
+                self.data[previous + 4..previous + 6].copy_from_slice(&length.to_le_bytes());
+                self.data.resize(self.data.len() + padding, 0);
+            }
+        }
+        while self.data.len() < minimum_len.max(self.block_size) {
+            let start = self.data.len();
+            self.data.resize(start + self.block_size, 0);
+            self.data[start + 4..start + 6].copy_from_slice(&(self.block_size as u16).to_le_bytes());
+        }
+        Ok(self.data)
+    }
 }
 
 fn build(entries: &[RawDirEntry], block_size: usize, minimum_len: usize) -> Result<Vec<u8>, DirError> {
-    if block_size < 8 || block_size > u16::MAX as usize || minimum_len % block_size != 0 {
-        return Err(DirError::Truncated);
-    }
-    let mut data = Vec::new();
-    let mut last = None;
-    for entry in entries {
-        if entry.name.len() > 255 {
-            return Err(DirError::NameTooLong);
-        }
-        let used = align4(8 + entry.name.len());
-        if used > block_size {
-            return Err(DirError::Truncated);
-        }
-        let remaining = block_size - data.len() % block_size;
-        if remaining < used {
-            let previous = last.ok_or(DirError::Truncated)?;
-            let length = u16::try_from(data.len() + remaining - previous).map_err(|_| DirError::Truncated)?;
-            data[previous + 4..previous + 6].copy_from_slice(&length.to_le_bytes());
-            data.resize(data.len() + remaining, 0);
-        }
-        let start = data.len();
-        data.extend_from_slice(&entry.ino.to_le_bytes());
-        data.extend_from_slice(&(used as u16).to_le_bytes());
-        data.push(entry.name.len() as u8);
-        data.push(entry.file_type);
-        data.extend_from_slice(&entry.name);
-        data.resize(start + used, 0);
-        last = Some(start);
-    }
-    if let Some(previous) = last {
-        let remainder = data.len() % block_size;
-        if remainder != 0 {
-            let padding = block_size - remainder;
-            let length = u16::try_from(data.len() + padding - previous).map_err(|_| DirError::Truncated)?;
-            data[previous + 4..previous + 6].copy_from_slice(&length.to_le_bytes());
-            data.resize(data.len() + padding, 0);
-        }
-    }
-    while data.len() < minimum_len.max(block_size) {
-        let start = data.len();
-        data.resize(start + block_size, 0);
-        data[start + 4..start + 6].copy_from_slice(&(block_size as u16).to_le_bytes());
-    }
-    Ok(data)
+    let mut builder = Builder::new(block_size, minimum_len)?;
+    for entry in entries { builder.append(entry.ino, &entry.name, entry.file_type)?; }
+    builder.finish(minimum_len)
 }
 
 pub fn add(
@@ -117,19 +139,13 @@ pub fn add(
     file_type: u8,
     block_size: usize,
 ) -> Result<Vec<u8>, DirError> {
-    let mut entries = parse(data)?;
-    if entries
-        .iter()
-        .any(|entry| entry.name == name)
-    {
-        return Err(DirError::Exists);
-    }
-    entries.push(RawDirEntry {
-        ino,
-        name: name.to_vec(),
-        file_type,
-    });
-    build(&entries, block_size, data.len())
+    let mut exists = false;
+    visit(data, |_, entry_name, _| { exists |= entry_name == name; Ok(()) })?;
+    if exists { return Err(DirError::Exists); }
+    let mut builder = Builder::new(block_size, data.len())?;
+    visit(data, |entry_ino, entry_name, entry_type| builder.append(entry_ino, entry_name, entry_type))?;
+    builder.append(ino, name, file_type)?;
+    builder.finish(data.len())
 }
 
 pub fn remove(data: &[u8], name: &[u8], block_size: usize) -> Result<Vec<u8>, DirError> {
@@ -239,6 +255,10 @@ mod tests {
         let block = 4096usize;
         let mut data = add(&vec![0u8; block], 11, b"a", 1, block).unwrap();
         assert_eq!(add(&data, 12, b"a", 1, block), Err(DirError::Exists));
+        let mut later = add(&data, 12, b"b", 1, block).unwrap();
+        let second = u16::from_le_bytes([later[4], later[5]]) as usize;
+        later[second + 4..second + 6].fill(0);
+        assert_eq!(add(&later, 13, b"a", 1, block), Err(DirError::Truncated));
         data[4] = 1;
         assert_eq!(parse(&data), Err(DirError::Truncated));
     }

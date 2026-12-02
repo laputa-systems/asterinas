@@ -85,6 +85,8 @@ test_mount_bind_file() {
     rm -f "$file_a" "$file_b"
 }
 
+./xattr/permissions
+
 echo "Start ext2 fs test......"
 test_ext2 "/ext2" "test_file.txt"
 ./ext2/fallocate

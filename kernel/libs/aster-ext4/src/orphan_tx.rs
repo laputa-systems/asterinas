@@ -3,15 +3,16 @@
 extern crate alloc;
 
 use alloc::{collections::BTreeMap, vec, vec::Vec};
+use core::{cell::RefCell, ops::Range};
 
 use crate::{
     SUPER_BLOCK_OFFSET, dir_edit,
     jbd2::internal::MetadataBlock,
     orphan::{ORPHAN_HEAD_OFFSET, ORPHAN_NEXT_OFFSET, collect},
-    reader::{Geometry, block_bitmap_offset_from, extent_tree_with_nodes_from, geometry_from,
+    reader::{BlockReader, BlockWriter, Geometry, block_bitmap_offset_from, extent_tree_with_nodes_from, geometry_from,
         inode_bitmap_offset_from, inode_number_to_group, inode_offset_from, read_file_from,
         read_inode_from},
-    recovery::{RecoveryDevice, publish_internal_transaction},
+    recovery::{RecoveryDevice, ReplayDevice, publish_internal_transaction},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,6 +49,95 @@ impl core::fmt::Display for Error {
 }
 
 impl core::error::Error for Error {}
+
+fn first_free_bit(bitmap: &[u8], count: usize) -> Option<usize> {
+    bitmap.iter().take(count.div_ceil(8)).enumerate().find_map(|(index, byte)| {
+        if *byte == u8::MAX { return None; }
+        let bit = index * 8 + (!*byte).trailing_zeros() as usize;
+        (bit < count).then_some(bit)
+    })
+}
+
+struct CreateDevice<'a> {
+    device: &'a dyn RecoveryDevice,
+    reads: RefCell<BTreeMap<(u64, usize), Vec<u8>>>,
+}
+
+impl CreateDevice<'_> {
+    fn invalidate(&self, offset: u64, len: usize) {
+        let end = u64::try_from(len).ok().and_then(|len| offset.checked_add(len));
+        self.reads.borrow_mut().retain(|&(start, size), _| {
+            let cached_end = u64::try_from(size).ok().and_then(|size| start.checked_add(size));
+            match (end, cached_end) {
+                (Some(end), Some(cached_end)) => cached_end <= offset || end <= start,
+                _ => false,
+            }
+        });
+    }
+}
+
+impl BlockReader for CreateDevice<'_> {
+    fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        let end = offset.checked_add(u64::try_from(len).ok()?)?;
+        {
+            let reads = self.reads.borrow();
+            for (&(start, _), bytes) in reads.range(..=(offset, usize::MAX)).rev() {
+                if offset - start > 4096 { break; }
+                let cached_end = start.checked_add(u64::try_from(bytes.len()).ok()?)?;
+                if end <= cached_end {
+                    let first = usize::try_from(offset - start).ok()?;
+                    return Some(bytes[first..first + len].to_vec());
+                }
+            }
+        }
+        let bytes = self.device.read_at(offset, len)?;
+        if bytes.len() == len && len <= 4096 {
+            let mut reads = self.reads.borrow_mut();
+            if reads.len() == 256 { reads.clear(); }
+            reads.insert((offset, len), bytes.clone());
+        }
+        Some(bytes)
+    }
+
+    fn read_sparse_windows(&self, offset: u64, len: usize, windows: &[Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        self.device.read_sparse_windows(offset, len, windows)
+    }
+
+    fn read_windows(&self, offset: u64, len: usize, windows: &[Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        self.device.read_windows(offset, len, windows)
+    }
+}
+
+impl BlockWriter for CreateDevice<'_> {
+    fn write_at(&self, offset: u64, data: &[u8]) -> Option<()> {
+        self.invalidate(offset, data.len());
+        self.device.write_at(offset, data)
+    }
+}
+
+impl ReplayDevice for CreateDevice<'_> {
+    fn flush(&self) -> Option<()> { self.device.flush() }
+
+    fn write_checkpoint_sector(&self, offset: u64, sector: &[u8; 512]) -> Option<()> {
+        self.invalidate(offset, sector.len());
+        self.device.write_checkpoint_sector(offset, sector)
+    }
+}
+
+impl RecoveryDevice for CreateDevice<'_> {
+    fn take_journal_layout(&self) -> Option<crate::recovery::JournalLayout> {
+        self.device.take_journal_layout()
+    }
+
+    fn put_journal_layout(&self, layout: crate::recovery::JournalLayout) {
+        self.device.put_journal_layout(layout);
+    }
+
+    fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
+        self.invalidate(SUPER_BLOCK_OFFSET as u64, data.len());
+        self.device.write_recovered_superblock(data)
+    }
+}
 
 struct Transaction<'a> {
     device: &'a dyn RecoveryDevice,
@@ -108,7 +198,7 @@ impl<'a> Transaction<'a> {
             let group = (preferred_group + step) % groups;
             let bitmap_offset = block_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
             let bitmap = self.block(bitmap_offset)?;
-            if let Some(bit) = (0..geom.usable_blocks(group)).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+            if let Some(bit) = first_free_bit(bitmap, geom.usable_blocks(group)) {
                 bitmap[bit / 8] |= 1 << (bit % 8);
                 let descriptor = geom.group_desc_table + group * geom.group_desc_size;
                 self.add_u16(descriptor as u64 + 12, -1)?;
@@ -117,6 +207,16 @@ impl<'a> Transaction<'a> {
             }
         }
         Err(Error::NoSpace)
+    }
+
+    fn allocate_directory_block(&mut self, preferred_group: usize) -> Result<u64, Error> {
+        let geometry = self.geometry;
+        let field = self.edit(SUPER_BLOCK_OFFSET as u64 + 12, 4)?;
+        let free = u32::from_le_bytes(field.try_into().map_err(|_| Error::Invalid)?);
+        if !crate::write::data_block_available(&geometry, free) {
+            return Err(Error::NoSpace);
+        }
+        self.allocate_block(preferred_group)
     }
 
     fn allocate_inode(&mut self, preferred_group: usize, mode: u16, uid: u32, gid: u32) -> Result<(u32, usize), Error> {
@@ -129,7 +229,7 @@ impl<'a> Transaction<'a> {
             let count = (geom.inodes_count as usize - start).min(geom.inodes_per_group);
             let bitmap_offset = inode_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
             let bitmap = self.block(bitmap_offset)?;
-            if let Some(bit) = (0..count).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+            if let Some(bit) = first_free_bit(bitmap, count) {
                 bitmap[bit / 8] |= 1 << (bit % 8);
                 let number = u32::try_from(start + bit + 1).map_err(|_| Error::Invalid)?;
                 let descriptor = geom.group_desc_table + group * geom.group_desc_size;
@@ -163,7 +263,7 @@ impl<'a> Transaction<'a> {
         let mut editor = crate::extent_edit::ExtentEditor::from_extents(extents, u64::from(u32::MAX) + 1).map_err(|_| Error::Invalid)?;
         let mut allocated = 0i64;
         for logical in old.len() / geom.block_size..updated.len() / geom.block_size {
-            let physical = self.allocate_block(group)?;
+            let physical = self.allocate_directory_block(group)?;
             editor.insert(logical as u64, physical, 1, false).map_err(|_| Error::Invalid)?;
             allocated += 1;
         }
@@ -262,6 +362,8 @@ impl<'a> Transaction<'a> {
 /// Returns an error for invalid metadata or names, insufficient space, I/O failure,
 /// or failed publication.
 pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewInode) -> Result<u32, Error> {
+    let cache = CreateDevice { device, reads: RefCell::new(BTreeMap::new()) };
+    let device = &cache;
     let mut tx = Transaction::new(device)?;
     let geom = tx.geometry;
     let parent_inode = read_inode_from(device, &geom, parent).map_err(|_| Error::Invalid)?;
@@ -640,4 +742,71 @@ pub fn reclaim(device: &dyn RecoveryDevice, ino: u32) -> Result<(), Error> {
     tx.add_u32(SUPER_BLOCK_OFFSET as u64 + 16, 1)?;
     tx.edit(inode_offset, geom.inode_size)?.fill(0);
     tx.publish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::cell::Cell;
+
+    struct TestDevice {
+        bytes: RefCell<Vec<u8>>,
+        reads: Cell<usize>,
+        fail_write: Cell<bool>,
+    }
+
+    impl BlockReader for TestDevice {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            self.reads.set(self.reads.get() + 1);
+            let offset = usize::try_from(offset).ok()?;
+            Some(self.bytes.borrow().get(offset..offset.checked_add(len)?)?.to_vec())
+        }
+    }
+
+    impl BlockWriter for TestDevice {
+        fn write_at(&self, offset: u64, data: &[u8]) -> Option<()> {
+            let offset = usize::try_from(offset).ok()?;
+            self.bytes.borrow_mut().get_mut(offset..offset.checked_add(data.len())?)?.copy_from_slice(data);
+            (!self.fail_write.get()).then_some(())
+        }
+    }
+
+    impl ReplayDevice for TestDevice {
+        fn flush(&self) -> Option<()> { Some(()) }
+        fn write_checkpoint_sector(&self, offset: u64, sector: &[u8; 512]) -> Option<()> {
+            self.write_at(offset, sector)
+        }
+    }
+
+    impl RecoveryDevice for TestDevice {
+        fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
+            self.write_at(SUPER_BLOCK_OFFSET as u64, data)
+        }
+    }
+
+    #[test]
+    fn allocation_does_not_use_bitmap_padding() {
+        assert_eq!(first_free_bit(&[0xff, 0xfe], 9), Some(8));
+        assert_eq!(first_free_bit(&[0xff, 0xfd], 9), None);
+        assert_eq!(first_free_bit(&[0xff, 0xfe], 8), None);
+    }
+
+    #[test]
+    fn create_device_invalidates_reads_even_when_a_write_fails() {
+        let device = TestDevice { bytes: RefCell::new(vec![0; 4096]), reads: Cell::new(0), fail_write: Cell::new(false) };
+        let cache = CreateDevice { device: &device, reads: RefCell::new(BTreeMap::new()) };
+        assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
+        assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
+        assert_eq!(cache.read_at(1, 2), Some(vec![0; 2]));
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        assert_eq!(device.reads.get(), 2);
+        cache.write_at(2, &[1, 2]).unwrap();
+        assert_eq!(cache.read_at(0, 4), Some(vec![0, 0, 1, 2]));
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        device.fail_write.set(true);
+        assert_eq!(cache.write_checkpoint_sector(0, &[3; 512]), None);
+        assert_eq!(cache.read_at(0, 4), Some(vec![3; 4]));
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        assert_eq!(device.reads.get(), 4);
+    }
 }

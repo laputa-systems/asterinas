@@ -29,6 +29,7 @@ SUBDIRS := \
 	tmpfile \
 	tmpfs \
 	utimensat \
+	xattr \
 	xattr_cow \
 
 include ../common/Makefile
