@@ -24,6 +24,14 @@ static long mb(int command, int flags)
 	return syscall(SYS_membarrier, command, flags, 0);
 }
 
+static int kernel_cpu(void)
+{
+	unsigned int cpu;
+	if (syscall(SYS_getcpu, &cpu, NULL, NULL) < 0)
+		return -1;
+	return (int)cpu;
+}
+
 static void require_errno(int command, int flags, int expected)
 {
 	errno = 0;
@@ -57,7 +65,7 @@ static void *worker(void *unused)
 	(void)unused;
 	for (int i = 0; i < ITERATIONS; i++) {
 		pthread_barrier_wait(&start);
-		atomic_store_explicit(&worker_cpu, sched_getcpu(), memory_order_relaxed);
+		atomic_store_explicit(&worker_cpu, kernel_cpu(), memory_order_relaxed);
 		atomic_store_explicit(&x, 1, memory_order_relaxed);
 		__asm__ __volatile__("" ::: "memory");
 		if (i & 1)
@@ -148,10 +156,17 @@ int main(int argc, char **argv)
 	wait_success(child);
 
 	cpu_set_t available;
-	assert(sched_getaffinity(0, sizeof(available), &available) == 0);
+	CPU_ZERO(&available);
+	long affinity_bytes = syscall(SYS_sched_getaffinity, 0, sizeof(available), &available);
+	assert(affinity_bytes > 0 && (size_t)affinity_bytes <= sizeof(available));
 	int allowed_cpus = CPU_COUNT(&available);
 	long online_cpus = sysconf(_SC_NPROCESSORS_ONLN);
-	int original_cpu = sched_getcpu();
+	int original_cpu = kernel_cpu();
+	int libc_cpu = sched_getcpu();
+	printf("membarrier CPU probe: online=%ld allowed=%d affinity_bytes=%ld raw_cpu=%d libc_cpu=%d mask0=%#lx\n",
+	       online_cpus, allowed_cpus, affinity_bytes, original_cpu, libc_cpu,
+	       ((unsigned long *)&available)[0]);
+	fflush(stdout);
 	assert(original_cpu >= 0 && original_cpu < CPU_SETSIZE);
 	assert(CPU_ISSET(original_cpu, &available));
 	int remote_cpu = -1;
@@ -183,7 +198,7 @@ int main(int argc, char **argv)
 		atomic_store_explicit(&x, 0, memory_order_relaxed);
 		atomic_store_explicit(&y, 0, memory_order_relaxed);
 		pthread_barrier_wait(&start);
-		int caller_cpu = sched_getcpu();
+		int caller_cpu = kernel_cpu();
 		atomic_store_explicit(&y, 1, memory_order_relaxed);
 		assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
 		int observed = atomic_load_explicit(&x, memory_order_relaxed);
