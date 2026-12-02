@@ -15,12 +15,45 @@ const MAX_STAGED_SECTORS: usize = MAX_STAGED_BYTES / SECTOR_SIZE;
 #[derive(Debug)]
 pub struct PreparedReplay {
     writes: BTreeMap<u64, Vec<u8>>,
+    objects: BTreeSet<(u64, usize)>,
+    checkpoint: Option<(u64, [u8; 1024])>,
 }
 
 impl PreparedReplay {
     /// Iterates over 512-byte home updates in increasing byte-offset order.
     pub fn writes(&self) -> impl Iterator<Item = (u64, &[u8])> + '_ {
         self.writes.iter().map(|(&sector, bytes)| (sector * SECTOR_SIZE as u64, bytes.as_slice()))
+    }
+
+    /// Returns the clean-log record to publish after all home writes are durable.
+    pub fn checkpoint(&self) -> Option<(u64, &[u8; 1024])> {
+        self.checkpoint.as_ref().map(|(offset, bytes)| (*offset, bytes))
+    }
+
+    /// Returns changed sectors when each validated metadata object changes at most one sector.
+    ///
+    /// An interrupted write can then leave each object entirely old or entirely new,
+    /// provided the device writes individual sectors atomically. The reader must
+    /// still refer to the unchanged device used to prepare this plan.
+    ///
+    /// # Errors
+    /// Returns an error if the device cannot be read or an object spans changed sectors.
+    pub fn atomic_home_writes(&self, reader: &impl BlockReader) -> Result<Vec<(u64, &[u8])>, Error> {
+        let mut changed = BTreeSet::new();
+        let mut writes = Vec::new();
+        for (offset, bytes) in self.writes() {
+            if reader.read_at(offset, SECTOR_SIZE).ok_or(Error::Io)? != bytes {
+                changed.insert(offset / SECTOR_SIZE as u64);
+                writes.push((offset, bytes));
+            }
+        }
+        for &(offset, length) in &self.objects {
+            let end = offset.checked_add(length as u64).ok_or(Error::Corrupt)?;
+            let first = offset / SECTOR_SIZE as u64;
+            let last = (end - 1) / SECTOR_SIZE as u64;
+            if changed.range(first..=last).take(2).count() > 1 { return Err(Error::Unsupported); }
+        }
+        Ok(writes)
     }
 }
 
@@ -85,7 +118,7 @@ impl<R: BlockReader> Staged<'_, R> {
 /// Returns an error for invalid metadata, unsupported recovery items, or I/O failure.
 pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Result<PreparedReplay, Error> {
     match superblock.check_clean_log(reader) {
-        Ok(()) => return Ok(PreparedReplay { writes: BTreeMap::new() }),
+        Ok(()) => return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), checkpoint: None }),
         Err(Error::NeedsRecovery) => {},
         Err(error) => return Err(error),
     }
@@ -93,10 +126,15 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
     let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
     if log_size > crate::MAX_LOG_BYTES { return Err(Error::Unsupported); }
     let raw = reader.read_at(log_offset, usize::try_from(log_size).map_err(|_| Error::Corrupt)?).ok_or(Error::Io)?;
+    let Some((head, checkpoint)) = log::prepare_clean_checkpoint(&raw, &superblock.filesystem_uuid)? else {
+        return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), checkpoint: None });
+    };
+    let checkpoint_offset = log_offset.checked_add((head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
     let transactions = log::transactions(&raw, &superblock.filesystem_uuid)?;
     log::ensure_completed_intents(&transactions)?;
     let dispositions = log::buffer_cancellations(&transactions, superblock)?;
     let mut staged = Staged { source: reader, superblock, writes: BTreeMap::new() };
+    let mut objects = BTreeSet::new();
     for (transaction, row) in transactions.iter().zip(dispositions) {
         for (item, disposition) in transaction.items.iter().zip(&row) {
             if *disposition != ReplayDisposition::Apply { continue; }
@@ -108,12 +146,16 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
                         return Err(Error::Unsupported);
                     }
                     let offset = buffer.block.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
+                    objects.insert((offset, buffer.bytes));
                     let old = staged.read_at(offset, buffer.bytes).ok_or(Error::Io)?;
                     let bytes = log::prepare_buffer_update(superblock, item, &old, transaction.lsn)?;
                     staged.stage(offset, &bytes)?;
                 }
                 0x123f => {
-                    for write in log::prepare_inode_creation(superblock, item)? { staged.stage(write.offset, &write.data)?; }
+                    for write in log::prepare_inode_creation(superblock, item)? {
+                        objects.insert((write.offset, write.data.len()));
+                        staged.stage(write.offset, &write.data)?;
+                    }
                 }
                 0x123b => {},
                 _ => return Err(Error::Unsupported),
@@ -124,6 +166,7 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
             let inode = log::decode_inode_item(item, usize::from(superblock.inode_size))?;
             let offset = inode.block.checked_mul(SECTOR_SIZE as u64)
                 .and_then(|start| start.checked_add(inode.offset as u64)).ok_or(Error::Corrupt)?;
+            objects.insert((offset, usize::from(superblock.inode_size)));
             let old = staged.read_at(offset, usize::from(superblock.inode_size)).ok_or(Error::Io)?;
             let bytes = log::prepare_inode_update(superblock, item, &old, transaction.lsn)?;
             staged.stage(offset, &bytes)?;
@@ -131,8 +174,9 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
     }
     validate_recovery_state(superblock, &staged)?;
     stage_counters(superblock, &mut staged)?;
+    objects.insert((0, usize::from(superblock.sector_size)));
     superblock.read_root(&staged)?;
-    Ok(PreparedReplay { writes: staged.writes })
+    Ok(PreparedReplay { writes: staged.writes, objects, checkpoint: Some((checkpoint_offset, checkpoint)) })
 }
 
 fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'_, R>) -> Result<(), Error> {
@@ -339,6 +383,22 @@ mod tests {
     }
 
     #[test]
+    fn atomic_home_plan_refuses_a_partially_replaced_metadata_object() {
+        let (_, image) = clean_image();
+        let first = 2048;
+        let mut writes = BTreeMap::new();
+        for sector in [first, first + 1] {
+            let mut bytes = image.read_at(sector * 512, 512).unwrap();
+            bytes[0] ^= 1;
+            writes.insert(sector, bytes);
+        }
+        let mut objects = BTreeSet::new();
+        objects.insert((first * 512, 1024));
+        let plan = PreparedReplay { writes, objects, checkpoint: None };
+        assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
+    }
+
+    #[test]
     fn refuses_to_stage_writes_into_the_log() {
         let (superblock, image) = clean_image();
         let offset = superblock.fsb_offset(superblock.log_start).unwrap();
@@ -355,13 +415,8 @@ mod tests {
         let image = Image(Mutex::new(std::fs::OpenOptions::new().read(true).write(true).open(path).unwrap()));
         let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let plan = prepare_replay(&superblock, &image).unwrap();
-        let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
-        let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
-        let raw = image.read_at(log_offset, log_size as usize).unwrap();
-        let (head, checkpoint) = log::prepare_clean_checkpoint(&raw, &superblock.filesystem_uuid).unwrap().unwrap();
-        let checkpoint_offset = log_offset + (head * SECTOR_SIZE) as u64;
-        for (offset, bytes) in plan.writes() {
-            if image.read_at(offset, bytes.len()).unwrap() == bytes { continue; }
+        let (checkpoint_offset, checkpoint) = plan.checkpoint().unwrap();
+        for (offset, bytes) in plan.atomic_home_writes(&image).unwrap() {
             {
                 let mut file = image.0.lock().unwrap();
                 file.seek(SeekFrom::Start(offset)).unwrap();
@@ -377,12 +432,13 @@ mod tests {
         }
         let mut file = image.0.lock().unwrap();
         file.seek(SeekFrom::Start(checkpoint_offset)).unwrap();
-        file.write_all(&checkpoint).unwrap();
+        file.write_all(checkpoint).unwrap();
         file.sync_all().unwrap();
         drop(file);
         let recovered = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let retry = prepare_replay(&recovered, &image).unwrap();
         assert!(retry.writes.is_empty());
+        assert!(retry.checkpoint().is_none());
     }
 
     #[test]
@@ -394,6 +450,7 @@ mod tests {
         let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let plan = prepare_replay(&superblock, &image).unwrap();
         assert!(!plan.writes.is_empty());
+        assert!(!plan.atomic_home_writes(&image).unwrap().is_empty());
         let mut linux = File::open(recovered).unwrap();
         for (offset, bytes) in plan.writes() {
             if offset == 0 {

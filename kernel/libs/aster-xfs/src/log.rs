@@ -808,7 +808,6 @@ impl PendingTransaction {
     }
 }
 
-#[cfg(test)]
 pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Option<(usize, [u8; 1024])>, Error> {
     let state = discover(log, uuid)?;
     let LogState::NeedsReplay { head, .. } = state else { return Ok(None); };
