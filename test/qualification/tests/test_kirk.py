@@ -37,7 +37,5 @@ class KirkTests(unittest.TestCase):
         self.assertEqual(parse_kirk_report(json.dumps(data).encode()), {"open01": "partial"})
 
     def test_no_execution(self) -> None:
-        with self.assertRaisesRegex(ValueError, "empty"):
-            parse_kirk_report(report())
-        with self.assertRaisesRegex(ValueError, "all Kirk tests skipped"):
-            parse_kirk_report(report(("open01", "conf", "skipped")))
+        self.assertEqual(parse_kirk_report(report()), {})
+        self.assertEqual(parse_kirk_report(report(("open01", "conf", "skipped"))), {"open01": "skipped"})

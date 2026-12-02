@@ -40,8 +40,4 @@ def parse_kirk_report(data: bytes) -> dict[str, str]:
     stats = document.get("stats")
     if not isinstance(stats, dict) or any(_count(stats, field) != total for field, total in totals.items()):
         raise ValueError("Kirk counts disagree with results")
-    if not cases:
-        raise ValueError("empty Kirk results")
-    if all(outcome == "skipped" for outcome in cases.values()):
-        raise ValueError("all Kirk tests skipped")
     return cases

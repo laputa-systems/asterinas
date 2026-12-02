@@ -1370,6 +1370,9 @@ def run_persistence_controls(repo: Path, profile_name: str) -> int:
 
 
 def run_controls(repo: Path, profile_name: str) -> int:
+    if profile_name == "corpus-smoke":
+        from .corpus import run_corpus_controls
+        return run_corpus_controls(repo)
     if profile_name == "adapter":
         return run_adapter_controls(repo, profile_name)
     if profile_name == "s0-persistence":
