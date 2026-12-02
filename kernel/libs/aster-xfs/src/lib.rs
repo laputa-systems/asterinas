@@ -75,6 +75,8 @@ pub struct Superblock {
     sector_size: u16,
     inode_size: u16,
     inodes_per_block_log: u8,
+    inode_alignment: u32,
+    sparse_inode_alignment: u32,
     dir_block_log: u8,
     ag_block_log: u8,
     ag_blocks: u32,
@@ -196,7 +198,8 @@ impl Superblock {
         if incompat & 4 != 0 { uuid.copy_from_slice(&data[248..264]); }
         if uuid == [0; 16] || filesystem_uuid == [0; 16] { return Err(Error::Corrupt); }
         let sb = Self {
-            block_size, sector_size, inode_size, inodes_per_block_log, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
+            block_size, sector_size, inode_size, inodes_per_block_log, inode_alignment: be32(data, 180)?,
+            sparse_inode_alignment: be32(data, 228)?, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
             free_blocks: be64(data, 144)?, inode_count: be64(data, 128)?, free_inodes: be64(data, 136)?,
             root_inode: be64(data, 56)?, log_start: be64(data, 48)?, log_blocks: be32(data, 96)?, uuid, filesystem_uuid,
         };

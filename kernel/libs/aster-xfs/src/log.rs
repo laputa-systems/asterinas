@@ -543,14 +543,14 @@ pub enum ReplayDisposition {
 /// The returned rows correspond to the input transactions and item positions.
 ///
 /// # Errors
-/// Returns an error for malformed items or unsupported inode-creation cancellations.
+/// Returns an error for malformed items or unsupported log item types.
 pub fn buffer_cancellations(
-    transactions: &[Transaction], inode_size: usize,
+    transactions: &[Transaction], superblock: &crate::Superblock,
 ) -> Result<Vec<Vec<ReplayDisposition>>, Error> {
-    #[derive(Clone, Copy)]
     enum Item {
         Other,
         Buffer((u64, usize)),
+        Create(Vec<(u64, usize)>),
         Cancel((u64, usize)),
     }
     let mut counts = BTreeMap::<(u64, usize), usize>::new();
@@ -571,9 +571,10 @@ pub fn buffer_cancellations(
                     } else { Item::Buffer(key) }
                 }
                 0x123b => {
-                    let inode = decode_inode_item(item, inode_size)?;
+                    let inode = decode_inode_item(item, usize::from(superblock.inode_size))?;
                     Item::Buffer((inode.block, inode.buffer_bytes))
                 }
+                0x123f => Item::Create(inode_creation_buffers(superblock, item)?),
                 0x1236 | 0x1237 | 0x1240..=0x1249 => Item::Other,
                 _ => return Err(Error::Unsupported),
             };
@@ -589,6 +590,8 @@ pub fn buffer_cancellations(
                 Item::Other => ReplayDisposition::Apply,
                 Item::Buffer(key) if counts.contains_key(key) => ReplayDisposition::Cancelled,
                 Item::Buffer(_) => ReplayDisposition::Apply,
+                Item::Create(keys) if keys.iter().any(|key| counts.contains_key(key)) => ReplayDisposition::Cancelled,
+                Item::Create(_) => ReplayDisposition::Apply,
                 Item::Cancel(_) => ReplayDisposition::Cancellation,
             });
         }
@@ -602,6 +605,46 @@ pub fn buffer_cancellations(
         dispositions.push(results);
     }
     Ok(dispositions)
+}
+
+fn inode_creation_buffers(superblock: &crate::Superblock, item: &LogItem) -> Result<Vec<(u64, usize)>, Error> {
+    let format = item.regions.first().ok_or(Error::Corrupt)?;
+    if item.regions.len() != 1 || format.len() != 28 || format[2..4] != 1u16.to_le_bytes() {
+        return Err(Error::Corrupt);
+    }
+    let agno = be32(format, 4)?;
+    let agbno = be32(format, 8)?;
+    let count = be32(format, 12)?;
+    let size = be32(format, 16)?;
+    let length = be32(format, 20)?;
+    let per_block = superblock.block_size / u32::from(superblock.inode_size);
+    let full = 64u32.max(per_block) / per_block;
+    let sparse = if superblock.sparse_inode_alignment == 0 { full } else { superblock.sparse_inode_alignment };
+    let scaled = 8192u32.checked_mul(u32::from(superblock.inode_size) / 256).ok_or(Error::Corrupt)?;
+    let raw_cluster = if superblock.inode_alignment >= scaled / superblock.block_size { scaled } else { 8192 };
+    let cluster = (raw_cluster / superblock.block_size).max(1);
+    if agno >= superblock.ag_count || agbno == 0 || size != u32::from(superblock.inode_size)
+        || !sparse.is_power_of_two() || sparse > full
+        || superblock.inode_alignment != 0 && !superblock.inode_alignment.is_power_of_two()
+        || length == 0 || (length != full && length != sparse) || length % cluster != 0
+        || agbno.checked_add(length).is_none_or(|end| end > superblock.ag_blocks)
+        || count != length.checked_mul(per_block).ok_or(Error::Corrupt)? {
+        return Err(Error::Corrupt);
+    }
+    let cluster_bytes = usize::try_from(cluster.checked_mul(superblock.block_size).ok_or(Error::Corrupt)?)
+        .map_err(|_| Error::Corrupt)?;
+    let log_start = superblock.fsb_offset(superblock.log_start)?;
+    let log_end = log_start.checked_add(u64::from(superblock.log_blocks) * u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
+    let mut buffers = Vec::new();
+    for offset in (0..length).step_by(cluster as usize) {
+        let fsb = (u64::from(agno) << superblock.ag_block_log) | u64::from(agbno + offset);
+        let start = superblock.fsb_offset(fsb)?;
+        let end = start.checked_add(cluster_bytes as u64).ok_or(Error::Corrupt)?;
+        if end > superblock.data_blocks.checked_mul(u64::from(superblock.block_size)).ok_or(Error::Corrupt)?
+            || start < log_end && end > log_start { return Err(Error::Corrupt); }
+        buffers.push((start / BASIC_BLOCK as u64, cluster_bytes));
+    }
+    Ok(buffers)
 }
 
 /// Refuses transactions with unfinished deferred intents.
@@ -935,18 +978,56 @@ mod tests {
             Transaction { lsn: 2, items: vec![buffer_item(2, true), buffer_item(2, false)] },
             Transaction { lsn: 3, items: vec![buffer_item(2, false)] },
         ];
-        assert_eq!(buffer_cancellations(&transactions, 512).unwrap(), vec![
+        assert_eq!(buffer_cancellations(&transactions, &clean_superblock()).unwrap(), vec![
             vec![ReplayDisposition::Cancelled],
             vec![ReplayDisposition::Cancellation, ReplayDisposition::Cancelled],
             vec![ReplayDisposition::Apply],
         ]);
     }
 
+    fn clean_superblock() -> crate::Superblock {
+        extern crate std;
+        use std::io::Read;
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut first = vec![0; 512]; image.read_exact(&mut first).unwrap();
+        crate::Superblock::decode(&first, crate::MountMode::ReadOnly).unwrap()
+    }
+
     #[test]
-    fn refuses_unresolved_inode_creation_cancellation() {
-        let item = LogItem { regions: vec![vec![0x3f, 0x12, 1, 0]] };
+    fn cancels_inode_creation_when_any_cluster_was_cancelled() {
+        let sb = clean_superblock();
+        let mut format = vec![0; 28];
+        format[..2].copy_from_slice(&0x123fu16.to_le_bytes());
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[8..12].copy_from_slice(&1024u32.to_be_bytes());
+        format[12..16].copy_from_slice(&64u32.to_be_bytes());
+        format[16..20].copy_from_slice(&512u32.to_be_bytes());
+        format[20..24].copy_from_slice(&8u32.to_be_bytes());
+        let creation = LogItem { regions: vec![format] };
+        let mut cancel = buffer_item(1024 * 8, true);
+        cancel.regions[0][6..8].copy_from_slice(&32u16.to_le_bytes());
+        let transactions = vec![Transaction { lsn: 1, items: vec![creation, cancel] }];
+        assert_eq!(buffer_cancellations(&transactions, &sb).unwrap(), vec![
+            vec![ReplayDisposition::Cancelled, ReplayDisposition::Cancellation],
+        ]);
+    }
+
+    #[test]
+    fn rejects_inode_creation_overlapping_the_log() {
+        let sb = clean_superblock();
+        let mut format = vec![0; 28];
+        format[..2].copy_from_slice(&0x123fu16.to_le_bytes());
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[4..8].copy_from_slice(&((sb.log_start >> sb.ag_block_log) as u32).to_be_bytes());
+        format[8..12].copy_from_slice(&((sb.log_start & ((1u64 << sb.ag_block_log) - 1)) as u32).to_be_bytes());
+        format[12..16].copy_from_slice(&64u32.to_be_bytes());
+        format[16..20].copy_from_slice(&512u32.to_be_bytes());
+        format[20..24].copy_from_slice(&8u32.to_be_bytes());
+        let item = LogItem { regions: vec![format] };
         let transactions = vec![Transaction { lsn: 1, items: vec![item] }];
-        assert_eq!(buffer_cancellations(&transactions, 512), Err(Error::Unsupported));
+        assert_eq!(buffer_cancellations(&transactions, &sb), Err(Error::Corrupt));
     }
 
     #[test]
@@ -963,7 +1044,7 @@ mod tests {
         core[4] = 3;
         let inode = LogItem { regions: vec![format, core] };
         let transactions = vec![Transaction { lsn: 1, items: vec![buffer_item(2, true), inode] }];
-        assert_eq!(buffer_cancellations(&transactions, 512).unwrap(), vec![
+        assert_eq!(buffer_cancellations(&transactions, &clean_superblock()).unwrap(), vec![
             vec![ReplayDisposition::Cancellation, ReplayDisposition::Cancelled],
         ]);
     }
@@ -975,7 +1056,7 @@ mod tests {
             Transaction { lsn: 2, items: vec![buffer_item(2, false), buffer_item(2, true)] },
             Transaction { lsn: 3, items: vec![buffer_item(2, false), buffer_item(3, false)] },
         ];
-        assert_eq!(buffer_cancellations(&transactions, 512).unwrap(), vec![
+        assert_eq!(buffer_cancellations(&transactions, &clean_superblock()).unwrap(), vec![
             vec![ReplayDisposition::Cancellation],
             vec![ReplayDisposition::Cancelled, ReplayDisposition::Cancellation],
             vec![ReplayDisposition::Apply, ReplayDisposition::Apply],
