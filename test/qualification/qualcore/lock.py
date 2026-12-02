@@ -15,7 +15,7 @@ from .util import atomic_write_bytes, parse_json, read_json_file, sha256_bytes, 
 
 LOCK_PATH = Path("test/qualification/inputs.lock.json")
 CACHE_DIR = Path("target/qualification/inputs/cache")
-DEV_IMAGE = "asterinas/dev:0.19.0-20261012"
+DEV_IMAGE = "asterinas/dev:" + (Path(__file__).resolve().parents[3] / "DOCKER_IMAGE_VERSION").read_text().strip()
 
 
 class LockError(Exception):
