@@ -76,6 +76,7 @@ fn do_sys_mremap(
 
     let user_space = ctx.user_space();
     let vmar = user_space.vmar();
+    let memlock_limit = super::mlock::memlock_limit(ctx);
 
     // When `MREMAP_DONTUNMAP` is set, we must move the mapping rather than
     // shrinking in place, even though `new_size` == `old_size`.
@@ -85,15 +86,15 @@ fn do_sys_mremap(
     {
         // We can shrink a old range which spans multiple mappings. See
         // <https://github.com/google/gvisor/blob/95d875276806484f974ce9e95556a561331f8e22/test/syscalls/linux/mremap.cc#L100-L117>.
-        vmar.resize_mapping(old_addr, old_size, new_size, false)?;
+        vmar.resize_mapping(old_addr, old_size, new_size, false, memlock_limit)?;
         return Ok(old_addr);
     }
 
     if flags.contains(MremapFlags::MREMAP_MAYMOVE) {
         if flags.contains(MremapFlags::MREMAP_FIXED) {
-            vmar.remap(old_addr, old_size, Some(new_addr), new_size, action)
+            vmar.remap(old_addr, old_size, Some(new_addr), new_size, action, memlock_limit)
         } else {
-            vmar.remap(old_addr, old_size, None, new_size, action)
+            vmar.remap(old_addr, old_size, None, new_size, action, memlock_limit)
         }
     } else {
         if flags.contains(MremapFlags::MREMAP_FIXED) {
@@ -105,7 +106,7 @@ fn do_sys_mremap(
         // We can ensure that `new_size > old_size` here. Since we are enlarging
         // the old mapping, it is necessary to check whether the old range lies
         // in a single mapping.
-        vmar.resize_mapping(old_addr, old_size, new_size, true)?;
+        vmar.resize_mapping(old_addr, old_size, new_size, true, memlock_limit)?;
         Ok(old_addr)
     }
 }

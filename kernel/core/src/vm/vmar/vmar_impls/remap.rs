@@ -4,7 +4,7 @@ use core::ops::Range;
 
 use ostd::{mm::vm_space::VmQueriedItem, task::disable_preempt};
 
-use super::{RssDelta, Vmar, util::is_intersected};
+use super::{RssDelta, Vmar, lock::MemlockLimit, util::is_intersected};
 use crate::{prelude::*, vm::vmar::is_userspace_vaddr_range};
 
 /// Controls how the old mapping is handled during a `remap` operation.
@@ -44,6 +44,7 @@ impl Vmar {
         old_size: usize,
         new_size: usize,
         check_single_mapping: bool,
+        memlock_limit: MemlockLimit,
     ) -> Result<()> {
         let mut inner = self.inner.write();
         let mut rss_delta = RssDelta::new(self);
@@ -57,7 +58,21 @@ impl Vmar {
         // `map_addr..map_addr + old_size` have a mapping. If not,
         // we should return an `Err`.
 
-        inner.resize_mapping(self, map_addr, old_size, new_size, &mut rss_delta)
+        let locked_growth = new_size > old_size
+            && inner.locked_ranges.contains(map_addr + old_size - 1);
+        if locked_growth
+            && !memlock_limit.allows(inner.locked_ranges.bytes().saturating_add(new_size - old_size))
+        {
+            return Err(errno!(EAGAIN, "memory locking limit exceeded"));
+        }
+        inner.resize_mapping(self, map_addr, old_size, new_size, &mut rss_delta)?;
+        if locked_growth {
+            let range = map_addr + old_size..map_addr + new_size;
+            inner.locked_ranges.insert(range.clone());
+            drop(inner);
+            let _ = self.populate_locked(range);
+        }
+        Ok(())
     }
 
     /// Remaps the original mapping to a new address and/or size.
@@ -88,6 +103,7 @@ impl Vmar {
         new_addr: Option<Vaddr>,
         new_size: usize,
         action: RemapOldMappingAction,
+        memlock_limit: MemlockLimit,
     ) -> Result<Vaddr> {
         debug_assert_eq!(old_addr % PAGE_SIZE, 0);
         debug_assert_eq!(old_size % PAGE_SIZE, 0);
@@ -138,10 +154,18 @@ impl Vmar {
             inner.check_extra_size_fits_rlimit(new_size - old_size)?;
         }
 
-        // Shrink the old mapping first.
         if old_addr.checked_add(old_size).is_none() {
             return Err(errno!(EINVAL, "remap: the address range overflows"));
         }
+        let locked_growth = new_size > old_size
+            && inner.locked_ranges.contains(old_addr + old_size - 1);
+        if locked_growth
+            && !memlock_limit.allows(inner.locked_ranges.bytes().saturating_add(new_size - old_size))
+        {
+            return Err(errno!(EAGAIN, "memory locking limit exceeded"));
+        }
+
+        // Shrink the old mapping first.
         let (old_size, old_range) = if new_size < old_size {
             inner.alloc_free_region_exact_truncate(
                 self,
@@ -172,12 +196,20 @@ impl Vmar {
                 let mut rmap = rmap_to_remove.remove(self, old_mapping_addr);
                 let new_mapping = old_mapping.enlarge(new_size - old_size);
                 inner.insert_try_merge(self, new_mapping, rmap.as_deref_mut());
+                if locked_growth {
+                    let range = old_range.end..old_range.start + new_size;
+                    inner.locked_ranges.insert(range.clone());
+                    drop(rmap);
+                    drop(inner);
+                    let _ = self.populate_locked(range);
+                }
                 return Ok(old_range.start);
             }
 
             inner.alloc_free_region(new_size, PAGE_SIZE)?
         };
 
+        let old_locks = inner.locked_ranges.intersections(&old_range);
         let old_mapping_addr = inner.check_lies_in_single_mapping(old_addr, old_size)?;
         if action == RemapOldMappingAction::Unmap {
             let (vm_mapping, mut rmap_to_remove) = inner.remove(&old_mapping_addr).unwrap();
@@ -201,7 +233,7 @@ impl Vmar {
             );
 
             // Move the mapping before dropping `rmap`.
-            self.move_pt(old_range, new_range.clone());
+            self.move_pt(old_range.clone(), new_range.clone());
         } else {
             let old_mapping = inner.vm_mappings.find_one(&old_mapping_addr).unwrap();
             let vmo_for_rmap = old_mapping.vmo_for_rmap().cloned();
@@ -218,9 +250,21 @@ impl Vmar {
             );
 
             // Move the mapping before dropping `rmap`.
-            self.move_pt(old_range, new_range.clone());
+            self.move_pt(old_range.clone(), new_range.clone());
         }
 
+        inner.locked_ranges.remove(&old_range);
+        for range in old_locks {
+            inner.locked_ranges.insert(
+                new_range.start + (range.start - old_addr)..new_range.start + (range.end - old_addr),
+            );
+        }
+        if locked_growth {
+            let range = new_range.start + old_size..new_range.start + new_size;
+            inner.locked_ranges.insert(range.clone());
+            drop(inner);
+            let _ = self.populate_locked(range);
+        }
         Ok(new_range.start)
     }
 
