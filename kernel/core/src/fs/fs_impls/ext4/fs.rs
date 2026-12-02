@@ -2,10 +2,11 @@
 
 //! Filesystem-level state and VFS `FileSystem` implementation for ext4.
 
+use core::{sync::atomic::{AtomicBool, Ordering}, time::Duration};
+
 use aster_block::{
     BlockDevice,
     access::{BlockAccess, BlockAccessGuard},
-    bio::BioStatus,
 };
 use aster_ext4::{
     MAGIC as EXT4_MAGIC, check_writable_feature_policy,
@@ -23,6 +24,8 @@ use crate::{
         },
     },
     prelude::*,
+    thread::work_queue::{submit_work_item, work_item::WorkItem, WorkPriority},
+    time::{clocks::MonotonicClock, timer::{Timeout, Timer, TimerGuard}},
 };
 
 pub(super) struct Ext4 {
@@ -32,11 +35,11 @@ pub(super) struct Ext4 {
     geometry: aster_ext4::reader::Geometry,
     flags: FsFlags,
     writable: bool,
-    pub(super) write_failed: Mutex<bool>,
+    pub(super) write_failed: Arc<Mutex<bool>>,
     pub(super) inode_cache: Mutex<BTreeMap<u32, Weak<Ext4Inode>>>,
     fs_event_subscriber_stats: FsEventSubscriberStats,
     root_inode: Arc<Ext4Inode>,
-    _block_access: BlockAccessGuard,
+    _create_writeback_timer: Option<Arc<Timer>>,
 }
 
 impl Ext4 {
@@ -53,7 +56,7 @@ impl Ext4 {
             BlockAccess::Shared
         };
         let block_access = BlockAccessGuard::acquire(device.as_ref(), access)?;
-        let reader = Arc::new(DeviceReader::new(device.clone()));
+        let reader = Arc::new(DeviceReader::new(device.clone(), block_access));
         let info = analyze_device(&reader, writable)?;
         let geometry = geometry_from(reader.as_ref()).map_err(|error| {
             error!("ext4: invalid geometry: {:?}", error);
@@ -82,6 +85,10 @@ impl Ext4 {
             let root_inode = Arc::new_cyclic(|weak| Ext4Inode::from_raw(fs.clone(), weak.clone(), raw_root));
             let mut inode_cache = BTreeMap::new();
             inode_cache.insert(ROOT_INO, Arc::downgrade(&root_inode));
+            let write_failed = Arc::new(Mutex::new(false));
+            let create_writeback_timer = writable.then(|| create_writeback_timer(
+                Arc::downgrade(&reader), Arc::downgrade(&write_failed),
+            ));
             Self {
             device,
             reader,
@@ -93,11 +100,11 @@ impl Ext4 {
                 FsFlags::RDONLY
             },
             writable,
-            write_failed: Mutex::new(false),
+            write_failed,
             inode_cache: Mutex::new(inode_cache),
             fs_event_subscriber_stats: FsEventSubscriberStats::new(),
             root_inode,
-            _block_access: block_access,
+            _create_writeback_timer: create_writeback_timer,
         }}))
     }
 
@@ -121,21 +128,58 @@ impl Ext4 {
         self.info.metadata_checksum_seed
     }
 
-    pub(super) fn sync_device(&self) -> Result<()> {
-        self.reader.invalidate_journal_layout();
-        match self.device.sync() {
-            Ok(BioStatus::Complete) => Ok(()),
-            Ok(_) => {
-                self.reader.mark_io_failed();
-                Err(errno!(EIO, "failed to flush block device"))
-            }
-            Err(error) => {
-                self.reader.mark_io_failed();
-                Err(error.into())
-            }
+    pub(super) fn drain_creates(&self, failed: &mut bool) -> Result<()> {
+        if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        if let Err(error) = self.reader.drain_creates() {
+            *failed = true;
+            return Err(error);
         }
+        Ok(())
     }
 
+    pub(super) fn sync_device(&self) -> Result<()> {
+        let mut failed = self.write_failed.lock();
+        self.drain_creates(&mut failed)?;
+        if let Err(error) = self.reader.sync_checked() {
+            *failed = true;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+}
+
+fn schedule_create_writeback(work: &Arc<WorkItem>, in_flight: &AtomicBool) -> bool {
+    if in_flight.swap(true, Ordering::AcqRel) { return false; }
+    if submit_work_item(work.clone(), WorkPriority::Normal) { return true; }
+    in_flight.store(false, Ordering::Release);
+    false
+}
+
+// Weak references keep the worker from suppressing the final mount sync.
+fn create_writeback_timer(reader: Weak<DeviceReader>, failed: Weak<Mutex<bool>>) -> Arc<Timer> {
+    const INTERVAL: Duration = Duration::from_secs(5);
+    let in_flight = Arc::new(AtomicBool::new(false));
+    let worker_in_flight = in_flight.clone();
+    let work = WorkItem::new(Box::new(move || {
+        if let (Some(reader), Some(failed)) = (reader.upgrade(), failed.upgrade()) {
+            let mut failed = failed.lock();
+            if !*failed && let Err(error) = reader.drain_creates() {
+                *failed = true;
+                error!("ext4: background create publication failed: {:?}", error);
+            }
+        }
+        worker_in_flight.store(false, Ordering::Release);
+    }));
+    let timer = MonotonicClock::timer_manager().create_timer(move |_: TimerGuard<'_>| {
+        schedule_create_writeback(&work, &in_flight);
+    });
+    {
+        let mut guard = timer.lock();
+        guard.set_interval(INTERVAL);
+        guard.set_timeout(Timeout::After(INTERVAL));
+    }
+    timer
 }
 
 fn analyze_device(reader: &DeviceReader, writable: bool) -> Result<aster_ext4::Info> {
@@ -216,5 +260,48 @@ impl FileSystem for Ext4 {
 
     fn fs_event_subscriber_stats(&self) -> &FsEventSubscriberStats {
         &self.fs_event_subscriber_stats
+    }
+}
+
+#[cfg(ktest)]
+pub(super) mod tests {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use super::*;
+    use crate::thread::Thread;
+
+    pub(in crate::fs::fs_impls::ext4) fn writeback_coalesces_in_flight_work() {
+        crate::time::clocks::init_for_ktest();
+        crate::thread::work_queue::init_in_first_kthread();
+        let in_flight = Arc::new(AtomicBool::new(false));
+        let release = Arc::new(AtomicBool::new(false));
+        let started = Arc::new(AtomicUsize::new(0));
+        let worker_flag = in_flight.clone();
+        let worker_release = release.clone();
+        let worker_started = started.clone();
+        let work = WorkItem::new(Box::new(move || {
+            worker_started.fetch_add(1, Ordering::AcqRel);
+            while !worker_release.load(Ordering::Acquire) { Thread::yield_now(); }
+            worker_flag.store(false, Ordering::Release);
+        }));
+        assert!(schedule_create_writeback(&work, &in_flight));
+        for _ in 0..100_000 {
+            if started.load(Ordering::Acquire) == 1 { break; }
+            Thread::yield_now();
+        }
+        assert_eq!(started.load(Ordering::Acquire), 1);
+        for _ in 0..100 { assert!(!schedule_create_writeback(&work, &in_flight)); }
+        assert_eq!(started.load(Ordering::Acquire), 1);
+        release.store(true, Ordering::Release);
+        for _ in 0..100_000 {
+            if !in_flight.load(Ordering::Acquire) { break; }
+            Thread::yield_now();
+        }
+        assert!(!in_flight.load(Ordering::Acquire));
+        assert!(schedule_create_writeback(&work, &in_flight));
+        for _ in 0..100_000 {
+            if started.load(Ordering::Acquire) == 2 { break; }
+            Thread::yield_now();
+        }
+        assert_eq!(started.load(Ordering::Acquire), 2);
     }
 }
