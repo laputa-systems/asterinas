@@ -421,6 +421,7 @@ struct InodeInner {
     desc: Dirty<InodeDesc>,
     /// Type-specific payload stored in ext2's overloaded `i_block` area.
     payload: InodePayload,
+    tmpfile_linkable: bool,
 }
 
 /// Type-specific in-memory state backed by ext2 inode payload storage.
@@ -446,6 +447,7 @@ impl InodeInner {
         Self {
             desc: inode_desc,
             payload,
+            tmpfile_linkable: false,
         }
     }
 
