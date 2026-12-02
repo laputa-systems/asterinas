@@ -58,8 +58,8 @@ mod test {
         let mut queue = ConnectedQueue::new();
         queue.push(1);
         queue.push(2);
-        let (first_slot, first) = queue.reserve().unwrap();
-        let (second_slot, second) = queue.reserve().unwrap();
+        let first = queue.reserve().unwrap();
+        let second = queue.reserve().unwrap();
         assert_eq!((first, second), (2, 1));
         assert_eq!(queue.len(), 2);
         let mut calls = 0;
@@ -69,17 +69,19 @@ mod test {
         });
         assert_eq!(allocation, Err(AcceptError::NoMemory));
         queue.push(3);
-        assert_eq!(queue.restore(first_slot, first), Ok(()));
-        let (slot, retried) = queue.reserve().unwrap();
+        let capacity = queue.entries.capacity();
+        assert_eq!(queue.restore(first), Ok(()));
+        assert_eq!(queue.entries.capacity(), capacity);
+        let retried = queue.reserve().unwrap();
         assert_eq!(retried, first);
-        queue.complete(slot);
-        assert_eq!(queue.restore(second_slot, second), Ok(()));
-        let (slot, retried) = queue.reserve().unwrap();
+        queue.complete();
+        assert_eq!(queue.restore(second), Ok(()));
+        let retried = queue.reserve().unwrap();
         assert_eq!(retried, second);
-        queue.complete(slot);
-        let (slot, remaining) = queue.reserve().unwrap();
+        queue.complete();
+        let remaining = queue.reserve().unwrap();
         assert_eq!(remaining, 3);
-        queue.complete(slot);
+        queue.complete();
         assert_eq!(queue.len(), 0);
         let buffers = prepare_accepted_buffers(64, 32, 8, 8, allocate_buffer).unwrap();
         assert_eq!(buffers.0.unwrap().len(), 64 + TCP_WINDOW_ROUNDING_RESERVE);
@@ -90,9 +92,9 @@ mod test {
     fn closed_listener_rejects_a_failed_reservation() {
         let mut queue = ConnectedQueue::new();
         queue.push(9);
-        let (slot, pending) = queue.reserve().unwrap();
-        drop(queue.close());
-        assert_eq!(queue.restore(slot, pending), Err(9));
+        let pending = queue.reserve().unwrap();
+        assert!(queue.close().is_empty());
+        assert_eq!(queue.restore(pending), Err(9));
         assert!(queue.is_empty());
         assert_eq!(queue.len(), 0);
     }
@@ -114,15 +116,15 @@ mod test {
             let done = done.clone();
             let failed_id = failed_id.clone();
             TaskOptions::new(move || {
-                let (slot, id) = queue.lock().reserve().unwrap();
+                let id = queue.lock().reserve().unwrap();
                 entered.fetch_add(1, Ordering::SeqCst);
                 while !release.load(Ordering::SeqCst) { Task::yield_now(); }
                 if failing {
                     assert_eq!(prepare_accepted_buffers(64, 32, 8, 8, |_| None), Err(AcceptError::NoMemory));
                     failed_id.store(id, Ordering::SeqCst);
-                    assert_eq!(queue.lock().restore(slot, id), Ok(()));
+                    assert_eq!(queue.lock().restore(id), Ok(()));
                 } else {
-                    queue.lock().complete(slot);
+                    queue.lock().complete();
                 }
                 done.fetch_add(1, Ordering::SeqCst);
             }).data(()).spawn().unwrap();
@@ -132,9 +134,9 @@ mod test {
         release.store(true, Ordering::SeqCst);
         while done.load(Ordering::SeqCst) != 2 { Task::yield_now(); }
         let mut queue = queue.lock();
-        let (slot, retried) = queue.reserve().unwrap();
+        let retried = queue.reserve().unwrap();
         assert_eq!(retried, failed_id.load(Ordering::SeqCst));
-        queue.complete(slot);
+        queue.complete();
         assert_eq!(queue.len(), 0);
     }
 }
@@ -161,81 +163,48 @@ fn prepare_accepted_buffers(
 }
 
 pub(super) struct ConnectedQueue<T> {
-    slots: Vec<ConnectedSlot<T>>,
-    ready: Option<usize>,
-    free: Option<usize>,
-    available: usize,
+    entries: Vec<T>,
     reserved: usize,
     closed: bool,
 }
 
-enum ConnectedSlot<T> {
-    Ready(T, Option<usize>),
-    Reserved,
-    Free(Option<usize>),
-}
-
 impl<T> ConnectedQueue<T> {
     fn new() -> Self {
-        Self { slots: Vec::new(), ready: None, free: None, available: 0, reserved: 0, closed: false }
+        Self { entries: Vec::new(), reserved: 0, closed: false }
     }
 
-    fn reserve(&mut self) -> Option<(usize, T)> {
-        let index = self.ready?;
-        let ConnectedSlot::Ready(entry, next) = core::mem::replace(&mut self.slots[index], ConnectedSlot::Reserved) else {
-            unreachable!();
-        };
-        self.ready = next;
-        self.available -= 1;
+    fn reserve(&mut self) -> Option<T> {
+        let entry = self.entries.pop()?;
         self.reserved += 1;
-        Some((index, entry))
+        Some(entry)
     }
 
-    fn complete(&mut self, index: usize) {
+    fn complete(&mut self) {
         debug_assert!(self.reserved > 0);
         self.reserved -= 1;
-        if !self.closed {
-            debug_assert!(matches!(self.slots[index], ConnectedSlot::Reserved));
-            self.slots[index] = ConnectedSlot::Free(self.free);
-            self.free = Some(index);
-        }
     }
 
-    fn restore(&mut self, index: usize, entry: T) -> Result<(), T> {
+    fn restore(&mut self, entry: T) -> Result<(), T> {
         debug_assert!(self.reserved > 0);
         self.reserved -= 1;
         if self.closed { return Err(entry); }
-        debug_assert!(matches!(self.slots[index], ConnectedSlot::Reserved));
-        self.slots[index] = ConnectedSlot::Ready(entry, self.ready);
-        self.ready = Some(index);
-        self.available += 1;
+        debug_assert!(self.entries.len() < self.entries.capacity());
+        self.entries.push(entry);
         Ok(())
     }
 
-    fn close(&mut self) -> Vec<ConnectedSlot<T>> {
+    fn close(&mut self) -> Vec<T> {
         self.closed = true;
-        self.ready = None;
-        self.free = None;
-        self.available = 0;
-        core::mem::take(&mut self.slots)
+        core::mem::take(&mut self.entries)
     }
 
-    fn len(&self) -> usize { self.available + self.reserved }
-    fn is_empty(&self) -> bool { self.available == 0 }
+    fn len(&self) -> usize { self.entries.len() + self.reserved }
+    fn is_empty(&self) -> bool { self.entries.is_empty() }
 
     pub(super) fn push(&mut self, entry: T) {
-        let index = if let Some(index) = self.free {
-            let ConnectedSlot::Free(next) = &self.slots[index] else { unreachable!(); };
-            self.free = *next;
-            self.slots[index] = ConnectedSlot::Ready(entry, self.ready);
-            index
-        } else {
-            let index = self.slots.len();
-            self.slots.push(ConnectedSlot::Ready(entry, self.ready));
-            index
-        };
-        self.ready = Some(index);
-        self.available += 1;
+        self.entries.reserve(self.reserved + 1);
+        self.entries.push(entry);
+        debug_assert!(self.entries.capacity() >= self.entries.len() + self.reserved);
     }
 }
 
@@ -365,7 +334,7 @@ impl<E: Ext> TcpListener<E> {
     /// # Errors
     /// Returns [`AcceptError::NoMemory`] if allocation fails; an open listener requeues the connection.
     pub fn accept(&self) -> Result<Option<(TcpConnection<E>, IpEndpoint)>, AcceptError> {
-        let (reservation, accepted) = {
+        let accepted = {
             let mut backlog = self.0.inner.backlog.lock();
             let Some(accepted) = backlog.connected.reserve() else { return Ok(None); };
             accepted
@@ -378,7 +347,7 @@ impl<E: Ext> TcpListener<E> {
         let (rx, tx) = match prepare_accepted_buffers(recv, send, recv_storage, send_storage, allocate_buffer) {
             Ok(buffers) => buffers,
             Err(error) => {
-                let restored = self.0.inner.backlog.lock().connected.restore(reservation, accepted);
+                let restored = self.0.inner.backlog.lock().connected.restore(accepted);
                 match restored {
                     Ok(()) => self.0.notify_events(SocketEvents::CAN_RECV),
                     Err(connection) => {
@@ -391,7 +360,7 @@ impl<E: Ext> TcpListener<E> {
         };
         if let Some(storage) = rx { accepted.set_recv_buffer(recv, storage); }
         if let Some(storage) = tx { accepted.set_send_buffer(send, storage); }
-        self.0.inner.backlog.lock().connected.complete(reservation);
+        self.0.inner.backlog.lock().connected.complete();
         let remote_endpoint = {
             let mut socket = accepted.0.inner.lock();
             socket.listener = None;
@@ -428,9 +397,7 @@ impl<E: Ext> TcpListener<E> {
         // The lock on `connecting`/`connected` cannot be locked after locking `self`, otherwise we
         // might get a deadlock due to inconsistent lock order problems.
         connecting.values().for_each(|socket| socket.reset());
-        connected.iter().for_each(|slot| {
-            if let ConnectedSlot::Ready(socket, _) = slot { socket.reset(); }
-        });
+        connected.iter().for_each(|socket| socket.reset());
     }
 }
 
