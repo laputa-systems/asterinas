@@ -35,6 +35,23 @@ pub struct AddressTableFull;
 pub struct RouteTableFull;
 
 pub mod tcp {
+    /// An error returned when accepting a TCP connection.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    pub enum AcceptError {
+        /// Buffer allocation failed; the connection is requeued if the listener remains open.
+        NoMemory,
+    }
+
+    impl core::fmt::Display for AcceptError {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            match self {
+                Self::NoMemory => f.write_str("cannot allocate TCP buffers"),
+            }
+        }
+    }
+
+    impl core::error::Error for AcceptError {}
+
     /// An error returned by a TCP stream I/O operation before any byte is transferred.
     ///
     /// If some bytes are transferred before a socket or copy error is observed, the

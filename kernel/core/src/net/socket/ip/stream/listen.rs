@@ -2,7 +2,7 @@
 
 use aster_bigtcp::{
     diagnostic::TcpDiagnosticIdentity,
-    errors::tcp::ListenError,
+    errors::tcp::{AcceptError, ListenError},
     socket::{RawTcpOption, RawTcpSetOption},
     wire::IpEndpoint,
 };
@@ -47,6 +47,7 @@ impl ListenStream {
         let (new_conn, remote_endpoint) = self
             .tcp_listener
             .accept()
+            .map_err(|AcceptError::NoMemory| errno!(ENOMEM, "cannot allocate TCP buffers"))?
             .ok_or_else(|| errno!(EAGAIN, "no pending connection is available"))?;
 
         Ok(ConnectedStream::new(new_conn, remote_endpoint, false))
