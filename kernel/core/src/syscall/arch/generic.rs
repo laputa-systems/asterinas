@@ -114,6 +114,7 @@ macro_rules! import_generic_syscall_entries {
             reboot::sys_reboot,
             recvfrom::sys_recvfrom,
             recvmsg::sys_recvmsg,
+    recvmmsg::sys_recvmmsg,
             removexattr::{sys_fremovexattr, sys_lremovexattr, sys_removexattr},
             rename::sys_renameat2,
             rt_sigaction::sys_rt_sigaction,
@@ -412,6 +413,7 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_PRLIMIT64 = 261              => sys_prlimit64(args[..4]);
             SYS_SYNCFS = 267                 => sys_syncfs(args[..1]);
             SYS_SETNS = 268                  => sys_setns(args[..2]);
+            SYS_RECVMMSG = 243               => sys_recvmmsg(args[..5]);
             SYS_SENDMMSG = 269               => sys_sendmmsg(args[..4]);
             SYS_SCHED_SETATTR = 274          => sys_sched_setattr(args[..3]);
             SYS_SCHED_GETATTR = 275          => sys_sched_getattr(args[..4]);

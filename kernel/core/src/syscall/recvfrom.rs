@@ -28,6 +28,11 @@ pub(super) fn sys_recvfrom(
 
     let user_space = ctx.user_space();
     let mut writers = user_space.writer(buf, len)?;
+    if (!flags.contains(RecvFlags::MSG_ERRQUEUE) || !socket.has_error_queue())
+        && let Some(error) = socket.common().take_deferred_socket_error()
+    {
+        return Err(error);
+    }
 
     let (output, message_header) = socket.recvmsg(&mut writers, flags)?;
 

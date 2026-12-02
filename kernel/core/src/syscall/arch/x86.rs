@@ -116,6 +116,7 @@ use super::{
     reboot::sys_reboot,
     recvfrom::sys_recvfrom,
     recvmsg::sys_recvmsg,
+    recvmmsg::sys_recvmmsg,
     removexattr::{sys_fremovexattr, sys_lremovexattr, sys_removexattr},
     rename::{sys_rename, sys_renameat, sys_renameat2},
     rmdir::sys_rmdir,
@@ -430,6 +431,7 @@ impl_syscall_nums_and_dispatch_fn! {
     SYS_PRLIMIT64 = 302        => sys_prlimit64(args[..4]);
     SYS_CLOCK_ADJTIME = 305    => sys_clock_adjtime(args[..2]);
     SYS_SYNCFS = 306           => sys_syncfs(args[..1]);
+    SYS_RECVMMSG = 299         => sys_recvmmsg(args[..5]);
     SYS_SENDMMSG = 307         => sys_sendmmsg(args[..4]);
     SYS_SETNS = 308            => sys_setns(args[..2]);
     SYS_GETCPU = 309           => sys_getcpu(args[..3]);

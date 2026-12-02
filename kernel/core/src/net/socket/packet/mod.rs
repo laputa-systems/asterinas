@@ -25,7 +25,6 @@ use tap::PacketTap;
 
 use crate::{
     events::IoEvents,
-    fs::file::FileCommon,
     net::{
         iface::{Iface, iter_all_ifaces},
         socket::{
@@ -63,7 +62,7 @@ pub(crate) struct PacketSocket {
     timeouts: SocketTimeouts,
 
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
 }
 
 impl PacketSocket {
@@ -337,7 +336,7 @@ impl Socket for PacketSocket {
         Ok(())
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }
