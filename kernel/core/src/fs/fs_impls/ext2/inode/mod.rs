@@ -227,6 +227,9 @@ impl Drop for Inode {
                 self.ino, err
             );
         }
+        if let Some(fs) = self.fs.upgrade() {
+            fs.block_group(self.block_group_idx).forget_unlinked_inode(self);
+        }
     }
 }
 

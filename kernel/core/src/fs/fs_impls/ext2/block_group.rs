@@ -73,7 +73,12 @@ pub(super) struct BlockGroup {
     ///
     /// Ext2 keeps this cache locally because the VFS layer does not provide
     /// a shared inode cache for filesystem implementations.
-    inode_cache: RwMutex<BTreeMap<u16, Arc<Inode>>>,
+    inode_cache: RwMutex<BTreeMap<u16, CachedInode>>,
+}
+
+enum CachedInode {
+    Linked(Arc<Inode>),
+    Unlinked(Weak<Inode>),
 }
 
 impl Debug for BlockGroup {
@@ -178,7 +183,10 @@ impl BlockGroup {
 
         // Fast path: cache hit under read lock.
         if let Some(inode) = self.inode_cache.read().get(&inode_idx) {
-            return Ok(inode.clone());
+            return match inode {
+                CachedInode::Linked(inode) => Ok(inode.clone()),
+                CachedInode::Unlinked(_) => Err(errno!(ESTALE)),
+            };
         }
 
         // Slow path: check allocation bitmap, then load from disk.
@@ -190,26 +198,49 @@ impl BlockGroup {
         // the inode between the read and write lock acquisition.
         let mut inode_cache = self.inode_cache.write();
         if let Some(inode) = inode_cache.get(&inode_idx) {
-            return Ok(inode.clone());
+            return match inode {
+                CachedInode::Linked(inode) => Ok(inode.clone()),
+                CachedInode::Unlinked(_) => Err(errno!(ESTALE)),
+            };
         }
 
         let inode_desc = self.read_inode_desc(inode_idx)?;
         let inode_desc = Dirty::new(inode_desc);
         let inode = Inode::new(ino, inode_desc.type_(), inode_desc, self.group_idx, fs);
-        inode_cache.insert(inode_idx, inode.clone());
+        inode_cache.insert(inode_idx, CachedInode::Linked(inode.clone()));
         Ok(inode)
     }
 
     /// Inserts an inode into this group's in-memory cache.
     pub(super) fn insert_inode(&self, inode: Arc<Inode>) {
         let inode_idx = self.inode_idx_in_group(inode.ino());
-        self.inode_cache.write().insert(inode_idx, inode);
+        self.inode_cache.write().insert(inode_idx, CachedInode::Linked(inode));
     }
 
-    /// Removes an inode from this group's in-memory cache.
+    pub(super) fn insert_unlinked_inode(&self, inode: &Arc<Inode>) {
+        let inode_idx = self.inode_idx_in_group(inode.ino());
+        self.inode_cache
+            .write()
+            .insert(inode_idx, CachedInode::Unlinked(Arc::downgrade(inode)));
+    }
+
     pub(super) fn remove_inode(&self, ino: Ext2Ino) -> Option<Arc<Inode>> {
         let inode_idx = self.inode_idx_in_group(ino);
-        self.inode_cache.write().remove(&inode_idx)
+        let mut cache = self.inode_cache.write();
+        let CachedInode::Linked(inode) = cache.get(&inode_idx)? else {
+            return None;
+        };
+        let inode = inode.clone();
+        cache.insert(inode_idx, CachedInode::Unlinked(Arc::downgrade(&inode)));
+        Some(inode)
+    }
+
+    pub(super) fn forget_unlinked_inode(&self, inode: &Inode) {
+        let inode_idx = self.inode_idx_in_group(inode.ino());
+        let mut cache = self.inode_cache.write();
+        if matches!(cache.get(&inode_idx), Some(CachedInode::Unlinked(cached)) if core::ptr::eq(cached.as_ptr(), inode)) {
+            cache.remove(&inode_idx);
+        }
     }
 
     /// Syncs per-group inode state and bitmap metadata.
@@ -225,7 +256,15 @@ impl BlockGroup {
         // we still hold `inode_cache.read()`, creating a lock-order inversion with
         // `create`/`unlink`/`rmdir`/`rename` which take `inner.write()` first, then
         // `inode_cache.write()`.
-        let inodes: Vec<Arc<Inode>> = self.inode_cache.read().values().cloned().collect();
+        let inodes: Vec<Arc<Inode>> = self
+            .inode_cache
+            .read()
+            .values()
+            .filter_map(|inode| match inode {
+                CachedInode::Linked(inode) => Some(inode.clone()),
+                CachedInode::Unlinked(inode) => inode.upgrade(),
+            })
+            .collect();
         for inode in inodes {
             inode.sync_all()?;
         }
