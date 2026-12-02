@@ -11,7 +11,7 @@ use super::{
 use crate::{
     events::IoEvents,
     fs::{
-        file::{FileCommon, FileLike},
+        file::FileLike,
         utils::EndpointState,
     },
     net::socket::{
@@ -45,7 +45,7 @@ pub(crate) struct UnixStreamSocket {
 
     socket_type: SockType,
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
 }
 
 enum State {
@@ -572,7 +572,7 @@ impl Socket for UnixStreamSocket {
         Ok((output, message_header))
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }
