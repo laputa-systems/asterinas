@@ -19,6 +19,13 @@ const EXTENT_HEADER_LEN: usize = 12;
 const EXTENT_METADATA_RESERVE_DIVISOR: u64 = 50;
 const EXTENT_METADATA_RESERVE_MAX_BLOCKS: u64 = 4096;
 
+/// Returns whether a data block may be allocated without consuming the extent metadata reserve.
+pub fn data_block_available(geometry: &Geometry, free_blocks: u32) -> bool {
+    let reserve = (geometry.blocks_count / EXTENT_METADATA_RESERVE_DIVISOR)
+        .min(EXTENT_METADATA_RESERVE_MAX_BLOCKS);
+    u64::from(free_blocks) > reserve
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WriteError {
     TooLarge,
@@ -362,9 +369,7 @@ impl<'a> FileTransaction<'a> {
         if purpose == BlockPurpose::Data {
             let field = self.edit(crate::SUPER_BLOCK_OFFSET as u64 + 12, 4)?;
             let free = u32::from_le_bytes(field.try_into().map_err(|_| WriteError::BadGeometry)?);
-            let reserve = (self.geom.blocks_count / EXTENT_METADATA_RESERVE_DIVISOR)
-                .min(EXTENT_METADATA_RESERVE_MAX_BLOCKS);
-            if u64::from(free) <= reserve { return Err(WriteError::NoSpace); }
+            if !data_block_available(self.geom, free) { return Err(WriteError::NoSpace); }
         }
         let groups = (self.geom.blocks_count - self.geom.first_data_block).div_ceil(self.geom.blocks_per_group as u64) as usize;
         for step in 0..groups {

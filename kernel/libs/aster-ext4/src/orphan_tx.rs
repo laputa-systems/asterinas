@@ -2,16 +2,17 @@
 
 extern crate alloc;
 
-use alloc::{collections::BTreeMap, vec, vec::Vec};
+use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
+use core::{cell::RefCell, ops::Range};
 
 use crate::{
     SUPER_BLOCK_OFFSET, dir_edit,
     jbd2::internal::MetadataBlock,
     orphan::{ORPHAN_HEAD_OFFSET, ORPHAN_NEXT_OFFSET, collect},
-    reader::{Geometry, block_bitmap_offset_from, extent_tree_with_nodes_from, geometry_from,
+    reader::{BlockReader, BlockWriter, Geometry, block_bitmap_offset_from, extent_tree_with_nodes_from, geometry_from,
         inode_bitmap_offset_from, inode_number_to_group, inode_offset_from, read_file_from,
         read_inode_from},
-    recovery::{RecoveryDevice, publish_internal_transaction},
+    recovery::{RecoveryDevice, ReplayDevice, publish_internal_transaction},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,6 +49,95 @@ impl core::fmt::Display for Error {
 }
 
 impl core::error::Error for Error {}
+
+fn first_free_bit(bitmap: &[u8], count: usize) -> Option<usize> {
+    bitmap.iter().take(count.div_ceil(8)).enumerate().find_map(|(index, byte)| {
+        if *byte == u8::MAX { return None; }
+        let bit = index * 8 + (!*byte).trailing_zeros() as usize;
+        (bit < count).then_some(bit)
+    })
+}
+
+struct CreateDevice<'a> {
+    device: &'a dyn RecoveryDevice,
+    reads: RefCell<BTreeMap<(u64, usize), Vec<u8>>>,
+}
+
+impl CreateDevice<'_> {
+    fn invalidate(&self, offset: u64, len: usize) {
+        let end = u64::try_from(len).ok().and_then(|len| offset.checked_add(len));
+        self.reads.borrow_mut().retain(|&(start, size), _| {
+            let cached_end = u64::try_from(size).ok().and_then(|size| start.checked_add(size));
+            match (end, cached_end) {
+                (Some(end), Some(cached_end)) => cached_end <= offset || end <= start,
+                _ => false,
+            }
+        });
+    }
+}
+
+impl BlockReader for CreateDevice<'_> {
+    fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        let end = offset.checked_add(u64::try_from(len).ok()?)?;
+        {
+            let reads = self.reads.borrow();
+            for (&(start, _), bytes) in reads.range(..=(offset, usize::MAX)).rev() {
+                if offset - start > 4096 { break; }
+                let cached_end = start.checked_add(u64::try_from(bytes.len()).ok()?)?;
+                if end <= cached_end {
+                    let first = usize::try_from(offset - start).ok()?;
+                    return Some(bytes[first..first + len].to_vec());
+                }
+            }
+        }
+        let bytes = self.device.read_at(offset, len)?;
+        if bytes.len() == len && len <= 4096 {
+            let mut reads = self.reads.borrow_mut();
+            if reads.len() == 256 { reads.clear(); }
+            reads.insert((offset, len), bytes.clone());
+        }
+        Some(bytes)
+    }
+
+    fn read_sparse_windows(&self, offset: u64, len: usize, windows: &[Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        self.device.read_sparse_windows(offset, len, windows)
+    }
+
+    fn read_windows(&self, offset: u64, len: usize, windows: &[Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        self.device.read_windows(offset, len, windows)
+    }
+}
+
+impl BlockWriter for CreateDevice<'_> {
+    fn write_at(&self, offset: u64, data: &[u8]) -> Option<()> {
+        self.invalidate(offset, data.len());
+        self.device.write_at(offset, data)
+    }
+}
+
+impl ReplayDevice for CreateDevice<'_> {
+    fn flush(&self) -> Option<()> { self.device.flush() }
+
+    fn write_checkpoint_sector(&self, offset: u64, sector: &[u8; 512]) -> Option<()> {
+        self.invalidate(offset, sector.len());
+        self.device.write_checkpoint_sector(offset, sector)
+    }
+}
+
+impl RecoveryDevice for CreateDevice<'_> {
+    fn take_journal_layout(&self) -> Option<crate::recovery::JournalLayout> {
+        self.device.take_journal_layout()
+    }
+
+    fn put_journal_layout(&self, layout: crate::recovery::JournalLayout) {
+        self.device.put_journal_layout(layout);
+    }
+
+    fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
+        self.invalidate(SUPER_BLOCK_OFFSET as u64, data.len());
+        self.device.write_recovered_superblock(data)
+    }
+}
 
 struct Transaction<'a> {
     device: &'a dyn RecoveryDevice,
@@ -108,7 +198,7 @@ impl<'a> Transaction<'a> {
             let group = (preferred_group + step) % groups;
             let bitmap_offset = block_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
             let bitmap = self.block(bitmap_offset)?;
-            if let Some(bit) = (0..geom.usable_blocks(group)).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+            if let Some(bit) = first_free_bit(bitmap, geom.usable_blocks(group)) {
                 bitmap[bit / 8] |= 1 << (bit % 8);
                 let descriptor = geom.group_desc_table + group * geom.group_desc_size;
                 self.add_u16(descriptor as u64 + 12, -1)?;
@@ -117,6 +207,16 @@ impl<'a> Transaction<'a> {
             }
         }
         Err(Error::NoSpace)
+    }
+
+    fn allocate_directory_block(&mut self, preferred_group: usize) -> Result<u64, Error> {
+        let geometry = self.geometry;
+        let field = self.edit(SUPER_BLOCK_OFFSET as u64 + 12, 4)?;
+        let free = u32::from_le_bytes(field.try_into().map_err(|_| Error::Invalid)?);
+        if !crate::write::data_block_available(&geometry, free) {
+            return Err(Error::NoSpace);
+        }
+        self.allocate_block(preferred_group)
     }
 
     fn allocate_inode(&mut self, preferred_group: usize, mode: u16, uid: u32, gid: u32) -> Result<(u32, usize), Error> {
@@ -129,7 +229,7 @@ impl<'a> Transaction<'a> {
             let count = (geom.inodes_count as usize - start).min(geom.inodes_per_group);
             let bitmap_offset = inode_bitmap_offset_from(self.device, &geom, group).map_err(|_| Error::Invalid)?;
             let bitmap = self.block(bitmap_offset)?;
-            if let Some(bit) = (0..count).find(|bit| bitmap[bit / 8] & (1 << (bit % 8)) == 0) {
+            if let Some(bit) = first_free_bit(bitmap, count) {
                 bitmap[bit / 8] |= 1 << (bit % 8);
                 let number = u32::try_from(start + bit + 1).map_err(|_| Error::Invalid)?;
                 let descriptor = geom.group_desc_table + group * geom.group_desc_size;
@@ -163,7 +263,7 @@ impl<'a> Transaction<'a> {
         let mut editor = crate::extent_edit::ExtentEditor::from_extents(extents, u64::from(u32::MAX) + 1).map_err(|_| Error::Invalid)?;
         let mut allocated = 0i64;
         for logical in old.len() / geom.block_size..updated.len() / geom.block_size {
-            let physical = self.allocate_block(group)?;
+            let physical = self.allocate_directory_block(group)?;
             editor.insert(logical as u64, physical, 1, false).map_err(|_| Error::Invalid)?;
             allocated += 1;
         }
@@ -262,10 +362,23 @@ impl<'a> Transaction<'a> {
 /// Returns an error for invalid metadata or names, insufficient space, I/O failure,
 /// or failed publication.
 pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewInode) -> Result<u32, Error> {
+    let cache = CreateDevice { device, reads: RefCell::new(BTreeMap::new()) };
+    let device = &cache;
     let mut tx = Transaction::new(device)?;
+    let (number, _, _) = create_in_transaction(&mut tx, parent, name, kind, None)?;
+    tx.publish()?;
+    Ok(number)
+}
+
+fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kind: NewInode, cached: Option<&DirectorySnapshot>) -> Result<(u32, Vec<u8>, Option<usize>), Error> {
+    let device = tx.device;
     let geom = tx.geometry;
     let parent_inode = read_inode_from(device, &geom, parent).map_err(|_| Error::Invalid)?;
-    let parent_data = read_file_from(device, &geom, &parent_inode).map_err(|_| Error::Io)?;
+    let loaded;
+    let parent_data = if let Some(snapshot) = cached { &snapshot.data } else {
+        loaded = read_file_from(device, &geom, &parent_inode).map_err(|_| Error::Io)?;
+        &loaded
+    };
     let (file_type, mode) = match kind {
         NewInode::File(mode) if mode & !0o7777 == 0 => (1, mode | 0x8000),
         NewInode::Directory(mode) if mode & !0o7777 == 0 => (2, mode | 0x4000),
@@ -273,11 +386,17 @@ pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewIn
     };
     let (preferred, _) = inode_number_to_group(&geom, parent);
     let (number, group) = tx.allocate_inode(preferred, mode, 0, 0)?;
-    let updated = dir_edit::add(&parent_data, number, name, file_type, geom.block_size).map_err(|error| match error {
-        dir_edit::DirError::Exists => Error::NameExists,
-        _ => Error::Invalid,
-    })?;
-    tx.rewrite_directory(&parent_inode, &parent_data, &updated)?;
+    let fast = cached.and_then(|snapshot| snapshot.append(number, name, file_type, geom.block_size));
+    let (updated, tail) = if let Some(result) = fast {
+        result?
+    } else {
+        let updated = dir_edit::add(parent_data, number, name, file_type, geom.block_size).map_err(|error| match error {
+            dir_edit::DirError::Exists => Error::NameExists,
+            _ => Error::Invalid,
+        })?;
+        (updated, None)
+    };
+    tx.rewrite_directory(&parent_inode, parent_data, &updated)?;
     if matches!(kind, NewInode::Directory(_)) {
         let block = tx.allocate_block(group)?;
         let data = dir_edit::add(&vec![0; geom.block_size], number, b".", 2, geom.block_size).map_err(|_| Error::Invalid)?;
@@ -296,8 +415,247 @@ pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewIn
         tx.add_u16(parent_offset + 0x1a, 1)?;
         tx.add_u16((geom.group_desc_table + group * geom.group_desc_size + 16) as u64, 1)?;
     }
-    tx.publish()?;
-    Ok(number)
+    Ok((number, updated, tail))
+}
+
+struct DirectorySnapshot {
+    parent: u32,
+    data: Vec<u8>,
+    names: BTreeSet<Vec<u8>>,
+    tail: usize,
+}
+
+impl DirectorySnapshot {
+    fn new(parent: u32, data: Vec<u8>, block_size: usize) -> Option<Self> {
+        if data.len() > 128 * 1024 || block_size == 0 { return None; }
+        let entries = dir_edit::parse(&data).ok()?;
+        let names = entries.into_iter().map(|entry| entry.name).collect();
+        let mut cursor = 0;
+        let mut tail = None;
+        while cursor + 8 <= data.len() {
+            let number = u32::from_le_bytes(data[cursor..cursor + 4].try_into().ok()?);
+            let len = u16::from_le_bytes(data[cursor + 4..cursor + 6].try_into().ok()?) as usize;
+            if len < 8 || cursor.checked_add(len)? > data.len() { return None; }
+            if number != 0 { tail = Some(cursor); }
+            cursor += len;
+        }
+        Some(Self { parent, data, names, tail: tail? })
+    }
+
+    fn append(&self, ino: u32, name: &[u8], file_type: u8, block_size: usize) -> Option<Result<(Vec<u8>, Option<usize>), Error>> {
+        if self.names.contains(name) { return Some(Err(Error::NameExists)); }
+        if name.len() > 255 { return None; }
+        let old_name_len = self.data[self.tail + 6] as usize;
+        let old_used = (8 + old_name_len + 3) & !3;
+        let needed = (8 + name.len() + 3) & !3;
+        let rec_len = u16::from_le_bytes(self.data[self.tail + 4..self.tail + 6].try_into().ok()?) as usize;
+        let next = self.tail.checked_add(old_used)?;
+        let end = self.tail.checked_add(rec_len)?;
+        if end != self.data.len() || end % block_size != 0 || needed > rec_len.checked_sub(old_used)? { return None; }
+        let mut updated = self.data.clone();
+        updated[self.tail + 4..self.tail + 6].copy_from_slice(&(old_used as u16).to_le_bytes());
+        updated[next..next + 4].copy_from_slice(&ino.to_le_bytes());
+        updated[next + 4..next + 6].copy_from_slice(&((end - next) as u16).to_le_bytes());
+        updated[next + 6] = name.len() as u8;
+        updated[next + 7] = file_type;
+        updated[next + 8..next + 8 + name.len()].copy_from_slice(name);
+        Some(Ok((updated, Some(next))))
+    }
+}
+
+/// A bounded set of regular-file creates awaiting one journal publication.
+///
+/// The caller must use the same device for every operation, serialize access, and
+/// preserve exclusive ownership from construction through publication. Reads must
+/// apply [`Self::overlay`] until publication. Other mutations must wait for publication.
+pub struct PendingCreates {
+    blocks: BTreeMap<u64, Vec<u8>>,
+    block_size: usize,
+    journal: crate::recovery::StagedJournal,
+    failed: bool,
+    directory: Option<DirectorySnapshot>,
+}
+
+impl core::fmt::Debug for PendingCreates {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.debug_struct("PendingCreates")
+            .field("blocks", &self.blocks.len())
+            .field("block_size", &self.block_size)
+            .field("credits", &self.journal.credits)
+            .field("failed", &self.failed)
+            .finish()
+    }
+}
+
+/// An unsuccessful attempt to stage a regular-file create.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StageError {
+    /// The current batch must be published before retrying.
+    Full,
+    /// The create failed. I/O or publication validation failure poisons the batch.
+    Create(Error),
+}
+
+impl PendingCreates {
+    /// Inspects the journal to establish the available transaction credits.
+    ///
+    /// # Errors
+    /// Returns an error if the filesystem or its journal cannot be inspected.
+    pub fn new(device: &dyn RecoveryDevice) -> Result<Self, crate::recovery::ReplayError> {
+        let journal = crate::recovery::metadata_transaction_capacity(device)?;
+        let block_size = geometry_from(device).map_err(crate::recovery::ReplayError::Read)?.block_size;
+        Ok(Self { blocks: BTreeMap::new(), block_size, journal, failed: false, directory: None })
+    }
+
+    /// Returns the device byte offset of the atomic journal checkpoint sector.
+    pub fn checkpoint_offset(&self) -> u64 { self.journal.checkpoint_offset }
+
+    /// Applies staged block images to a successful device read.
+    pub fn overlay(&self, offset: u64, data: &mut [u8]) -> Option<()> {
+        if self.failed { return None; }
+        let end = offset.checked_add(data.len() as u64)?;
+        if data.is_empty() { return Some(()); }
+        let first = offset / self.block_size as u64;
+        let last = (end - 1) / self.block_size as u64;
+        for (&number, block) in self.blocks.range(first..=last) {
+            let start = number.checked_mul(self.block_size as u64)?;
+            let stop = start.checked_add(block.len() as u64)?;
+            let lo = start.max(offset);
+            let hi = stop.min(end);
+            if lo < hi {
+                data[(lo - offset) as usize..(hi - offset) as usize]
+                    .copy_from_slice(&block[(lo - start) as usize..(hi - start) as usize]);
+            }
+        }
+        Some(())
+    }
+
+    /// Applies staged changes to selected windows without materializing the full span.
+    ///
+    /// Returns `None` for mismatched windows, offsets, or a poisoned batch.
+    pub fn overlay_windows(&self, offset: u64, windows: &[Range<usize>], parts: &mut [Vec<u8>]) -> Option<()> {
+        if self.failed || windows.len() != parts.len() { return None; }
+        for (window, part) in windows.iter().zip(parts.iter()) {
+            if window.start > window.end || window.len() != part.len()
+                || offset.checked_add(window.end as u64).is_none() { return None; }
+        }
+        for (window, part) in windows.iter().zip(parts.iter_mut()) {
+            self.overlay(offset.checked_add(window.start as u64)?, part)?;
+        }
+        Some(())
+    }
+
+    /// Stages one file create. Duplicate, space and credit rejections preserve the batch.
+    ///
+    /// # Errors
+    /// Reports a full batch or a create failure. A full empty batch cannot fit
+    /// this create in the supported journal transaction format.
+    pub fn create(&mut self, device: &dyn RecoveryDevice, parent: u32, name: &[u8], mode: u16) -> Result<u32, StageError> {
+        if self.failed { return Err(StageError::Create(Error::Publication)); }
+        let attempt = (|| {
+            let view = PendingView { device, pending: self };
+            let cache = CreateDevice { device: &view, reads: RefCell::new(BTreeMap::new()) };
+            let mut tx = Transaction::new(&cache).map_err(|_| StageError::Create(Error::Publication))?;
+            let cached = self.directory.as_ref().filter(|directory| directory.parent == parent);
+            let (number, updated, tail) = create_in_transaction(&mut tx, parent, name, NewInode::File(mode), cached).map_err(StageError::Create)?;
+            let additional = tx.blocks.keys().filter(|key| !self.blocks.contains_key(key)).count();
+            if self.blocks.len() + additional > self.journal.credits { return Err(StageError::Full); }
+            let updates: Vec<_> = tx.blocks.iter().map(|(&number, block)| (number, block.as_slice())).collect();
+            if !self.journal.validate(&cache, &updates) { return Err(StageError::Create(Error::Publication)); }
+            Ok((number, tx.blocks, updated, tail))
+        })();
+        match attempt {
+            Ok((number, blocks, data, tail)) => {
+                self.blocks.extend(blocks);
+                if let Some(tail) = tail {
+                    let directory = self.directory.as_mut().expect("fast append needs a directory snapshot");
+                    directory.names.insert(name.to_vec());
+                    directory.data = data;
+                    directory.tail = tail;
+                } else {
+                    self.directory = DirectorySnapshot::new(parent, data, self.block_size);
+                }
+                Ok(number)
+            }
+            Err(error @ StageError::Create(Error::Io | Error::Publication)) => {
+                self.blocks.clear();
+                self.directory = None;
+                self.failed = true;
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Returns whether the current validated directory snapshot proves a name absent.
+    ///
+    /// A false result also covers a present name or an unavailable snapshot; callers
+    /// must perform an ordinary lookup in either case. The caller must hold the same
+    /// serialization and exclusive device ownership required for staged creates.
+    ///
+    /// # Errors
+    /// Returns an error when the batch has been poisoned by an I/O failure.
+    pub fn name_is_absent(&self, parent: u32, name: &[u8]) -> Result<bool, Error> {
+        if self.failed { return Err(Error::Publication); }
+        Ok(self.directory.as_ref().is_some_and(|directory| directory.parent == parent && !directory.names.contains(name)))
+    }
+
+    /// Returns whether no creates are awaiting publication.
+    pub fn is_empty(&self) -> bool { self.blocks.is_empty() }
+
+    /// Publishes all staged creates atomically. Failure permanently poisons this batch.
+    ///
+    /// # Errors
+    /// Returns an error if publication fails or an earlier publication failed.
+    pub fn publish(&mut self, device: &dyn RecoveryDevice) -> Result<(), Error> {
+        if self.failed { return Err(Error::Publication); }
+        if self.blocks.is_empty() { return Ok(()); }
+        let metadata: Vec<_> = self.blocks.iter().map(|(&fs_block, data)| MetadataBlock { fs_block, data }).collect();
+        let result = publish_internal_transaction(device, &[], &metadata);
+        self.blocks.clear();
+        self.directory = None;
+        if result.is_err() { self.failed = true; return Err(Error::Publication); }
+        Ok(())
+    }
+}
+
+struct PendingView<'a> { device: &'a dyn RecoveryDevice, pending: &'a PendingCreates }
+impl BlockReader for PendingView<'_> {
+    fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        if self.pending.failed { return None; }
+        let end = offset.checked_add(u64::try_from(len).ok()?)?;
+        if len != 0 {
+            let block_size = self.pending.block_size as u64;
+            let mut cursor = offset;
+            while cursor < end {
+                let number = cursor / block_size;
+                let Some(block) = self.pending.blocks.get(&number) else { break };
+                if block.len() != self.pending.block_size { return None; }
+                cursor = end.min(number.checked_add(1)?.checked_mul(block_size)?);
+            }
+            if cursor == end {
+                let mut bytes = Vec::new();
+                bytes.try_reserve_exact(len).ok()?;
+                bytes.resize(len, 0);
+                self.pending.overlay(offset, &mut bytes)?;
+                return Some(bytes);
+            }
+        }
+        let mut bytes = self.device.read_at(offset, len)?;
+        if bytes.len() != len { return None; }
+        self.pending.overlay(offset, &mut bytes)?;
+        Some(bytes)
+    }
+}
+impl BlockWriter for PendingView<'_> {
+    fn write_at(&self, _: u64, _: &[u8]) -> Option<()> { None }
+}
+impl ReplayDevice for PendingView<'_> {
+    fn flush(&self) -> Option<()> { None }
+    fn write_checkpoint_sector(&self, _: u64, _: &[u8; 512]) -> Option<()> { None }
+}
+impl RecoveryDevice for PendingView<'_> {
+    fn write_recovered_superblock(&self, _: &[u8; 1024]) -> Option<()> { None }
 }
 
 /// Publishes a directory entry removal and the resulting orphan link together.
@@ -640,4 +998,201 @@ pub fn reclaim(device: &dyn RecoveryDevice, ino: u32) -> Result<(), Error> {
     tx.add_u32(SUPER_BLOCK_OFFSET as u64 + 16, 1)?;
     tx.edit(inode_offset, geom.inode_size)?.fill(0);
     tx.publish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::cell::Cell;
+
+    struct TestDevice {
+        bytes: RefCell<Vec<u8>>,
+        reads: Cell<usize>,
+        fail_write: Cell<bool>,
+        fail_read: Cell<bool>,
+        short_read: Cell<bool>,
+    }
+
+    impl BlockReader for TestDevice {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            self.reads.set(self.reads.get() + 1);
+            if self.fail_read.get() { return None; }
+            let offset = usize::try_from(offset).ok()?;
+            let mut bytes = self.bytes.borrow().get(offset..offset.checked_add(len)?)?.to_vec();
+            if self.short_read.get() { bytes.pop(); }
+            Some(bytes)
+        }
+    }
+
+    impl BlockWriter for TestDevice {
+        fn write_at(&self, offset: u64, data: &[u8]) -> Option<()> {
+            let offset = usize::try_from(offset).ok()?;
+            self.bytes.borrow_mut().get_mut(offset..offset.checked_add(data.len())?)?.copy_from_slice(data);
+            (!self.fail_write.get()).then_some(())
+        }
+    }
+
+    impl ReplayDevice for TestDevice {
+        fn flush(&self) -> Option<()> { Some(()) }
+        fn write_checkpoint_sector(&self, offset: u64, sector: &[u8; 512]) -> Option<()> {
+            self.write_at(offset, sector)
+        }
+    }
+
+    impl RecoveryDevice for TestDevice {
+        fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
+            self.write_at(SUPER_BLOCK_OFFSET as u64, data)
+        }
+    }
+
+    #[test]
+    fn staged_absence_tracks_parent_publication_and_conflicting_mutation() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/basic.ext4");
+        let device = TestDevice { bytes: RefCell::new(std::fs::read(path).unwrap()), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
+        let mut pending = PendingCreates::new(&device).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(false));
+        let first = pending.create(&device, 2, b"first", 0o644).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(false));
+        assert_eq!(pending.name_is_absent(2, b"missing"), Ok(true));
+        struct OverlayView<'a> { device: &'a TestDevice, pending: &'a PendingCreates }
+        impl BlockReader for OverlayView<'_> {
+            fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+                let mut data = self.device.read_at(offset, len)?;
+                self.pending.overlay(offset, &mut data)?;
+                Some(data)
+            }
+        }
+        let geometry = geometry_from(&device).unwrap();
+        let view = OverlayView { device: &device, pending: &pending };
+        device.reads.set(0);
+        let root = read_inode_from(&view, &geometry, 2).unwrap();
+        let inode_reads = device.reads.get();
+        assert_eq!(pending.name_is_absent(2, b"missing"), Ok(true));
+        assert_eq!(device.reads.get(), inode_reads);
+        assert!(crate::reader::lookup_from(&view, &geometry, &root, b"missing").is_none());
+        assert!(device.reads.get() > inode_reads);
+        assert_eq!(crate::reader::lookup_from(&view, &geometry, &root, b"first"), Some(first));
+        assert_eq!(pending.name_is_absent(3, b"missing"), Ok(false));
+        assert_eq!(pending.create(&device, 2, b"first", 0o644), Err(StageError::Create(Error::NameExists)));
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(false));
+        pending.publish(&device).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"missing"), Ok(false));
+        rename_move(&device, 2, b"first", 2, b"moved", first).unwrap();
+        let child = create(&device, 2, b"child", NewInode::Directory(0o755)).unwrap();
+        pending.create(&device, child, b"inside", 0o644).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"moved"), Ok(false));
+        assert_eq!(pending.name_is_absent(child, b"inside"), Ok(false));
+        assert_eq!(pending.name_is_absent(child, b"missing"), Ok(true));
+        pending.create(&device, 2, b"new-root", 0o644).unwrap();
+        assert_eq!(pending.name_is_absent(child, b"missing"), Ok(false));
+        assert_eq!(pending.name_is_absent(2, b"moved"), Ok(false));
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(true));
+        device.fail_write.set(true);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+        assert_eq!(pending.name_is_absent(2, b"first"), Err(Error::Publication));
+    }
+
+    #[test]
+    fn staged_reads_use_only_fully_covered_blocks_and_publish_still_checks_device() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/basic.ext4");
+        let image = std::fs::read(path).unwrap();
+        let device = TestDevice { bytes: RefCell::new(image), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
+        let mut pending = PendingCreates::new(&device).unwrap();
+        pending.create(&device, 2, b"staged", 0o644).unwrap();
+        let size = pending.block_size;
+        let number = *pending.blocks.keys().find(|&&number| !pending.blocks.contains_key(&(number + 1))).unwrap();
+        let offset = number * size as u64;
+        let expected = pending.blocks[&number][size - 8..].to_vec();
+        device.reads.set(0);
+        device.fail_read.set(true);
+        let view = PendingView { device: &device, pending: &pending };
+        assert_eq!(view.read_at(offset + size as u64 - 8, 8), Some(expected.clone()));
+        assert_eq!(device.reads.get(), 0);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), None);
+        assert_eq!(device.reads.get(), 1);
+        device.fail_read.set(false);
+        device.short_read.set(true);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), None);
+        device.short_read.set(false);
+        let next_offset = offset + size as u64;
+        let next = device.read_at(next_offset, size).unwrap();
+        pending.blocks.insert(number + 1, next.clone());
+        device.reads.set(0);
+        let view = PendingView { device: &device, pending: &pending };
+        let mut joined = expected;
+        joined.extend_from_slice(&next[..8]);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), Some(joined));
+        assert_eq!(device.reads.get(), 0);
+        device.fail_read.set(true);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+        device.fail_read.set(false);
+        let reads = device.reads.get();
+        let view = PendingView { device: &device, pending: &pending };
+        assert_eq!(view.read_at(offset, 8), None);
+        assert_eq!(device.reads.get(), reads);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+    }
+
+    #[test]
+    fn directory_snapshot_matches_builder_across_boundaries_and_duplicates() {
+        let block = 1024;
+        let mut data = vec![0; block];
+        let mut fast_count = 0;
+        for i in 0..350 {
+            let name = alloc::format!("entry-{i:04}-{}", "x".repeat(i % 13));
+            let expected = dir_edit::add(&data, i as u32 + 10, name.as_bytes(), 1, block).unwrap();
+            if let Some(snapshot) = DirectorySnapshot::new(2, data.clone(), block) {
+                if let Some(result) = snapshot.append(i as u32 + 10, name.as_bytes(), 1, block) {
+                    let (actual, _) = result.unwrap();
+                    assert_eq!(actual, expected);
+                    fast_count += 1;
+                }
+                if i > 0 {
+                    assert_eq!(snapshot.append(i as u32 + 10, b"entry-0000-", 1, block), Some(Err(Error::NameExists)));
+                }
+            }
+            data = expected;
+        }
+        assert!(fast_count > 300);
+        assert!(DirectorySnapshot::new(2, vec![0; 128 * 1024 + 1024], block).is_none());
+    }
+
+    #[test]
+    fn directory_snapshot_rejects_corruption_and_does_not_hide_late_errors() {
+        let block = 1024;
+        let mut data = dir_edit::add(&vec![0; block], 2, b"duplicate", 1, block).unwrap();
+        data[4..6].copy_from_slice(&20u16.to_le_bytes());
+        data[20..24].copy_from_slice(&3u32.to_le_bytes());
+        data[24..26].copy_from_slice(&0u16.to_le_bytes());
+        assert!(DirectorySnapshot::new(2, data.clone(), block).is_none());
+        assert_eq!(dir_edit::add(&data, 4, b"duplicate", 1, block), Err(dir_edit::DirError::Truncated));
+    }
+
+    #[test]
+    fn allocation_does_not_use_bitmap_padding() {
+        assert_eq!(first_free_bit(&[0xff, 0xfe], 9), Some(8));
+        assert_eq!(first_free_bit(&[0xff, 0xfd], 9), None);
+        assert_eq!(first_free_bit(&[0xff, 0xfe], 8), None);
+    }
+
+    #[test]
+    fn create_device_invalidates_reads_even_when_a_write_fails() {
+        let device = TestDevice { bytes: RefCell::new(vec![0; 4096]), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
+        let cache = CreateDevice { device: &device, reads: RefCell::new(BTreeMap::new()) };
+        assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
+        assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
+        assert_eq!(cache.read_at(1, 2), Some(vec![0; 2]));
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        assert_eq!(device.reads.get(), 2);
+        cache.write_at(2, &[1, 2]).unwrap();
+        assert_eq!(cache.read_at(0, 4), Some(vec![0, 0, 1, 2]));
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        device.fail_write.set(true);
+        assert_eq!(cache.write_checkpoint_sector(0, &[3; 512]), None);
+        assert_eq!(cache.read_at(0, 4), Some(vec![3; 4]));
+        assert_eq!(cache.read_at(2048, 4), Some(vec![0; 4]));
+        assert_eq!(device.reads.get(), 4);
+    }
 }

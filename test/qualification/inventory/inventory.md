@@ -186,7 +186,7 @@ Statuses are shallow handler-resolution evidence, not Linux-compatibility claims
 - `test/initramfs/src/regression/memory/mmap/mmap_err.c:104` #ifdef (positive)
 - `test/initramfs/src/regression/memory/mmap/mmap_vmrss.c:20` #ifdef (positive)
 - `test/initramfs/src/regression/memory/mmap/mmap_vmrss.c:175` #ifdef (positive)
-- `test/initramfs/src/regression/memory/mmap/rev_map_common.h:163` #ifdef (positive)
+- `test/initramfs/src/regression/memory/mmap/rev_map_common.h:179` #ifdef (positive)
 - `test/initramfs/src/regression/network/addr_config.c:340` #ifdef (positive)
 - `test/initramfs/src/regression/network/link_state.c:426` #ifdef (positive)
 - `test/initramfs/src/regression/network/netlink_route.c:128` #ifdef (positive)

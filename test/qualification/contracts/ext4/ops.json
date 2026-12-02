@@ -1,0 +1,2645 @@
+{
+  "cases": [
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-copy-fault-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "partial-write",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 4096
+            }
+          ]
+        },
+        {
+          "id": "write-fault",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 14
+            }
+          ]
+        },
+        {
+          "id": "partial-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 4096
+            }
+          ]
+        },
+        {
+          "id": "read-data",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "sync-unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-copy-fault",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Check short copies and EFAULT across an unmapped user-buffer boundary.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-acl-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "access-set",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "access-get",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "access-enforced",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "default-set",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "default-get",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "default-inherited",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "access-remove",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "default-remove",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-acl",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Check access and default ACL set, retrieval, enforcement, inheritance and removal.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-capability-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "capability-set",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "capability-get",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "trusted-set",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "trusted-get",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "user-set",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "user-get",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unprivileged-rules-and-write",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "capability-cleared",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-capability",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Check file capabilities, namespace permissions and unprivileged-write capability clearing.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-mmap-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "mapped",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "mapping-to-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "write-to-mapping",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "msync",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "shared-sigbus",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "private-sigbus",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "remount-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-mmap",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Check shared mapping coherence with read and write, persistence after msync and remount, and SIGBUS after truncation for shared mappings and private pages not faulted before truncation. Already-faulted private copy-on-write pages are excluded.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-direct-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "direct-write",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "buffered-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "buffered-write",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "direct-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unaligned-buffer",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unaligned-offset",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "sync",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-direct",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Check direct and buffered I/O coherence and alignment errors.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-metadata-enospc-r1",
+      "deadline_seconds": 3600,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "setup",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "enospc",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "preserved",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-inode-enospc",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Exhaust ext4 inode metadata allocation and verify the volume remains intact.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-metadata-enospc-r1",
+      "deadline_seconds": 600,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "setup",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "enospc",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "preserved",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-xattr-enospc",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Exhaust ext4 xattr metadata allocation and verify the volume remains intact.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-metadata-enospc-r1",
+      "deadline_seconds": 600,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "setup",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "enospc",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "preserved",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-dir-enospc",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo="
+      },
+      "procedure": "Exhaust ext4 dir metadata allocation and verify the volume remains intact.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-copy-fault",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-copy-fault",
+        "expect_writes": false
+      },
+      "procedure": "Read back the copy-fault producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-acl",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-acl",
+        "expect_writes": false
+      },
+      "procedure": "Read back the acl producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-capability",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-capability",
+        "expect_writes": false
+      },
+      "procedure": "Read back the capability producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-mmap",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-mmap",
+        "expect_writes": false
+      },
+      "procedure": "Read back the mmap producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-direct",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-direct",
+        "expect_writes": false
+      },
+      "procedure": "Read back the direct producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-inode-enospc",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-inode-enospc",
+        "expect_writes": false
+      },
+      "procedure": "Read back the inode-enospc producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-xattr-enospc",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-xattr-enospc",
+        "expect_writes": false
+      },
+      "procedure": "Read back the xattr-enospc producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc23-ext4-linux-readback-r1",
+      "deadline_seconds": 120,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext4",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "id": "ext4.ops-readback-dir-enospc",
+      "item": "LC-23",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "features": "ext4_rw_experimental",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext4",
+        "mount_point": "/mnt/qualification",
+        "e2fsprogs_marker_base64": "bGMxNC1iYXNpYwo=",
+        "readback_of": "ext4.ops-dir-enospc",
+        "expect_writes": false
+      },
+      "procedure": "Read back the dir-enospc producer image on Linux.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-ops --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "ext4-ops-r1",
+        "upstream": "asterinas-qualification-ext4-read"
+      },
+      "validators": [
+        "reference-contract",
+        "e2fsprogs-marker-readback"
+      ]
+    }
+  ]
+}
