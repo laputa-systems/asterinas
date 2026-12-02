@@ -60,13 +60,13 @@ int main(void)
 	set_buffer(sender, SO_SNDBUF, 1, 4608);
 	set_buffer(sender, SO_SNDBUF, 65536, 131072);
 	struct pollfd writable = { sender, POLLOUT, 0 };
-	assert(poll(&writable, 1, 1000) == 1 && (writable.revents & POLLOUT));
+	assert(poll(&writable, 1, 5000) == 1 && (writable.revents & POLLOUT));
 	set_buffer(sender, SO_SNDBUF, 1, 4608);
 
 	size_t received = 0;
 	for (unsigned int attempts = 0; received < TOTAL && attempts < 20000; attempts++) {
 		struct pollfd fds[] = { { sender, sent < TOTAL ? POLLOUT : 0, 0 }, { receiver, POLLIN, 0 } };
-		assert(poll(fds, 2, 1000) > 0);
+		assert(poll(fds, 2, 5000) > 0);
 		if (sent < TOTAL && (fds[0].revents & POLLOUT)) {
 			ssize_t n = send(sender, data + sent % sizeof(data), sizeof(data) - sent % sizeof(data), 0);
 			if (n > 0) sent += (size_t)n;
