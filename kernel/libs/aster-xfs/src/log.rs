@@ -647,6 +647,47 @@ fn inode_creation_buffers(superblock: &crate::Superblock, item: &LogItem) -> Res
     Ok(buffers)
 }
 
+/// A validated in-memory write prepared for recovery.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PreparedWrite {
+    pub offset: u64,
+    pub data: Vec<u8>,
+}
+
+/// Prepares v3 inode-cluster initialization without writing the device.
+///
+/// Callers must resolve cancellations before using these writes.
+///
+/// # Errors
+/// Returns an error for malformed or out-of-range inode creation records.
+pub fn prepare_inode_creation(superblock: &crate::Superblock, item: &LogItem) -> Result<Vec<PreparedWrite>, Error> {
+    let buffers = inode_creation_buffers(superblock, item)?;
+    let format = &item.regions[0];
+    let agno = be32(format, 4)?;
+    let agbno = be32(format, 8)?;
+    let generation = be32(format, 24)?;
+    let mut ino = ((u64::from(agno) << superblock.ag_block_log) | u64::from(agbno))
+        .checked_shl(u32::from(superblock.inodes_per_block_log)).ok_or(Error::Corrupt)?;
+    let inode_size = usize::from(superblock.inode_size);
+    let mut writes = Vec::new();
+    for (block, bytes) in buffers {
+        let mut data = vec![0; bytes];
+        for inode in data.chunks_exact_mut(inode_size) {
+            inode[..2].copy_from_slice(&0x494eu16.to_be_bytes());
+            inode[4] = 3;
+            inode[92..96].copy_from_slice(&generation.to_be_bytes());
+            inode[96..100].copy_from_slice(&u32::MAX.to_be_bytes());
+            inode[152..160].copy_from_slice(&ino.to_be_bytes());
+            inode[160..176].copy_from_slice(&superblock.uuid);
+            let crc = aster_ext4::crc32c(0, inode);
+            inode[100..104].copy_from_slice(&crc.to_le_bytes());
+            ino = ino.checked_add(1).ok_or(Error::Corrupt)?;
+        }
+        writes.push(PreparedWrite { offset: block * BASIC_BLOCK as u64, data });
+    }
+    Ok(writes)
+}
+
 /// Refuses transactions with unfinished deferred intents.
 ///
 /// This checks intent pairing; callers must also validate each item's contents.
@@ -1012,6 +1053,33 @@ mod tests {
         assert_eq!(buffer_cancellations(&transactions, &sb).unwrap(), vec![
             vec![ReplayDisposition::Cancelled, ReplayDisposition::Cancellation],
         ]);
+    }
+
+    #[test]
+    fn prepares_initialized_inode_clusters() {
+        let sb = clean_superblock();
+        let mut format = vec![0; 28];
+        format[..2].copy_from_slice(&0x123fu16.to_le_bytes());
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[8..12].copy_from_slice(&1024u32.to_be_bytes());
+        format[12..16].copy_from_slice(&64u32.to_be_bytes());
+        format[16..20].copy_from_slice(&512u32.to_be_bytes());
+        format[20..24].copy_from_slice(&8u32.to_be_bytes());
+        format[24..28].copy_from_slice(&77u32.to_be_bytes());
+        let item = LogItem { regions: vec![format] };
+        let writes = prepare_inode_creation(&sb, &item).unwrap();
+        assert_eq!(writes.len(), 2);
+        assert_eq!(writes[0].offset, 1024 * 4096);
+        assert_eq!(writes[0].data.len(), 4 * 4096);
+        for (index, bytes) in writes.iter().flat_map(|write| write.data.chunks_exact(512)).enumerate() {
+            assert_eq!(crate::be16(bytes, 0).unwrap(), 0x494e);
+            assert_eq!(bytes[4], 3);
+            assert_eq!(be32(bytes, 92).unwrap(), 77);
+            assert_eq!(be32(bytes, 96).unwrap(), u32::MAX);
+            assert_eq!(be64(bytes, 152).unwrap(), 1024 * 8 + index as u64);
+            assert_eq!(&bytes[160..176], sb.uuid.as_slice());
+            crate::checksum(bytes, 100).unwrap();
+        }
     }
 
     #[test]
