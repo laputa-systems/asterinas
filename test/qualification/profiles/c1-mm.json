@@ -12,7 +12,10 @@
     "memory.mincore",
     "memory.mlock",
     "memory.membarrier",
-    "memory.copy-user-efault"
+    "memory.copy-user-efault",
+    "memory.memfd-seal-write",
+    "memory.memfd-seal-grow",
+    "memory.memfd-seal-shrink"
   ],
   "excludes": []
 }
