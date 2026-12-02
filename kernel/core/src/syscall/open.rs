@@ -266,9 +266,11 @@ fn do_open_tmpfile(
     let _mount_writer = dir_path.check_mount_writable()?;
     let tmpfile_path = dir_path.create_tmpfile_inheriting(open_args.inode_mode, umask, hard_linkability)?;
 
-    Ok(Arc::new(InodeHandle::new_unchecked_access(
+    let handle = InodeHandle::new_unchecked_access(
         tmpfile_path,
         open_args.access_mode,
         open_args.status_flags,
-    )?))
+    )?;
+    fs::vfs::notify::on_inode_removed(handle.path().inode());
+    Ok(Arc::new(handle))
 }

@@ -16,6 +16,7 @@ use crate::{
             inode::{FallocMode, FileOps},
             inode_ext::InodeExt,
             lock_registry,
+            notify,
             path::{MountWriteGuard, Path, PerMountFlags},
             range_lock::{RangeLockItem, RangeLockOwner, RangeLockType},
             xattr::clear_file_priv,
@@ -66,6 +67,7 @@ impl InodeHandle {
         mut access_mode: AccessMode,
         status_flags: StatusFlags,
     ) -> Result<Self> {
+        let _reservation = notify::reserve_open_description(path.inode())?;
         let inode = path.inode();
         let inode_type = inode.type_();
         let mount_writer = if inode_type.is_regular_file() && access_mode.is_writable() && !status_flags.contains(StatusFlags::O_PATH) {

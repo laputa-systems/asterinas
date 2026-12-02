@@ -20,6 +20,7 @@ LOCKED_PROFILES = (
     "adapter",
     "pilot-ext2",
     "c2-vfs",
+    "c2-locks-notify",
     "pilot-fd",
     "c0-lifecycle",
     "c0-sync",

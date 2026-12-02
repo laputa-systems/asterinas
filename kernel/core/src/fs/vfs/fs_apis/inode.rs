@@ -925,6 +925,13 @@ pub(crate) struct Extension {
     group1: Once<ThinBox<dyn Any + Send + Sync>>,
     group2: Once<ThinBox<dyn Any + Send + Sync>>,
     group3: Once<ThinBox<dyn Any + Send + Sync>>,
+    pub(crate) open_lifecycle: SpinLock<OpenLifecycle>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct OpenLifecycle {
+    pub(crate) open_count: usize,
+    pub(crate) removed: bool,
 }
 
 impl Extension {
@@ -934,6 +941,7 @@ impl Extension {
             group1: Once::new(),
             group2: Once::new(),
             group3: Once::new(),
+            open_lifecycle: SpinLock::new(OpenLifecycle::default()),
         }
     }
 
