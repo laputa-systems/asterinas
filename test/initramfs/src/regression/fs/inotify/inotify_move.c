@@ -70,6 +70,61 @@ FN_TEST(rename_pair_and_queue_limit)
 }
 END_TEST()
 
+FN_TEST(oneshot_does_not_disable_other_watches)
+{
+	char a[] = "/tmp/inotify-one-XXXXXX";
+	char b[] = "/tmp/inotify-other-XXXXXX";
+	int first_file = TEST_SUCC(mkstemp(a));
+	int other_file = TEST_SUCC(mkstemp(b));
+	int fd = TEST_SUCC(inotify_init1(IN_NONBLOCK));
+	int first = TEST_SUCC(inotify_add_watch(fd, a, IN_MODIFY | IN_ONESHOT));
+	int other = TEST_SUCC(inotify_add_watch(fd, b, IN_MODIFY));
+	TEST_RES(write(first_file, "a", 1), _ret == 1);
+	TEST_RES(write(other_file, "b", 1), _ret == 1);
+	char buffer[256] __attribute__((aligned(8)));
+	ssize_t count = TEST_RES(read(fd, buffer, sizeof(buffer)), _ret >= (ssize_t)(3 * sizeof(struct inotify_event)));
+	if (count >= (ssize_t)(3 * sizeof(struct inotify_event))) {
+		struct inotify_event *events = (struct inotify_event *)buffer;
+		TEST_RES(events[0].wd == first && events[0].mask == IN_MODIFY, _ret);
+		TEST_RES(events[1].wd == first && events[1].mask == IN_IGNORED, _ret);
+		TEST_RES(events[2].wd == other && events[2].mask == IN_MODIFY, _ret);
+	}
+	TEST_SUCC(close(fd));
+	TEST_SUCC(close(first_file));
+	TEST_SUCC(close(other_file));
+	TEST_SUCC(unlink(a));
+	TEST_SUCC(unlink(b));
+}
+END_TEST()
+
+FN_TEST(replaced_open_inode_can_be_watched)
+{
+	char old[] = "/tmp/inotify-replace-old-XXXXXX";
+	char target[] = "/tmp/inotify-replace-target-XXXXXX";
+	int old_fd = TEST_SUCC(mkstemp(old));
+	int target_fd = TEST_SUCC(mkstemp(target));
+	TEST_SUCC(close(old_fd));
+	TEST_SUCC(rename(old, target));
+	int fd = TEST_SUCC(inotify_init1(IN_NONBLOCK));
+	char fd_path[64];
+	snprintf(fd_path, sizeof(fd_path), "/proc/self/fd/%d", target_fd);
+	int wd = TEST_SUCC(inotify_add_watch(fd, fd_path, IN_DELETE_SELF));
+	TEST_SUCC(close(target_fd));
+	char buffer[128] __attribute__((aligned(8)));
+	ssize_t count = TEST_RES(read(fd, buffer, sizeof(buffer)), _ret >= (ssize_t)(2 * sizeof(struct inotify_event)));
+	if (count >= (ssize_t)(2 * sizeof(struct inotify_event))) {
+		struct inotify_event *event = (struct inotify_event *)buffer;
+		if ((size_t)count >= sizeof(*event) + event->len + sizeof(*event)) {
+			struct inotify_event *ignored = (struct inotify_event *)(buffer + sizeof(*event) + event->len);
+			TEST_RES(event->wd == wd && event->mask == IN_DELETE_SELF, _ret);
+			TEST_RES(ignored->wd == wd && ignored->mask == IN_IGNORED, _ret);
+		} else TEST_RES(0, _ret != 0);
+	}
+	TEST_SUCC(close(fd));
+	TEST_SUCC(unlink(target));
+}
+END_TEST()
+
 FN_TEST(queue_retains_the_documented_limit)
 {
 	char dir[] = "/tmp/inotify-queue-XXXXXX";

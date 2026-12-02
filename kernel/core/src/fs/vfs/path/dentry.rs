@@ -931,12 +931,6 @@ impl DirDentry<'_> {
             Self::check_whiteout(mode, old_dir_inode.as_ref())?;
 
             let replaced_inode = new_dentry.as_ref().map(|dentry| dentry.inode());
-            let replaced_last_link = if mode != RenameMode::Exchange
-                && old_dir_inode.fs().fs_event_subscriber_stats().has_any_subscribers() {
-                replaced_inode.map(|inode| inode.metadata().map(|metadata| {
-                    metadata.type_ == InodeType::Dir || metadata.nr_hard_links == 1
-                })).transpose()?.unwrap_or(false)
-            } else { false };
 
             if self.has_sticky_bit()? {
                 self.check_sticky_bit_permission(old_inode)?;
@@ -949,7 +943,7 @@ impl DirDentry<'_> {
 
             fs::vfs::notify::on_move(old_dir_inode, old_dir_inode, old_inode, old_name, new_name);
             if mode != RenameMode::Exchange && let Some(replaced) = replaced_inode {
-                fs::vfs::notify::on_replaced(replaced, replaced_last_link);
+                fs::vfs::notify::on_replaced(replaced);
             }
             if mode == RenameMode::Exchange
                 && let Some(replaced) = replaced_inode
@@ -1009,12 +1003,6 @@ impl DirDentry<'_> {
             Self::check_whiteout(mode, old_dir_inode.as_ref())?;
 
             let replaced_inode = new_dentry.as_ref().map(|dentry| dentry.inode());
-            let replaced_last_link = if mode != RenameMode::Exchange
-                && old_dir_inode.fs().fs_event_subscriber_stats().has_any_subscribers() {
-                replaced_inode.map(|inode| inode.metadata().map(|metadata| {
-                    metadata.type_ == InodeType::Dir || metadata.nr_hard_links == 1
-                })).transpose()?.unwrap_or(false)
-            } else { false };
 
             if self.has_sticky_bit()? {
                 self.check_sticky_bit_permission(old_inode)?;
@@ -1040,7 +1028,7 @@ impl DirDentry<'_> {
 
             fs::vfs::notify::on_move(old_dir_inode, new_dir.inode(), old_inode, old_name, new_name);
             if mode != RenameMode::Exchange && let Some(replaced) = replaced_inode {
-                fs::vfs::notify::on_replaced(replaced, replaced_last_link);
+                fs::vfs::notify::on_replaced(replaced);
             }
             if mode == RenameMode::Exchange
                 && let Some(replaced) = replaced_inode
