@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/mount.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -164,7 +165,7 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
         int stat_result = fstat(pathfd, &st);
         saved = stat_result < 0 ? errno : 0;
         record_syscall(&result, emit, context, "opath-stat", stat_result, saved, 0, 0);
-        record(result, emit, context, "opath-stat", "size", stat_result == 0 ? (long)st.st_size : -1,
+        record(&result, emit, context, "opath-stat", "size", stat_result == 0 ? (long)st.st_size : -1,
                saved, stat_result == 0 && st.st_size == MARKER_LEN);
         close(pathfd); pathfd = -1;
     }
@@ -179,7 +180,7 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
         record_syscall(&result, emit, context, "tmpfile-write", written, saved, (long)MARKER_LEN, 0);
         int stat_result = fstat(tmpfd, &st);
         saved = stat_result < 0 ? errno : 0;
-        record(result, emit, context, "tmpfile-unlinked", "nlink", stat_result == 0 ? (long)st.st_nlink : -1, saved,
+        record(&result, emit, context, "tmpfile-unlinked", "nlink", stat_result == 0 ? (long)st.st_nlink : -1, saved,
                stat_result == 0 && st.st_nlink == 0);
         int link_result = linkat(tmpfd, "", rootfd, "tmpfile-linked", AT_EMPTY_PATH);
         saved = link_result < 0 ? errno : 0;
@@ -187,7 +188,7 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
         if (link_result == 0) {
             int stat_result = fstat(tmpfd, &st);
             saved = stat_result < 0 ? errno : 0;
-            record(result, emit, context, "tmpfile-linked", "nlink", stat_result == 0 ? (long)st.st_nlink : -1,
+            record(&result, emit, context, "tmpfile-linked", "nlink", stat_result == 0 ? (long)st.st_nlink : -1,
                    saved, stat_result == 0 && st.st_nlink == 1);
             int content_result = read_marker(rootfd, "tmpfile-linked");
             saved = content_result < 0 ? errno : 0;
@@ -199,8 +200,8 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
     char link_target[32];
     ssize_t link_size = readlinkat(rootfd, "alias", link_target, sizeof(link_target));
     saved = link_size < 0 ? errno : 0;
-    record(result, emit, context, "symlink-readlink", "result", link_size, saved, link_size == 6 && saved == 0);
-    record(result, emit, context, "symlink-readlink", "length", link_size, saved,
+    record_syscall(&result, emit, context, "symlink-readlink", link_size, saved, 6, 0);
+    record(&result, emit, context, "symlink-readlink", "length", link_size, saved,
            link_size == (ssize_t)strlen("target") && memcmp(link_target, "target", strlen("target")) == 0);
     int follow_result = read_marker(rootfd, "alias");
     saved = follow_result < 0 ? errno : 0;
@@ -211,7 +212,7 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
     int sxret = (int)syscall(SYS_statx, rootfd, "target", 0, STATX_BASIC_STATS, &sx);
     saved = sxret < 0 ? errno : 0;
     record_syscall(&result, emit, context, "statx", sxret, saved, 0, 0);
-    record(result, emit, context, "statx-size", "value", sx.stx_size, 0,
+    record(&result, emit, context, "statx-size", "value", sx.stx_size, 0,
            sxret == 0 && sx.stx_size == MARKER_LEN);
 
     int scanfd = openat(rootfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -242,8 +243,8 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
     int scan_close = close(scanfd);
     if (scan_close < 0 && dir_error == 0) dir_error = errno;
     record_syscall(&result, emit, context, "getdents-eof", dir_result, dir_error, 0, 0);
-    record(result, emit, context, "getdents-target", "present", saw_target, dir_error, saw_target && dir_error == 0);
-    record(result, emit, context, "getdents-symlink", "present", saw_alias, dir_error, saw_alias && dir_error == 0);
+    record(&result, emit, context, "getdents-target", "present", saw_target, dir_error, saw_target && dir_error == 0);
+    record(&result, emit, context, "getdents-symlink", "present", saw_alias, dir_error, saw_alias && dir_error == 0);
 
     old_namespace_fd = open("/proc/self/ns/mnt", O_RDONLY | O_CLOEXEC);
     saved = old_namespace_fd < 0 ? errno : 0;
@@ -275,7 +276,7 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
                 record_syscall(&result, emit, context, "bind-mount-visible", visible, saved, 0, 0);
             }
 
-            treefd = (int)syscall(SYS_open_tree, rootfd, "bind-source", OPEN_TREE_CLONE | OPEN_TREE_CLOEXEC);
+            treefd = (int)syscall(SYS_open_tree, AT_FDCWD, bind_target, OPEN_TREE_CLONE | OPEN_TREE_CLOEXEC);
             saved = treefd < 0 ? errno : 0;
             record_fd_syscall(&result, emit, context, "open-tree", treefd, saved);
             if (treefd >= 0) {
@@ -283,16 +284,24 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
                 int attr_result = (int)syscall(SYS_mount_setattr, treefd, "", AT_EMPTY_PATH, &attr, sizeof(attr));
                 saved = attr_result < 0 ? errno : 0;
                 record_syscall(&result, emit, context, "mount-setattr", attr_result, saved, 0, 0);
-                int move_result = (int)syscall(SYS_move_mount, treefd, "", rootfd, "tree-target",
+                char tree_target[4096];
+                int move_result = -1;
+                if (snprintf(tree_target, sizeof(tree_target), "%s/tree-target", made) < (int)sizeof(tree_target))
+                    move_result = (int)syscall(SYS_move_mount, treefd, "", AT_FDCWD, tree_target,
                                                MOVE_MOUNT_F_EMPTY_PATH);
+                else errno = ENAMETOOLONG;
                 saved = move_result < 0 ? errno : 0;
                 record_syscall(&result, emit, context, "move-mount", move_result, saved, 0, 0);
                 mounted_tree = move_result == 0;
                 if (mounted_tree) {
-                    int readable = read_marker(rootfd, "tree-target/target");
+                    char tree_file[4096];
+                    int path_result = snprintf(tree_file, sizeof(tree_file), "%s/tree-target/target", made);
+                    int readable = path_result >= 0 && path_result < (int)sizeof(tree_file)
+                        ? read_marker(AT_FDCWD, tree_file) : -1;
                     saved = readable < 0 ? errno : 0;
                     record_syscall(&result, emit, context, "move-mount-readable", readable, saved, 0, 0);
-                    int writefd = openat(rootfd, "tree-target/target", O_WRONLY | O_CLOEXEC);
+                    int writefd = path_result >= 0 && path_result < (int)sizeof(tree_file)
+                        ? open(tree_file, O_WRONLY | O_CLOEXEC) : -1;
                     saved = writefd < 0 ? errno : 0;
                     record_syscall(&result, emit, context, "mount-setattr-readonly", writefd < 0 ? -1 : 0, saved, -1, EROFS);
                     if (writefd >= 0) close(writefd);
