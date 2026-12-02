@@ -308,7 +308,10 @@ impl VmarInner {
         let mut vm_mapping = vm_mapping;
         let addr = vm_mapping.map_to_addr();
 
-        if let Some(prev) = self.vm_mappings.find_prev(&addr) {
+        if let Some(prev) = self.vm_mappings.find_prev(&addr)
+            && self.locked_ranges.contains(prev.map_end() - 1)
+                == self.locked_ranges.contains(vm_mapping.map_to_addr())
+        {
             let (new_mapping, to_remove) = vm_mapping.try_merge_with(prev);
             vm_mapping = new_mapping;
             if let Some(addr) = to_remove {
@@ -319,7 +322,10 @@ impl VmarInner {
             }
         }
 
-        if let Some(next) = self.vm_mappings.find_next(&addr) {
+        if let Some(next) = self.vm_mappings.find_next(&addr)
+            && self.locked_ranges.contains(vm_mapping.map_end() - 1)
+                == self.locked_ranges.contains(next.map_to_addr())
+        {
             let (new_mapping, to_remove) = vm_mapping.try_merge_with(next);
             vm_mapping = new_mapping;
             if let Some(addr) = to_remove {
@@ -341,6 +347,33 @@ impl VmarInner {
             );
         }
         self.vm_mappings.insert(vm_mapping);
+    }
+
+    fn split_mapping_at(&mut self, vmar: &Vmar, addr: Vaddr) {
+        let Some(mapping) = self.vm_mappings.find_one(&addr) else {
+            return;
+        };
+        let start = mapping.map_to_addr();
+        if start == addr {
+            return;
+        }
+        let (mapping, mut rmap_to_remove) = self.remove(&start).unwrap();
+        let mut rmap = rmap_to_remove.remove(vmar, start);
+        let (left, right) = mapping.split(addr);
+        self.insert_without_try_merge(vmar, left, rmap.as_deref_mut());
+        self.insert_without_try_merge(vmar, right, rmap.as_deref_mut());
+    }
+
+    fn merge_mapping_at(&mut self, vmar: &Vmar, addr: Vaddr) {
+        let mapping = self.vm_mappings.find_one(&addr).or_else(|| {
+            self.vm_mappings.find_prev(&addr).filter(|mapping| mapping.map_end() == addr)
+        });
+        let Some(start) = mapping.map(|mapping| mapping.map_to_addr()) else {
+            return;
+        };
+        let (mapping, mut rmap_to_remove) = self.remove(&start).unwrap();
+        let mut rmap = rmap_to_remove.remove(vmar, start);
+        self.insert_try_merge(vmar, mapping, rmap.as_deref_mut());
     }
 
     /// Removes a `VmMapping` based on the provided key from the `Vmar`.
