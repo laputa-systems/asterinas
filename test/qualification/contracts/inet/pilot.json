@@ -1169,7 +1169,7 @@
     },
     {
       "id": "inet.udp-recvmmsg",
-      "contract_revision": "lc33-inet-r1",
+      "contract_revision": "lc33-inet-recvmmsg-r2",
       "area": "inet",
       "item": "LC-33",
       "source": {
@@ -1202,7 +1202,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "UDP loopback: send two fixed datagrams and receive both in one bounded recvmmsg call, checking message count, lengths, and payload endpoints.",
+      "procedure": "UDP loopback: send two fixed datagrams and receive both in one bounded recvmmsg call, checking message count, lengths, and payload endpoints. Record the return value, errno, and contents of both zero-initialized output slots after the call, including on failure.",
       "expected_subtests": [
         {
           "id": "send-one",

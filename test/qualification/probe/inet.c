@@ -365,10 +365,12 @@ static void udp_recvmmsg(struct inet_outcome *out) {
     errno = 0;
     int received = recvmmsg(receiver, messages, 2, 0, &timeout);
     record(out, 4, received); record(out, 5, errno);
-    if (received > 0) record(out, 6, messages[0].msg_len);
-    if (received > 1) record(out, 7, messages[1].msg_len);
-    if (received > 0) { record(out, 8, first[0]); record(out, 9, first[4]); }
-    if (received > 1) { record(out, 10, second[0]); record(out, 11, second[4]); }
+    record(out, 6, messages[0].msg_len);
+    record(out, 7, messages[1].msg_len);
+    record(out, 8, first[0]);
+    record(out, 9, first[4]);
+    record(out, 10, second[0]);
+    record(out, 11, second[4]);
     close_socket(out, sender); close_socket(out, receiver);
 }
 
