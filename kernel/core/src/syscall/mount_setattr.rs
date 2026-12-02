@@ -2,7 +2,7 @@
 
 use super::{SyscallReturn, constants::MAX_FILENAME_LEN};
 use crate::{
-    fs::file::file_table::RawFileDesc,
+    fs::{file::file_table::RawFileDesc, vfs::path::Path},
     prelude::*,
     util::CopyCompat,
 };
@@ -29,9 +29,11 @@ pub(super) fn sys_mount_setattr(dirfd: RawFileDesc, path_addr: Vaddr, flags: u32
     }
     let path = ctx.user_space().read_cstring(path_addr, MAX_FILENAME_LEN)?;
     if !path.is_empty() { return Err(errno!(EOPNOTSUPP, "mount_setattr requires an empty path")); }
-    let _mount = super::move_mount::get_detached_mount(dirfd, ctx)?;
-    if attr.attr_set != 0 || attr.attr_clr != 0 {
-        return Err(errno!(EOPNOTSUPP, "mount attribute transitions require writer accounting"));
+    let mount = super::move_mount::get_detached_mount(dirfd, ctx)?;
+    if attr.attr_set & MOUNT_ATTR_RDONLY != 0 {
+        Path::new_root(mount).set_mount_readonly(true, ctx)?;
+    } else if attr.attr_clr & MOUNT_ATTR_RDONLY != 0 {
+        Path::new_root(mount).set_mount_readonly(false, ctx)?;
     }
     Ok(SyscallReturn::Return(0))
 }

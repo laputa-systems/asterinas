@@ -63,6 +63,7 @@ pub(crate) struct Mount {
     propagation: RwLock<MountPropagation>,
     /// The flags of this mount.
     flags: AtomicPerMountFlags,
+    writers: SpinLock<usize>,
     /// Whether an unmount detached this mount, so dropping the last mount of its
     /// filesystem must finish the unmount.
     unmounted: AtomicBool,
@@ -168,6 +169,7 @@ impl Mount {
             mnt_ns,
             propagation: RwLock::new(MountPropagation::default()),
             flags: AtomicPerMountFlags::new(flags),
+            writers: SpinLock::new(0),
             unmounted: AtomicBool::new(false),
             this: weak_self.clone(),
         });
@@ -312,6 +314,7 @@ impl Mount {
             mnt_ns: new_ns.clone(),
             propagation: RwLock::new(propagation),
             flags: AtomicPerMountFlags::new(self.flags.load(Ordering::Relaxed)),
+            writers: SpinLock::new(0),
             unmounted: AtomicBool::new(false),
             this: weak_self.clone(),
         });
@@ -754,8 +757,24 @@ impl Mount {
         ctx: &Context,
         _topology: &mut MountTopology,
     ) -> Result<()> {
-        if let Some(flags) = fs_flags {
-            self.fs.set_fs_flags(flags, data, ctx)?;
+        let old_flags = self.flags();
+        let reserve_readonly = mount_flags.contains(PerMountFlags::RDONLY)
+            && !old_flags.contains(PerMountFlags::RDONLY);
+        if reserve_readonly {
+            let writers = self.writers.lock();
+            if *writers != 0 {
+                return Err(errno!(EBUSY, "the mount has active writers"));
+            }
+            self.flags.store(old_flags | PerMountFlags::RDONLY, Ordering::Relaxed);
+        }
+        if let Some(flags) = fs_flags
+            && let Err(error) = self.fs.set_fs_flags(flags, data, ctx)
+        {
+            if reserve_readonly {
+                let _writers = self.writers.lock();
+                self.flags.store(old_flags, Ordering::Relaxed);
+            }
+            return Err(error);
         }
 
         // The logics here are consistent with Linux.
@@ -768,6 +787,7 @@ impl Mount {
             .union(PerMountFlags::STRICTATIME);
 
         let need_inherit_atime = !mount_flags.intersects(ATIME_MASK | PerMountFlags::NODIRATIME);
+        let _writers = self.writers.lock();
 
         if need_inherit_atime {
             let old_flags = self.flags.load(Ordering::Relaxed);
@@ -812,6 +832,29 @@ impl Mount {
     /// Gets the associated FS.
     pub(crate) fn fs(&self) -> &Arc<dyn FileSystem> {
         &self.fs
+    }
+
+    pub(crate) fn acquire_write(self: &Arc<Self>) -> Result<MountWriteGuard> {
+        if self.fs.flags().contains(FsFlags::RDONLY) {
+            return Err(errno!(EROFS, "the filesystem is read-only"));
+        }
+        let mut writers = self.writers.lock();
+        if self.flags().contains(PerMountFlags::RDONLY) {
+            return Err(errno!(EROFS, "the mount is read-only"));
+        }
+        *writers = writers.checked_add(1).ok_or_else(|| errno!(EOVERFLOW, "too many mount writers"))?;
+        Ok(MountWriteGuard(self.clone()))
+    }
+
+    pub(super) fn set_readonly(&self, readonly: bool, _topology: &mut MountTopology) -> Result<()> {
+        let writers = self.writers.lock();
+        let mut flags = self.flags();
+        if readonly && !flags.contains(PerMountFlags::RDONLY) && *writers != 0 {
+            return Err(errno!(EBUSY, "the mount has active writers"));
+        }
+        flags.set(PerMountFlags::RDONLY, readonly);
+        self.flags.store(flags, Ordering::Relaxed);
+        Ok(())
     }
 
     /// Gets the associated mount flags.
@@ -859,6 +902,16 @@ impl Mount {
 
     pub(super) fn this(&self) -> Arc<Self> {
         self.this.upgrade().unwrap()
+    }
+}
+
+pub(crate) struct MountWriteGuard(Arc<Mount>);
+
+impl Drop for MountWriteGuard {
+    fn drop(&mut self) {
+        let mut writers = self.0.writers.lock();
+        debug_assert!(*writers > 0);
+        *writers -= 1;
     }
 }
 
