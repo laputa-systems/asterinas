@@ -5,34 +5,38 @@ use ostd::{mm::VmIo, task::disable_preempt};
 
 use super::SyscallReturn;
 use crate::{
-    fs::vfs::inode_ext::InodeExt,
+    fs::{file::{FileLike, InodeType, Permission}, vfs::file_system::FsFlags},
     prelude::*,
-    process::{UserNamespace, credentials::capabilities::CapSet},
+    process::{Gid, Uid, credentials::capabilities::CapSet},
     security::lsm::hooks as lsm_hooks,
-    vm::vmar::{VMAR_CAP_ADDR, VmMapping},
+    vm::vmar::VMAR_CAP_ADDR,
 };
 
-fn may_observe(mapping: &VmMapping, ctx: &Context) -> bool {
-    let Some(inode) = mapping.inode() else {
-        return mapping.file().is_none();
+fn may_observe(file: Option<&Arc<dyn FileLike>>, ctx: &Context) -> bool {
+    let Some(file) = file else {
+        return true;
     };
-    let _ownership = inode.fs_lock_context_or_init().ownership_lock().lock();
+    let inode = file.path().inode();
     let Ok(metadata) = inode.metadata() else { return false; };
     let creds = ctx.posix_thread.credentials();
-    let init_ns = UserNamespace::get_init_singleton();
+    let caller_ns = ctx.thread_local.borrow_user_ns();
     let capable = |cap| lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
-        init_ns.as_ref(), ctx.posix_thread, cap,
+        caller_ns.as_ref(), ctx.posix_thread, cap,
     )).is_ok();
-    if metadata.uid == creds.fsuid() || capable(CapSet::FOWNER) || capable(CapSet::DAC_OVERRIDE) {
+    let uid_mapped = metadata.uid != Uid::INVALID && caller_ns.try_kuid_to_uid(metadata.uid).is_some();
+    if metadata.uid == creds.fsuid() || (uid_mapped && capable(CapSet::FOWNER)) {
         return true;
     }
-    match inode.access_acl() {
-        Ok(Some(acl)) => acl.permits(creds.fsuid(), metadata.uid, metadata.gid,
-            |gid| creds.has_group_for_fs_access(gid), 2),
-        Ok(None) if creds.has_group_for_fs_access(metadata.gid) => metadata.mode.is_group_writable(),
-        Ok(None) => metadata.mode.is_other_writable(),
-        Err(_) => false,
+    if matches!(metadata.type_, InodeType::File | InodeType::Dir | InodeType::SymLink)
+        && inode.fs().flags().contains(FsFlags::RDONLY)
+    {
+        return false;
     }
+    let gid_mapped = metadata.gid != Gid::INVALID && caller_ns.try_kgid_to_gid(metadata.gid).is_some();
+    if capable(CapSet::DAC_OVERRIDE) && (!uid_mapped || !gid_mapped) {
+        return false;
+    }
+    inode.check_permission(Permission::MAY_WRITE).is_ok()
 }
 
 pub(super) fn sys_mincore(addr: Vaddr, len: usize, vec_addr: Vaddr, ctx: &Context) -> Result<SyscallReturn> {
@@ -54,13 +58,35 @@ pub(super) fn sys_mincore(addr: Vaddr, len: usize, vec_addr: Vaddr, ctx: &Contex
     while start < end {
         let chunk_end = end.min(start.saturating_add(PAGE_SIZE * 256));
         let mut bytes = vec![0u8; (chunk_end - start) / PAGE_SIZE];
-        {
+        loop {
+            let mappings = {
+                let guard = vmar.query(start..chunk_end);
+                if !guard.is_fully_mapped() {
+                    return Err(errno!(ENOMEM, "the range contains unmapped pages"));
+                }
+                guard.iter().map(|mapping| {
+                    (mapping.map_to_addr(), mapping.map_end(), mapping.file().cloned())
+                }).collect::<Vec<_>>()
+            };
+            let permissions = mappings.iter()
+                .map(|(_, _, file)| may_observe(file.as_ref(), ctx))
+                .collect::<Vec<_>>();
             let guard = vmar.query(start..chunk_end);
             if !guard.is_fully_mapped() {
                 return Err(errno!(ENOMEM, "the range contains unmapped pages"));
             }
-            for mapping in guard.iter() {
-                let observe = may_observe(mapping, ctx);
+            let unchanged = guard.iter().zip(&mappings).all(|(mapping, (first, last, file))| {
+                mapping.map_to_addr() == *first && mapping.map_end() == *last
+                    && match (mapping.file(), file) {
+                        (Some(current), Some(previous)) => Arc::ptr_eq(current, previous),
+                        (None, None) => true,
+                        _ => false,
+                    }
+            }) && guard.iter().count() == mappings.len();
+            if !unchanged {
+                continue;
+            }
+            for (mapping, observe) in guard.iter().zip(permissions) {
                 let first = start.max(mapping.map_to_addr());
                 let last = chunk_end.min(mapping.map_end());
                 for page in (first..last).step_by(PAGE_SIZE) {
@@ -77,6 +103,7 @@ pub(super) fn sys_mincore(addr: Vaddr, len: usize, vec_addr: Vaddr, ctx: &Contex
                     bytes[(page - start) / PAGE_SIZE] = u8::from(resident);
                 }
             }
+            break;
         }
         user_space.write_bytes(output, &bytes)?;
         output = output.checked_add(bytes.len()).ok_or_else(|| errno!(EFAULT, "invalid output range"))?;
