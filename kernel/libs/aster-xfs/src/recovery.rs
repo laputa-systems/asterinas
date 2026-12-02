@@ -408,6 +408,34 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a Linux-produced dirty open-unlinked XFS image"]
+    fn refuses_linux_open_unlinked_recovery() {
+        let image = Image(Mutex::new(File::open(std::env::var("XFS_UNLINKED_FIXTURE").unwrap()).unwrap()));
+        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
+        let raw = image.read_at(log_offset, log_size as usize).unwrap();
+        let transactions = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
+        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut agi_updates = 0;
+        for tx in &transactions {
+            for item in &tx.items {
+                if item.regions[0][..2] != 0x123cu16.to_le_bytes() { continue; }
+                let buffer = log::decode_buffer_item(item).unwrap();
+                if !matches!(buffer.action, BufferAction::Update { buffer_type: 7, .. }) { continue; }
+                let offset = buffer.block * SECTOR_SIZE as u64;
+                let old = staged.read_at(offset, buffer.bytes).unwrap();
+                let update = log::prepare_buffer_update(&superblock, item, &old, tx.lsn).unwrap();
+                staged.stage(offset, &update).unwrap();
+                agi_updates += 1;
+            }
+        }
+        assert!(agi_updates > 0);
+        assert_eq!(validate_recovery_state(&superblock, &staged), Err(Error::Unsupported));
+        assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
+    }
+
+    #[test]
     #[ignore = "writes a disposable Linux-produced dirty XFS clone"]
     fn applies_prepared_home_writes_and_clean_checkpoint_to_clone() {
         use std::io::Write;
