@@ -234,6 +234,16 @@ FN_TEST(ofd_owner_lifetime_and_conflicts)
 	query.l_pid = 1;
 	TEST_ERRNO(fcntl(other, F_OFD_GETLK, &query), EINVAL);
 	TEST_ERRNO(fcntl(other, F_OFD_SETLK, &query), EINVAL);
+	query.l_start = INT64_MAX;
+	query.l_len = 2;
+	TEST_ERRNO(fcntl(other, F_OFD_GETLK, &query), EOVERFLOW);
+	TEST_ERRNO(fcntl(other, F_OFD_SETLK, &query), EOVERFLOW);
+	TEST_ERRNO(fcntl(other, F_OFD_SETLKW, &query), EOVERFLOW);
+	int path = CHECK(open(TEST_FILE, O_PATH));
+	TEST_ERRNO(fcntl(path, F_OFD_GETLK, NULL), EBADF);
+	TEST_ERRNO(fcntl(path, F_OFD_SETLK, NULL), EBADF);
+	TEST_ERRNO(fcntl(path, F_OFD_SETLKW, NULL), EBADF);
+	TEST_SUCC(close(path));
 	TEST_SUCC(close(fd));
 	TEST_ERRNO(fcntl(other, F_OFD_SETLK, &lock), EAGAIN);
 	TEST_SUCC(close(duplicate));
@@ -291,6 +301,10 @@ FN_TEST(ofd_read_write_and_split)
 	TEST_SUCC(fcntl(second, F_OFD_SETLK, &lock));
 	lock.l_type = F_WRLCK;
 	TEST_ERRNO(fcntl(readonly, F_OFD_SETLK, &lock), EBADF);
+	lock.l_pid = 1;
+	TEST_ERRNO(fcntl(readonly, F_OFD_SETLK, &lock), EBADF);
+	TEST_ERRNO(fcntl(readonly, F_OFD_SETLKW, &lock), EBADF);
+	lock.l_pid = 0;
 	TEST_ERRNO(fcntl(second, F_OFD_SETLK, &lock), EAGAIN);
 	TEST_SUCC(close(first));
 	TEST_SUCC(fcntl(second, F_OFD_SETLK, &lock));
