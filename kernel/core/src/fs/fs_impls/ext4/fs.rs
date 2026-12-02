@@ -122,10 +122,18 @@ impl Ext4 {
     }
 
     pub(super) fn sync_device(&self) -> Result<()> {
-        if self.device.sync()? != BioStatus::Complete {
-            return Err(errno!(EIO, "failed to flush block device"));
+        self.reader.invalidate_journal_layout();
+        match self.device.sync() {
+            Ok(BioStatus::Complete) => Ok(()),
+            Ok(_) => {
+                self.reader.mark_io_failed();
+                Err(errno!(EIO, "failed to flush block device"))
+            }
+            Err(error) => {
+                self.reader.mark_io_failed();
+                Err(error.into())
+            }
         }
-        Ok(())
     }
 
 }
