@@ -24,8 +24,15 @@
 
 struct outcome {
     long value[OBSERVATIONS];
+    unsigned int observed;
     pid_t adopted;
 };
+
+static void observe(struct outcome *out, size_t index, long value) {
+    if (value < 0) return;
+    out->value[index] = value;
+    out->observed |= 1u << index;
+}
 
 struct orphan_result {
     pid_t pid;
@@ -86,8 +93,9 @@ static int child_exit_code(pid_t child, int code) {
     if (!wait_bounded(child, &status)) {
         kill(child, SIGKILL);
         wait_bounded(child, &status);
-        return 0;
+        return -1;
     }
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 100) return -1;
     return WIFEXITED(status) && WEXITSTATUS(status) == code;
 }
 
@@ -105,12 +113,15 @@ static void fork_wait(struct outcome *out, const char *self_path) {
     close(release[0]);
     if (child > 0) {
         int status = 0;
-        out->value[0] = waitpid(child, &status, WNOHANG) == 0;
-        out->value[1] = write(release[1], "x", 1) == 1;
+        observe(out, 0, waitpid(child, &status, WNOHANG) == 0);
+        observe(out, 1, write(release[1], "x", 1) == 1);
         close(release[1]);
-        out->value[2] = child_exit_code(child, 37);
-        errno = 0;
-        out->value[3] = waitpid(child, &status, WNOHANG) == -1 && errno == ECHILD;
+        int reaped = child_exit_code(child, 37);
+        observe(out, 2, reaped);
+        if (reaped >= 0) {
+            errno = 0;
+            observe(out, 3, waitpid(child, &status, WNOHANG) == -1 && errno == ECHILD);
+        }
     } else close(release[1]);
 }
 
@@ -124,41 +135,41 @@ static void clone_cases(struct outcome *out, const char *self_path) {
     char *stack = malloc(65536);
     if (!stack) return;
     pid_t child = clone(clone_child, stack + 65536, SIGCHLD, NULL);
-    if (child > 0) out->value[0] = child_exit_code(child, 41);
+    if (child > 0) observe(out, 0, child_exit_code(child, 41));
     free(stack);
     struct clone_args args = {0};
     args.exit_signal = SIGCHLD;
     child = (pid_t)syscall(SYS_clone3, &args, sizeof(args));
     if (child == 0) _exit(42);
-    if (child > 0) out->value[1] = child_exit_code(child, 42);
+    if (child > 0) observe(out, 1, child_exit_code(child, 42));
     child = (pid_t)syscall(SYS_clone3, &args, 64);
     if (child == 0) _exit(47);
-    if (child > 0) out->value[6] = child_exit_code(child, 47);
+    if (child > 0) observe(out, 6, child_exit_code(child, 47));
     child = (pid_t)syscall(SYS_clone3, &args, 80);
     if (child == 0) _exit(48);
-    if (child > 0) out->value[7] = child_exit_code(child, 48);
+    if (child > 0) observe(out, 7, child_exit_code(child, 48));
     errno = 0;
     long result = syscall(SYS_clone3, &args, 8);
     if (result == 0) _exit(91);
     if (result > 0) child_exit_code((pid_t)result, 91);
-    out->value[2] = result == -1 && errno == EINVAL;
+    observe(out, 2, result == -1 && errno == EINVAL);
     struct { struct clone_args args; uint64_t extra; } extended = {0};
     extended.args.exit_signal = SIGCHLD;
     child = (pid_t)syscall(SYS_clone3, &extended, sizeof(extended));
     if (child == 0) _exit(46);
-    if (child > 0) out->value[5] = child_exit_code(child, 46);
+    if (child > 0) observe(out, 5, child_exit_code(child, 46));
     extended.extra = 1;
     errno = 0;
     result = syscall(SYS_clone3, &extended, sizeof(extended));
     if (result == 0) _exit(92);
     if (result > 0) child_exit_code((pid_t)result, 92);
-    out->value[3] = result == -1 && errno == E2BIG;
+    observe(out, 3, result == -1 && errno == E2BIG);
     args.flags = CLONE_THREAD;
     errno = 0;
     result = syscall(SYS_clone3, &args, sizeof(args));
     if (result == 0) _exit(93);
     if (result > 0) child_exit_code((pid_t)result, 93);
-    out->value[4] = result == -1 && errno == EINVAL;
+    observe(out, 4, result == -1 && errno == EINVAL);
 }
 
 int lifecycle_exec_helper(int argc, char **argv) {
@@ -190,13 +201,13 @@ static void exec_cases(struct outcome *out, const char *self_path) {
     close(keep[1]);
     if (child > 0) {
         char byte = 0;
-        out->value[0] = read_bounded(keep[0], &byte, 1) && byte == 'e';
-        out->value[1] = child_exit_code(child, 0);
+        if (read_bounded(keep[0], &byte, 1)) observe(out, 0, byte == 'e');
+        observe(out, 1, child_exit_code(child, 0));
     }
     close(keep[0]); close(closed[0]); close(closed[1]);
     child = vfork();
     if (child == 0) _exit(43);
-    if (child > 0) out->value[2] = child_exit_code(child, 43);
+    if (child > 0) observe(out, 2, child_exit_code(child, 43));
 }
 
 static void session_cases(struct outcome *out, const char *self_path) {
@@ -216,12 +227,12 @@ static void session_cases(struct outcome *out, const char *self_path) {
             _exit(0);
         }
         track_child(grandchild);
-        int ok = grandchild > 0 && child_exit_code(grandchild, 0);
+        int ok = grandchild > 0 ? child_exit_code(grandchild, 0) : -1;
         untrack_reaped(grandchild);
-        _exit(ok ? 0 : 5);
+        _exit(ok < 0 ? 100 : ok ? 0 : 5);
     }
     track_child(child);
-    if (child > 0) out->value[0] = child_exit_code(child, 0);
+    if (child > 0) observe(out, 0, child_exit_code(child, 0));
     untrack_reaped(child);
 }
 
@@ -236,10 +247,10 @@ static void group_exit(struct outcome *out, const char *self_path) {
     pid_t child = fork();
     if (child == 0) {
         pthread_t thread;
-        if (pthread_create(&thread, NULL, group_exit_child, NULL) != 0) _exit(96);
+        if (pthread_create(&thread, NULL, group_exit_child, NULL) != 0) _exit(100);
         for (;;) pause();
     }
-    if (child > 0) out->value[0] = child_exit_code(child, 44);
+    if (child > 0) observe(out, 0, child_exit_code(child, 44));
 }
 
 static void reparent(struct outcome *out, const char *self_path) {
@@ -261,10 +272,12 @@ static void reparent(struct outcome *out, const char *self_path) {
     }
     close(result[1]);
     if (middle > 0) {
-        out->value[0] = child_exit_code(middle, 0);
+        observe(out, 0, child_exit_code(middle, 0));
         struct orphan_result observed = {0};
-        out->value[1] = read_bounded(result[0], &observed, sizeof(observed)) && observed.adopted;
-        out->adopted = observed.pid;
+        if (read_bounded(result[0], &observed, sizeof(observed))) {
+            observe(out, 1, observed.adopted);
+            out->adopted = observed.pid;
+        }
     }
     close(result[0]);
 }
@@ -285,21 +298,27 @@ static void pidfd_cases(struct outcome *out, const char *self_path) {
     int fd = (int)syscall(SYS_pidfd_open, child, 0);
     if (fd >= 0) {
         int flags = fcntl(fd, F_GETFD);
-        out->value[0] = flags >= 0 && (flags & FD_CLOEXEC) != 0;
+        observe(out, 0, flags >= 0 && (flags & FD_CLOEXEC) != 0);
         struct pollfd pfd = {.fd = fd, .events = POLLIN};
-        out->value[1] = poll(&pfd, 1, 0) == 0;
-        out->value[2] = syscall(SYS_pidfd_send_signal, fd, 0, NULL, 0) == 0;
+        observe(out, 1, poll(&pfd, 1, 0) == 0);
+        observe(out, 2, syscall(SYS_pidfd_send_signal, fd, 0, NULL, 0) == 0);
         ssize_t released = write(release[1], "x", 1);
         close(release[1]);
         if (released != 1) kill(child, SIGKILL);
         pfd.revents = 0;
-        out->value[3] = poll(&pfd, 1, DEADLINE_MS) == 1 && (pfd.revents & POLLIN);
-        siginfo_t info = {0};
-        out->value[4] = waitid(P_PIDFD, (id_t)fd, &info, WEXITED | WNOWAIT) == 0 &&
-                        info.si_pid == child && info.si_code == CLD_EXITED && info.si_status == 45;
-        out->value[5] = child_exit_code(child, 45);
-        errno = 0;
-        out->value[6] = syscall(SYS_pidfd_send_signal, fd, 0, NULL, 0) == -1 && errno == ESRCH;
+        bool ready = poll(&pfd, 1, DEADLINE_MS) == 1 && (pfd.revents & POLLIN);
+        observe(out, 3, ready);
+        if (ready) {
+            siginfo_t info = {0};
+            observe(out, 4, waitid(P_PIDFD, (id_t)fd, &info, WEXITED | WNOWAIT | WNOHANG) == 0 &&
+                            info.si_pid == child && info.si_code == CLD_EXITED && info.si_status == 45);
+        }
+        int reaped = child_exit_code(child, 45);
+        observe(out, 5, reaped);
+        if (reaped >= 0) {
+            errno = 0;
+            observe(out, 6, syscall(SYS_pidfd_send_signal, fd, 0, NULL, 0) == -1 && errno == ESRCH);
+        }
         close(fd);
     } else {
         close(release[1]);
@@ -317,18 +336,21 @@ static void clone_pidfd(struct outcome *out, const char *self_path) {
     pid_t child = (pid_t)syscall(SYS_clone3, &args, sizeof(args));
     if (child == 0) _exit(49);
     if (child < 0) return;
-    out->value[0] = fd >= 0;
+    observe(out, 0, fd >= 0);
     if (fd >= 0) {
         int flags = fcntl(fd, F_GETFD);
-        out->value[1] = flags >= 0 && (flags & FD_CLOEXEC) != 0;
+        observe(out, 1, flags >= 0 && (flags & FD_CLOEXEC) != 0);
         struct pollfd pfd = {.fd = fd, .events = POLLIN};
-        out->value[2] = poll(&pfd, 1, DEADLINE_MS) == 1 && (pfd.revents & POLLIN);
-        siginfo_t info = {0};
-        out->value[3] = waitid(P_PIDFD, (id_t)fd, &info, WEXITED | WNOWAIT) == 0 &&
-                        info.si_pid == child && info.si_status == 49 && info.si_code == CLD_EXITED;
+        bool ready = poll(&pfd, 1, DEADLINE_MS) == 1 && (pfd.revents & POLLIN);
+        observe(out, 2, ready);
+        if (ready) {
+            siginfo_t info = {0};
+            observe(out, 3, waitid(P_PIDFD, (id_t)fd, &info, WEXITED | WNOWAIT | WNOHANG) == 0 &&
+                            info.si_pid == child && info.si_status == 49 && info.si_code == CLD_EXITED);
+        }
         close(fd);
     }
-    out->value[4] = child_exit_code(child, 49);
+    observe(out, 4, child_exit_code(child, 49));
 }
 
 static const struct definition cases[] = {
@@ -351,17 +373,20 @@ static const struct definition *find_case(const char *id) {
 
 bool lifecycle_is_case(const char *case_id) { return find_case(case_id) != NULL; }
 
-size_t lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_fn emit, void *context) {
+struct lifecycle_result lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_fn emit, void *context) {
+    struct lifecycle_result run = {0, LIFECYCLE_OK};
     const struct definition *test = find_case(case_id);
-    if (!test) return 0;
+    if (!test) { run.error = LIFECYCLE_UNKNOWN_CASE; return run; }
     struct outcome result = {0};
     bool no_children = false;
+    bool cleanup_observed = false;
     int fds[2], tracked[2];
     pid_t worker = -1;
     if (pipe(fds) == 0) {
         if (pipe(tracked) != 0) {
             close(fds[0]);
             close(fds[1]);
+            run.error = LIFECYCLE_SETUP_FAILED;
             goto emit_results;
         }
         worker = fork();
@@ -369,7 +394,7 @@ size_t lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_
             close(fds[0]);
             close(tracked[0]);
             tracked_fd = tracked[1];
-            (void)setpgid(0, 0);
+            if (setpgid(0, 0) != 0) _exit(100);
             test->run(&result, self_path);
             ssize_t ignored = write(fds[1], &result, sizeof(result));
             (void)ignored;
@@ -387,8 +412,9 @@ size_t lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_
                 kill(worker, SIGKILL);
                 reaped = wait_bounded(worker, &status);
             }
+            if (!received) memset(&result, 0, sizeof(result));
             if (!received || !reaped || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-                memset(&result, 0, sizeof(result));
+                run.error = LIFECYCLE_WORKER_FAILED;
             }
             int flags = fcntl(tracked[0], F_GETFL);
             if (flags >= 0 && fcntl(tracked[0], F_SETFL, flags | O_NONBLOCK) == 0) {
@@ -408,30 +434,45 @@ size_t lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_
                 for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); i++) {
                     if (live[i] > 1) kill(live[i], SIGKILL);
                 }
+            } else {
+                run.error = LIFECYCLE_SETUP_FAILED;
             }
         }
+        if (worker < 0) run.error = LIFECYCLE_SETUP_FAILED;
         close(tracked[0]);
         close(fds[0]);
+    } else {
+        run.error = LIFECYCLE_SETUP_FAILED;
     }
     if (getpid() == 1) {
         int status;
         if (test->run == reparent && result.adopted > 1) {
-            result.value[2] = wait_bounded(result.adopted, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+            if (wait_bounded(result.adopted, &status)) {
+                observe(&result, 2, WIFEXITED(status) && WEXITSTATUS(status) == 0);
+            }
         }
         struct timespec pause = {.tv_nsec = 10000000};
         for (int i = 0; i < 200; i++) {
             pid_t pid = waitpid(-1, &status, WNOHANG);
             if (pid > 0) continue;
-            if (pid < 0 && errno == ECHILD) { no_children = true; break; }
+            if (pid < 0 && errno == ECHILD) { no_children = true; cleanup_observed = true; break; }
+            if (pid < 0 && errno != EINTR) break;
+            if (pid == 0) cleanup_observed = true;
             nanosleep(&pause, NULL);
         }
     }
 emit_results:
     for (size_t i = 0; i < test->count; i++) {
+        if (!(result.observed & (1u << i))) continue;
         struct lifecycle_observation observation = {test->names[i], result.value[i], result.value[i] == 1};
         emit(context, &observation);
+        run.emitted++;
     }
-    struct lifecycle_observation cleanup = {"children-reaped", no_children, no_children};
-    emit(context, &cleanup);
-    return test->count + 1;
+    if (cleanup_observed) {
+        struct lifecycle_observation cleanup = {"children-reaped", no_children, no_children};
+        emit(context, &cleanup);
+        run.emitted++;
+    }
+    if (run.error == LIFECYCLE_OK && run.emitted != test->count + 1) run.error = LIFECYCLE_INCOMPLETE;
+    return run;
 }

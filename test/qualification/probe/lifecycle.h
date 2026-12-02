@@ -13,8 +13,21 @@ struct lifecycle_observation {
 
 typedef void (*lifecycle_emit_fn)(void *context, const struct lifecycle_observation *observation);
 
+enum lifecycle_error {
+    LIFECYCLE_OK,
+    LIFECYCLE_UNKNOWN_CASE,
+    LIFECYCLE_SETUP_FAILED,
+    LIFECYCLE_WORKER_FAILED,
+    LIFECYCLE_INCOMPLETE,
+};
+
+struct lifecycle_result {
+    size_t emitted;
+    enum lifecycle_error error;
+};
+
 bool lifecycle_is_case(const char *case_id);
-size_t lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_fn emit, void *context);
+struct lifecycle_result lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_fn emit, void *context);
 int lifecycle_exec_helper(int argc, char **argv);
 
 #endif

@@ -3229,8 +3229,12 @@ int main(int argc, char **argv) {
         run_ext2_enospc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (lifecycle_is_case(active_case_id)) {
         struct lifecycle_stream stream = {run_id, nonce, manifest_hash, payload_hash, true};
-        size_t count = lifecycle_run(active_case_id, "/init", emit_lifecycle_observation, &stream);
-        emit_final(run_id, nonce, manifest_hash, payload_hash, count > 0 && stream.passed, count, count);
+        struct lifecycle_result result = lifecycle_run(active_case_id, "/init", emit_lifecycle_observation, &stream);
+        if (result.error != LIFECYCLE_OK) {
+            diagnostic("lifecycle infrastructure error %d after %zu observations", result.error, result.emitted);
+        } else {
+            emit_final(run_id, nonce, manifest_hash, payload_hash, stream.passed, result.emitted, result.emitted);
+        }
     } else if (strcmp(active_case_id, FD_EVENTFD_CASE_ID) == 0) {
         run_fd_eventfd_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, FD_EPOLL_CASE_ID) == 0) {
