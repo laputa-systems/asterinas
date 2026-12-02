@@ -58,6 +58,11 @@ impl core::fmt::Display for ReplayError {
 
 impl core::error::Error for ReplayError {}
 
+enum DirtyJournal {
+    All,
+    Windows(Vec<Range<usize>>),
+}
+
 /// A validated snapshot of the home-block writes selected from an internal journal.
 pub struct PreparedInternalReplay {
     journal: Vec<u8>,
@@ -65,6 +70,7 @@ pub struct PreparedInternalReplay {
     block_size: usize,
     checkpoint: Option<(u64, [u8; CHECKPOINT_SECTOR_SIZE])>,
     recovery_metadata: [Range<u64>; 3],
+    dirty: DirtyJournal,
 }
 
 impl core::fmt::Debug for PreparedInternalReplay {
@@ -197,6 +203,11 @@ fn prepare_internal_replay_with_buffer(
             return Err(ReplayError::Read(ReaderError::Truncated));
         }
     }
+    let mut dirty = if matched {
+        DirtyJournal::Windows(observed.iter().map(|(offset, part)| *offset..*offset + part.len()).collect())
+    } else {
+        DirtyJournal::All
+    };
     let sb = jbd2::parse_internal_superblock(&journal, inode.size, &uuid)
         .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
     if sb.block_size as usize != size {
@@ -211,6 +222,7 @@ fn prepare_internal_replay_with_buffer(
         if write.escaped {
             let start = write.journal_block as usize * size;
             journal[start..start + 4].copy_from_slice(&jbd2::JBD2_MAGIC.to_be_bytes());
+            if let DirtyJournal::Windows(windows) = &mut dirty { windows.push(start..start + 4); }
         }
     }
     let descriptor_start = geometry.group_desc_table as u64;
@@ -233,7 +245,7 @@ fn prepare_internal_replay_with_buffer(
         Some((first_journal_offset, sector))
     };
     Ok(PreparedInternalReplay {
-        journal, writes, block_size: size, checkpoint, recovery_metadata,
+        journal, writes, block_size: size, checkpoint, recovery_metadata, dirty,
     })
 }
 
@@ -350,7 +362,7 @@ fn valid_descriptors(
 /// checkpointing on a failed home write or flush. A dirty image remains eligible
 /// for another attempt when its journal is structurally intact.
 pub fn replay_internal_journal(device: &dyn RecoveryDevice) -> Result<usize, ReplayError> {
-    replay_internal_journal_with_buffer(device, Vec::new(), None)
+    replay_internal_journal_with_buffer(device, Vec::new(), None).map(|(count, _)| count)
 }
 
 fn write_pending_blocks(device: &dyn RecoveryDevice, offset: &mut Option<u64>, data: &mut Vec<u8>) -> Result<(), u64> {
@@ -361,7 +373,7 @@ fn write_pending_blocks(device: &dyn RecoveryDevice, offset: &mut Option<u64>, d
     Ok(())
 }
 
-fn replay_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec<u8>, hint: Option<&PublicationHint<'_>>) -> Result<usize, ReplayError> {
+fn replay_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec<u8>, hint: Option<&PublicationHint<'_>>) -> Result<(usize, Vec<u8>), ReplayError> {
     let plan = prepare_internal_replay_with_buffer(device, journal, hint)?;
     for (offset, block) in plan.writes() {
         for protected in [&plan.recovery_metadata[2]] {
@@ -423,17 +435,39 @@ fn replay_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec
             .ok_or(ReplayError::CheckpointWriteFailed)?;
     }
     device.flush().ok_or(ReplayError::CheckpointFlushFailed)?;
-    Ok(plan.writes.len())
+    let count = plan.writes.len();
+    let mut journal = plan.journal;
+    match plan.dirty {
+        DirtyJournal::Windows(windows) => {
+            for window in windows {
+                journal.get_mut(window).ok_or(ReplayError::Read(ReaderError::Truncated))?.fill(0);
+            }
+        }
+        DirtyJournal::All => journal.fill(0),
+    }
+    Ok((count, journal))
 }
 
 /// Validated journal mapping retained only while the device is exclusively owned.
-#[derive(Debug)]
 pub struct JournalLayout {
     geometry: crate::reader::Geometry,
     uuid: [u8; 16],
     inode: crate::reader::Inode,
     extents: Vec<crate::reader::Extent>,
     inode_offset: u64,
+    journal: Vec<u8>,
+}
+
+impl core::fmt::Debug for JournalLayout {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("JournalLayout")
+            .field("geometry", &self.geometry)
+            .field("inode", &self.inode)
+            .field("extents", &self.extents)
+            .field("inode_offset", &self.inode_offset)
+            .field("journal_capacity", &self.journal.capacity())
+            .finish_non_exhaustive()
+    }
 }
 
 /// A device that can also finalize recovery on a checksummed ext4 image.
@@ -517,14 +551,15 @@ fn publish_internal_transaction_inner(
         let extents = extent_tree_from(device, &geometry, &inode).map_err(ReplayError::Read)?;
         let inode_offset = inode_offset_from(device, &geometry, info.journal_inum)
             .map_err(ReplayError::Read)?;
-        *layout = Some(JournalLayout { geometry, uuid, inode, extents, inode_offset });
+        *layout = Some(JournalLayout { geometry, uuid, inode, extents, inode_offset, journal: Vec::new() });
     }
+    let mut journal = core::mem::take(&mut layout.as_mut().ok_or(ReplayError::UnsupportedJournalLayout)?.journal);
     let cached = layout.as_ref().ok_or(ReplayError::UnsupportedJournalLayout)?;
     let inode = cached.inode;
     let extents = &cached.extents;
     let mut logical_end = 0;
     let mut journal_ranges = Vec::new();
-    let mut journal = alloc::vec![0; inode.size as usize];
+    journal.resize(inode.size as usize, 0);
     for extent in extents {
         if extent.unwritten || extent.logical_block != logical_end {
             return Err(ReplayError::UnsupportedJournalLayout);
@@ -691,7 +726,9 @@ fn publish_internal_transaction_inner(
         block_size: size,
         journal_size: journal.len(),
     };
-    recover_internal_journal_with_buffer(device, journal, Some(&hint))
+    let (outcome, journal) = recover_internal_journal_with_buffer(device, journal, Some(&hint))?;
+    layout.as_mut().ok_or(ReplayError::UnsupportedJournalLayout)?.journal = journal;
+    Ok(outcome)
 }
 
 /// Finishes internal journal recovery once home blocks and an empty journal are durable.
@@ -701,20 +738,20 @@ fn publish_internal_transaction_inner(
 /// Refuses corrupt recovery metadata and propagates errors from home writes,
 /// checkpoints, superblock replacement and flushes. Orphan cleanup is separate.
 pub fn recover_internal_journal(device: &dyn RecoveryDevice) -> Result<MountOutcome, ReplayError> {
-    recover_internal_journal_with_buffer(device, Vec::new(), None)
+    recover_internal_journal_with_buffer(device, Vec::new(), None).map(|(outcome, _)| outcome)
 }
 
-fn recover_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec<u8>, hint: Option<&PublicationHint<'_>>) -> Result<MountOutcome, ReplayError> {
+fn recover_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Vec<u8>, hint: Option<&PublicationHint<'_>>) -> Result<(MountOutcome, Vec<u8>), ReplayError> {
     match validate_superblock(device, Admission::InspectJournal) {
         Ok((info, _)) if info.features_incompat & INCOMPAT_RECOVERY == 0 => {
             device.flush().ok_or(ReplayError::CleanSuperblockFlushFailed)?;
-            return Ok(MountOutcome::Clean);
+            return Ok((MountOutcome::Clean, Vec::new()));
         }
         Err(error) if !needs_recovery(error) => return Err(ReplayError::Filesystem(error)),
         _ => {}
     }
 
-    let blocks_replayed = replay_internal_journal_with_buffer(device, journal, hint)?;
+    let (blocks_replayed, journal) = replay_internal_journal_with_buffer(device, journal, hint)?;
     let (info, _) = validate_superblock(device, Admission::InspectJournal)
         .map_err(ReplayError::Filesystem)?;
     let geom = geometry_from(device).map_err(ReplayError::Read)?;
@@ -731,7 +768,7 @@ fn recover_internal_journal_with_buffer(device: &dyn RecoveryDevice, journal: Ve
     set_superblock_clean(&mut superblock);
     device.write_recovered_superblock(&superblock).ok_or(ReplayError::CleanSuperblockWriteFailed)?;
     device.flush().ok_or(ReplayError::CleanSuperblockFlushFailed)?;
-    Ok(MountOutcome::Recovered { blocks_replayed })
+    Ok((MountOutcome::Recovered { blocks_replayed }, journal))
 }
 
 
@@ -1515,6 +1552,68 @@ mod tests {
         assert!(journal.size >= 64 * geometry.block_size as u64);
         assert!(device.bytes_read.get() < journal.size as usize / 8,
             "publication read {} bytes of a {}-byte journal", device.bytes_read.get(), journal.size);
+    }
+
+    #[test]
+    fn successful_publications_reuse_a_zeroed_journal_buffer() {
+        let image = fixture("basic");
+        let source = crate::reader::SliceReader::new(&image);
+        let geometry = geometry_from(&source).unwrap();
+        let inode_offset = inode_offset_from(&source, &geometry, 13).unwrap();
+        let block_offset = inode_offset / geometry.block_size as u64 * geometry.block_size as u64;
+        let mut block = source.read_at(block_offset, geometry.block_size).unwrap();
+        block[(inode_offset - block_offset) as usize + 0x64] ^= 1;
+        let metadata = [internal::MetadataBlock { fs_block: block_offset / geometry.block_size as u64, data: &block }];
+        let device = ReplayImage::new(&image, None);
+        publish_internal_transaction(&device, &[], &metadata).unwrap();
+        let first = device.layout.borrow();
+        let journal = &first.as_ref().unwrap().journal;
+        assert!(!journal.is_empty());
+        assert!(journal.iter().all(|byte| *byte == 0));
+        let address = journal.as_ptr();
+        drop(first);
+        publish_internal_transaction(&device, &[], &metadata).unwrap();
+        let second = device.layout.borrow();
+        let journal = &second.as_ref().unwrap().journal;
+        assert_eq!(journal.as_ptr(), address);
+        assert!(journal.iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn cached_journal_is_zero_after_escaped_block_replay() {
+        let image = fixture("candidate-journal-recovered");
+        let source = crate::reader::SliceReader::new(&image);
+        let geometry = geometry_from(&source).unwrap();
+        let offset = 1195 * geometry.block_size;
+        let mut block = source.read_at(offset as u64, geometry.block_size).unwrap();
+        block[..4].copy_from_slice(&JBD2_MAGIC.to_be_bytes());
+        let metadata = [internal::MetadataBlock { fs_block: 1195, data: &block }];
+        let device = ReplayImage::new(&image, None);
+        for _ in 0..2 {
+            publish_internal_transaction(&device, &[], &metadata).unwrap();
+            assert_eq!(&device.durable.borrow()[offset..offset + 4], &block[..4]);
+            assert!(device.layout.borrow().as_ref().unwrap().journal.iter().all(|byte| *byte == 0));
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the independently generated fixtures from build-journal.sh"]
+    fn full_journal_fallback_clears_the_entire_replay_buffer() {
+        let image = fixture("journal-v3-stream");
+        let source = crate::reader::SliceReader::new(&image);
+        let (info, _) = validate_superblock(&source, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&source).unwrap();
+        let inode = read_inode_with_checksum_from(&source, &geometry, info.journal_inum, info.metadata_checksum_seed).unwrap();
+        let extents = extent_tree_from(&source, &geometry, &inode).unwrap();
+        let mut header = source.read_at(extents[0].physical_block * geometry.block_size as u64, 1024).unwrap();
+        header[0] ^= 1;
+        let hint = PublicationHint { header: &header, blocks: Vec::new(), block_size: geometry.block_size, journal_size: inode.size as usize };
+        let device = ReplayImage::new(&image, None);
+        let (count, journal) = replay_internal_journal_with_buffer(&device, Vec::new(), Some(&hint)).unwrap();
+        assert!(count > 0);
+        assert_eq!(journal.len(), inode.size as usize);
+        assert!(journal.iter().all(|byte| *byte == 0));
     }
 
     #[test]
