@@ -246,7 +246,8 @@ def repository_policy() -> dict[str, str]:
 
 
 def harness_file_paths(repo: Path) -> list[str]:
-    paths = [repo / "test/qualification/run.py", repo / "test/qualification/replay-xfs-unlinked-refusal.py"]
+    paths = [repo / "test/qualification/run.py", repo / "test/qualification/replay-xfs-unlinked-refusal.py",
+             repo / "test/qualification/check-xfs-read-write-refusal.py"]
     paths.extend(sorted((repo / "test/qualification/qualcore").glob("*.py")))
     return [str(path.relative_to(repo)) for path in paths]
 
@@ -557,6 +558,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "xfs-read": _selection_lock(_load_selection(repo, "xfs-read")),
             "xfs-recovery": _selection_lock(_load_selection(repo, "xfs-recovery")),
             "xfs-recovery-refusal": _selection_lock(_load_selection(repo, "xfs-recovery-refusal")),
+            "xfs-read-write-refusal": _selection_lock(_load_selection(repo, "xfs-read-write-refusal")),
         },
     }
 
@@ -929,7 +931,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "xfs-recovery", "xfs-recovery-refusal"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "xfs-recovery", "xfs-recovery-refusal", "xfs-read-write-refusal"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:
