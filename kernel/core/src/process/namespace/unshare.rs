@@ -28,6 +28,12 @@ impl ContextUnshareAdminApi for Context<'_> {
         let mut pthread_file_table = self.posix_thread.file_table().lock();
         let mut thread_local_file_table = self.thread_local.borrow_file_table_mut();
 
+        // A unique file table is already unshared. Replacing it would change its identity and
+        // release the process's POSIX record locks.
+        if thread_local_file_table.get().is_some() {
+            return;
+        }
+
         let new_file_table = FileTable::fork_from(&thread_local_file_table.read());
 
         *pthread_file_table = Some(new_file_table.clone_ro());
