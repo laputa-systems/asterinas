@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -41,6 +42,9 @@ FN_TEST(file_cache_residency)
 	char vec[2];
 	TEST_SUCC(mincore(p, page * 2, (void *)vec));
 	TEST_RES(vec[1] & 1, _ret == 1);
+	TEST_SUCC(fchmod(fd, 0));
+	TEST_SUCC(mincore(p + page, page, (void *)vec));
+	TEST_RES(vec[0] & 1, _ret == 1);
 	TEST_SUCC(munmap(p, page * 2));
 	TEST_SUCC(close(fd));
 }
