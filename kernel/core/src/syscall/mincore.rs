@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use align_ext::AlignExt;
-use ostd::task::disable_preempt;
+use ostd::{mm::VmIo, task::disable_preempt};
 
 use super::SyscallReturn;
 use crate::{
