@@ -1,0 +1,31 @@
+--- a/mkfs/proto.c
++++ b/mkfs/proto.c
+@@ -464,0 +465,8 @@
++}
++
++static int
++compare_attr_names(
++	const void		*a,
++	const void		*b)
++{
++	return strcmp(*(const char * const *)a, *(const char * const *)b);
+@@ -474,0 +483,2 @@
++	char			**names;
++	size_t			count = 0, i = 0;
+@@ -497 +507,10 @@
+-	for (p = namebuf; p < end; p += strlen(p) + 1) {
++	for (p = namebuf; p < end; p += strlen(p) + 1)
++		count++;
++	names = malloc(count * sizeof(*names));
++	if (count && !names)
++		fail(_("error allocating xattr name pointers"), errno);
++	for (p = namebuf; p < end; p += strlen(p) + 1)
++		names[i++] = p;
++	if (count > 1)
++		qsort(names, count, sizeof(*names), compare_attr_names);
++	for (i = 0; i < count; i++) {
+@@ -505 +524 @@
+-		writeattr(ip, fname, fd, p, valuebuf, ATTR_MAX_VALUELEN);
++		writeattr(ip, fname, fd, names[i], valuebuf, ATTR_MAX_VALUELEN);
+@@ -507,0 +527 @@
++	free(names);

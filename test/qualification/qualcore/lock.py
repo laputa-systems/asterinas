@@ -217,9 +217,17 @@ def repository_provenance(repo: Path) -> dict[str, Any]:
     }
 
 
-SOURCE_TREE_EXCLUDED_DIRS = frozenset({".git", "target", ".work"})
+SOURCE_TREE_EXCLUDED_DIRS = frozenset({".git", "target", ".work", "__pycache__"})
+INITRAMFS_BUILD_DIR = Path("test/initramfs/build")
 SOURCE_TREE_EXCLUDED_FILES = frozenset(
-    {"test/qualification/inputs.lock.json", "qemu.log", "qemu-serial.log"}
+    {
+        ".git",
+        "kernel/libs/short-vis-path/tests/syntax-and-behavior/Cargo.lock",
+        "qemu-serial.log",
+        "qemu.log",
+        "test/qualification/inputs.lock.json",
+        "test/qualification/linux/bzImage",
+    }
 )
 
 
@@ -229,7 +237,7 @@ def repository_policy() -> dict[str, str]:
         "delta_semantics": "content digest of the working-tree delta against HEAD, excluding inputs.lock.json and target outputs",
         "source_tree_semantics": (
             "content digest over every repository file except generated output directories "
-            f"{sorted(SOURCE_TREE_EXCLUDED_DIRS)} and self-referential files "
+            f"{sorted(SOURCE_TREE_EXCLUDED_DIRS)}, {INITRAMFS_BUILD_DIR}, and checkout-local or separately bound files "
             f"{sorted(SOURCE_TREE_EXCLUDED_FILES)}; includes vendored dependencies and nested Cargo configuration"
         ),
     }
@@ -308,8 +316,12 @@ def _qemu_lock() -> dict[str, str]:
 def asterinas_source_tree_hash(repo: Path) -> str:
     entries: list[dict[str, Any]] = []
     for root, directories, files in os.walk(repo):
-        directories[:] = sorted(name for name in directories if name not in SOURCE_TREE_EXCLUDED_DIRS)
         root_path = Path(root)
+        relative_root = root_path.relative_to(repo)
+        directories[:] = sorted(
+            name for name in directories
+            if name not in SOURCE_TREE_EXCLUDED_DIRS and relative_root / name != INITRAMFS_BUILD_DIR
+        )
         for name in sorted(files):
             path = root_path / name
             relative = path.relative_to(repo).as_posix()
