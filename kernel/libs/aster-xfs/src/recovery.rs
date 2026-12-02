@@ -523,6 +523,61 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires Linux-produced extent-free intent and done log"]
+    fn decodes_linux_extent_free_pairs_and_refuses_unsupported_recovery() {
+        let image = Image(Mutex::new(File::open(std::env::var("XFS_EFI_FIXTURE").unwrap()).unwrap()));
+        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
+        let raw = image.read_at(offset, size as usize).unwrap();
+        let transactions = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
+        let mut intents = BTreeMap::new();
+        let mut done = 0;
+        let mut rui = 0;
+        let mut rud = 0;
+        let mut first_intent = None;
+        for (index, transaction) in transactions.iter().enumerate() {
+            for item in &transaction.items {
+                let first = &item.regions[0];
+                let kind = u16::from_le_bytes(first[..2].try_into().unwrap());
+                if matches!(kind, 0x1236 | 0x1237) {
+                    log::validate_extent_intent(item).unwrap();
+                    assert_eq!(u32::from_le_bytes(first[4..8].try_into().unwrap()), 1);
+                    assert_eq!(first.len(), 32);
+                    let id = u64::from_le_bytes(first[8..16].try_into().unwrap());
+                    let block = u64::from_le_bytes(first[16..24].try_into().unwrap());
+                    let blocks = u32::from_le_bytes(first[24..28].try_into().unwrap());
+                    assert!(id != 0 && blocks != 0);
+                    superblock.fsb_offset(block).unwrap();
+                    if kind == 0x1236 {
+                        first_intent.get_or_insert(index);
+                        assert!(intents.insert(id, (block, blocks)).is_none());
+                    } else {
+                        assert_eq!(intents.remove(&id), Some((block, blocks)));
+                        done += 1;
+                    }
+                } else if kind == 0x1240 { rui += 1; }
+                else if kind == 0x1241 { rud += 1; }
+            }
+        }
+        assert_eq!((done, rui, rud), (3, 2, 2));
+        assert!(intents.is_empty());
+        assert_eq!(log::ensure_completed_intents(&transactions), Ok(()));
+        assert_eq!(log::ensure_completed_intents(&transactions[..=first_intent.unwrap()]), Err(Error::Unsupported));
+        assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
+        let linux = Image(Mutex::new(File::open(std::env::var("XFS_EFI_LINUX_RECOVERED").unwrap()).unwrap()));
+        let recovered = Superblock::decode(&linux.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let root = recovered.read_root(&linux).unwrap();
+        let entries = recovered.read_dir(&linux, &root).unwrap();
+        let target = entries.iter().find(|entry| entry.name == b"extent-marker").unwrap();
+        let spacer = entries.iter().find(|entry| entry.name == b"extent-spacer").unwrap();
+        assert_eq!(recovered.read_inode(&linux, target.inode).unwrap().size, 0);
+        let spacer = recovered.read_inode(&linux, spacer.inode).unwrap();
+        assert!(spacer.size >= 128 * 4096);
+        assert_eq!(recovered.read_file(&linux, &spacer, 127 * 4096, 1).unwrap(), [1]);
+    }
+
+    #[test]
     #[ignore = "requires Linux-produced fragmented dirty and recovered XFS images"]
     fn prepares_linux_inode_btree_updates_matching_linux_recovery() {
         let image = Image(Mutex::new(File::open(std::env::var("XFS_EXTFREE_FIXTURE").unwrap()).unwrap()));
