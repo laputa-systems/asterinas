@@ -354,8 +354,7 @@ impl XattrCache {
 
         for entry in &self.entries {
             if namespace == XattrNamespace::User
-                && entry.name_index.namespace() != XattrNamespace::User
-                && !matches!(entry.name_index, XattrNameIndex::PosixAclAccess | XattrNameIndex::PosixAclDefault)
+                && entry.name_index.namespace() == XattrNamespace::Trusted
             {
                 continue;
             }

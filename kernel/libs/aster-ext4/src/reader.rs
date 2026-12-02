@@ -31,6 +31,66 @@ const MAX_EXTENT_NODES: usize = 256;
 /// observe bytes outside the requested range.
 pub trait BlockReader {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>>;
+
+    /// Reads exactly `buffer.len()` bytes, or returns `None` if the read fails.
+    fn read_into(&self, offset: u64, buffer: &mut [u8]) -> Option<()> {
+        let bytes = self.read_at(offset, buffer.len())?;
+        if bytes.len() != buffer.len() { return None; }
+        buffer.copy_from_slice(&bytes);
+        Some(())
+    }
+
+    /// Reads selected windows after checking that the complete source range is mapped.
+    /// Errors in unselected bytes need not be detected.
+    ///
+    /// Returns `None` for an invalid mapping or a failed selected read.
+    fn read_sparse_windows(&self, offset: u64, len: usize, windows: &[core::ops::Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        self.read_windows(offset, len, windows)
+    }
+
+    /// Reads the entire source range and returns only the requested byte windows.
+    fn read_windows(&self, offset: u64, len: usize, windows: &[core::ops::Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        let bytes = self.read_at(offset, len)?;
+        if bytes.len() != len { return None; }
+        windows.iter().map(|window| bytes.get(window.clone()).map(|part| part.to_vec())).collect()
+    }
+}
+
+/// Reads selected windows within a source range bounded by the device capacity.
+/// `capacity` must be the current byte length of `reader`. Read errors in
+/// unselected bytes need not be detected.
+///
+/// Returns `None` for an invalid range, a short read, or a failed selected read.
+pub fn read_sparse_windows(
+    reader: &dyn BlockReader, offset: u64, len: usize, capacity: u64,
+    windows: &[core::ops::Range<usize>],
+) -> Option<Vec<Vec<u8>>> {
+    if offset.checked_add(u64::try_from(len).ok()?)? > capacity
+        || windows.iter().any(|window| window.start > window.end || window.end > len)
+    {
+        return None;
+    }
+    let mut order: Vec<usize> = (0..windows.len()).filter(|&index| windows[index].start != windows[index].end).collect();
+    order.sort_unstable_by_key(|&index| (windows[index].start, windows[index].end));
+    let mut parts = vec![Vec::new(); windows.len()];
+    let mut next = 0;
+    while next < order.len() {
+        let start = windows[order[next]].start;
+        let mut end = windows[order[next]].end;
+        let mut last = next + 1;
+        while last < order.len() && windows[order[last]].start <= end.saturating_add(4096) {
+            end = end.max(windows[order[last]].end);
+            last += 1;
+        }
+        let bytes = reader.read_at(offset.checked_add(u64::try_from(start).ok()?)?, end - start)?;
+        if bytes.len() != end - start { return None; }
+        for &index in &order[next..last] {
+            let window = &windows[index];
+            parts[index] = bytes.get(window.start - start..window.end - start)?.to_vec();
+        }
+        next = last;
+    }
+    Some(parts)
 }
 
 /// A bounded destination for ext4 metadata and data bytes.
@@ -520,14 +580,10 @@ impl<'a> ExtentFileReader<'a> {
             let physical = extent.physical_block.checked_mul(self.block_size)
                 .ok_or(ReaderError::Truncated)?;
             while cursor < copy_end {
-                let within_block = cursor % self.block_size;
-                let len = (copy_end - cursor).min(self.block_size - within_block) as usize;
+                let len = (copy_end - cursor).min(128 * 1024) as usize;
                 let src = physical.checked_add(cursor - logical).ok_or(ReaderError::Truncated)?;
-                let chunk = self.device.read_at(src, len)
-                    .filter(|bytes| bytes.len() == len)
-                    .ok_or(ReaderError::Truncated)?;
                 let dst = (cursor - offset) as usize;
-                dest[dst..dst + len].copy_from_slice(&chunk);
+                self.device.read_into(src, &mut dest[dst..dst + len]).ok_or(ReaderError::Truncated)?;
                 cursor += len as u64;
             }
         }
@@ -590,6 +646,13 @@ pub fn read_dir_from(
 ) -> Result<Vec<DirEntry>, ReaderError> {
     let data = read_file_from(reader, geom, inode)?;
     let mut entries = Vec::new();
+    visit_dir(&data, |ino, name, file_type| entries.push(DirEntry {
+        ino, name: name.to_vec(), file_type: DiskEntryType::from_u8(file_type),
+    }))?;
+    Ok(entries)
+}
+
+fn visit_dir(data: &[u8], mut visit: impl FnMut(u32, &[u8], u8)) -> Result<(), ReaderError> {
     let mut cursor = 0usize;
     while cursor + 8 <= data.len() {
         let ino = le_u32(&data, cursor).ok_or(ReaderError::Truncated)?;
@@ -603,15 +666,11 @@ pub fn read_dir_from(
             return Err(ReaderError::Truncated);
         }
         if ino != 0 {
-            entries.push(DirEntry {
-                ino,
-                name: data[cursor + 8..cursor + 8 + name_len].to_vec(),
-                file_type: DiskEntryType::from_u8(file_type),
-            });
+            visit(ino, &data[cursor + 8..cursor + 8 + name_len], file_type);
         }
         cursor += rec_len;
     }
-    Ok(entries)
+    Ok(())
 }
 
 pub fn lookup_from(
@@ -620,11 +679,12 @@ pub fn lookup_from(
     dir: &Inode,
     name: &[u8],
 ) -> Option<u32> {
-    read_dir_from(reader, geom, dir)
-        .ok()?
-        .into_iter()
-        .find(|entry| entry.name == name)
-        .map(|entry| entry.ino)
+    let data = read_file_from(reader, geom, dir).ok()?;
+    let mut found = None;
+    visit_dir(&data, |ino, entry_name, _| {
+        if found.is_none() && entry_name == name { found = Some(ino); }
+    }).ok()?;
+    found
 }
 
 /// Reads a fast symlink target stored inline in the inode's block pointers.
@@ -667,6 +727,53 @@ pub fn lookup(image: &[u8], geom: &Geometry, dir: &Inode, name: &[u8]) -> Option
 mod tests {
     use super::*;
     use std::{fs, path::PathBuf};
+
+    #[test]
+    fn read_into_rejects_short_backend_reads() {
+        struct ShortReader;
+        impl BlockReader for ShortReader {
+            fn read_at(&self, _offset: u64, len: usize) -> Option<Vec<u8>> {
+                Some(vec![1; len.saturating_sub(1)])
+            }
+        }
+        let mut buffer = [7; 4];
+        assert_eq!(ShortReader.read_into(0, &mut buffer), None);
+        assert_eq!(buffer, [7; 4]);
+        assert_eq!(SliceReader::new(b"abcde").read_into(1, &mut buffer), Some(()));
+        assert_eq!(&buffer, b"bcde");
+    }
+
+    #[test]
+    fn read_windows_requires_the_entire_source_range() {
+        let reader = SliceReader::new(b"abcdef");
+        assert_eq!(reader.read_windows(1, 5, &[0..2, 3..5]), Some(vec![b"bc".to_vec(), b"ef".to_vec()]));
+        assert_eq!(reader.read_windows(1, 6, &[0..2]), None);
+        assert_eq!(reader.read_windows(1, 6, &[]), None);
+        assert_eq!(reader.read_windows(1, 5, &[4..6]), None);
+    }
+
+    #[test]
+    fn sparse_windows_check_mapping_and_propagate_requested_read_errors() {
+        struct FaultReader;
+        impl BlockReader for FaultReader {
+            fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+                if offset >= 8192 { return None; }
+                if offset == 4096 { return Some(Vec::new()); }
+                Some(vec![offset as u8; len])
+            }
+        }
+        let reader = FaultReader;
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[0..2, 8192..8194]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12287, &[0..2]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[4096..4098]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[12287..12289]), None);
+        assert_eq!(read_sparse_windows(&reader, u64::MAX, 2, u64::MAX, &[]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[0..2]), Some(vec![vec![0; 2]]));
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[8192..8192, 1..3]), Some(vec![vec![], vec![1; 2]]));
+        let slice = SliceReader::new(b"abcde");
+        assert_eq!(read_sparse_windows(&slice, 0, 5, 5, &[3..5, 0..2, 1..4]),
+            Some(vec![b"de".to_vec(), b"ab".to_vec(), b"bcd".to_vec()]));
+    }
 
     fn fixture(name: &str) -> Vec<u8> {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -754,6 +861,21 @@ mod tests {
     }
 
     #[test]
+    fn reads_unaligned_ranges_across_large_contiguous_extents() {
+        let image: Vec<u8> = (0..160 * 1024).map(|index| (index % 251) as u8).collect();
+        let device = SliceReader::new(&image);
+        let file = ExtentFileReader {
+            device: &device,
+            block_size: 4096,
+            size: image.len() as u64,
+            extents: vec![Extent { logical_block: 0, physical_block: 0, len: 40, unwritten: false }],
+        };
+        let mut result = vec![0; 150 * 1024];
+        assert_eq!(file.read_at(37, &mut result), Ok(result.len()));
+        assert_eq!(result, image[37..37 + result.len()]);
+    }
+
+    #[test]
     fn descriptor_addresses_keep_their_high_word() {
         let mut image = fixture("large-address");
         let mut geom = geometry(&image).unwrap();
@@ -798,6 +920,18 @@ mod tests {
         let marker = read_inode(&image, &geom, ino).unwrap();
         let data = read_file(&image, &geom, &marker).unwrap();
         assert_eq!(data, b"lc14-basic\n");
+    }
+
+    #[test]
+    fn lookup_rejects_a_malformed_record_after_a_match() {
+        let mut image = fixture("basic");
+        let geom = geometry(&image).unwrap();
+        let root = read_inode(&image, &geom, ROOT_INO).unwrap();
+        assert_eq!(lookup(&image, &geom, &root, b"."), Some(ROOT_INO));
+        let block = extent_tree(&image, &geom, &root).unwrap()[0].physical_block as usize * geom.block_size;
+        let next = block + usize::from(le_u16(&image, block + 4).unwrap());
+        image[next + 4..next + 6].fill(0);
+        assert_eq!(lookup(&image, &geom, &root, b"."), None);
     }
 
 }

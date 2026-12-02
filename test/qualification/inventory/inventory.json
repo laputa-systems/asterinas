@@ -171,10 +171,10 @@
   {
    "directive": "ifdef",
    "kind": "branch",
-   "line": 163,
+   "line": 179,
    "path": "test/initramfs/src/regression/memory/mmap/rev_map_common.h",
    "polarity": "positive",
-   "source": "test/initramfs/src/regression/memory/mmap/rev_map_common.h:163"
+   "source": "test/initramfs/src/regression/memory/mmap/rev_map_common.h:179"
   },
   {
    "directive": "ifdef",

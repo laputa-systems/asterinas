@@ -345,7 +345,7 @@ fn parse_transaction(
                 if v3 && read_u32(current, size - 4) != Some(checksum_block(seed, current, size - 4)) {
                     return Err(Error::Checksum);
                 }
-                if !v3 { old_crc = crc32_be(old_crc, current); }
+                if !v3 && sb.feature_compat & 1 != 0 { old_crc = crc32_be(old_crc, current); }
                 let end = size - if v3 { 4 } else { 0 };
                 let mut cursor = 12;
                 let mut tags = Vec::new();
@@ -397,7 +397,7 @@ fn parse_transaction(
                     if v3 {
                         let crc = crate::ext4_crc32c(seed, &sequence.to_be_bytes());
                         if checksum != crate::ext4_crc32c(crc, data) { return Err(Error::Checksum); }
-                    } else { old_crc = crc32_be(old_crc, data); }
+                    } else if sb.feature_compat & 1 != 0 { old_crc = crc32_be(old_crc, data); }
                     writes.push(Write { journal_block: position, fs_block, escaped: flags & 1 != 0 });
                 }
             }
