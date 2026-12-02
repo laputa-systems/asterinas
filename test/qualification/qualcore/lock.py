@@ -15,7 +15,7 @@ from .util import atomic_write_bytes, parse_json, read_json_file, sha256_bytes, 
 
 LOCK_PATH = Path("test/qualification/inputs.lock.json")
 CACHE_DIR = Path("target/qualification/inputs/cache")
-DEV_IMAGE = "asterinas/dev:0.19.0-20261012"
+DEV_IMAGE = "asterinas/dev:" + (Path(__file__).resolve().parents[3] / "DOCKER_IMAGE_VERSION").read_text().strip()
 
 
 class LockError(Exception):
@@ -131,23 +131,25 @@ def build_adapter_fixtures(repo: Path) -> None:
         "rm -f target/qualification/inputs/cache/adapter-disk.ext2.tmp; truncate -s 16M target/qualification/inputs/cache/adapter-disk.ext2.tmp; "
         "\"$result/bin/mkfs.ext2\" -q -F -b 4096 -I 128 -d \"$staging/good\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-disk.ext2.tmp; "
         "mv target/qualification/inputs/cache/adapter-disk.ext2.tmp target/qualification/inputs/cache/adapter-disk.ext2; "
-        "rm -f target/qualification/inputs/cache/adapter-disk.ext4.tmp; truncate -s 16M target/qualification/inputs/cache/adapter-disk.ext4.tmp; "
-        "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 128 -O ^64bit,^metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-disk.ext4.tmp >/dev/null 2>&1; "
-        "\"$result/bin/e2fsck\" -fn target/qualification/inputs/cache/adapter-disk.ext4.tmp; "
+        "truncate -s 16M \"$staging/adapter-disk.ext4\"; "
+        "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 128 -O ^64bit,^metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 \"$staging/adapter-disk.ext4\" >/dev/null 2>&1; "
+        "\"$result/bin/e2fsck\" -fn \"$staging/adapter-disk.ext4\"; "
+        "cp \"$staging/adapter-disk.ext4\" target/qualification/inputs/cache/adapter-disk.ext4.tmp; "
         "mv target/qualification/inputs/cache/adapter-disk.ext4.tmp target/qualification/inputs/cache/adapter-disk.ext4; "
-        "sh test/qualification/fixtures/ext4/make-recovery-adapter.sh \"$result/bin/debugfs\" target/qualification/inputs/cache/adapter-disk.ext4 target/qualification/inputs/cache/adapter-recovery.ext4 \"$staging\"; "
-        "cp target/qualification/inputs/cache/adapter-disk.ext4 target/qualification/inputs/cache/adapter-bad-root.ext4.tmp; "
+        "sh test/qualification/fixtures/ext4/make-recovery-adapter.sh \"$result/bin/debugfs\" \"$staging/adapter-disk.ext4\" target/qualification/inputs/cache/adapter-recovery.ext4 \"$staging\"; "
+        "cp \"$staging/adapter-disk.ext4\" target/qualification/inputs/cache/adapter-bad-root.ext4.tmp; "
         "\"$result/bin/debugfs\" -w -R 'set_inode_field <2> mode 0100755' target/qualification/inputs/cache/adapter-bad-root.ext4.tmp; "
         "mv target/qualification/inputs/cache/adapter-bad-root.ext4.tmp target/qualification/inputs/cache/adapter-bad-root.ext4; "
-        "rm -f target/qualification/inputs/cache/adapter-checksummed.ext4.tmp; truncate -s 16M target/qualification/inputs/cache/adapter-checksummed.ext4.tmp; "
-        "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 256 -O metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-checksummed.ext4.tmp; "
-        "\"$result/bin/e2fsck\" -fn target/qualification/inputs/cache/adapter-checksummed.ext4.tmp; "
-        "cp target/qualification/inputs/cache/adapter-checksummed.ext4.tmp target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp; "
+        "truncate -s 16M \"$staging/adapter-checksummed.ext4\"; "
+        "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 256 -O metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 \"$staging/adapter-checksummed.ext4\"; "
+        "\"$result/bin/e2fsck\" -fn \"$staging/adapter-checksummed.ext4\"; "
+        "cp \"$staging/adapter-checksummed.ext4\" target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp; "
         "root_location=$(\"$result/bin/debugfs\" -R 'imap <2>' target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp); "
         "case \"$root_location\" in *'located at block 35, offset 0x0100'*) ;; *) exit 1 ;; esac; "
         "\"$result/bin/debugfs\" -w -R 'zap_block -b 3040 35' target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp; "
         "root_status=$(\"$result/bin/debugfs\" -R 'stat <2>' target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp 2>&1); "
         "case \"$root_status\" in *'Inode checksum does not match inode'*) ;; *) exit 1 ;; esac; "
+        "cp \"$staging/adapter-checksummed.ext4\" target/qualification/inputs/cache/adapter-checksummed.ext4.tmp; "
         "mv target/qualification/inputs/cache/adapter-checksummed.ext4.tmp target/qualification/inputs/cache/adapter-checksummed.ext4; "
         "mv target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp target/qualification/inputs/cache/adapter-bad-root-checksum.ext4; "
         "rm -f target/qualification/inputs/cache/adapter-multigroup.ext4.tmp; truncate -s 128M target/qualification/inputs/cache/adapter-multigroup.ext4.tmp; "
@@ -217,9 +219,17 @@ def repository_provenance(repo: Path) -> dict[str, Any]:
     }
 
 
-SOURCE_TREE_EXCLUDED_DIRS = frozenset({".git", "target", ".work"})
+SOURCE_TREE_EXCLUDED_DIRS = frozenset({".git", "target", ".work", "__pycache__"})
+INITRAMFS_BUILD_DIR = Path("test/initramfs/build")
 SOURCE_TREE_EXCLUDED_FILES = frozenset(
-    {"test/qualification/inputs.lock.json", "qemu.log", "qemu-serial.log"}
+    {
+        ".git",
+        "kernel/libs/short-vis-path/tests/syntax-and-behavior/Cargo.lock",
+        "qemu-serial.log",
+        "qemu.log",
+        "test/qualification/inputs.lock.json",
+        "test/qualification/linux/bzImage",
+    }
 )
 
 
@@ -229,7 +239,7 @@ def repository_policy() -> dict[str, str]:
         "delta_semantics": "content digest of the working-tree delta against HEAD, excluding inputs.lock.json and target outputs",
         "source_tree_semantics": (
             "content digest over every repository file except generated output directories "
-            f"{sorted(SOURCE_TREE_EXCLUDED_DIRS)} and self-referential files "
+            f"{sorted(SOURCE_TREE_EXCLUDED_DIRS)}, {INITRAMFS_BUILD_DIR}, and checkout-local or separately bound files "
             f"{sorted(SOURCE_TREE_EXCLUDED_FILES)}; includes vendored dependencies and nested Cargo configuration"
         ),
     }
@@ -308,8 +318,12 @@ def _qemu_lock() -> dict[str, str]:
 def asterinas_source_tree_hash(repo: Path) -> str:
     entries: list[dict[str, Any]] = []
     for root, directories, files in os.walk(repo):
-        directories[:] = sorted(name for name in directories if name not in SOURCE_TREE_EXCLUDED_DIRS)
         root_path = Path(root)
+        relative_root = root_path.relative_to(repo)
+        directories[:] = sorted(
+            name for name in directories
+            if name not in SOURCE_TREE_EXCLUDED_DIRS and relative_root / name != INITRAMFS_BUILD_DIR
+        )
         for name in sorted(files):
             path = root_path / name
             relative = path.relative_to(repo).as_posix()

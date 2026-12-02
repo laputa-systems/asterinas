@@ -1106,6 +1106,26 @@ def selftest_main() -> int:
 
     evaluate("source-hash-vendored-and-cargo-sensitivity", source_hash_input_sensitivity)
 
+    def source_hash_ignores_generated_outputs() -> tuple[bool, str]:
+        fixture = bundle.work_dir / "source-hash-generated-outputs"
+        fixture.mkdir()
+        baseline = asterinas_source_tree_hash(fixture)
+        for name in (
+            ".git",
+            "test/qualification/qualcore/__pycache__/lock.cpython-313.pyc",
+            "test/qualification/linux/bzImage",
+            "test/initramfs/build/ext2.img",
+            "kernel/libs/short-vis-path/tests/syntax-and-behavior/Cargo.lock",
+        ):
+            path = fixture / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"checkout-local output")
+            if asterinas_source_tree_hash(fixture) != baseline:
+                return False, f"{name} changed the source digest"
+        return True, "checkout metadata and generated test outputs leave the source digest unchanged"
+
+    evaluate("source-hash-generated-outputs", source_hash_ignores_generated_outputs)
+
     def probe_cache_container_identity() -> tuple[bool, str]:
         path = bundle.work_dir / "probe-cache-binary"
         path.write_bytes(b"cached probe")

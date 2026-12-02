@@ -140,6 +140,15 @@ impl WaitQueue {
         self.num_wakers.fetch_add(0, Ordering::Release) == 0
     }
 
+    /// Removes every queued occurrence of `waker` without waking other waiters.
+    pub fn remove(&self, waker: &Arc<Waker>) {
+        let mut wakers = self.wakers.lock();
+        let before = wakers.len();
+        wakers.retain(|queued| !Arc::ptr_eq(queued, waker));
+        let removed = u32::try_from(before - wakers.len()).expect("wait queue count overflow");
+        self.num_wakers.fetch_sub(removed, Ordering::Release);
+    }
+
     /// Enqueues the input [`Waker`] to the wait queue.
     #[doc(hidden)]
     pub fn enqueue(&self, waker: Arc<Waker>) {
@@ -310,6 +319,20 @@ mod test {
         queue.wait_until(|| cond.load(Ordering::Relaxed).then_some(()));
 
         assert!(cond.load(Ordering::Relaxed));
+    }
+
+    #[ktest]
+    fn queue_remove_only_matching_wakers() {
+        let queue = WaitQueue::new();
+        let (_first_waiter, first) = Waiter::new_pair();
+        let (_second_waiter, second) = Waiter::new_pair();
+        queue.enqueue(first.clone());
+        queue.enqueue(second.clone());
+        queue.enqueue(first.clone());
+        queue.remove(&first);
+        assert_eq!(Arc::strong_count(&first), 2);
+        assert!(queue.wake_one());
+        assert!(!queue.wake_one());
     }
 
     #[ktest]

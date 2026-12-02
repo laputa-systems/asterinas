@@ -6,7 +6,7 @@ use core::fmt::Display;
 
 use super::{
     AccessMode, CreationFlags, FileCommon, FileLike, InodeType, MappableObject,
-    SettableStatusFlags, StatusFlags, SyncMode, file_table::FdFlags, flock::FlockItem,
+    SettableStatusFlags, StatusFlags, SyncMode, file_table::FdFlags, flock::{FlockItem, FlockType},
 };
 use crate::{
     events::IoEvents,
@@ -15,6 +15,7 @@ use crate::{
         vfs::{
             inode::{FallocMode, FileOps},
             inode_ext::InodeExt,
+            lock_registry,
             path::{Path, PerMountFlags},
             range_lock::{RangeLockItem, RangeLockOwner, RangeLockType},
             xattr::clear_file_priv,
@@ -255,6 +256,7 @@ impl InodeHandle {
             return Ok(());
         }
 
+        let _registration = lock_registry::register(self.path().inode());
         let range_lock_list = self
             .path()
             .inode()
@@ -271,6 +273,7 @@ impl InodeHandle {
             .map(|context| context.range_lock_list())
         {
             range_lock_list.unlock_all(owner);
+            lock_registry::prune(self.path().inode());
         }
     }
 
@@ -282,6 +285,7 @@ impl InodeHandle {
             .map(|c| c.range_lock_list())
         {
             range_lock_list.unlock(lock);
+            lock_registry::prune(self.path().inode());
         }
     }
 
@@ -290,6 +294,7 @@ impl InodeHandle {
             return Err(errno!(EBADF, "the file is opened as a path"));
         }
 
+        let _registration = lock_registry::register(self.path().inode());
         let flock_list = self.path().inode().fs_lock_context_or_init().flock_list();
         flock_list.set_lock(lock, is_nonblocking)
     }
@@ -306,6 +311,7 @@ impl InodeHandle {
             .map(|c| c.flock_list())
         {
             flock_list.unlock(self);
+            lock_registry::prune(self.path().inode());
         }
 
         Ok(())
@@ -568,7 +574,23 @@ impl FileLike for InodeHandle {
                 writeln!(f, "pos:\t{}", self.inner.offset())?;
                 writeln!(f, "flags:\t0{:o}", flags)?;
                 writeln!(f, "mnt_id:\t{}", self.inner.path().mount_node().id())?;
-                writeln!(f, "ino:\t{}", self.inner.path().inode().ino())
+                let inode = self.inner.path().inode();
+                writeln!(f, "ino:\t{}", inode.ino())?;
+                let Some(context) = inode.fs_lock_context() else { return Ok(()) };
+                let viewer = current!();
+                let locks = context.flock_list().snapshot_for_handle(viewer.active_pid_ns(), &self.inner);
+                if locks.is_empty() { return Ok(()); }
+                let metadata = inode.metadata().map_err(|_| core::fmt::Error)?;
+                let device = metadata.container_dev_id;
+                for (index, (pid, type_)) in locks.iter().enumerate() {
+                    let mode = match type_ {
+                        FlockType::SharedLock => "READ",
+                        FlockType::ExclusiveLock => "WRITE",
+                    };
+                    writeln!(f, "lock:\t{}: FLOCK  ADVISORY  {} {} {:02x}:{:02x}:{} 0 EOF", index + 1,
+                        mode, pid, device.major().get(), device.minor().get(), metadata.ino)?;
+                }
+                Ok(())
             }
         }
 

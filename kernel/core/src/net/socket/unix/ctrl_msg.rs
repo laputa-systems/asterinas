@@ -10,7 +10,7 @@ use super::{CUserCred, UnixStreamSocket, cred::SocketCred};
 use crate::{
     fs::file::{
         FileLike,
-        file_table::{FdFlags, FileTableInsert, get_file_fast},
+        file_table::{FdFlags, FileReservation, get_file_fast},
     },
     net::socket::util::{CControlHeader, ControlMessage, RecvFlags},
     prelude::*,
@@ -122,12 +122,19 @@ impl FileMessage {
         writer: &mut VmWriter,
         fd_flags: FdFlags,
     ) -> Result<(CControlHeader, RecvFlags)> {
-        let nfiles = self
+        let capacity = self
             .files
             .len()
             .min(CControlHeader::payload_len_from_total(writer.avail())? / size_of::<i32>());
-        if nfiles == 0 {
+        if capacity == 0 {
             return Err(errno!(EINVAL, "the control message buffer is too small"));
+        }
+        let current = Task::current().unwrap();
+        let file_table = current.as_thread_local().unwrap().borrow_file_table();
+        let reservation = FileReservation::reserve(&file_table, &self.files[..capacity], fd_flags);
+        let nfiles = reservation.descriptors().len();
+        if nfiles == 0 {
+            return Err(errno!(EMFILE, "no file descriptor is available"));
         }
         let output_flags = if nfiles < self.files.len() {
             RecvFlags::MSG_CTRUNC
@@ -140,18 +147,16 @@ impl FileMessage {
             CControlType::SCM_RIGHTS as i32,
             nfiles * size_of::<i32>(),
         );
-        writer.write_val::<CControlHeader>(&header)?;
-
-        let current = Task::current().unwrap();
-        let file_table = current.as_thread_local().unwrap().borrow_file_table();
-        // TODO: Report the FDs already inserted and set `MSG_CTRUNC` if the FD limit is reached.
-        for file in self.files[..nfiles].iter() {
-            let fd = file_table.lock_and_insert(file.clone(), fd_flags)?;
-            // Perhaps we should remove the inserted files from the file table if we cannot write
-            // the file descriptor back to user space? However, even Linux cannot handle every
-            // corner case (https://elixir.bootlin.com/linux/v6.15.2/source/net/core/scm.c#L357).
-            writer.write_val::<i32>(&(fd.into()))?;
+        {
+            let mut payload = writer.clone_exclusive();
+            payload.skip(size_of::<CControlHeader>());
+            for &fd in reservation.descriptors() {
+                payload.write_val::<i32>(&fd.into())?;
+            }
         }
+        writer.write_val::<CControlHeader>(&header)?;
+        writer.skip(nfiles * size_of::<i32>());
+        reservation.install();
 
         Ok((header, output_flags))
     }
