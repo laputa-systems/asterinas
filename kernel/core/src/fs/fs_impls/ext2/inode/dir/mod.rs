@@ -847,6 +847,8 @@ impl<'a> MultiInodeInnerGuards<'a> {
 
 #[cfg(ktest)]
 mod test {
+    use alloc::format;
+
     use ostd::prelude::ktest;
 
     use super::*;
@@ -901,4 +903,29 @@ mod test {
             free_blocks_before + 1
         );
     }
+    #[ktest]
+    fn directory_scan_reads_each_block_once() {
+        let (_fixture, root) = default_fixture();
+        for index in 0..96 {
+            create_file(&root, &format!("socket-{index:03}"));
+        }
+        let inner = root.inner.read();
+        let size = inner.file_size();
+        let mut entries = 0;
+        let mut reads = 0;
+        for block_idx in 0..size.div_ceil(BLOCK_SIZE) {
+            let block = DirBlockView::from_index(inner.page_cache(), block_idx, size);
+            let mut iter = block.iter_entries();
+            while let Some((_, entry)) = iter.next_entry().unwrap() {
+                if entry.header.ino != 0 { entries += 1; }
+            }
+            reads += iter.page_cache_reads;
+        }
+        assert_eq!(entries, 98);
+        assert_eq!(reads, size.div_ceil(BLOCK_SIZE));
+        assert!(reads < entries * 2);
+        assert!(inner.find_entry_info(b"socket-095").is_ok());
+        assert_errno!(inner.find_entry_info(b"socket-absent"), Errno::ENOENT);
+    }
+
 }
