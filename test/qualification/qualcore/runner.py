@@ -930,12 +930,29 @@ def _typed_assertion_target(
                 if isinstance(item, dict) and isinstance(item.get("id"), str) and "value" in item
             }
             for assertion in subtest.assertions:
-                if assertion.value_type == value_type and assertion.assertion_id in actual:
+                value = actual.get(assertion.assertion_id, {}).get("value")
+                valid_value = value_type == "integer" and isinstance(value, int) and not isinstance(value, bool)
+                if value_type == "errno":
+                    valid_value = (isinstance(value, int) and not isinstance(value, bool)) or (
+                        isinstance(value, str) and value.startswith("E")
+                    )
+                elif value_type == "bytes" and isinstance(value, str):
+                    try:
+                        base64.b64decode(value, validate=True)
+                    except (ValueError, binascii.Error):
+                        valid_value = False
+                    else:
+                        valid_value = True
+                elif value_type == "permission":
+                    valid_value = value in {"allow", "deny"}
+                if assertion.value_type == value_type and valid_value:
                     return case, subtest.subtest_id, assertion.assertion_id, actual[assertion.assertion_id]
     return None
 
 
 def _mutated_typed_value(value_type: str, value: Any) -> Any:
+    if value_type == "errno" and isinstance(value, str):
+        return "EACCES" if value != "EACCES" else "ENOENT"
     if value_type in {"errno", "integer"} and isinstance(value, int) and not isinstance(value, bool):
         return value + 1
     if value_type == "bytes" and isinstance(value, str):
@@ -952,12 +969,77 @@ def _mutated_typed_value(value_type: str, value: Any) -> Any:
     return "__CONTROL_WRONG__"
 
 
+def _control_stream_selection(base: BackendEvidence, selection: Selection) -> Selection:
+    parsed = parse_qual_stream(base.stream_text)
+    emitted = {
+        record.get("case_id")
+        for _, record in parsed
+        if record.get("kind") == "start"
+    }
+    unknown = emitted - set(selection.case_map)
+    if unknown:
+        raise RunFailure(f"control stream contains cases outside the bound selection: {sorted(unknown)}")
+    cases = tuple(case for case in selection.cases if case.case_id in emitted)
+    if not cases:
+        raise RunFailure("control stream has no selected case")
+    return Selection(selection.profile_name, cases, selection.manifest_hash, selection.payload_hash, selection.excluded)
+
+
+def _compare_stream_mutation(
+    base: BackendEvidence,
+    selection: Selection,
+    case: CaseSpec,
+    mutate,
+) -> dict[str, Any]:
+    parsed = parse_qual_stream(base.stream_text)
+    changed = bool(mutate(parsed))
+    mutated = render_qual_stream(parsed)
+    context = ResultContext(
+        run_id=base.stream_run_id,
+        nonce=base.nonce,
+        manifest_hash=selection.manifest_hash,
+        payload_hash=selection.payload_hash,
+        cases=selection.case_map,
+        max_age_seconds=300,
+        now=time.time(),
+    )
+    ingestion = ingest_result_stream(mutated, context)
+    observed = _observed_values(ingestion, case.case_id)
+    contract_failures = compare_against_contract(case, observed)
+    reference_observed = _observed_values(ingest_result_stream(base.stream_text, context), case.case_id)
+    pair_failures = compare_against_reference(case, reference_observed, observed)
+    failures = contract_failures + pair_failures
+    return {
+        "detected": changed and bool(contract_failures) and bool(pair_failures) and not ingestion.diagnostics,
+        "detail": "; ".join([*failures, *[f"diagnostic: {item}" for item in ingestion.diagnostics]]) if failures or ingestion.diagnostics else "mutation was not rejected",
+    }
+
+
 def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[str, dict[str, Any]]:
     controls: dict[str, dict[str, Any]] = {}
+    stream_selection = _control_stream_selection(base, selection)
+    context = ResultContext(
+        run_id=base.stream_run_id,
+        nonce=base.nonce,
+        manifest_hash=selection.manifest_hash,
+        payload_hash=selection.payload_hash,
+        cases=stream_selection.case_map,
+        max_age_seconds=300,
+        now=time.time(),
+    )
+    base_ingestion = ingest_result_stream(base.stream_text, context)
+    if base_ingestion.diagnostics:
+        raise RunFailure("control base stream has ingestion diagnostics: " + "; ".join(base_ingestion.rendered()))
+    for case in stream_selection.cases:
+        final = base_ingestion.finals.get(case.case_id)
+        failures = compare_against_contract(case, _observed_values(base_ingestion, case.case_id))
+        if final is None or final.get("status") != "pass" or failures:
+            detail = "; ".join(failures) if failures else f"final status is {None if final is None else final.get('status')}"
+            raise RunFailure(f"control base case {case.case_id} is not a clean pass: {detail}")
 
     def ingestion_control(name: str, category: str, mutation) -> None:
         mutated = mutate_stream(base.stream_text, mutation)
-        detected, detail = _control_ingestion(base, selection, mutated, category)
+        detected, detail = _control_ingestion(base, stream_selection, mutated, category)
         controls[name] = {"detected": detected, "detail": detail}
 
     ingestion_control("real-wrong-run-id", "wrong-run-id", lambda parsed: parsed[0][0].__setitem__(1, "wrong-run"))
@@ -979,10 +1061,10 @@ def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[st
     ingestion_control("real-missing-assertion", "missing-assertion", remove_assertion)
 
     malformed = base.stream_text + f"QUAL {base.stream_run_id} {base.nonce} {{bad json}}\n"
-    detected, detail = _control_ingestion(base, selection, malformed, "malformed-output")
+    detected, detail = _control_ingestion(base, stream_selection, malformed, "malformed-output")
     controls["real-malformed-output"] = {"detected": detected, "detail": detail}
     truncated = base.stream_text + f"QUAL {base.stream_run_id} {base.nonce} {{\"case_id\":\"core.selfcheck\","
-    detected, detail = _control_ingestion(base, selection, truncated, "truncated-output")
+    detected, detail = _control_ingestion(base, stream_selection, truncated, "truncated-output")
     controls["real-truncated-output"] = {"detected": detected, "detail": detail}
 
     def stale_final(parsed):
@@ -998,10 +1080,8 @@ def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[st
         ("real-wrong-permission", "permission"),
     ):
         parsed = parse_qual_stream(base.stream_text)
-        target = _typed_assertion_target(parsed, selection, value_type)
+        target = _typed_assertion_target(parsed, stream_selection, value_type)
         if target is None:
-            # The selected live contracts may not contain this type. The canonical
-            # H1 comparator control is exercised by the separately bound selftest.
             continue
         case, target_subtest, target_assertion, _ = target
 
@@ -1011,69 +1091,34 @@ def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[st
                            if record.get("kind") == "subtest" and record.get("case_id") == case_id
                            and record.get("subtest") == subtest), None)
             if record is None:
-                return
+                return False
             assertion = next((item for item in record.get("assertions", [])
                               if isinstance(item, dict) and item.get("id") == assertion_id), None)
             if assertion is not None:
-                assertion["value"] = _mutated_typed_value(value_type, assertion.get("value"))
+                original = assertion.get("value")
+                mutated = _mutated_typed_value(value_type, original)
+                assertion["value"] = mutated
+                return mutated != original
+            return False
 
-        mutated = mutate_stream(base.stream_text, wrong_value)
-        context = ResultContext(
-            run_id=base.stream_run_id,
-            nonce=base.nonce,
-            manifest_hash=selection.manifest_hash,
-            payload_hash=selection.payload_hash,
-            cases=selection.case_map,
-            max_age_seconds=300,
-            now=time.time(),
-        )
-        ingestion = ingest_result_stream(mutated, context)
-        observed = _observed_values(ingestion, case.case_id)
-        contract_failures = compare_against_contract(case, observed)
-        reference_observed = _observed_values(
-            ingest_result_stream(base.stream_text, context),
-            case.case_id,
-        )
-        pair_failures = compare_against_reference(case, reference_observed, observed)
-        failures = contract_failures + pair_failures
-        controls[name] = {
-            "detected": bool(contract_failures) and bool(pair_failures) and not ingestion.diagnostics,
-            "detail": "; ".join([*failures, *[f"diagnostic: {item}" for item in ingestion.diagnostics]]) if failures or ingestion.diagnostics else "mutation was not rejected",
-        }
+        controls[name] = _compare_stream_mutation(base, stream_selection, case, wrong_value)
 
-    epoll_case = selection.case_map.get("fd.epoll")
+    epoll_case = stream_selection.case_map.get("fd.epoll")
     if epoll_case is not None:
         def wrong_readiness(records):
             record = next((record for _, record in records
                            if record.get("kind") == "subtest" and record.get("case_id") == "fd.epoll"
                            and record.get("subtest") == "wait-after"), None)
             if record is None:
-                return
+                return False
             assertion = next((item for item in record.get("assertions", [])
                               if isinstance(item, dict) and item.get("id") == "result"), None)
-            if assertion is not None:
+            if assertion is not None and assertion.get("value") != 0:
                 assertion["value"] = 0
+                return True
+            return False
 
-        mutated = mutate_stream(base.stream_text, wrong_readiness)
-        context = ResultContext(
-            run_id=base.stream_run_id,
-            nonce=base.nonce,
-            manifest_hash=selection.manifest_hash,
-            payload_hash=selection.payload_hash,
-            cases=selection.case_map,
-            max_age_seconds=300,
-            now=time.time(),
-        )
-        ingestion = ingest_result_stream(mutated, context)
-        observed = _observed_values(ingestion, epoll_case.case_id)
-        contract_failures = compare_against_contract(epoll_case, observed)
-        reference_observed = _observed_values(ingest_result_stream(base.stream_text, context), epoll_case.case_id)
-        pair_failures = compare_against_reference(epoll_case, reference_observed, observed)
-        failures = contract_failures + pair_failures
-        controls["real-epoll-readiness"] = {
-            "detected": bool(contract_failures) and bool(pair_failures) and not ingestion.diagnostics,
-            "detail": "; ".join([*failures, *[f"diagnostic: {item}" for item in ingestion.diagnostics]]) if failures or ingestion.diagnostics else "mutation was not rejected",
-        }
+        controls["real-epoll-readiness"] = _compare_stream_mutation(base, stream_selection, epoll_case, wrong_readiness)
 
     recomputation_detected = not verify_comparison_claim("errno", "ENOENT", 0, claimed_match=True)
     controls["comparator-recomputation"] = {
@@ -1142,7 +1187,8 @@ def run_adapter_controls(repo: Path, profile_name: str) -> int:
         _delegate_lc02_controls(repo, bundle, controls)
 
         with VmExclusion(repo / "target/qualification/vm.lock"):
-            base = execute_backend(repo, bundle, inputs, snapshot, selection, "control-base")
+            control_case = selection.case_map.get("fd.epoll", selection.cases[0])
+            base = execute_backend(repo, bundle, inputs, snapshot, selection, "control-base", case=control_case)
             control_backends["base"] = _backend_json(base)
             qemu_command_text = ""
             qemu_command_path = bundle.artifacts_dir / "control-base/qemu-command.json"
@@ -1540,33 +1586,32 @@ def run_controls(repo: Path, profile_name: str) -> int:
                 )
             controls.update(real_stream_controls(base, selection))
 
-            panic = execute_backend(repo, bundle, inputs, snapshot, selection, "control-panic", control="panic", deadline=20)
+            panic = execute_backend(repo, bundle, inputs, snapshot, selection, "control-panic", control="panic", deadline=20, case=control_case)
             controls["real-guest-panic"] = {
                 "detected": panic.execution_outcome == "panic",
                 "detail": f"outcome={panic.execution_outcome} teardown={panic.teardown_state}",
             }
 
-            hang = execute_backend(repo, bundle, inputs, snapshot, selection, "control-hang", control="hang", deadline=20, silence_timeout=3)
+            hang = execute_backend(repo, bundle, inputs, snapshot, selection, "control-hang", control="hang", deadline=20, silence_timeout=3, case=control_case)
             controls["real-guest-hang"] = {
                 "detected": hang.execution_outcome == "hang",
                 "detail": f"outcome={hang.execution_outcome} teardown={hang.teardown_state}",
             }
 
-            timeout = execute_backend(repo, bundle, inputs, snapshot, selection, "control-timeout", deadline=1)
+            timeout = execute_backend(repo, bundle, inputs, snapshot, selection, "control-timeout", deadline=1, case=control_case)
             controls["real-host-timeout"] = {
                 "detected": timeout.execution_outcome == "timeout",
                 "detail": f"outcome={timeout.execution_outcome} teardown={timeout.teardown_state}",
             }
 
-            case = selection.cases[0]
             for control_name, evidence, expected_disposition in (
                 ("real-panic-comparator-not-comparable", panic, "PANIC"),
                 ("real-hang-comparator-not-comparable", hang, "TIMEOUT"),
                 ("real-timeout-comparator-not-comparable", timeout, "TIMEOUT"),
             ):
-                outcome = evaluate_case(case, base, evidence)
+                outcome = evaluate_case(control_case, base, evidence)
                 comparator = next(result for result in outcome.results if result.role == "comparator")
-                accounting = reconcile([case.case_id], [outcome])
+                accounting = reconcile([control_case.case_id], [outcome])
                 controls[control_name] = {
                     "detected": outcome.disposition == expected_disposition
                     and comparator.status == "not-comparable"

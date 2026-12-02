@@ -1,7 +1,9 @@
 import time
+from dataclasses import replace
 import unittest
 from pathlib import Path
 
+from qualcore.manifest import AssertionSpec, Selection, SubtestSpec
 from qualcore.results import make_result_line
 from qualcore.runner import BackendEvidence, load_selection, real_stream_controls
 
@@ -10,8 +12,10 @@ class RealStreamControlsTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[3]
 
-    def evidence_for(self, profile_name):
-        selection = load_selection(self.repo, profile_name)
+    def evidence_for(self, profile_name, stream_case_id=None):
+        selection = profile_name if isinstance(profile_name, Selection) else load_selection(self.repo, profile_name)
+        stream_cases = tuple(case for case in selection.cases
+                             if stream_case_id is None or case.case_id == stream_case_id)
         run_id = "control-run"
         nonce = "control-nonce"
         sequence = 0
@@ -32,7 +36,7 @@ class RealStreamControlsTest(unittest.TestCase):
             }
             lines.append(make_result_line(run_id, nonce, record))
 
-        for case in selection.cases:
+        for case in stream_cases:
             emit(case, "start")
             assertion_count = 0
             for subtest in case.expected_subtests:
@@ -59,7 +63,17 @@ class RealStreamControlsTest(unittest.TestCase):
         )
 
     def test_ext4_ops_does_not_claim_missing_typed_live_mutations(self):
-        selection, evidence = self.evidence_for("ext4-ops")
+        template = load_selection(self.repo, "selfcheck").cases[0]
+        case = replace(
+            template,
+            case_id="ext4.ops-copy-fault",
+            expected_subtests=(
+                SubtestSpec("setup-disk-identity", (AssertionSpec("serial", "text", "qual-lc06-adapter", "exact", ()),)),
+                SubtestSpec("partial-write", (AssertionSpec("value", "integer", 4096, "exact", ()),)),
+            ),
+        )
+        selection = Selection("ext4-ops", (case,), "ext4-manifest", "ext4-payload", ())
+        selection, evidence = self.evidence_for(selection)
         controls = real_stream_controls(evidence, selection)
         self.assertNotIn("real-wrong-errno", controls)
         self.assertNotIn("real-wrong-bytes", controls)
@@ -73,9 +87,10 @@ class RealStreamControlsTest(unittest.TestCase):
                 self.assertTrue(controls[name]["detected"], controls[name]["detail"])
 
     def test_pilot_fd_controls_epoll_readiness_transition(self):
-        selection, evidence = self.evidence_for("pilot-fd")
+        selection, evidence = self.evidence_for("pilot-fd", "fd.epoll")
         controls = real_stream_controls(evidence, selection)
         self.assertTrue(controls["real-epoll-readiness"]["detected"], controls["real-epoll-readiness"]["detail"])
+        self.assertTrue(controls["real-missing-final"]["detected"], controls["real-missing-final"]["detail"])
 
 
 if __name__ == "__main__":
