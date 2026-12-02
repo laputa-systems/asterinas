@@ -365,6 +365,13 @@ pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewIn
     let cache = CreateDevice { device, reads: RefCell::new(BTreeMap::new()) };
     let device = &cache;
     let mut tx = Transaction::new(device)?;
+    let number = create_in_transaction(&mut tx, parent, name, kind)?;
+    tx.publish()?;
+    Ok(number)
+}
+
+fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kind: NewInode) -> Result<u32, Error> {
+    let device = tx.device;
     let geom = tx.geometry;
     let parent_inode = read_inode_from(device, &geom, parent).map_err(|_| Error::Invalid)?;
     let parent_data = read_file_from(device, &geom, &parent_inode).map_err(|_| Error::Io)?;
@@ -398,8 +405,16 @@ pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewIn
         tx.add_u16(parent_offset + 0x1a, 1)?;
         tx.add_u16((geom.group_desc_table + group * geom.group_desc_size + 16) as u64, 1)?;
     }
-    tx.publish()?;
     Ok(number)
+}
+
+#[cfg(test)]
+pub(crate) fn stage_create(device: &dyn RecoveryDevice, parent: u32, name: &[u8],
+    kind: NewInode) -> Result<(u32, BTreeMap<u64, Vec<u8>>), Error> {
+    let cache = CreateDevice { device, reads: RefCell::new(BTreeMap::new()) };
+    let mut tx = Transaction::new(&cache)?;
+    let number = create_in_transaction(&mut tx, parent, name, kind)?;
+    Ok((number, tx.blocks))
 }
 
 /// Publishes a directory entry removal and the resulting orphan link together.

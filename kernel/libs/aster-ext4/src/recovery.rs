@@ -1069,6 +1069,7 @@ mod tests {
         operations: std::cell::RefCell<Vec<Operation>>,
         corrupt_next_window: std::cell::Cell<bool>,
         bytes_read: std::cell::Cell<usize>,
+        reads: std::cell::Cell<usize>,
         capacity: std::cell::Cell<Option<u64>>,
         fail_sparse_after_checkpoint: std::cell::Cell<Option<usize>>,
         layout: std::cell::RefCell<Option<JournalLayout>>,
@@ -1087,6 +1088,7 @@ mod tests {
                 operations: std::cell::RefCell::new(Vec::new()),
                 corrupt_next_window: std::cell::Cell::new(false),
                 bytes_read: std::cell::Cell::new(0),
+                reads: std::cell::Cell::new(0),
                 capacity: std::cell::Cell::new(None),
                 fail_sparse_after_checkpoint: std::cell::Cell::new(None),
                 layout: std::cell::RefCell::new(None),
@@ -1141,6 +1143,7 @@ mod tests {
 
         fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
             self.bytes_read.set(self.bytes_read.get() + len);
+            self.reads.set(self.reads.get() + 1);
             crate::reader::SliceReader::new(&self.bytes.borrow()).read_at(offset, len)
         }
 
@@ -1212,6 +1215,164 @@ mod tests {
         ) -> Option<()> {
             self.atomic_replace(SUPER_BLOCK_OFFSET as u64, data, Operation::CleanSuperblock)
         }
+    }
+
+    // Isolated staging model: this is intentionally not wired to the VFS.
+    struct CreateBatch<'a> {
+        device: &'a ReplayImage,
+        blocks: std::collections::BTreeMap<u64, Vec<u8>>,
+        block_size: usize,
+        cap: usize,
+        failed: bool,
+    }
+
+    impl BlockReader for CreateBatch<'_> {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            let mut result = self.device.read_at(offset, len)?;
+            let end = offset.checked_add(len as u64)?;
+            for (&number, block) in &self.blocks {
+                let start = number.checked_mul(self.block_size as u64)?;
+                let stop = start.checked_add(block.len() as u64)?;
+                let lo = start.max(offset);
+                let hi = stop.min(end);
+                if lo < hi {
+                    result[(lo - offset) as usize..(hi - offset) as usize]
+                        .copy_from_slice(&block[(lo - start) as usize..(hi - start) as usize]);
+                }
+            }
+            Some(result)
+        }
+    }
+    impl BlockWriter for CreateBatch<'_> {
+        fn write_at(&self, _: u64, _: &[u8]) -> Option<()> { panic!("stage wrote to disk") }
+    }
+    impl ReplayDevice for CreateBatch<'_> {
+        fn flush(&self) -> Option<()> { panic!("stage flushed disk") }
+        fn write_checkpoint_sector(&self, _: u64, _: &[u8; 512]) -> Option<()> { panic!("stage checkpointed") }
+    }
+    impl RecoveryDevice for CreateBatch<'_> {
+        fn write_recovered_superblock(&self, _: &[u8; 1024]) -> Option<()> { panic!("stage wrote superblock") }
+    }
+    impl<'a> CreateBatch<'a> {
+        fn new(device: &'a ReplayImage, cap: usize) -> Self {
+            let block_size = geometry_from(device).unwrap().block_size;
+            Self { device, blocks: Default::default(), block_size, cap, failed: false }
+        }
+        fn create(&mut self, name: &[u8]) -> Result<u32, crate::orphan_tx::Error> {
+            if self.failed { return Err(crate::orphan_tx::Error::Publication); }
+            let (number, delta) = crate::orphan_tx::stage_create(self, 2, name, crate::orphan_tx::NewInode::File(0o644))?;
+            let additional = delta.keys().filter(|key| !self.blocks.contains_key(key)).count();
+            if self.blocks.len() + additional > self.cap { return Err(crate::orphan_tx::Error::NoSpace); }
+            self.blocks.extend(delta);
+            Ok(number)
+        }
+        fn sync(&mut self) -> Result<(), crate::orphan_tx::Error> {
+            if self.failed { return Err(crate::orphan_tx::Error::Publication); }
+            if self.blocks.is_empty() { return Ok(()); }
+            let entries: Vec<_> = self.blocks.iter().map(|(&fs_block, data)| internal::MetadataBlock { fs_block, data }).collect();
+            let result = publish_internal_transaction(self.device, &[], &entries);
+            self.blocks.clear();
+            if result.is_err() { self.failed = true; return Err(crate::orphan_tx::Error::Publication); }
+            Ok(())
+        }
+    }
+
+    fn staged_names(batch: &CreateBatch<'_>, count: usize) {
+        for i in 0..count { batch_name(batch, i); }
+    }
+    fn batch_name(batch: &CreateBatch<'_>, i: usize) {
+        let geometry = geometry_from(batch).unwrap();
+        let root = crate::reader::read_inode_from(batch, &geometry, 2).unwrap();
+        assert!(crate::reader::lookup_from(batch, &geometry, &root, format!("batch{i:02}").as_bytes()).is_some());
+    }
+    fn present(device: &ReplayImage, count: usize) -> usize {
+        let geometry = geometry_from(device).unwrap();
+        let root = crate::reader::read_inode_from(device, &geometry, 2).unwrap();
+        (0..count).filter(|i| crate::reader::lookup_from(device, &geometry, &root, format!("batch{i:02}").as_bytes()).is_some()).count()
+    }
+
+    #[test]
+    fn batch_prototype_visibility_capacity_and_io_counts() {
+        let image = fixture("basic");
+        let device = ReplayImage::new(&image, None);
+        let mut batch = CreateBatch::new(&device, 32);
+        device.reads.set(0);
+        for i in 0..16 { batch.create(format!("batch{i:02}").as_bytes()).unwrap(); }
+        let staged_reads = device.reads.get();
+        assert!(device.operations.borrow().is_empty());
+        assert_eq!(present(&device, 16), 0);
+        staged_names(&batch, 16);
+        let before = batch.blocks.clone();
+        assert_eq!(batch.create(b"batch00"), Err(crate::orphan_tx::Error::NameExists));
+        assert_eq!(batch.blocks, before);
+        // Force a zero cap to test failed admission rollback.
+        batch.cap = 0;
+        assert_eq!(batch.create(b"overflow"), Err(crate::orphan_tx::Error::NoSpace));
+        assert_eq!(batch.blocks, before);
+        batch.cap = 32;
+        device.reads.set(0);
+        batch.sync().unwrap();
+        let reads = device.reads.get();
+        let ops = device.operations.borrow();
+        let writes = ops.iter().filter(|op| !matches!(op, Operation::Flush)).count();
+        let flushes = ops.iter().filter(|op| matches!(op, Operation::Flush)).count();
+        std::println!("batch stage_reads={staged_reads} publish_reads={reads} writes={writes} flushes={flushes} blocks={}", before.len());
+        drop(ops);
+        assert_eq!(present(&device, 16), 16);
+        let immediate = ReplayImage::new(&image, None);
+        immediate.reads.set(0);
+        for i in 0..16 { crate::orphan_tx::create(&immediate, 2, format!("batch{i:02}").as_bytes(), crate::orphan_tx::NewInode::File(0o644)).unwrap(); }
+        let ops = immediate.operations.borrow();
+        std::println!("immediate reads={} writes={} flushes={}", immediate.reads.get(), ops.iter().filter(|op| !matches!(op, Operation::Flush)).count(), ops.iter().filter(|op| matches!(op, Operation::Flush)).count());
+        assert_eq!(present(&immediate, 16), 16);
+    }
+
+    #[test]
+    fn batch_prototype_enospc_leaves_existing_reservations_unchanged() {
+        let image = fixture("basic");
+        let device = ReplayImage::new(&image, None);
+        let mut batch = CreateBatch::new(&device, 32);
+        batch.create(b"batch00").unwrap();
+        let geometry = geometry_from(&batch).unwrap();
+        assert!(geometry.inodes_count as usize <= geometry.inodes_per_group);
+        let offset = crate::reader::inode_bitmap_offset_from(&batch, &geometry, 0).unwrap();
+        let number = offset / geometry.block_size as u64;
+        let mut bitmap = batch.read_at(number * geometry.block_size as u64, geometry.block_size).unwrap();
+        let start = (offset % geometry.block_size as u64) as usize;
+        bitmap[start..].fill(0xff);
+        batch.blocks.insert(number, bitmap);
+        let before = batch.blocks.clone();
+        assert_eq!(batch.create(b"no-space"), Err(crate::orphan_tx::Error::NoSpace));
+        assert_eq!(batch.blocks, before);
+        assert!(device.operations.borrow().is_empty());
+        batch_name(&batch, 0);
+    }
+
+    #[test]
+    fn batch_prototype_recovers_each_publication_failure_cut() {
+        let image = fixture("basic");
+        let probe = ReplayImage::new(&image, None);
+        let mut batch = CreateBatch::new(&probe, 32);
+        for i in 0..16 { batch.create(format!("batch{i:02}").as_bytes()).unwrap(); }
+        batch.sync().unwrap();
+        let cuts = probe.operations.borrow().len();
+        for cut in 0..cuts {
+            for atomic_reaches_disk in [false, true] {
+                let mut device = ReplayImage::new(&image, Some(cut));
+                device.failed_atomic_write_reaches_disk = atomic_reaches_disk;
+                let mut batch = CreateBatch::new(&device, 32);
+                for i in 0..16 { batch.create(format!("batch{i:02}").as_bytes()).unwrap(); }
+                assert_eq!(batch.sync(), Err(crate::orphan_tx::Error::Publication));
+                assert!(batch.blocks.is_empty());
+                assert_eq!(batch.sync(), Err(crate::orphan_tx::Error::Publication));
+                assert_eq!(batch.create(b"after"), Err(crate::orphan_tx::Error::Publication));
+                let retry = ReplayImage::new(&device.durable.borrow(), None);
+                recover_internal_journal(&retry).unwrap();
+                let visible = present(&retry, 16);
+                assert!(visible == 0 || visible == 16, "cut={cut} atomic={atomic_reaches_disk} visible={visible}");
+            }
+        }
+        std::println!("verified {cuts} write/flush cuts with two atomic-failure outcomes");
     }
 
     #[test]
