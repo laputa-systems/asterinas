@@ -928,7 +928,7 @@ pub(crate) struct Extension {
     pub(crate) open_lifecycle: SpinLock<OpenLifecycle>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct OpenLifecycle {
     pub(crate) open_count: usize,
     pub(crate) removed: bool,
