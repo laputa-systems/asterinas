@@ -193,7 +193,6 @@ RUN apt update \
     libnuma1            `# running dependency for QEMU` \
     libpixman-1-dev     `# running dependency for QEMU` \
     libsqlite3-dev      `# used by klint` \
-    libssl-dev          `# used by cargo-udeps` \
     mtools              `# used by grub-mkrescue` \
     pkg-config          `# used by cargo-udeps` \
     xorriso \
@@ -218,11 +217,26 @@ RUN curl https://sh.rustup.rs -sSf | \
 RUN cargo install --locked \
     cargo-binutils \
     cargo-expand@1.0.122 \
-    cargo-udeps@0.1.61 \
     lychee@0.24.2 \
     mdbook-mermaid@0.17.0 \
     mdbook@0.5.2 \
     typos-cli@1.39.0
+
+RUN set -eu; \
+    curl -fsSL https://cdn.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.2.3.tar.gz -o /tmp/libressl.tar.gz; \
+    echo "4063e659bc79573146d0faab01ad28762f5141acdc39df29247fc255aadf187c  /tmp/libressl.tar.gz" | sha256sum -c -; \
+    mkdir -p /tmp/libressl-src /usr/local/share/cargo-udeps-ssl; \
+    tar -xzf /tmp/libressl.tar.gz -C /tmp/libressl-src --strip-components=1; \
+    ln -s /etc/ssl/certs /usr/local/share/cargo-udeps-ssl/certs; \
+    ln -s /etc/ssl/certs/ca-certificates.crt /usr/local/share/cargo-udeps-ssl/cert.pem; \
+    cd /tmp/libressl-src; \
+    ./configure --prefix=/tmp/libressl --with-openssldir=/usr/local/share/cargo-udeps-ssl --disable-shared; \
+    make -j2; \
+    make install; \
+    install -Dm644 COPYING /usr/local/share/doc/cargo-udeps/libressl-COPYING; \
+    OPENSSL_DIR=/tmp/libressl OPENSSL_STATIC=1 LIBCURL_NO_PKG_CONFIG=1 CFLAGS=-DCURL_CA_FALLBACK \
+        cargo install --locked --jobs 2 --features vendored-libgit2 cargo-udeps@0.1.61; \
+    rm -rf /tmp/libressl-src /tmp/libressl /tmp/libressl.tar.gz
 
 #= Build RustSBI ==============================================================
 
