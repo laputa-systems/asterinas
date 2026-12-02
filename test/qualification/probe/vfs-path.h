@@ -26,6 +26,7 @@ struct vfs_path_result {
     enum vfs_path_error error;
 };
 
+bool vfs_path_is_case(const char *case_id);
 struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emit, void *context);
 
 #endif
