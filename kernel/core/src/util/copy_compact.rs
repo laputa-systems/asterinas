@@ -2,16 +2,12 @@
 
 use crate::prelude::*;
 
-/// A trait that can copies structures from/to the user space in a backward-compatible way.
+/// Copies versioned structures between the kernel and user space.
 pub(crate) trait CopyCompat {
     /// Reads a POD structure from the user space in a backward-compatible way.
     ///
-    /// The method's behavior is described below to ensure backward compatibility:
-    ///  - If the `size` specified by the user is greater than the kernel structure's size (i.e.,
-    ///    `size_of::<T>()`), the kernel structure's trailing part will be filled with zero.
-    ///  - If the `size` specified by the user is smaller than the kernel structure's size (i.e.,
-    ///    `size_of::<T>()`), this method will fail with [`Errno::E2BIG`] if the user structure's
-    ///    trailing part contains non-zero values.
+    /// A short user structure is zero-extended. A longer user structure
+    /// must have a zero-filled tail or the read returns [`Errno::E2BIG`].
     fn read_val_compat<T: Pod>(&self, src: Vaddr, size: usize) -> Result<T>;
 
     /// Writes a POD structure to the user space in a backward-compatible way.
