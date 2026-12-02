@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "2e7932e73a500d061b162729ca3bc2b7187d634909d711cddf274339ac4129de",
+    "kernel_sha256": "0a34b27571856c71af993ee8457088d3bf2745080194fa6706533fbb1d39aebf",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "ac7347b022041ce57dfe752aac289df3fac96b9d810ef5c02ee9cd839372e346",
-    "source_tree_sha256": "ecc89dec8e7db697fb19661463939d4ab0b83e6f38c8477e94da36cdd0983f81"
+    "rw_kernel_sha256": "bff08dd564113558867bd6814a9d6ce758821d28d6c5f4331a0cd75cbaf80806",
+    "source_tree_sha256": "5835eec9f37c34104282e9cdd7f19d2b78e819d1b4e208306d40d7371c510509"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -90,26 +90,45 @@
   },
   "harness": {
     "files": {
+      "test/initramfs/src/conformance/gvisor/run_gvisor_test.sh": "efc0a07259a058e8a841f3adfccdbfba8098c0ce538a7a6725efb13cac767140",
+      "test/initramfs/src/conformance/kselftest/run_kselftest.sh": "c166f6aef759c16ab41f46af2c6942bad27b8ab3268ad08245b941afe5c564d9",
+      "test/initramfs/src/conformance/ltp/run_ltp_test.sh": "81019265974e14d6a978b659756451417f7c9372da4943fc32750c8836f324d4",
+      "test/initramfs/src/conformance/pjdfstest/capture-tap.sh": "8b8ca0ade15775d416d52cb7420bf9285ab6f9b985ac2e53adc65739fbb27291",
+      "test/initramfs/src/conformance/pjdfstest/run_pjdfstest_test.sh": "d2d14db644af4300d6b4cdd70d28c3168d8c0619692a69074bcafa145efefd5c",
+      "test/initramfs/src/conformance/xfstests/run_xfstests.sh": "9f649e044beaf37261c0b4e17cdf5b236a2ba6b1755853a90d0300d703162456",
       "test/qualification/qualcore/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "test/qualification/qualcore/accounting.py": "9bbbcc5be3ab44407ff35927ca1467f4b2de9132cb6e3bded5ce081e0a1778b8",
       "test/qualification/qualcore/adapter.py": "7f4e0583ae389dca8715ffecc908d31d2a550988bf1a3cd49f30dff1334739e4",
       "test/qualification/qualcore/compare.py": "792202f518c03349ea975cc59851b0aeb36d9efdc4196ca7308325d2de999a10",
+      "test/qualification/qualcore/corpus.py": "503c976412fcb5b3614aa6c704f70cb3882e6492fde5af9e7cece9bf4a061968",
       "test/qualification/qualcore/errors.py": "9fb4c7c408a263abf815ac5032ce5923e473e23c7874231fb355001cf7f7d6e4",
-      "test/qualification/qualcore/evidence.py": "2e26ee51885bcd8f6bd55253aed7859aca0b4326a4ae1d2e1209e53546ab430f",
-      "test/qualification/qualcore/ext_image.py": "fbd1268fd3dfc48233778949ed9ba34ddeada8d73e51001e2b5bf1147a5f332d",
-      "test/qualification/qualcore/gtest.py": "dfc993b0140ff32a57fad5ab076f180dc2bab75edccc74307b3104125e9381cb",
+      "test/qualification/qualcore/evidence.py": "c25955ca3b465692fa6c59567c28e5845527fbf77694d86a63167b4c074a60d6",
+      "test/qualification/qualcore/ext_image.py": "13c5956d175dd3837ab368fa515572b3dbbaca906d07f8485d30009f6971f97b",
+      "test/qualification/qualcore/filecopy.py": "e9876db5af25667983c9ba3a4e0024c7dd98ae5c80d0456b44ee7a9d419a3ef2",
+      "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/initramfs.py": "dc2f9dc9319a5a4ce779559e4e05eeee50e283d0a81a431eb9497b97322a9186",
-      "test/qualification/qualcore/lock.py": "4f00b9451097cdf335a867e35328ced5f9f4caf8c239e4e8962bfd642f5a9abc",
+      "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
+      "test/qualification/qualcore/lock.py": "446fef50694168924d6be81c19fbd06d8207173fcf19d6144901b5fca1a970a6",
       "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
-      "test/qualification/qualcore/qemu.py": "3b484045951eddaa830bf382040e136a13045265d0ad0d32181830a2817240c6",
+      "test/qualification/qualcore/qemu.py": "b51e670478e8f66d37bdcfa5e858e8971668ad7af96bfe98f850c086d79b8f1d",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "c350926e7e97b52081c3263d6517ab34c2b194fbb583cae88cc6dd1e678594ab",
-      "test/qualification/qualcore/selftest.py": "915731c504e3338d0762a5047322ae08054fec7f3e3ab1fd47a9e0fc7290735b",
+      "test/qualification/qualcore/runner.py": "85061e3d800fb93d57b9302a92f1e164644c83fb357e98a64be94d7456726500",
+      "test/qualification/qualcore/selftest.py": "7f447ef6a3c65b86a5b7d38043a12d47d4c2ea3bc74d55b2e76f5b4b54aa3ec5",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
+      "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
-      "test/qualification/run.py": "ea7be9dc8f43f0d2071dd895776975cd59d902ba451f44fe92f25098d51e0ffd"
+      "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
+      "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
+      "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",
+      "test/qualification/run.py": "3cfc9b1bfa3682952065a1a2d85d8d8903f5328a8d8a2e4c1032a189337c4dc7",
+      "test/qualification/test_tap.py": "e06387c79b254cc2dd889b05219d886cb8c1d0ff676bad038262add697b8eb4f",
+      "test/qualification/tests/test_conformance_reports.py": "809bccbcbaad47c9d0134e1bdcf6fe201c40b8a8c7880c73279fe3f376fe95de",
+      "test/qualification/tests/test_corpus.py": "d64a70619ab19c5387697f78982d2503564ccf62566f0dbcd5c9807137451544",
+      "test/qualification/tests/test_corpus_binding.py": "f3e5c3d48965af44ecd6839e7d581ad05b63ae77d554407c42c54daf7954ea06",
+      "test/qualification/tests/test_kirk.py": "5290942c7b5213ffa2521af140f394da2cf60f089574c399572ea43da0d1c787",
+      "test/qualification/tests/test_xfstests.py": "85561de7e0971e518cad5e3ad4b63328e1f242625763a1697016a92efa91af7d"
     }
   },
   "linux": {
@@ -173,6 +192,406 @@
       "manifest_hash": "48a96fc45bfb51efaac643183b03dee933deaeaacc2d742724aaf57101f4d5f8",
       "normalization_rules": [],
       "payload_hash": "4d373de8967c78c52285ab5ce34dd7526940084aef116de26d4ce4b62e1fe3cc"
+    },
+    "corpus-smoke": {
+      "case_ids": [
+        "gtest.test_complete_native_run",
+        "gtest.test_missing_subtest_internally_consistent_with_native_total",
+        "gtest.test_zero_execution",
+        "gtest.test_all_skipped",
+        "gtest.test_native_failure_with_successful_wrapper",
+        "gtest.test_complete_native_report_with_failed_wrapper",
+        "tap.test_complete_native_run",
+        "tap.test_missing_subtest_internally_consistent_with_native_total",
+        "tap.test_zero_execution",
+        "tap.test_all_skipped",
+        "tap.test_native_failure_with_successful_wrapper",
+        "tap.test_complete_native_report_with_failed_wrapper",
+        "ktap.test_complete_native_run",
+        "ktap.test_missing_subtest_internally_consistent_with_native_total",
+        "ktap.test_zero_execution",
+        "ktap.test_all_skipped",
+        "ktap.test_native_failure_with_successful_wrapper",
+        "ktap.test_complete_native_report_with_failed_wrapper",
+        "kirk.test_complete_native_run",
+        "kirk.test_missing_subtest_internally_consistent_with_native_total",
+        "kirk.test_zero_execution",
+        "kirk.test_all_skipped",
+        "kirk.test_native_failure_with_successful_wrapper",
+        "kirk.test_complete_native_report_with_failed_wrapper",
+        "xfstests.test_complete_native_run",
+        "xfstests.test_missing_subtest_internally_consistent_with_native_total",
+        "xfstests.test_zero_execution",
+        "xfstests.test_all_skipped",
+        "xfstests.test_native_failure_with_successful_wrapper",
+        "xfstests.test_complete_native_report_with_failed_wrapper"
+      ],
+      "cases": [
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "gtest.test_complete_native_run",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "gtest.test_missing_subtest_internally_consistent_with_native_total",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "gtest.test_zero_execution",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "gtest.test_all_skipped",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "gtest.test_native_failure_with_successful_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "gtest.test_complete_native_report_with_failed_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "tap.test_complete_native_run",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "tap.test_missing_subtest_internally_consistent_with_native_total",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "tap.test_zero_execution",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "tap.test_all_skipped",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "tap.test_native_failure_with_successful_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "tap.test_complete_native_report_with_failed_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "ktap.test_complete_native_run",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "ktap.test_missing_subtest_internally_consistent_with_native_total",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "ktap.test_zero_execution",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "ktap.test_all_skipped",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "ktap.test_native_failure_with_successful_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "ktap.test_complete_native_report_with_failed_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "kirk.test_complete_native_run",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "kirk.test_missing_subtest_internally_consistent_with_native_total",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "kirk.test_zero_execution",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "kirk.test_all_skipped",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "kirk.test_native_failure_with_successful_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "kirk.test_complete_native_report_with_failed_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "xfstests.test_complete_native_run",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "xfstests.test_missing_subtest_internally_consistent_with_native_total",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "xfstests.test_zero_execution",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "xfstests.test_all_skipped",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "xfstests.test_native_failure_with_successful_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        },
+        {
+          "artifacts": [
+            "native-report-controls.txt"
+          ],
+          "contract_revision": "lc13-corpus-r1",
+          "deadline_seconds": 2.0,
+          "id": "xfstests.test_complete_native_report_with_failed_wrapper",
+          "validators": [
+            "selection-complete",
+            "native-outcome"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "88cd41e5cc3a5fbd1999c0b9390055e3854ec4b085b789b0f134f26d3c6765f6",
+      "normalization_rules": [],
+      "payload_hash": "029cde1b4debd3224737a37e61f2992e661351f08915000bc8779a03782c974a"
     },
     "effects": {
       "case_ids": [
