@@ -6,15 +6,19 @@ pub(super) type RawTcpSocket = smoltcp::socket::tcp::Socket<'static>;
 
 pub(super) fn new_tcp_socket(recv_len: usize, send_len: usize) -> Option<Box<RawTcpSocket>> {
     let raw_tcp_socket = {
+        let shift = (usize::BITS as usize - recv_len.leading_zeros() as usize).saturating_sub(16);
+        let recv_storage_len = recv_len.checked_add((1usize << shift) - 1)?;
+        if recv_storage_len > 1 << 30 { return None; }
         let mut rx = Vec::new();
-        rx.try_reserve_exact(recv_len).ok()?;
-        rx.resize(recv_len, 0);
+        rx.try_reserve_exact(recv_storage_len).ok()?;
+        rx.resize(recv_storage_len, 0);
         let mut tx = Vec::new();
         tx.try_reserve_exact(send_len).ok()?;
         tx.resize(send_len, 0);
         let rx_buffer = smoltcp::socket::tcp::SocketBuffer::new(rx);
         let tx_buffer = smoltcp::socket::tcp::SocketBuffer::new(tx);
         let mut socket = RawTcpSocket::new(rx_buffer, tx_buffer);
+        socket.set_recv_buffer(recv_len, Vec::new());
         socket.set_tsval_generator(Some(|| ostd::timer::Jiffies::elapsed().as_duration().as_millis() as u32));
         socket
     };
