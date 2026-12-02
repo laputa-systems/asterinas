@@ -4,7 +4,7 @@ use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{Error, be32, be64};
 
-const MAGIC: u32 = 0xfeed_babe;
+pub(crate) const MAGIC: u32 = 0xfeed_babe;
 const BASIC_BLOCK: usize = 512;
 const CYCLE_DATA_BLOCKS: usize = 64;
 const MAX_RECORD_BYTES: usize = 256 * 1024;
@@ -119,7 +119,7 @@ pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record
         return Err(Error::Corrupt);
     }
     let header = circular_bytes(log, block * BASIC_BLOCK, BASIC_BLOCK)?;
-    if be32(&header, 0)? != MAGIC || be32(&header, 4)? == 0
+    if be32(&header, 0)? != MAGIC || matches!(be32(&header, 4)?, 0 | MAGIC)
         || be32(&header, 8)? & !3 != 0 || be32(&header, 8)? == 0
         || header.get(304..320) != Some(uuid.as_slice()) {
         return Err(Error::Corrupt);
@@ -129,7 +129,8 @@ pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record
     let lsn = be64(&header, 16)?;
     let tail_lsn = be64(&header, 24)?;
     if lsn >> 32 != u64::from(cycle) || lsn as u32 as usize != block
-        || tail_lsn >> 32 == 0 || tail_lsn as u32 as usize >= log.len() / BASIC_BLOCK {
+        || tail_lsn >> 32 == 0 || tail_lsn >> 32 == u64::from(MAGIC)
+        || tail_lsn as u32 as usize >= log.len() / BASIC_BLOCK {
         return Err(Error::Corrupt);
     }
     let size = be32(&header, 12)? as usize;
@@ -291,10 +292,7 @@ pub fn prepare_buffer_update(
         return Err(Error::Unsupported);
     };
     if old.len() != buffer.bytes { return Err(Error::Corrupt); }
-    let log_blocks = u64::from(superblock.log_blocks) * u64::from(superblock.block_size / BASIC_BLOCK as u32);
-    let valid_lsn = |value: u64| value >> 32 != 0 && value >> 32 != u64::from(MAGIC)
-        && u64::from(value as u32) < log_blocks;
-    if !valid_lsn(lsn) { return Err(Error::Corrupt); }
+    if !superblock.valid_lsn(lsn) { return Err(Error::Corrupt); }
     let start = buffer.block.checked_mul(BASIC_BLOCK as u64).ok_or(Error::Corrupt)?;
     let end = start.checked_add(buffer.bytes as u64).ok_or(Error::Corrupt)?;
     let disk_bytes = superblock.data_blocks.checked_mul(u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
@@ -335,7 +333,7 @@ pub fn prepare_buffer_update(
     crate::checksum(old, crc_offset)?;
     let old_lsn = be64(old, lsn_offset)?;
     if old_lsn != 0 && old_lsn != u64::MAX {
-        if !valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+        if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
         if old_lsn > lsn { return Ok(old.to_vec()); }
     }
     let mut output = old.to_vec();
@@ -428,10 +426,7 @@ pub fn prepare_inode_update(
 ) -> Result<Vec<u8>, Error> {
     let inode_size = usize::from(superblock.inode_size);
     let inode = decode_inode_item(item, inode_size)?;
-    let log_blocks = u64::from(superblock.log_blocks) * u64::from(superblock.block_size / BASIC_BLOCK as u32);
-    let valid_lsn = |value: u64| value >> 32 != 0 && value >> 32 != u64::from(MAGIC)
-        && u64::from(value as u32) < log_blocks;
-    if old.len() != inode_size || !valid_lsn(lsn) || crate::be16(old, 0)? != 0x494e || old[4] != 3
+    if old.len() != inode_size || !superblock.valid_lsn(lsn) || crate::be16(old, 0)? != 0x494e || old[4] != 3
         || be64(old, 152)? != inode.inode || old.get(160..176) != Some(superblock.uuid.as_slice()) {
         return Err(Error::Corrupt);
     }
@@ -449,7 +444,7 @@ pub fn prepare_inode_update(
         || matches!(inode.attribute_fork, Some(LoggedFork::Btree(_))) { return Err(Error::Unsupported); }
     let old_lsn = be64(old, 112)?;
     if old_lsn != 0 && old_lsn != u64::MAX {
-        if !valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+        if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
         if old_lsn > lsn { return Ok(old.to_vec()); }
     }
     let mut output = old.to_vec();
@@ -835,6 +830,9 @@ fn record_checksum(headers: &[u8], data: &[u8], header_size: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
+    use crate::recovery::validate_recovery_state;
     use super::*;
     use alloc::vec;
 
@@ -862,6 +860,124 @@ mod tests {
         let sum = record_checksum(&log[..header_blocks * 512], &log[header_blocks * 512..(header_blocks * 512 + payload_len)], 328);
         log[32..36].copy_from_slice(&sum.to_le_bytes());
         log
+    }
+
+    struct GuardFixture {
+        file: std::sync::Mutex<std::fs::File>,
+        patches: BTreeMap<u64, Vec<u8>>,
+    }
+
+    impl crate::BlockReader for GuardFixture {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            use std::io::{Read, Seek, SeekFrom};
+            if let Some(bytes) = self.patches.get(&offset) {
+                return (bytes.len() == len).then(|| bytes.clone());
+            }
+            let mut file = self.file.lock().ok()?;
+            file.seek(SeekFrom::Start(offset)).ok()?;
+            let mut bytes = vec![0; len];
+            file.read_exact(&mut bytes).ok()?;
+            Some(bytes)
+        }
+    }
+
+    fn guard_fixture() -> GuardFixture {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        GuardFixture { file: std::sync::Mutex::new(std::fs::File::open(path).unwrap()), patches: BTreeMap::new() }
+    }
+
+    #[test]
+    fn rejects_reserved_log_cycle_in_allocation_group() {
+        let sb = clean_superblock();
+        let reader = guard_fixture();
+        let size = usize::from(sb.sector_size);
+        let mut agf = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size), size).unwrap();
+        let agi = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size) * 2, size).unwrap();
+        let agfl = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size) * 3, size).unwrap();
+        agf[208..216].copy_from_slice(&(u64::from(MAGIC) << 32).to_be_bytes());
+        agf[216..220].fill(0);
+        let crc = aster_ext4::crc32c(0, &agf);
+        agf[216..220].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(sb.validate_ag(0, &agf, &agi, &agfl), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn rejects_unlinked_buckets_after_replay() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        assert_eq!(validate_recovery_state(&sb, &reader), Ok(()));
+        let offset = u64::from(sb.sector_size) * 2;
+        let mut agi = crate::BlockReader::read_at(&reader, offset, usize::from(sb.sector_size)).unwrap();
+        agi[40..44].copy_from_slice(&42u32.to_be_bytes());
+        agi[312..316].fill(0);
+        let crc = aster_ext4::crc32c(0, &agi);
+        agi[312..316].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, agi);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Unsupported));
+    }
+
+    #[test]
+    fn rejects_refcount_tree_cycles() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        let agf_offset = u64::from(sb.sector_size);
+        let mut agf = crate::BlockReader::read_at(&reader, agf_offset, usize::from(sb.sector_size)).unwrap();
+        let root = be32(&agf, 88).unwrap();
+        agf[84..88].copy_from_slice(&2u32.to_be_bytes());
+        agf[92..96].copy_from_slice(&2u32.to_be_bytes());
+        agf[216..220].fill(0);
+        let crc = aster_ext4::crc32c(0, &agf);
+        agf[216..220].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(agf_offset, agf);
+        let offset = u64::from(root) * u64::from(sb.block_size);
+        let mut tree = crate::BlockReader::read_at(&reader, offset, sb.block_size as usize).unwrap();
+        tree[4..6].copy_from_slice(&1u16.to_be_bytes());
+        tree[6..8].copy_from_slice(&1u16.to_be_bytes());
+        tree[56..60].copy_from_slice(&0u32.to_be_bytes());
+        let pointers = 56 + ((sb.block_size as usize - 56) / 8) * 4;
+        tree[pointers..pointers + 4].copy_from_slice(&root.to_be_bytes());
+        tree[52..56].fill(0);
+        let crc = aster_ext4::crc32c(0, &tree);
+        tree[52..56].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, tree);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn rejects_refcount_tree_with_invalid_lsn() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        let agf = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size), usize::from(sb.sector_size)).unwrap();
+        let root = be32(&agf, 88).unwrap();
+        let offset = u64::from(root) * u64::from(sb.block_size);
+        let mut tree = crate::BlockReader::read_at(&reader, offset, sb.block_size as usize).unwrap();
+        tree[24..32].copy_from_slice(&1u64.to_be_bytes());
+        tree[52..56].fill(0);
+        let crc = aster_ext4::crc32c(0, &tree);
+        tree[52..56].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, tree);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn rejects_cow_staging_records_after_replay() {
+        let sb = clean_superblock();
+        let mut reader = guard_fixture();
+        let agf = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size), usize::from(sb.sector_size)).unwrap();
+        let root = be32(&agf, 88).unwrap();
+        let offset = u64::from(root) * u64::from(sb.block_size);
+        let mut tree = crate::BlockReader::read_at(&reader, offset, sb.block_size as usize).unwrap();
+        assert_eq!(crate::be16(&tree, 4).unwrap(), 0);
+        tree[6..8].copy_from_slice(&1u16.to_be_bytes());
+        tree[56..60].copy_from_slice(&0x80000001u32.to_be_bytes());
+        tree[60..64].copy_from_slice(&1u32.to_be_bytes());
+        tree[64..68].copy_from_slice(&1u32.to_be_bytes());
+        tree[52..56].fill(0);
+        let crc = aster_ext4::crc32c(0, &tree);
+        tree[52..56].copy_from_slice(&crc.to_le_bytes());
+        reader.patches.insert(offset, tree);
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Unsupported));
     }
 
     fn operations_record(operations: &[(u32, u8, &[u8])]) -> Record {
@@ -1294,6 +1410,18 @@ mod tests {
         let crc = record_checksum(&log[..512], &log[512..1024], 328);
         log[32..36].copy_from_slice(&crc.to_le_bytes());
         assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Unsupported);
+    }
+
+    #[test]
+    fn rejects_reserved_log_cycle_in_a_record() {
+        let mut log = record(512, 1);
+        log[4..8].copy_from_slice(&MAGIC.to_be_bytes());
+        log[16..24].copy_from_slice(&(u64::from(MAGIC) << 32).to_be_bytes());
+        log[24..32].copy_from_slice(&(u64::from(MAGIC) << 32).to_be_bytes());
+        log[512..516].copy_from_slice(&MAGIC.to_be_bytes());
+        let crc = record_checksum(&log[..512], &log[512..1024], 328);
+        log[32..36].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Corrupt);
     }
 
     #[test]
