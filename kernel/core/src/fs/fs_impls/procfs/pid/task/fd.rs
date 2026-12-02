@@ -330,14 +330,14 @@ impl ProcFileOps for FileInfoOps {
                 if !locks.is_empty() {
                     let metadata = inode.metadata()?;
                     let device = metadata.container_dev_id;
-                    for (index, (pid, type_, start, end)) in locks.iter().enumerate() {
+                    for (index, (ofd, pid, type_, start, end)) in locks.iter().enumerate() {
                         let mode = match type_ {
                             RangeLockType::ReadLock => "READ",
                             RangeLockType::WriteLock => "WRITE",
                             RangeLockType::Unlock => continue,
                         };
-                        write!(printer, "lock:\t{}: POSIX  ADVISORY  {} {} {:02x}:{:02x}:{} {} ",
-                            index + 1, mode, pid, device.major().get(), device.minor().get(), metadata.ino, start)?;
+                        write!(printer, "lock:\t{}: {}  ADVISORY  {} {} {:02x}:{:02x}:{} {} ",
+                            index + 1, if ofd.is_open_file() { "OFDLCK" } else { "POSIX" }, mode, *pid as i32, device.major().get(), device.minor().get(), metadata.ino, start)?;
                         if *end == OFFSET_MAX {
                             writeln!(printer, "EOF")?;
                         } else {

@@ -52,14 +52,14 @@ fn write_lock(
     lock: &Lock,
 ) -> Result<()> {
     let (kind, mode, pid, start, end) = match lock {
-        Lock::Range { pid, type_, start, end } => (
-            "POSIX",
+        Lock::Range { ofd, pid, type_, start, end } => (
+            if ofd.is_open_file() { "OFDLCK" } else { "POSIX" },
             match type_ {
                 RangeLockType::ReadLock => "READ",
                 RangeLockType::WriteLock => "WRITE",
                 RangeLockType::Unlock => return Ok(()),
             },
-            *pid, *start, *end,
+            *pid as i32, *start, *end,
         ),
         Lock::Flock { pid, type_ } => (
             "FLOCK",
@@ -67,7 +67,7 @@ fn write_lock(
                 FlockType::SharedLock => "READ",
                 FlockType::ExclusiveLock => "WRITE",
             },
-            *pid, 0, OFFSET_MAX,
+            *pid as i32, 0, OFFSET_MAX,
         ),
     };
     let device = metadata.container_dev_id;

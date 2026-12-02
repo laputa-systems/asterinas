@@ -619,6 +619,7 @@ impl FileLike for InodeHandle {
 
 impl Drop for InodeHandle {
     fn drop(&mut self) {
+        self.release_range_locks(RangeLockOwner::open_file(self));
         let _ = self.unlock_flock();
     }
 }

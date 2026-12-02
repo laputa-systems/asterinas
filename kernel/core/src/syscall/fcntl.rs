@@ -10,10 +10,10 @@ use crate::{
             file_table::{FdFlags, FileDesc, FileTable, RawFileDesc, WithFileTable, get_file_fast},
         },
         ramfs::memfd::{FileSeals, MemfdInodeHandle},
-        vfs::range_lock::{FileRange, OFFSET_MAX, RangeLockItem, RangeLockType},
+        vfs::range_lock::{FileRange, OFFSET_MAX, RangeLockItem, RangeLockOwner, RangeLockType},
     },
     prelude::*,
-    process::Pid,
+    process::{Pid, PidNamespace},
 };
 
 pub(super) fn sys_fcntl(
@@ -32,9 +32,12 @@ pub(super) fn sys_fcntl(
         FcntlCmd::F_SETFD => handle_setfd(fd, arg, ctx),
         FcntlCmd::F_GETFL => handle_getfl(fd, ctx),
         FcntlCmd::F_SETFL => handle_setfl(fd, arg, ctx),
-        FcntlCmd::F_GETLK => handle_getlk(fd, arg, ctx),
-        FcntlCmd::F_SETLK => handle_setlk(fd, arg, true, ctx),
-        FcntlCmd::F_SETLKW => handle_setlk(fd, arg, false, ctx),
+        FcntlCmd::F_GETLK => handle_getlk(fd, arg, RangeLockKind::Process, ctx),
+        FcntlCmd::F_SETLK => handle_setlk(fd, arg, RangeLockKind::Process, true, ctx),
+        FcntlCmd::F_SETLKW => handle_setlk(fd, arg, RangeLockKind::Process, false, ctx),
+        FcntlCmd::F_OFD_GETLK => handle_getlk(fd, arg, RangeLockKind::OpenFile, ctx),
+        FcntlCmd::F_OFD_SETLK => handle_setlk(fd, arg, RangeLockKind::OpenFile, true, ctx),
+        FcntlCmd::F_OFD_SETLKW => handle_setlk(fd, arg, RangeLockKind::OpenFile, false, ctx),
         FcntlCmd::F_GETOWN => handle_getown(fd, ctx),
         FcntlCmd::F_SETOWN => handle_setown(fd, arg, ctx),
         FcntlCmd::F_ADD_SEALS => handle_addseal(fd, arg, ctx),
@@ -105,20 +108,33 @@ fn handle_setfl(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> 
     Ok(SyscallReturn::Return(0))
 }
 
-fn handle_getlk(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RangeLockKind {
+    Process,
+    OpenFile,
+}
+
+fn handle_getlk(fd: FileDesc, arg: u64, kind: RangeLockKind, ctx: &Context) -> Result<SyscallReturn> {
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
-    let owner = FileTable::range_lock_owner(&file_table);
+    let process_owner = FileTable::range_lock_owner(&file_table);
     let file = get_file_fast!(&mut file_table, fd).into_owned();
+    let owner = match kind {
+        RangeLockKind::Process => process_owner,
+        RangeLockKind::OpenFile => RangeLockOwner::open_file(file.as_inode_handle_or_err()?),
+    };
 
     let lock_mut_ptr = arg as Vaddr;
     let mut lock_mut_c = ctx.user_space().read_val::<c_flock>(lock_mut_ptr)?;
+    if kind == RangeLockKind::OpenFile && lock_mut_c.l_pid != 0 {
+        return Err(errno!(EINVAL, "ofd lock pid must be zero"));
+    }
     let lock_type = RangeLockType::try_from(lock_mut_c.l_type)?;
     if lock_type == RangeLockType::Unlock {
         return Err(errno!(EINVAL, "invalid flock type for getlk"));
     }
     let lock = RangeLockItem::new(
         owner,
-        ctx.process.pid(),
+        if kind == RangeLockKind::OpenFile { Pid::MAX } else { ctx.process.pid() },
         ctx.process.pid_chain().clone(),
         &file,
         lock_type,
@@ -127,7 +143,7 @@ fn handle_getlk(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> 
 
     let lock = file.as_inode_handle_or_err()?.test_range_lock(lock)?;
 
-    lock_mut_c.copy_from_range_lock(&lock);
+    lock_mut_c.copy_from_range_lock(&lock, ctx.process.active_pid_ns());
     ctx.user_space().write_val(lock_mut_ptr, &lock_mut_c)?;
 
     Ok(SyscallReturn::Return(0))
@@ -136,19 +152,27 @@ fn handle_getlk(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> 
 fn handle_setlk(
     fd: FileDesc,
     arg: u64,
+    kind: RangeLockKind,
     is_nonblocking: bool,
     ctx: &Context,
 ) -> Result<SyscallReturn> {
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
-    let owner = FileTable::range_lock_owner(&file_table);
+    let process_owner = FileTable::range_lock_owner(&file_table);
     let file = get_file_fast!(&mut file_table, fd).into_owned();
+    let owner = match kind {
+        RangeLockKind::Process => process_owner,
+        RangeLockKind::OpenFile => RangeLockOwner::open_file(file.as_inode_handle_or_err()?),
+    };
 
     let lock_mut_ptr = arg as Vaddr;
     let lock_mut_c = ctx.user_space().read_val::<c_flock>(lock_mut_ptr)?;
+    if kind == RangeLockKind::OpenFile && lock_mut_c.l_pid != 0 {
+        return Err(errno!(EINVAL, "ofd lock pid must be zero"));
+    }
     let lock_type = RangeLockType::try_from(lock_mut_c.l_type)?;
     let lock = RangeLockItem::new(
         owner,
-        ctx.process.pid(),
+        if kind == RangeLockKind::OpenFile { Pid::MAX } else { ctx.process.pid() },
         ctx.process.pid_chain().clone(),
         &file,
         lock_type,
@@ -158,7 +182,7 @@ fn handle_setlk(
     let inode_file = file.as_inode_handle_or_err()?;
     inode_file.set_range_lock(&lock, is_nonblocking)?;
 
-    if lock.type_() == RangeLockType::Unlock {
+    if kind == RangeLockKind::OpenFile || lock.type_() == RangeLockType::Unlock {
         return Ok(SyscallReturn::Return(0));
     }
     // A concurrent close will release the range locks for this owner and inode
@@ -246,6 +270,9 @@ enum FcntlCmd {
     F_GETLK = 5,
     F_SETLK = 6,
     F_SETLKW = 7,
+    F_OFD_GETLK = 36,
+    F_OFD_SETLK = 37,
+    F_OFD_SETLKW = 38,
     F_SETOWN = 8,
     F_GETOWN = 9,
     F_DUPFD_CLOEXEC = 1030,
@@ -283,7 +310,7 @@ struct c_flock {
 }
 
 impl c_flock {
-    pub(crate) fn copy_from_range_lock(&mut self, lock: &RangeLockItem) {
+    pub(crate) fn copy_from_range_lock(&mut self, lock: &RangeLockItem, ns: &PidNamespace) {
         self.l_type = lock.type_() as u16;
         if RangeLockType::Unlock != lock.type_() {
             self.l_whence = RangeLockWhence::SEEK_SET as u16;
@@ -293,7 +320,7 @@ impl c_flock {
             } else {
                 lock.range().len() as off_t
             };
-            self.l_pid = lock.pid();
+            self.l_pid = lock.visible_pid(ns).unwrap_or(0);
         }
     }
 }

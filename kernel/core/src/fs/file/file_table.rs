@@ -129,11 +129,11 @@ impl FileTable {
 
     /// Returns the range-lock owner of `file_table`.
     pub(crate) fn range_lock_owner(file_table: &RwArc<Self>) -> RangeLockOwner {
-        RangeLockOwner::from_address(file_table.as_ptr().addr())
+        RangeLockOwner::Process(file_table.as_ptr().addr())
     }
 
     pub(crate) fn as_range_lock_owner(&self) -> RangeLockOwner {
-        RangeLockOwner::from_address(self as *const Self as usize)
+        RangeLockOwner::Process(self as *const Self as usize)
     }
 
     pub(crate) fn len(&self) -> usize {
