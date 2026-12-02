@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "5956e2ff3f133fb8206f2559ef7a19f6ef543bf7b91d5072c66041bfbed9abf6",
+    "kernel_sha256": "50759842d26f871471492bf8e11add6ddccdd8c16fa36ac048449401c2990645",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "3d5ff1010a287a7b62f612ba272319973a60b7a558008ecbf5bf28d3577ce968",
-    "source_tree_sha256": "9b10dc3ad6415b2ca686d5435f0da15bc73ec7d8663d309fd1049be09c7fb624"
+    "rw_kernel_sha256": "ea737ea676b95fa729f19b25c0b7b8a63395047bd58a35dd4ee05c4bd4a492e9",
+    "source_tree_sha256": "e1139efde6892875d14f19d73f4eb41d48d78482bf0506fa058652a33e7526ac"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -109,7 +109,7 @@
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/initramfs.py": "50f32a4d01ba8d2b82c9bc6b3b6785aa4dc78d303fab20b4fc7e03f8eafe7494",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "9cd106a49671d665bd54949aaf00900d98dee9118cec4fe5fc9d6f652582c8b3",
+      "test/qualification/qualcore/lock.py": "a00c07019e20762ba35f50dac7ed53a24824f5216d010bc9e68609b6da6087a5",
       "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",

@@ -10,24 +10,71 @@ use crate::{fs::file::FileLike, prelude::*, process::{Pid, PidChain, PidNamespac
 
 mod range;
 
-/// Identifies the file table that owns a [`RangeLock`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct RangeLockOwner(usize);
+pub(crate) enum RangeLockOwner {
+    Process(usize),
+    OpenFile(usize),
+}
 
 impl RangeLockOwner {
-    pub(in crate::fs) fn from_address(address: usize) -> Self {
-        Self(address)
+    pub(crate) fn open_file(handle: &crate::fs::file::InodeHandle) -> Self {
+        Self::OpenFile(handle as *const _ as usize)
+    }
+
+}
+
+#[derive(Clone)]
+pub(crate) enum RangeLockHolder {
+    Process { file_table: usize, pid_chain: PidChain },
+    OpenFile(usize),
+}
+
+impl RangeLockHolder {
+    fn owner(&self) -> RangeLockOwner {
+        match self {
+            Self::Process { file_table, .. } => RangeLockOwner::Process(*file_table),
+            Self::OpenFile(handle) => RangeLockOwner::OpenFile(*handle),
+        }
     }
 }
 
-/// The metadata of a POSIX advisory file range lock.
+#[derive(Clone, Copy)]
+pub(crate) enum ReportedRangeOwner {
+    Process(Pid),
+    OpenFile,
+}
+
+impl ReportedRangeOwner {
+    pub(crate) fn pid(self) -> i32 {
+        match self {
+            Self::Process(pid) => pid as i32,
+            Self::OpenFile => -1,
+        }
+    }
+
+    pub(crate) fn kind(self) -> &'static str {
+        match self {
+            Self::Process(_) => "POSIX",
+            Self::OpenFile => "OFDLCK",
+        }
+    }
+}
+
+pub(crate) struct RangeLockSnapshot {
+    pub(crate) owner: ReportedRangeOwner,
+    pub(crate) type_: RangeLockType,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+}
+
+pub(crate) struct RangeLockWithWaiters {
+    pub(crate) held: RangeLockSnapshot,
+    pub(crate) waiting: Vec<RangeLockSnapshot>,
+}
+
 #[derive(Clone)]
 struct RangeLock {
-    /// File-table identity that owns the lock.
-    owner: RangeLockOwner,
-    /// PID associated with this lock.
-    pid: Pid,
-    pid_chain: PidChain,
+    holder: RangeLockHolder,
     file: Weak<dyn FileLike>,
     /// Type of the lock: `F_RDLCK` (read lock), `F_WRLCK` (write lock), or `F_UNLCK` (unlock).
     type_: RangeLockType,
@@ -36,14 +83,29 @@ struct RangeLock {
 }
 
 impl RangeLock {
+    fn snapshot(&self, ns: &PidNamespace) -> Option<RangeLockSnapshot> {
+        let owner = match &self.holder {
+            RangeLockHolder::Process { pid_chain, .. } => {
+                ReportedRangeOwner::Process(pid_chain.nr_in(ns)?)
+            }
+            RangeLockHolder::OpenFile(_) => ReportedRangeOwner::OpenFile,
+        };
+        Some(RangeLockSnapshot {
+            owner,
+            type_: self.type_,
+            start: self.range.start(),
+            end: self.range.end(),
+        })
+    }
+
     fn conflicts(&self, other: &Self) -> bool {
-        self.owner != other.owner
+        self.holder.owner() != other.holder.owner()
             && self.range.overlap_with(&other.range).is_some()
             && (self.type_ == RangeLockType::WriteLock || other.type_ == RangeLockType::WriteLock)
     }
 }
 
-/// Represents a POSIX advisory file range lock in the kernel.
+/// Represents an advisory file range lock in the kernel.
 /// Contains metadata about the lock and the processes waiting for it.
 /// The lock is associated with a specific range of the file.
 pub(crate) struct RangeLockItem {
@@ -57,19 +119,14 @@ pub(crate) struct RangeLockItem {
 impl RangeLockItem {
     /// Creates a new range lock instance.
     ///
-    /// The new instance will be associated with the current process and the given lock owner.
     pub(crate) fn new(
-        owner: RangeLockOwner,
-        pid: Pid,
-        pid_chain: PidChain,
+        holder: RangeLockHolder,
         file: &Arc<dyn FileLike>,
         type_: RangeLockType,
         range: FileRange,
     ) -> Self {
         let lock = RangeLock {
-            owner,
-            pid,
-            pid_chain,
+            holder,
             file: Arc::downgrade(file),
             type_,
             range,
@@ -81,28 +138,13 @@ impl RangeLockItem {
         }
     }
 
-    /// Returns the file-table identity that owns the lock.
+    /// Returns the identity that owns the lock.
     pub(crate) fn owner(&self) -> RangeLockOwner {
-        self.lock.owner
+        self.lock.holder.owner()
     }
 
-    /// Sets the file-table identity that owns the lock.
-    pub(crate) fn set_owner(&mut self, owner: RangeLockOwner) {
-        self.lock.owner = owner;
-    }
-
-    /// Returns the process ID reported for the lock.
-    pub(crate) fn pid(&self) -> Pid {
-        self.lock.pid
-    }
-
-    pub(crate) fn visible_pid(&self, ns: &PidNamespace) -> Option<Pid> {
-        self.lock.pid_chain.nr_in(ns)
-    }
-
-    /// Sets the process ID reported for the lock.
-    pub(crate) fn set_pid(&mut self, pid: Pid) {
-        self.lock.pid = pid;
+    pub(crate) fn reported_owner(&self, ns: &PidNamespace) -> Option<ReportedRangeOwner> {
+        self.lock.snapshot(ns).map(|snapshot| snapshot.owner)
     }
 
     /// Returns the type of the lock (READ/WRITE/UNLOCK)
@@ -193,7 +235,6 @@ impl Debug for RangeLockItem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RangeLock")
             .field("owner", &self.owner())
-            .field("pid", &self.pid())
             .field("type_", &self.type_())
             .field("range", &self.range())
             .finish()
@@ -218,10 +259,10 @@ fn next_lock_id() -> u64 {
         .expect("range lock identifiers exhausted")
 }
 
-/// List of File POSIX advisory range locks.
+/// List of advisory file range locks.
 ///
 /// Rule of ordering:
-/// Locks are sorted by file-table owner, then by the starting offset.
+/// Locks are sorted by owner, then by the starting offset.
 ///
 /// Rule of merging:
 /// Adjacent and overlapping locks with same owner and type will be merged.
@@ -245,25 +286,27 @@ impl RangeLockList {
         }
     }
 
-    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(Pid, RangeLockType, usize, usize, Vec<(Pid, RangeLockType, usize, usize)>)> {
+    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<RangeLockWithWaiters> {
         let state = self.inner.read();
         let mut rows: Vec<_> = state.held.iter().map(|lock| {
-            (lock.visible_pid(ns), lock.type_(), lock.start(), lock.end(), Vec::new())
+            lock.lock.snapshot(ns).map(|held| RangeLockWithWaiters {
+                held,
+                waiting: Vec::new(),
+            })
         }).collect();
         let blockers: BTreeMap<_, _> = state.held.iter().enumerate().map(|(index, lock)| {
             (lock.id, index)
         }).collect();
         for (waiting, blocker, _) in state.waiting.values() {
-            let Some(pid) = waiting.pid_chain.nr_in(ns) else { continue };
-            if let Some(&index) = blockers.get(blocker)
-                && waiting.conflicts(&state.held[index].lock)
+            let Some(&index) = blockers.get(blocker) else { continue };
+            if waiting.conflicts(&state.held[index].lock)
+                && let Some(row) = rows[index].as_mut()
+                && let Some(waiting) = waiting.snapshot(ns)
             {
-                rows[index].4.push((pid, waiting.type_, waiting.range.start(), waiting.range.end()));
+                row.waiting.push(waiting);
             }
         }
-        rows.into_iter().filter_map(|(pid, type_, start, end, waiting)| {
-            Some((pid?, type_, start, end, waiting))
-        }).collect()
+        rows.into_iter().flatten().collect()
     }
 
     pub(crate) fn snapshot_for_handle(
@@ -271,11 +314,13 @@ impl RangeLockList {
         ns: &PidNamespace,
         owner: RangeLockOwner,
         file: &Arc<dyn FileLike>,
-    ) -> Vec<(Pid, RangeLockType, usize, usize)> {
+    ) -> Vec<RangeLockSnapshot> {
+        let open_file = file.as_inode_handle_or_err().ok().map(RangeLockOwner::open_file);
         let file = Arc::downgrade(file);
         self.inner.read().held.iter().filter_map(|lock| {
-            if lock.owner() != owner || !lock.lock.file.ptr_eq(&file) { return None; }
-            Some((lock.visible_pid(ns)?, lock.type_(), lock.start(), lock.end()))
+            if lock.owner() != owner && Some(lock.owner()) != open_file { return None; }
+            if !lock.lock.file.ptr_eq(&file) { return None; }
+            lock.lock.snapshot(ns)
         }).collect()
     }
 
@@ -292,9 +337,13 @@ impl RangeLockList {
         let mut req_lock = lock.clone();
         let list = self.inner.read();
         for existing_lock in list.held.iter() {
-            if lock.conflict_with(existing_lock) {
-                req_lock.set_owner(existing_lock.owner());
-                req_lock.set_pid(existing_lock.pid());
+            let matches = if lock.type_() == RangeLockType::Unlock {
+                lock.owner() == existing_lock.owner() && lock.overlap_with(existing_lock).is_some()
+            } else {
+                lock.conflict_with(existing_lock)
+            };
+            if matches {
+                req_lock.lock.holder = existing_lock.lock.holder.clone();
                 req_lock.set_type(existing_lock.type_());
                 req_lock.set_range(existing_lock.range());
                 return req_lock;
