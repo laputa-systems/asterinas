@@ -3,4 +3,6 @@
 let
   pkgs = import ../../../distro/nixpkgs.nix { };
 in
-pkgs.xfsprogs
+pkgs.xfsprogs.overrideAttrs (old: {
+  patches = (old.patches or [ ]) ++ [ ./patches/xfsprogs-sort-xattrs.patch ];
+})
