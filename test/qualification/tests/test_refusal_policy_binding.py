@@ -11,7 +11,7 @@ import unittest
 
 from qualcore.lock import (
     LOCK_PATH, LockError, asterinas_source_tree_hash, repository_provenance,
-    require_current_policy, verify_paired_policy,
+    require_current_policy, require_passing_paired_selection, verify_paired_policy,
 )
 from qualcore.util import sha256_bytes
 
@@ -57,6 +57,32 @@ class RefusalPolicyBindingTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("current checkout policy", result.stderr)
             self.assertFalse((repo / "target/qualification/unlinked-output").exists())
+
+    def test_paired_report_must_pass_every_locked_case(self):
+        selection = {"manifest_hash": "manifest", "payload_hash": "payload",
+                     "case_ids": ["xfs.recover-marker", "xfs.recover-attributes"]}
+        document = {"selections": {"xfs-recovery": selection}}
+        report = {"profile": "xfs-recovery", "candidate": "asterinas", "selected_count": 2,
+                  "dispositions": {"PASS": 2}, "run_errors": [], "teardown_errors": [],
+                  "accounting_diagnostics": [], "selection_snapshot": dict(selection),
+                  "outcomes": {case_id: {"disposition": "PASS"} for case_id in selection["case_ids"]}}
+        evidence = {"execution_outcome": "exit", "exit_code": 0, "teardown_state": "verified-empty",
+                    "final_status": "pass", "ingestion_diagnostics": [], "storage_diagnostics": [], "image_failures": []}
+        report["backends"] = {role: {case_id: dict(evidence) for case_id in selection["case_ids"]}
+                              for role in ("reference", "candidate")}
+        require_passing_paired_selection(report, document)
+        for mutation in ("missing", "extra", "failed", "count", "snapshot", "accounting", "repair"):
+
+            changed = json.loads(json.dumps(report))
+            if mutation == "missing": del changed["outcomes"]["xfs.recover-attributes"]
+            elif mutation == "extra": changed["outcomes"]["unlocked"] = {"disposition": "PASS"}
+            elif mutation == "failed": changed["outcomes"]["xfs.recover-attributes"]["disposition"] = "FAIL"
+            elif mutation == "count": changed["dispositions"] = {"PASS": 1}
+            elif mutation == "snapshot": changed["selection_snapshot"]["case_ids"].pop()
+            elif mutation == "accounting": changed["accounting_diagnostics"] = ["missing case"]
+            else: changed["backends"]["reference"]["xfs.recover-attributes"]["image_failures"] = ["repair failed"]
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(LockError, "complete locked"):
+                require_passing_paired_selection(changed, document)
 
     def test_rejects_stale_policy_and_changed_checkout_identity(self):
         with tempfile.TemporaryDirectory() as temporary:

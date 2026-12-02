@@ -89,3 +89,11 @@ def ensure_unlinked(clean: Path, output: Path) -> None:
         materialize_unlinked(clean, output)
     if xfs.sha256(output) != UNLINKED_IMAGE_SHA256:
         raise ValueError("cached XFS open-unlinked image hash mismatch")
+
+
+def ensure_attr(clean: Path, output: Path) -> None:
+    """Create the cached attribute split image, rejecting a modified entry."""
+    if not output.exists():
+        materialize_attr(clean, output)
+    if xfs.sha256(output) != ATTR_IMAGE_SHA256:
+        raise ValueError("cached XFS attribute split image hash mismatch")

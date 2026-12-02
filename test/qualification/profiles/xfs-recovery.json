@@ -3,7 +3,8 @@
   "name": "xfs-recovery",
   "inherits": [],
   "cases": [
-    "xfs.recover-marker"
+    "xfs.recover-marker",
+    "xfs.recover-attributes"
   ],
   "excludes": [
     {

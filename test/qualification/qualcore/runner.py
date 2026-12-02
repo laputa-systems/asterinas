@@ -258,6 +258,8 @@ def copy_run_inputs(
             names.update(case_id.removeprefix("xfs.read-") for case_id in snapshot.case_ids if case_id.startswith("xfs.read-"))
             if "xfs.recover-marker" in snapshot.case_ids:
                 names.add("dirty-cut")
+            if "xfs.recover-attributes" in snapshot.case_ids:
+                names.add("attr-cut")
             if "xfs.refuse-unlinked" in snapshot.case_ids:
                 names.add("unlinked")
             for name in names:

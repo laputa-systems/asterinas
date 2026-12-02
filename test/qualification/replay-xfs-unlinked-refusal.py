@@ -8,7 +8,7 @@ import secrets
 
 from fixtures.xfs_dirty import UNLINKED_IMAGE_SHA256, materialize_unlinked
 from qualcore.adapter import validate_blklogwrites
-from qualcore.lock import LockVerification, require_current_policy, verify_paired_policy, write_effective_lock
+from qualcore.lock import LockVerification, require_current_policy, require_passing_paired_selection, verify_paired_policy, write_effective_lock
 from qualcore.qemu import VmExclusion, run_qemu
 from qualcore.results import ResultContext, ingest_result_stream
 from qualcore.runner import compare_against_contract, load_selection
@@ -31,9 +31,7 @@ def main() -> int:
     if bundle.parent != results_root or output.parent != results_root:
         raise RuntimeError("bundle and output must be direct children of target/qualification")
     report = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
-    if (report["profile"], report["candidate"], report["dispositions"]) != (
-        "xfs-recovery", "asterinas", {"PASS": 1},
-    ) or report["run_errors"] or report["teardown_errors"]:
+    if (report["profile"], report["candidate"]) != ("xfs-recovery", "asterinas") or report["run_errors"] or report["teardown_errors"]:
         raise RuntimeError("a passing xfs-recovery bundle is required")
     names = ("asterinas-kernel", "initramfs.cpio", "xfs-clean.xfs", "inputs.lock.json")
     inputs = {name: bundle / "inputs" / name for name in names}
@@ -46,6 +44,7 @@ def main() -> int:
 
     prior_effective = bundle / "inputs/effective-inputs.lock.json"
     verified = verify_paired_policy(repo, inputs["inputs.lock.json"], report, prior_effective)
+    require_passing_paired_selection(report, verified.document)
     selection = load_selection(repo, "xfs-recovery-refusal")
     case = next(iter(selection.cases))
     lock = verified.document

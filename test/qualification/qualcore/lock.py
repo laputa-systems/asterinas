@@ -503,6 +503,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     dirty_xfs = repo / xfs.FIXTURE_DIR / "dirty-cut.xfs"
     xfs_dirty.ensure(repo / xfs.FIXTURE_DIR / "clean.xfs", dirty_xfs)
     xfs_dirty.ensure_unlinked(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "unlinked.xfs")
+    xfs_dirty.ensure_attr(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "attr-cut.xfs")
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
@@ -567,6 +568,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
                 for entry in generated_xfs["fixtures"] if entry["name"] in (*xfs.NAMES, *xfs.CORRUPTIONS)
             } | {
                 "xfs-dirty-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "dirty-cut.xfs"), "sha256": xfs_dirty.IMAGE_SHA256},
+                "xfs-attr-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "attr-cut.xfs"), "sha256": xfs_dirty.ATTR_IMAGE_SHA256},
                 "xfs-unlinked.xfs": {"path": str(xfs.FIXTURE_DIR / "unlinked.xfs"), "sha256": xfs_dirty.UNLINKED_IMAGE_SHA256},
             },
             "disk_size_bytes": 16777216,
@@ -993,6 +995,18 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
             except (OSError, ValueError) as error:
                 failures.append(f"failed to reconstruct XFS dirty image: {error}")
         _check_file_hash(repo, dirty["path"], dirty["sha256"], "XFS dirty image", failures, checked)
+    attr = adapter["xfs_images"].get("xfs-attr-cut.xfs")
+    if not isinstance(attr, dict) or attr.get("sha256") != xfs_dirty.ATTR_IMAGE_SHA256:
+        failures.append("missing or changed XFS attribute split image lock")
+    else:
+        attr_path = repo / attr["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not attr_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_attr(clean_path, attr_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS attribute split image: {error}")
+        _check_file_hash(repo, attr["path"], attr["sha256"], "XFS attribute split image", failures, checked)
     unlinked = adapter["xfs_images"].get("xfs-unlinked.xfs")
     if not isinstance(unlinked, dict) or unlinked.get("sha256") != xfs_dirty.UNLINKED_IMAGE_SHA256:
         failures.append("missing or changed XFS open-unlinked image lock")
@@ -1073,6 +1087,34 @@ def verify_paired_policy(repo: Path, copied_policy: Path, report: dict[str, Any]
     return LockVerification(current_hash, tuple(prior["checked_inputs"]) + (
         "current paired policy", "current checkout identity", "current source tree",
     ), identity, document)
+
+
+def require_passing_paired_selection(report: dict[str, Any], document: dict[str, Any]) -> None:
+    """Require a passing result for every case in the locked paired selection."""
+    selected = document["selections"]["xfs-recovery"]
+    case_ids = selected["case_ids"]
+    snapshot = report.get("selection_snapshot", {})
+    outcomes = report.get("outcomes", {})
+    backends = report.get("backends", {})
+    if (not case_ids or len(set(case_ids)) != len(case_ids)
+        or report.get("profile") != "xfs-recovery" or report.get("candidate") != "asterinas"
+        or report.get("run_errors") != [] or report.get("teardown_errors") != [] or report.get("accounting_diagnostics") != []
+        or report.get("selected_count") != len(case_ids) or report.get("dispositions") != {"PASS": len(case_ids)}
+        or snapshot.get("case_ids") != case_ids
+        or snapshot.get("manifest_hash") != selected["manifest_hash"]
+        or snapshot.get("payload_hash") != selected["payload_hash"]
+        or set(outcomes) != set(case_ids)
+        or any(outcomes[case_id].get("disposition") != "PASS" for case_id in case_ids)
+        or set(backends) != {"reference", "candidate"}
+        or any(set(backends[role]) != set(case_ids) for role in ("reference", "candidate"))
+        or any(
+            (evidence.get("execution_outcome"), evidence.get("exit_code"), evidence.get("teardown_state"),
+             evidence.get("final_status"), evidence.get("ingestion_diagnostics"),
+             evidence.get("storage_diagnostics"), evidence.get("image_failures"))
+            != ("exit", 0, "verified-empty", "pass", [], [], [])
+            for role in ("reference", "candidate") for evidence in backends[role].values()
+        )):
+        raise LockError("paired report does not pass the complete locked XFS recovery selection")
 
 
 def require_current_policy(repo: Path, copied_policy: Path, verification: LockVerification) -> None:

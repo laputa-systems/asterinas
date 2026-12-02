@@ -51,9 +51,7 @@ def main() -> int:
     commit = subprocess.run(["git", "-C", str(qualified), "rev-parse", "HEAD"], check=True,
                             capture_output=True, text=True, timeout=30).stdout.strip()
     report = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
-    if (report["profile"], report["candidate"], report["dispositions"]) != (
-        "xfs-recovery", "asterinas", {"PASS": 1},
-    ) or report["run_errors"] or report["teardown_errors"]:
+    if (report["profile"], report["candidate"]) != ("xfs-recovery", "asterinas") or report["run_errors"] or report["teardown_errors"]:
         raise RuntimeError("a passing xfs-recovery bundle is required")
     names = ("asterinas-kernel", "initramfs.cpio", "probe-input.txt", "xfs-clean.xfs", "inputs.lock.json")
     inputs = {name: bundle / "inputs" / name for name in names}
@@ -69,7 +67,7 @@ def main() -> int:
             raise RuntimeError(f"locked harness input changed: {relative}")
     sys.path.insert(0, str(qualified / "test/qualification"))
     from qualcore.adapter import validate_blklogwrites
-    from qualcore.lock import LockVerification, require_current_policy, verify_paired_policy, write_effective_lock
+    from qualcore.lock import LockVerification, require_current_policy, require_passing_paired_selection, verify_paired_policy, write_effective_lock
     from qualcore.manifest import load_case_index, load_profile
     from qualcore.qemu import VmExclusion, run_qemu
     from qualcore.results import ResultContext, ingest_result_stream
@@ -94,6 +92,7 @@ def main() -> int:
         raise RuntimeError("QEMU differs from the pinned lock")
     effective = bundle / "inputs/effective-inputs.lock.json"
     verified = verify_paired_policy(qualified, inputs["inputs.lock.json"], report, effective)
+    require_passing_paired_selection(report, verified.document)
     if verified.repository["asterinas_commit"] != commit:
         raise RuntimeError("qualified checkout changed during verification")
     lock = verified.document
