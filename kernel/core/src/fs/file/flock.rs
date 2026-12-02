@@ -5,15 +5,16 @@ use core::ptr;
 use ostd::sync::{WaitQueue, Waiter, Waker};
 
 use super::{FileLike, InodeHandle};
-use crate::prelude::*;
+use crate::{prelude::*, process::{PidChain, PidNamespace}};
 
 /// Represents a file lock (FLOCK) with an owner and type.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Flock {
     /// Owner of the lock, which is an opened file descriptor.
     owner: Weak<dyn FileLike>,
     /// Type of the lock, either shared or exclusive.
     type_: FlockType,
+    pid: PidChain,
 }
 
 /// Represents a Flock item that can be held in a list of file locks.
@@ -26,14 +27,23 @@ pub(crate) struct FlockItem {
 
 impl FlockItem {
     /// Creates a new FlockItem with the specified owner and lock type.
-    pub(crate) fn new(owner: &Arc<dyn FileLike>, type_: FlockType) -> Self {
+    pub(crate) fn new(owner: &Arc<dyn FileLike>, type_: FlockType, pid: PidChain) -> Self {
         Self {
             lock: Flock {
                 owner: Arc::downgrade(owner),
                 type_,
+                pid,
             },
             waitqueue: Arc::new(WaitQueue::new()),
         }
+    }
+
+    pub(crate) fn visible_pid(&self, ns: &PidNamespace) -> Option<u32> {
+        self.lock.pid.nr_in(ns)
+    }
+
+    pub(crate) fn type_(&self) -> FlockType {
+        self.lock.type_
     }
 
     /// Returns the owner of the lock if it exists.
@@ -103,6 +113,26 @@ impl FlockList {
         Self {
             inner: Mutex::new(Vec::new()),
         }
+    }
+
+    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(u32, FlockType)> {
+        self.inner.lock().iter().filter_map(|lock| {
+            if lock.lock.owner.strong_count() == 0 { return None; }
+            Some((lock.visible_pid(ns)?, lock.type_()))
+        }).collect()
+    }
+
+    pub(crate) fn snapshot_for_handle(&self, ns: &PidNamespace, handle: &InodeHandle) -> Vec<(u32, FlockType)> {
+        self.inner.lock().iter().filter_map(|lock| {
+            if !ptr::eq(lock.lock.owner.as_ptr() as *const InodeHandle, handle as *const InodeHandle) {
+                return None;
+            }
+            Some((lock.visible_pid(ns)?, lock.type_()))
+        }).collect()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.inner.lock().is_empty()
     }
 
     /// Attempts to set a lock on the file.

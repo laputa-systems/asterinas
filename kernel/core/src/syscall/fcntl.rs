@@ -119,6 +119,7 @@ fn handle_getlk(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> 
     let lock = RangeLockItem::new(
         owner,
         ctx.process.pid(),
+        ctx.process.pid_chain().clone(),
         lock_type,
         from_c_flock_and_file(&lock_mut_c, &**file)?,
     );
@@ -147,6 +148,7 @@ fn handle_setlk(
     let lock = RangeLockItem::new(
         owner,
         ctx.process.pid(),
+        ctx.process.pid_chain().clone(),
         lock_type,
         from_c_flock_and_file(&lock_mut_c, &*file)?,
     );

@@ -22,7 +22,7 @@ pub(super) fn sys_flock(raw_fd: RawFileDesc, ops: i32, ctx: &Context) -> Result<
         let is_nonblocking = ops.contains(FlockOps::LOCK_NB);
         let flock = {
             let type_ = FlockType::from(ops);
-            FlockItem::new(&file, type_)
+            FlockItem::new(&file, type_, ctx.process.pid_chain().clone())
         };
         inode_file.set_flock(flock, is_nonblocking)?;
     }

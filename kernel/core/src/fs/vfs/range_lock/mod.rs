@@ -6,7 +6,7 @@ use ostd::sync::{RwMutexWriteGuard, WaitQueue, Waiter, Waker};
 pub(crate) use range::{FileRange, OFFSET_MAX};
 use range::{FileRangeChange, OverlapWith};
 
-use crate::{prelude::*, process::Pid};
+use crate::{prelude::*, process::{Pid, PidChain, PidNamespace}};
 
 mod range;
 
@@ -21,12 +21,13 @@ impl RangeLockOwner {
 }
 
 /// The metadata of a POSIX advisory file range lock.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct RangeLock {
     /// File-table identity that owns the lock.
     owner: RangeLockOwner,
     /// PID associated with this lock.
     pid: Pid,
+    pid_chain: PidChain,
     /// Type of the lock: `F_RDLCK` (read lock), `F_WRLCK` (write lock), or `F_UNLCK` (unlock).
     type_: RangeLockType,
     /// Range of the lock which specifies the portion of the file being locked.
@@ -50,12 +51,14 @@ impl RangeLockItem {
     pub(crate) fn new(
         owner: RangeLockOwner,
         pid: Pid,
+        pid_chain: PidChain,
         type_: RangeLockType,
         range: FileRange,
     ) -> Self {
         let lock = RangeLock {
             owner,
             pid,
+            pid_chain,
             type_,
             range,
         };
@@ -78,6 +81,10 @@ impl RangeLockItem {
     /// Returns the process ID reported for the lock.
     pub(crate) fn pid(&self) -> Pid {
         self.lock.pid
+    }
+
+    pub(crate) fn visible_pid(&self, ns: &PidNamespace) -> Option<Pid> {
+        self.lock.pid_chain.nr_in(ns)
     }
 
     /// Sets the process ID reported for the lock.
@@ -223,6 +230,16 @@ impl RangeLockList {
         Self {
             inner: RwMutex::new(Vec::new()),
         }
+    }
+
+    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(Pid, RangeLockType, usize, usize)> {
+        self.inner.read().iter().filter_map(|lock| {
+            Some((lock.visible_pid(ns)?, lock.type_(), lock.start(), lock.end()))
+        }).collect()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.inner.read().is_empty()
     }
 
     /// Test whether `lock` may be set.
