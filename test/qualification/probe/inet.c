@@ -71,11 +71,17 @@ static bool ensure_loopback_up(struct inet_outcome *out) {
     return !out->cleanup_failed;
 }
 
-static bool tcp_pair_open(struct inet_outcome *out, struct tcp_pair *pair, size_t connect_result, size_t connect_errno) {
+static bool tcp_pair_open(struct inet_outcome *out, struct tcp_pair *pair, int receive_buffer) {
     pair->client = -1; pair->server = -1;
     if (!ensure_loopback_up(out)) return false;
     int listener = socket(AF_INET, SOCK_STREAM, 0);
     if (listener < 0) { out->error = PROBE_SETUP_FAILED; return false; }
+    if (receive_buffer != 0) {
+        errno = 0;
+        int result = setsockopt(listener, SOL_SOCKET, SO_RCVBUF, &receive_buffer, sizeof(receive_buffer));
+        record(out, 17, result);
+        record(out, 18, errno);
+    }
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     if (bind(listener, (struct sockaddr *)&address, sizeof(address)) || listen(listener, 1)) {
         out->error = PROBE_SETUP_FAILED; close_socket(out, listener); return false;
@@ -91,8 +97,8 @@ static bool tcp_pair_open(struct inet_outcome *out, struct tcp_pair *pair, size_
     errno = 0;
     int connected = connect(pair->client, (struct sockaddr *)&address, sizeof(address));
     int connect_error = errno;
-    record(out, connect_result, connected);
-    record(out, connect_errno, connect_error);
+    record(out, 0, connected);
+    record(out, 1, connect_error);
     if (connected) { close_socket(out, pair->client); close_socket(out, listener); pair->client = -1; return false; }
     struct pollfd ready = {.fd = listener, .events = POLLIN};
     int ready_result = poll(&ready, 1, IO_TIMEOUT_MS);
@@ -131,7 +137,7 @@ static ssize_t receive_exact(int fd, unsigned char *buffer, size_t length) {
 
 static void tcp_half_close(struct inet_outcome *out) {
     struct tcp_pair pair;
-    if (!tcp_pair_open(out, &pair, 0, 1)) return;
+    if (!tcp_pair_open(out, &pair, 0)) return;
     errno = 0;
     ssize_t result = send(pair.client, "ping", 4, MSG_NOSIGNAL);
     record(out, 2, result); record(out, 3, errno);
@@ -166,7 +172,7 @@ static void tcp_half_close(struct inet_outcome *out) {
 
 static void tcp_reset(struct inet_outcome *out) {
     struct tcp_pair pair;
-    if (!tcp_pair_open(out, &pair, 0, 1)) return;
+    if (!tcp_pair_open(out, &pair, 0)) return;
     struct linger abortive = {.l_onoff = 1, .l_linger = 0};
     errno = 0;
     int linger_result = setsockopt(pair.server, SOL_SOCKET, SO_LINGER, &abortive, sizeof(abortive));
@@ -185,7 +191,14 @@ static void tcp_reset(struct inet_outcome *out) {
 
 static void tcp_backpressure(struct inet_outcome *out) {
     struct tcp_pair pair;
-    if (!tcp_pair_open(out, &pair, 0, 1)) return;
+    if (!tcp_pair_open(out, &pair, 4096)) return;
+    int inherited = 0;
+    socklen_t inherited_length = sizeof(inherited);
+    errno = 0;
+    int inherited_result = getsockopt(pair.server, SOL_SOCKET, SO_RCVBUF, &inherited, &inherited_length);
+    record(out, 19, inherited_result);
+    record(out, 20, errno);
+    record(out, 21, inherited);
     int requested = 4096;
     errno = 0;
     int set_result = setsockopt(pair.client, SOL_SOCKET, SO_SNDBUF, &requested, sizeof(requested));
@@ -216,18 +229,32 @@ static void tcp_backpressure(struct inet_outcome *out) {
         out->error = PROBE_SETUP_FAILED; tcp_pair_close(out, &pair); return;
     }
     size_t drained = 0;
+    bool payload_valid = true;
     for (int i = 0; i < BACKPRESSURE_MAX_WRITES * 4; i++) {
         ssize_t count = recv(pair.server, chunk, sizeof(chunk), 0);
-        if (count > 0) { drained += (size_t)count; if (drained >= total) break; continue; }
+        if (count > 0) {
+            for (ssize_t j = 0; j < count; j++)
+                if (chunk[j] != 'b') payload_valid = false;
+            drained += (size_t)count;
+            if (drained >= total) break;
+            continue;
+        }
         if (count < 0 && errno == EINTR) { i--; continue; }
         if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && drained < total) {
             struct pollfd ready = {.fd = pair.server, .events = POLLIN};
-            if (poll(&ready, 1, 10) > 0) continue;
-            continue;
+            if (poll(&ready, 1, IO_TIMEOUT_MS) == 1 && (ready.revents & POLLIN)) continue;
+            break;
         }
         break;
     }
     record(out, 11, drained == total);
+    record(out, 22, payload_valid && drained > 0);
+    struct pollfd writer = {.fd = pair.client, .events = POLLOUT};
+    errno = 0;
+    int ready = poll(&writer, 1, IO_TIMEOUT_MS);
+    record(out, 23, ready);
+    record(out, 24, errno);
+    record(out, 25, (writer.revents & POLLOUT) != 0);
     if (fcntl(pair.server, F_SETFL, server_flags & ~O_NONBLOCK)) {
         out->error = PROBE_SETUP_FAILED; tcp_pair_close(out, &pair); return;
     }
@@ -348,7 +375,7 @@ static void udp_recvmmsg(struct inet_outcome *out) {
 static const struct inet_case cases[] = {
     {"inet.tcp-half-close", {"connect-result", "connect-errno", "client-send", "client-send-errno", "client-shutdown-write", "client-shutdown-errno", "server-read", "server-read-errno", "server-byte-0", "server-byte-1", "server-byte-2", "server-byte-3", "server-eof", "server-eof-errno", "server-reply", "server-reply-errno", "server-shutdown-write", "server-shutdown-errno", "client-reply", "client-reply-errno", "client-byte-0", "client-byte-1", "client-byte-2", "client-byte-3", "client-eof", "client-eof-errno"}, {0, 0, 4, 0, 0, 0, 4, 0, 'p', 'i', 'n', 'g', 0, 0, 4, 0, 0, 0, 4, 0, 'p', 'o', 'n', 'g', 0, 0}, 26, tcp_half_close},
     {"inet.tcp-reset", {"connect-result", "connect-errno", "linger-result", "linger-errno", "server-close", "server-close-errno", "client-read", "client-read-errno"}, {0, 0, 0, 0, 0, 0, -1, ECONNRESET}, 8, tcp_reset},
-    {"inet.tcp-backpressure", {"connect-result", "connect-errno", "set-sndbuf-result", "set-sndbuf-errno", "get-sndbuf-result", "get-sndbuf-errno", "sndbuf-bytes", "blocked-send-result", "blocked-send-errno", "backpressure-observed", "accepted-bytes-positive", "drained-matches-sent", "recovery-send", "recovery-send-errno", "recovery-read", "recovery-read-errno", "recovery-byte"}, {0, 0, 0, 0, 0, 0, 8192, -1, EAGAIN, 1, 1, 1, 1, 0, 1, 0, 'x'}, 17, tcp_backpressure},
+    {"inet.tcp-backpressure", {"connect-result", "connect-errno", "set-sndbuf-result", "set-sndbuf-errno", "get-sndbuf-result", "get-sndbuf-errno", "sndbuf-bytes", "blocked-send-result", "blocked-send-errno", "backpressure-observed", "accepted-bytes-positive", "drained-matches-sent", "recovery-send", "recovery-send-errno", "recovery-read", "recovery-read-errno", "recovery-byte", "set-rcvbuf-result", "set-rcvbuf-errno", "inherited-rcvbuf-result", "inherited-rcvbuf-errno", "inherited-rcvbuf-bytes", "drained-payload-valid", "recovery-poll-result", "recovery-poll-errno", "recovery-writable"}, {0, 0, 0, 0, 0, 0, 8192, -1, EAGAIN, 1, 1, 1, 1, 0, 1, 0, 'x', 0, 0, 0, 0, 8192, 1, 1, 0, 1}, 26, tcp_backpressure},
     {"inet.udp-trunc", {"send-result", "send-errno", "recv-result", "recv-errno", "truncated-flag", "byte-0", "byte-1", "byte-2", "byte-3"}, {10, 0, 10, 0, 1, 'a', 'b', 'c', 'd'}, 9, udp_trunc},
     {"inet.udp-error-queue", {"option-result", "option-errno", "send-result", "send-errno", "poll-result", "poll-errno", "recv-result", "recv-errno", "error-present", "error-errno", "error-origin", "error-type", "error-code"}, {0, 0, 1, 0, 1, 0, 1, 0, 1, ECONNREFUSED, SO_EE_ORIGIN_ICMP, ICMP_DEST_UNREACH, ICMP_PORT_UNREACH}, 13, udp_error_queue},
     {"inet.udp-recvmmsg", {"send-one", "send-one-errno", "send-two", "send-two-errno", "receive-count", "receive-errno", "first-length", "second-length", "first-byte", "first-last-byte", "second-byte", "second-last-byte"}, {5, 0, 5, 0, 2, 0, 5, 5, 'a', 'a', 'b', 'o'}, 12, udp_recvmmsg},

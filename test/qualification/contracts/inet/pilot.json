@@ -482,7 +482,7 @@
     },
     {
       "id": "inet.tcp-backpressure",
-      "contract_revision": "lc33-inet-r1",
+      "contract_revision": "lc33-inet-backpressure-r2",
       "area": "inet",
       "item": "LC-33",
       "source": {
@@ -515,7 +515,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "TCP loopback: request a 4096-byte SO_SNDBUF, stop reading the peer, send bounded nonblocking chunks until EAGAIN, drain the accepted data, and verify a later byte is delivered.",
+      "procedure": "Set a 4096-byte receive buffer on the listener before connecting and verify the accepted socket inherits its effective size. Set a 4096-byte send buffer on the client. Stop reading the peer and issue bounded nonblocking writes until EAGAIN. Drain and verify every accepted byte, then require POLLOUT and deliver a new byte.",
       "expected_subtests": [
         {
           "id": "connect-result",
@@ -700,6 +700,105 @@
               "id": "value",
               "type": "integer",
               "expected": 120,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "set-rcvbuf-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "set-rcvbuf-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inherited-rcvbuf-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inherited-rcvbuf-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inherited-rcvbuf-bytes",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 8192,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "drained-payload-valid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-poll-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-poll-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-writable",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
               "mode": "exact"
             }
           ]
