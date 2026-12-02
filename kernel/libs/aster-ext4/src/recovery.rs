@@ -495,6 +495,97 @@ pub struct OrderedBlock<'a> {
     pub data: &'a [u8],
 }
 
+#[derive(Debug)]
+pub(crate) struct StagedJournal {
+    pub credits: usize,
+    pub checkpoint_offset: u64,
+    geometry: crate::reader::Geometry,
+    info: crate::Info,
+    width: internal::TargetWidth,
+    journal_ranges: Vec<Range<u64>>,
+    journal_inode: Range<u64>,
+}
+
+impl StagedJournal {
+    pub(crate) fn validate(&self, reader: &dyn BlockReader, blocks: &[(u64, &[u8])]) -> bool {
+        for &(number, block) in blocks {
+            if block.len() != self.geometry.block_size || number >= self.geometry.blocks_count
+                || (self.width == internal::TargetWidth::Bits32 && number > u64::from(u32::MAX)) { return false; }
+            let start = number * self.geometry.block_size as u64;
+            let end = start + self.geometry.block_size as u64;
+            if self.journal_ranges.iter().any(|range| start < range.end && range.start < end) { return false; }
+            let lo = start.max(self.journal_inode.start);
+            let hi = end.min(self.journal_inode.end);
+            if lo < hi {
+                let Some(original) = reader.read_at(lo, (hi - lo) as usize) else { return false };
+                if original.as_slice() != &block[(lo - start) as usize..(hi - start) as usize] { return false; }
+            }
+        }
+        let writes: Vec<_> = blocks.iter().map(|(number, block)| (number * self.geometry.block_size as u64, *block)).collect();
+        valid_superblock_change(reader, &writes) && valid_descriptors(reader, &writes, &self.geometry, &self.info)
+    }
+}
+
+// Inspects a clean journal and retains the limits needed for staging.
+pub(crate) fn metadata_transaction_capacity(device: &dyn RecoveryDevice) -> Result<StagedJournal, ReplayError> {
+    let (info, uuid) = validate_superblock(device, Admission::InspectJournal).map_err(ReplayError::Filesystem)?;
+    if info.features_compat & COMPAT_HAS_JOURNAL == 0 || info.features_incompat & INCOMPAT_RECOVERY != 0 {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let geometry = geometry_from(device).map_err(ReplayError::Read)?;
+    let size = geometry.block_size;
+    let inode = read_inode_with_checksum_from(device, &geometry, info.journal_inum, info.metadata_checksum_seed)
+        .map_err(ReplayError::Read)?;
+    if inode.mode & 0xf000 != 0x8000 || inode.block_ptrs[6..8] != [0, 0]
+        || inode.size == 0 || inode.size > MAX_INTERNAL_JOURNAL_BYTES || inode.size % size as u64 != 0
+        || geometry.blocks_count.checked_mul(size as u64).is_none() {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let extents = extent_tree_from(device, &geometry, &inode).map_err(ReplayError::Read)?;
+    let mut logical_end = 0;
+    let mut ranges = Vec::new();
+    let mut header = None;
+    for extent in &extents {
+        if extent.unwritten || extent.logical_block != logical_end { return Err(ReplayError::UnsupportedJournalLayout); }
+        logical_end += u64::from(extent.len);
+        let start = extent.physical_block * size as u64;
+        let len = extent.len as usize * size;
+        ranges.push(start..start + len as u64);
+        let windows: &[Range<usize>] = if extent.logical_block == 0 { &[0..1024] } else { &[] };
+        let parts = device.read_sparse_windows(start, len, windows).ok_or(ReplayError::Read(ReaderError::Truncated))?;
+        if parts.len() != windows.len() { return Err(ReplayError::Read(ReaderError::Truncated)); }
+        if let Some(first) = parts.into_iter().next() { header = Some(first); }
+    }
+    ranges.sort_unstable_by_key(|range| range.start);
+    if logical_end != inode.size / size as u64 || ranges.windows(2).any(|pair| pair[0].end > pair[1].start) {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let descriptor_start = geometry.group_desc_table as u64;
+    let descriptor_end = info.group_count.checked_mul(geometry.group_desc_size)
+        .and_then(|len| descriptor_start.checked_add(len as u64)).ok_or(ReplayError::UnsupportedJournalLayout)?;
+    let inode_start = inode_offset_from(device, &geometry, info.journal_inum).map_err(ReplayError::Read)?;
+    let inode_end = inode_start.checked_add(geometry.inode_size as u64).ok_or(ReplayError::UnsupportedJournalLayout)?;
+    for protected in [SUPER_BLOCK_OFFSET as u64..SUPER_BLOCK_OFFSET as u64 + 1024, descriptor_start..descriptor_end, inode_start..inode_end] {
+        if ranges.iter().any(|journal| protected.start < journal.end && journal.start < protected.end) {
+            return Err(ReplayError::UnsupportedJournalLayout);
+        }
+    }
+    let header = header.ok_or(ReplayError::UnsupportedJournalLayout)?;
+    let sb = jbd2::parse_internal_superblock(&header, inode.size, &uuid)
+        .map_err(|error| ReplayError::Journal(internal::Error::Superblock(error)))?;
+    if sb.start != 0 || sb.errno != 0 || sb.block_size as usize != size || sb.feature_compat != 0
+        || !matches!(sb.feature_incompat & !2, 0 | 16) {
+        return Err(ReplayError::UnsupportedJournalLayout);
+    }
+    let width = if sb.feature_incompat & 2 != 0 { internal::TargetWidth::Bits64 } else { internal::TargetWidth::Bits32 };
+    let ring_credits = (sb.max_len - sb.first).saturating_sub(3) as usize;
+    let checkpoint_offset = extents.first().ok_or(ReplayError::UnsupportedJournalLayout)?.physical_block * size as u64;
+    Ok(StagedJournal {
+        credits: internal::metadata_capacity(size, width, sb.feature_incompat & 16 != 0).min(ring_credits),
+        checkpoint_offset, geometry, info, width, journal_ranges: ranges, journal_inode: inode_start..inode_end,
+    })
+}
+
 /// Publishes one ordered transaction on a quiescent, exclusively owned device.
 /// The caller supplies complete blocks and must ensure their filesystem meaning is valid.
 /// The caller must ensure the journal extents are allocated exclusively to the journal.
@@ -1217,162 +1308,265 @@ mod tests {
         }
     }
 
-    // Isolated staging model: this is intentionally not wired to the VFS.
-    struct CreateBatch<'a> {
-        device: &'a ReplayImage,
-        blocks: std::collections::BTreeMap<u64, Vec<u8>>,
-        block_size: usize,
-        cap: usize,
-        failed: bool,
-    }
-
-    impl BlockReader for CreateBatch<'_> {
-        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
-            let mut result = self.device.read_at(offset, len)?;
-            let end = offset.checked_add(len as u64)?;
-            for (&number, block) in &self.blocks {
-                let start = number.checked_mul(self.block_size as u64)?;
-                let stop = start.checked_add(block.len() as u64)?;
-                let lo = start.max(offset);
-                let hi = stop.min(end);
-                if lo < hi {
-                    result[(lo - offset) as usize..(hi - offset) as usize]
-                        .copy_from_slice(&block[(lo - start) as usize..(hi - start) as usize]);
-                }
-            }
-            Some(result)
-        }
-    }
-    impl BlockWriter for CreateBatch<'_> {
-        fn write_at(&self, _: u64, _: &[u8]) -> Option<()> { panic!("stage wrote to disk") }
-    }
-    impl ReplayDevice for CreateBatch<'_> {
-        fn flush(&self) -> Option<()> { panic!("stage flushed disk") }
-        fn write_checkpoint_sector(&self, _: u64, _: &[u8; 512]) -> Option<()> { panic!("stage checkpointed") }
-    }
-    impl RecoveryDevice for CreateBatch<'_> {
-        fn write_recovered_superblock(&self, _: &[u8; 1024]) -> Option<()> { panic!("stage wrote superblock") }
-    }
-    impl<'a> CreateBatch<'a> {
-        fn new(device: &'a ReplayImage, cap: usize) -> Self {
-            let block_size = geometry_from(device).unwrap().block_size;
-            Self { device, blocks: Default::default(), block_size, cap, failed: false }
-        }
-        fn create(&mut self, name: &[u8]) -> Result<u32, crate::orphan_tx::Error> {
-            if self.failed { return Err(crate::orphan_tx::Error::Publication); }
-            let (number, delta) = crate::orphan_tx::stage_create(self, 2, name, crate::orphan_tx::NewInode::File(0o644))?;
-            let additional = delta.keys().filter(|key| !self.blocks.contains_key(key)).count();
-            if self.blocks.len() + additional > self.cap { return Err(crate::orphan_tx::Error::NoSpace); }
-            self.blocks.extend(delta);
-            Ok(number)
-        }
-        fn sync(&mut self) -> Result<(), crate::orphan_tx::Error> {
-            if self.failed { return Err(crate::orphan_tx::Error::Publication); }
-            if self.blocks.is_empty() { return Ok(()); }
-            let entries: Vec<_> = self.blocks.iter().map(|(&fs_block, data)| internal::MetadataBlock { fs_block, data }).collect();
-            let result = publish_internal_transaction(self.device, &[], &entries);
-            self.blocks.clear();
-            if result.is_err() { self.failed = true; return Err(crate::orphan_tx::Error::Publication); }
-            Ok(())
-        }
-    }
-
-    fn staged_names(batch: &CreateBatch<'_>, count: usize) {
-        for i in 0..count { batch_name(batch, i); }
-    }
-    fn batch_name(batch: &CreateBatch<'_>, i: usize) {
-        let geometry = geometry_from(batch).unwrap();
-        let root = crate::reader::read_inode_from(batch, &geometry, 2).unwrap();
-        assert!(crate::reader::lookup_from(batch, &geometry, &root, format!("batch{i:02}").as_bytes()).is_some());
-    }
     fn present(device: &ReplayImage, count: usize) -> usize {
         let geometry = geometry_from(device).unwrap();
         let root = crate::reader::read_inode_from(device, &geometry, 2).unwrap();
         (0..count).filter(|i| crate::reader::lookup_from(device, &geometry, &root, format!("batch{i:02}").as_bytes()).is_some()).count()
     }
 
+    struct PendingRead<'a> {
+        device: &'a ReplayImage,
+        pending: &'a crate::orphan_tx::PendingCreates,
+    }
+    impl BlockReader for PendingRead<'_> {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            let mut data = self.device.read_at(offset, len)?;
+            self.pending.overlay(offset, &mut data)?;
+            Some(data)
+        }
+    }
+
     #[test]
-    fn batch_prototype_visibility_capacity_and_io_counts() {
+    fn pending_create_window_overlay_copies_only_selected_bytes() {
         let image = fixture("basic");
         let device = ReplayImage::new(&image, None);
-        let mut batch = CreateBatch::new(&device, 32);
+        let mut pending = crate::orphan_tx::PendingCreates::new(&device).unwrap();
+        let windows = [0..0, 1024..1088, 4096..4128];
+        let selected = |image: &[u8]| windows.iter().map(|range| image[range.clone()].to_vec()).collect::<Vec<_>>();
+        let mut parts = selected(&image);
+        let pointers: Vec<_> = parts.iter().map(Vec::as_ptr).collect();
+        assert_eq!(pending.overlay_windows(0, &windows, &mut parts), Some(()));
+        assert_eq!(parts, selected(&image));
+        assert_eq!(parts.iter().map(Vec::as_ptr).collect::<Vec<_>>(), pointers);
+        pending.create(&device, 2, b"window-test", 0o644).unwrap();
+        let view = PendingRead { device: &device, pending: &pending };
+        let expected: Vec<_> = windows.iter().map(|range| view.read_at(range.start as u64, range.len()).unwrap()).collect();
+        let mut parts = selected(&image);
+        let pointers: Vec<_> = parts.iter().map(Vec::as_ptr).collect();
+        assert_eq!(pending.overlay_windows(0, &windows, &mut parts), Some(()));
+        assert_eq!(parts, expected);
+        assert_eq!(parts.iter().map(Vec::as_ptr).collect::<Vec<_>>(), pointers);
+        assert_eq!(parts.iter().map(Vec::len).sum::<usize>(), 96);
+        assert!(image.len() > 16_000_000);
+        assert_eq!(pending.overlay_windows(0, &windows, &mut parts[..2]), None);
+        assert_eq!(pending.overlay_windows(u64::MAX, &windows, &mut parts), None);
+    }
+
+    #[test]
+    fn pending_creates_production_capacity_and_visibility() {
+        use crate::orphan_tx::{PendingCreates, StageError};
+        let image = fixture("basic");
+        let device = ReplayImage::new(&image, None);
+        let mut pending = PendingCreates::new(&device).unwrap();
+        let setup_reads = device.reads.get();
         device.reads.set(0);
-        for i in 0..16 { batch.create(format!("batch{i:02}").as_bytes()).unwrap(); }
-        let staged_reads = device.reads.get();
+        for i in 0..16 { pending.create(&device, 2, format!("batch{i:02}").as_bytes(), 0o644).unwrap(); }
+        let stage_reads = device.reads.get();
         assert!(device.operations.borrow().is_empty());
         assert_eq!(present(&device, 16), 0);
-        staged_names(&batch, 16);
-        let before = batch.blocks.clone();
-        assert_eq!(batch.create(b"batch00"), Err(crate::orphan_tx::Error::NameExists));
-        assert_eq!(batch.blocks, before);
-        // Force a zero cap to test failed admission rollback.
-        batch.cap = 0;
-        assert_eq!(batch.create(b"overflow"), Err(crate::orphan_tx::Error::NoSpace));
-        assert_eq!(batch.blocks, before);
-        batch.cap = 32;
+        let view = PendingRead { device: &device, pending: &pending };
+        let geometry = geometry_from(&view).unwrap();
+        let root = crate::reader::read_inode_from(&view, &geometry, 2).unwrap();
+        for i in 0..16 {
+            let name = format!("batch{i:02}");
+            let number = crate::reader::lookup_from(&view, &geometry, &root, name.as_bytes()).unwrap();
+            assert_eq!(crate::reader::read_inode_from(&view, &geometry, number).unwrap().mode, 0x81a4);
+        }
+        assert_eq!(pending.create(&device, 2, b"batch00", 0o644), Err(StageError::Create(crate::orphan_tx::Error::NameExists)));
         device.reads.set(0);
-        batch.sync().unwrap();
-        let reads = device.reads.get();
+        pending.publish(&device).unwrap();
         let ops = device.operations.borrow();
-        let writes = ops.iter().filter(|op| !matches!(op, Operation::Flush)).count();
-        let flushes = ops.iter().filter(|op| matches!(op, Operation::Flush)).count();
-        std::println!("batch stage_reads={staged_reads} publish_reads={reads} writes={writes} flushes={flushes} blocks={}", before.len());
+        std::println!("production setup_reads={setup_reads} stage_reads={stage_reads} publish_reads={} writes={} flushes={}", device.reads.get(), ops.iter().filter(|op| !matches!(op, Operation::Flush)).count(), ops.iter().filter(|op| matches!(op, Operation::Flush)).count());
         drop(ops);
+        assert!(pending.is_empty());
         assert_eq!(present(&device, 16), 16);
+        let rebooted = ReplayImage::new(&device.durable.borrow(), None);
+        recover_internal_journal(&rebooted).unwrap();
+        assert_eq!(present(&rebooted, 16), 16);
+        pending.publish(&device).unwrap();
         let immediate = ReplayImage::new(&image, None);
         immediate.reads.set(0);
-        for i in 0..16 { crate::orphan_tx::create(&immediate, 2, format!("batch{i:02}").as_bytes(), crate::orphan_tx::NewInode::File(0o644)).unwrap(); }
+        for i in 0..16 {
+            crate::orphan_tx::create(&immediate, 2, format!("batch{i:02}").as_bytes(), crate::orphan_tx::NewInode::File(0o644)).unwrap();
+        }
         let ops = immediate.operations.borrow();
         std::println!("immediate reads={} writes={} flushes={}", immediate.reads.get(), ops.iter().filter(|op| !matches!(op, Operation::Flush)).count(), ops.iter().filter(|op| matches!(op, Operation::Flush)).count());
+        assert_eq!(ops.iter().filter(|op| matches!(op, Operation::Flush)).count(), 96);
         assert_eq!(present(&immediate, 16), 16);
     }
 
     #[test]
-    fn batch_prototype_enospc_leaves_existing_reservations_unchanged() {
+    fn pending_creates_rejects_short_journal_mapping_before_staging() {
         let image = fixture("basic");
         let device = ReplayImage::new(&image, None);
-        let mut batch = CreateBatch::new(&device, 32);
-        batch.create(b"batch00").unwrap();
-        let geometry = geometry_from(&batch).unwrap();
-        assert!(geometry.inodes_count as usize <= geometry.inodes_per_group);
-        let offset = crate::reader::inode_bitmap_offset_from(&batch, &geometry, 0).unwrap();
-        let number = offset / geometry.block_size as u64;
-        let mut bitmap = batch.read_at(number * geometry.block_size as u64, geometry.block_size).unwrap();
-        let start = (offset % geometry.block_size as u64) as usize;
-        bitmap[start..].fill(0xff);
-        batch.blocks.insert(number, bitmap);
-        let before = batch.blocks.clone();
-        assert_eq!(batch.create(b"no-space"), Err(crate::orphan_tx::Error::NoSpace));
-        assert_eq!(batch.blocks, before);
+        let (info, _) = validate_superblock(&device, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&device).unwrap();
+        let inode = read_inode_with_checksum_from(&device, &geometry, info.journal_inum, info.metadata_checksum_seed).unwrap();
+        let extent = extent_tree_from(&device, &geometry, &inode).unwrap()[0];
+        let start = extent.physical_block * geometry.block_size as u64;
+        device.capacity.set(Some(start + 1024));
+        assert!(crate::orphan_tx::PendingCreates::new(&device).is_err());
         assert!(device.operations.borrow().is_empty());
-        batch_name(&batch, 0);
     }
 
     #[test]
-    fn batch_prototype_recovers_each_publication_failure_cut() {
+    fn pending_creates_rejects_allocating_the_journal_inode() {
+        use crate::orphan_tx::{Error, PendingCreates, StageError};
+        let mut image = fixture("basic");
+        let source = crate::reader::SliceReader::new(&image);
+        let (info, _) = validate_superblock(&source, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&source).unwrap();
+        let (group, index) = crate::reader::inode_number_to_group(&geometry, info.journal_inum);
+        let bitmap = crate::reader::inode_bitmap_offset_from(&source, &geometry, group).unwrap() as usize;
+        image[bitmap + index / 8] &= !(1 << (index % 8));
+        let device = ReplayImage::new(&image, None);
+        let mut pending = PendingCreates::new(&device).unwrap();
+        assert_eq!(pending.create(&device, 2, b"invalid", 0o644), Err(StageError::Create(Error::Publication)));
+        assert!(pending.is_empty());
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+        assert_eq!(pending.create(&device, 2, b"after", 0o644), Err(StageError::Create(Error::Publication)));
+        assert!(device.operations.borrow().is_empty());
+    }
+
+    #[test]
+    fn pending_creates_rejects_allocating_a_journal_block() {
+        use crate::orphan_tx::{Error, PendingCreates, StageError};
+        let mut image = fixture("basic");
+        let source = crate::reader::SliceReader::new(&image);
+        let (info, _) = validate_superblock(&source, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&source).unwrap();
+        let root = crate::reader::read_inode_from(&source, &geometry, 2).unwrap();
+        let root_extent = extent_tree_from(&source, &geometry, &root).unwrap()[0];
+        let journal = read_inode_with_checksum_from(&source, &geometry, info.journal_inum, info.metadata_checksum_seed).unwrap();
+        let journal_block = extent_tree_from(&source, &geometry, &journal).unwrap()[0].physical_block;
+        let bitmap = crate::reader::block_bitmap_offset_from(&source, &geometry, 0).unwrap() as usize;
+        let mut data = crate::reader::read_file_from(&source, &geometry, &root).unwrap();
+        let mut i = 0;
+        let next_name = loop {
+            let name = format!("pad{i:05}");
+            let next = crate::dir_edit::add(&data, 13, name.as_bytes(), 1, geometry.block_size).unwrap();
+            if next.len() > data.len() { break name; }
+            data = next;
+            i += 1;
+        };
+        let offset = root_extent.physical_block as usize * geometry.block_size;
+        image[offset..offset + data.len()].copy_from_slice(&data);
+        image[bitmap..bitmap + geometry.block_size].fill(0xff);
+        let bit = (journal_block - geometry.first_data_block) as usize;
+        image[bitmap + bit / 8] &= !(1 << (bit % 8));
+        let device = ReplayImage::new(&image, None);
+        let mut pending = PendingCreates::new(&device).unwrap();
+        assert_eq!(pending.create(&device, 2, next_name.as_bytes(), 0o644), Err(StageError::Create(Error::Publication)));
+        assert!(pending.is_empty());
+        assert!(device.operations.borrow().is_empty());
+    }
+
+    #[test]
+    fn pending_creates_cross_operation_after_publication() {
+        use crate::orphan_tx::{self, PendingCreates};
+        let device = ReplayImage::new(&fixture("basic"), None);
+        let mut pending = PendingCreates::new(&device).unwrap();
+        let first = pending.create(&device, 2, b"batch00", 0o644).unwrap();
+        let second = pending.create(&device, 2, b"batch01", 0o600).unwrap();
+        pending.publish(&device).unwrap();
+        orphan_tx::rename_move(&device, 2, b"batch01", 2, b"moved", second).unwrap();
+        orphan_tx::unlink(&device, 2, b"batch00", first).unwrap();
+        orphan_tx::reclaim(&device, first).unwrap();
+        pending.create(&device, 2, b"batch02", 0o644).unwrap();
+        pending.publish(&device).unwrap();
+        let geometry = geometry_from(&device).unwrap();
+        let root = crate::reader::read_inode_from(&device, &geometry, 2).unwrap();
+        assert!(crate::reader::lookup_from(&device, &geometry, &root, b"batch00").is_none());
+        assert!(crate::reader::lookup_from(&device, &geometry, &root, b"batch01").is_none());
+        assert_eq!(crate::reader::lookup_from(&device, &geometry, &root, b"moved"), Some(second));
+        assert!(crate::reader::lookup_from(&device, &geometry, &root, b"batch02").is_some());
+    }
+
+    #[test]
+    fn pending_creates_inode_enospc_preserves_prior_create() {
+        use crate::orphan_tx::{Error, PendingCreates, StageError};
+        let mut image = fixture("basic");
+        let source = crate::reader::SliceReader::new(&image);
+        let geometry = geometry_from(&source).unwrap();
+        assert!(geometry.inodes_count as usize <= geometry.inodes_per_group);
+        let bitmap_offset = crate::reader::inode_bitmap_offset_from(&source, &geometry, 0).unwrap() as usize;
+        let bitmap_bytes = (geometry.inodes_count as usize).div_ceil(8);
+        let free = (0..geometry.inodes_count as usize).find(|bit| image[bitmap_offset + bit / 8] & (1 << (bit % 8)) == 0).unwrap();
+        image[bitmap_offset..bitmap_offset + bitmap_bytes].fill(0xff);
+        image[bitmap_offset + free / 8] &= !(1 << (free % 8));
+        image[SUPER_BLOCK_OFFSET + 16..SUPER_BLOCK_OFFSET + 20].copy_from_slice(&1u32.to_le_bytes());
+        let desc = geometry.group_desc_table;
+        image[desc + 14..desc + 16].copy_from_slice(&1u16.to_le_bytes());
+        let device = ReplayImage::new(&image, None);
+        let mut pending = PendingCreates::new(&device).unwrap();
+        pending.create(&device, 2, b"batch00", 0o644).unwrap();
+        assert_eq!(pending.create(&device, 2, b"batch01", 0o644), Err(StageError::Create(Error::NoSpace)));
+        let view = PendingRead { device: &device, pending: &pending };
+        let root = crate::reader::read_inode_from(&view, &geometry, 2).unwrap();
+        assert!(crate::reader::lookup_from(&view, &geometry, &root, b"batch00").is_some());
+        assert!(crate::reader::lookup_from(&view, &geometry, &root, b"batch01").is_none());
+        assert!(device.operations.borrow().is_empty());
+        pending.publish(&device).unwrap();
+        assert_eq!(present(&device, 2), 1);
+    }
+
+    #[test]
+    fn pending_creates_respect_actual_journal_ring_credits() {
+        use crate::orphan_tx::{PendingCreates, StageError};
+        let mut image = fixture("basic");
+        let source = crate::reader::SliceReader::new(&image);
+        let (info, _) = validate_superblock(&source, Admission::InspectJournal).unwrap();
+        let geometry = geometry_from(&source).unwrap();
+        let inode = read_inode_with_checksum_from(&source, &geometry, info.journal_inum, info.metadata_checksum_seed).unwrap();
+        let extent = extent_tree_from(&source, &geometry, &inode).unwrap()[0];
+        let offset = extent.physical_block as usize * geometry.block_size;
+        let first = u32::from_be_bytes(image[offset + 0x14..offset + 0x18].try_into().unwrap());
+        image[offset + 0x10..offset + 0x14].copy_from_slice(&(first + 8).to_be_bytes());
+        let device = ReplayImage::new(&image, None);
+        assert_eq!(metadata_transaction_capacity(&device).unwrap().credits, 5);
+        let mut pending = PendingCreates::new(&device).unwrap();
+        let mut accepted = 0;
+        loop {
+            let name = format!("batch{accepted:02}");
+            match pending.create(&device, 2, name.as_bytes(), 0o644) {
+                Ok(_) => accepted += 1,
+                Err(StageError::Full) => break,
+                Err(error) => panic!("unexpected stage error: {error:?}"),
+            }
+            assert!(accepted < 100);
+        }
+        assert!(accepted > 0);
+        assert!(device.operations.borrow().is_empty());
+        pending.publish(&device).unwrap();
+        assert_eq!(present(&device, accepted), accepted);
+        pending.create(&device, 2, b"after-full", 0o644).unwrap();
+    }
+
+    #[test]
+    fn pending_creates_production_failure_cuts_are_sticky_and_atomic() {
+        use crate::orphan_tx::{Error, PendingCreates, StageError};
         let image = fixture("basic");
         let probe = ReplayImage::new(&image, None);
-        let mut batch = CreateBatch::new(&probe, 32);
-        for i in 0..16 { batch.create(format!("batch{i:02}").as_bytes()).unwrap(); }
-        batch.sync().unwrap();
+        let mut pending = PendingCreates::new(&probe).unwrap();
+        for i in 0..16 { pending.create(&probe, 2, format!("batch{i:02}").as_bytes(), 0o644).unwrap(); }
+        pending.publish(&probe).unwrap();
         let cuts = probe.operations.borrow().len();
         for cut in 0..cuts {
             for atomic_reaches_disk in [false, true] {
                 let mut device = ReplayImage::new(&image, Some(cut));
                 device.failed_atomic_write_reaches_disk = atomic_reaches_disk;
-                let mut batch = CreateBatch::new(&device, 32);
-                for i in 0..16 { batch.create(format!("batch{i:02}").as_bytes()).unwrap(); }
-                assert_eq!(batch.sync(), Err(crate::orphan_tx::Error::Publication));
-                assert!(batch.blocks.is_empty());
-                assert_eq!(batch.sync(), Err(crate::orphan_tx::Error::Publication));
-                assert_eq!(batch.create(b"after"), Err(crate::orphan_tx::Error::Publication));
+                let mut pending = PendingCreates::new(&device).unwrap();
+                for i in 0..16 { pending.create(&device, 2, format!("batch{i:02}").as_bytes(), 0o644).unwrap(); }
+                assert_eq!(pending.publish(&device), Err(Error::Publication));
+                assert_eq!(pending.publish(&device), Err(Error::Publication));
+                assert_eq!(pending.create(&device, 2, b"after", 0o644), Err(StageError::Create(Error::Publication)));
+                assert_eq!(pending.overlay(0, &mut [0]), None);
                 let retry = ReplayImage::new(&device.durable.borrow(), None);
                 recover_internal_journal(&retry).unwrap();
                 let visible = present(&retry, 16);
                 assert!(visible == 0 || visible == 16, "cut={cut} atomic={atomic_reaches_disk} visible={visible}");
             }
         }
-        std::println!("verified {cuts} write/flush cuts with two atomic-failure outcomes");
     }
 
     #[test]

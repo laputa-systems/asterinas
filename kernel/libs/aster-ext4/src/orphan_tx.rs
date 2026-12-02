@@ -408,13 +408,139 @@ fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kin
     Ok(number)
 }
 
-#[cfg(test)]
-pub(crate) fn stage_create(device: &dyn RecoveryDevice, parent: u32, name: &[u8],
-    kind: NewInode) -> Result<(u32, BTreeMap<u64, Vec<u8>>), Error> {
-    let cache = CreateDevice { device, reads: RefCell::new(BTreeMap::new()) };
-    let mut tx = Transaction::new(&cache)?;
-    let number = create_in_transaction(&mut tx, parent, name, kind)?;
-    Ok((number, tx.blocks))
+/// A bounded set of regular-file creates awaiting one journal publication.
+///
+/// The caller must use the same device for every operation, serialize access, and
+/// preserve exclusive ownership from construction through publication. Reads must
+/// apply [`Self::overlay`] until publication. Other mutations must wait for publication.
+#[derive(Debug)]
+pub struct PendingCreates {
+    blocks: BTreeMap<u64, Vec<u8>>,
+    block_size: usize,
+    journal: crate::recovery::StagedJournal,
+    failed: bool,
+}
+
+/// An unsuccessful attempt to stage a regular-file create.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StageError {
+    /// The current batch must be published before retrying.
+    Full,
+    /// The create failed. I/O or publication validation failure poisons the batch.
+    Create(Error),
+}
+
+impl PendingCreates {
+    /// Inspects the journal to establish the available transaction credits.
+    ///
+    /// # Errors
+    /// Returns an error if the filesystem or its journal cannot be inspected.
+    pub fn new(device: &dyn RecoveryDevice) -> Result<Self, crate::recovery::ReplayError> {
+        let journal = crate::recovery::metadata_transaction_capacity(device)?;
+        let block_size = geometry_from(device).map_err(crate::recovery::ReplayError::Read)?.block_size;
+        Ok(Self { blocks: BTreeMap::new(), block_size, journal, failed: false })
+    }
+
+    /// Returns the device byte offset of the atomic journal checkpoint sector.
+    pub fn checkpoint_offset(&self) -> u64 { self.journal.checkpoint_offset }
+
+    /// Applies staged block images to a successful device read.
+    pub fn overlay(&self, offset: u64, data: &mut [u8]) -> Option<()> {
+        if self.failed { return None; }
+        let end = offset.checked_add(data.len() as u64)?;
+        for (&number, block) in &self.blocks {
+            let start = number.checked_mul(self.block_size as u64)?;
+            let stop = start.checked_add(block.len() as u64)?;
+            let lo = start.max(offset);
+            let hi = stop.min(end);
+            if lo < hi {
+                data[(lo - offset) as usize..(hi - offset) as usize]
+                    .copy_from_slice(&block[(lo - start) as usize..(hi - start) as usize]);
+            }
+        }
+        Some(())
+    }
+
+    /// Applies staged changes to selected windows without materializing the full span.
+    ///
+    /// Returns `None` for mismatched windows, offsets, or a poisoned batch.
+    pub fn overlay_windows(&self, offset: u64, windows: &[Range<usize>], parts: &mut [Vec<u8>]) -> Option<()> {
+        if self.failed || windows.len() != parts.len() { return None; }
+        for (window, part) in windows.iter().zip(parts.iter()) {
+            if window.start > window.end || window.len() != part.len()
+                || offset.checked_add(window.end as u64).is_none() { return None; }
+        }
+        for (window, part) in windows.iter().zip(parts.iter_mut()) {
+            self.overlay(offset.checked_add(window.start as u64)?, part)?;
+        }
+        Some(())
+    }
+
+    /// Stages one file create. Duplicate, space and credit rejections preserve the batch.
+    ///
+    /// # Errors
+    /// Reports a full batch or a create failure. A full empty batch cannot fit
+    /// this create in the supported journal transaction format.
+    pub fn create(&mut self, device: &dyn RecoveryDevice, parent: u32, name: &[u8], mode: u16) -> Result<u32, StageError> {
+        if self.failed { return Err(StageError::Create(Error::Publication)); }
+        let attempt = (|| {
+            let view = PendingView { device, pending: self };
+            let cache = CreateDevice { device: &view, reads: RefCell::new(BTreeMap::new()) };
+            let mut tx = Transaction::new(&cache).map_err(|_| StageError::Create(Error::Publication))?;
+            let number = create_in_transaction(&mut tx, parent, name, NewInode::File(mode)).map_err(StageError::Create)?;
+            let additional = tx.blocks.keys().filter(|key| !self.blocks.contains_key(key)).count();
+            if self.blocks.len() + additional > self.journal.credits { return Err(StageError::Full); }
+            let updates: Vec<_> = tx.blocks.iter().map(|(&number, block)| (number, block.as_slice())).collect();
+            if !self.journal.validate(&cache, &updates) { return Err(StageError::Create(Error::Publication)); }
+            Ok((number, tx.blocks))
+        })();
+        match attempt {
+            Ok((number, blocks)) => { self.blocks.extend(blocks); Ok(number) }
+            Err(error @ StageError::Create(Error::Io | Error::Publication)) => {
+                self.blocks.clear();
+                self.failed = true;
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Returns whether no creates are awaiting publication.
+    pub fn is_empty(&self) -> bool { self.blocks.is_empty() }
+
+    /// Publishes all staged creates atomically. Failure permanently poisons this batch.
+    ///
+    /// # Errors
+    /// Returns an error if publication fails or an earlier publication failed.
+    pub fn publish(&mut self, device: &dyn RecoveryDevice) -> Result<(), Error> {
+        if self.failed { return Err(Error::Publication); }
+        if self.blocks.is_empty() { return Ok(()); }
+        let metadata: Vec<_> = self.blocks.iter().map(|(&fs_block, data)| MetadataBlock { fs_block, data }).collect();
+        let result = publish_internal_transaction(device, &[], &metadata);
+        self.blocks.clear();
+        if result.is_err() { self.failed = true; return Err(Error::Publication); }
+        Ok(())
+    }
+}
+
+struct PendingView<'a> { device: &'a dyn RecoveryDevice, pending: &'a PendingCreates }
+impl BlockReader for PendingView<'_> {
+    fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        let mut bytes = self.device.read_at(offset, len)?;
+        if bytes.len() != len { return None; }
+        self.pending.overlay(offset, &mut bytes)?;
+        Some(bytes)
+    }
+}
+impl BlockWriter for PendingView<'_> {
+    fn write_at(&self, _: u64, _: &[u8]) -> Option<()> { None }
+}
+impl ReplayDevice for PendingView<'_> {
+    fn flush(&self) -> Option<()> { None }
+    fn write_checkpoint_sector(&self, _: u64, _: &[u8; 512]) -> Option<()> { None }
+}
+impl RecoveryDevice for PendingView<'_> {
+    fn write_recovered_superblock(&self, _: &[u8; 1024]) -> Option<()> { None }
 }
 
 /// Publishes a directory entry removal and the resulting orphan link together.

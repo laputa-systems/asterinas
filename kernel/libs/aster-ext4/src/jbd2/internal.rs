@@ -64,6 +64,16 @@ pub struct MetadataBlock<'a> {
     pub data: &'a [u8],
 }
 
+pub(crate) fn metadata_capacity(block_size: usize, target_width: TargetWidth, checksum_v3: bool) -> usize {
+    let descriptor = if checksum_v3 {
+        block_size.saturating_sub(32) / 16
+    } else {
+        let width = if target_width == TargetWidth::Bits64 { 12 } else { 8 };
+        block_size.saturating_sub(28) / width
+    };
+    descriptor.min(MAX_TAGS).min(MAX_TRANSACTION_BLOCKS - 2)
+}
+
 /// Encodes one v3 transaction as a descriptor, payload blocks, and commit.
 ///
 /// # Errors
@@ -81,8 +91,7 @@ pub fn encode_v3_transaction(
     {
         return Err(Error::Invalid);
     }
-    if metadata.len() > MAX_TAGS || metadata.len() + 2 > MAX_TRANSACTION_BLOCKS
-        || metadata.len() > (block_size - 32) / 16
+    if metadata.len() > metadata_capacity(block_size, target_width, true)
     {
         return Err(Error::LimitExceeded);
     }
@@ -139,8 +148,7 @@ pub fn encode_unchecked_transaction(
     if !(1024..=crate::MAX_BLOCK_SIZE).contains(&block_size) || !block_size.is_power_of_two()
         || metadata.is_empty() { return Err(Error::Invalid); }
     let width = if target_width == TargetWidth::Bits64 { 12 } else { 8 };
-    if metadata.len() > MAX_TAGS || metadata.len() + 2 > MAX_TRANSACTION_BLOCKS
-        || 12 + metadata.len() * width + 16 > block_size { return Err(Error::LimitExceeded); }
+    if metadata.len() > metadata_capacity(block_size, target_width, false) { return Err(Error::LimitExceeded); }
     let mut descriptor = super::alloc::vec![0; block_size];
     descriptor[..4].copy_from_slice(&JBD2_MAGIC.to_be_bytes());
     descriptor[4..8].copy_from_slice(&1u32.to_be_bytes());
@@ -689,6 +697,23 @@ mod encoder_tests {
         assert_eq!(encode_v3_transaction(1024, &uuid, 9, 10, TargetWidth::Bits32, &[entry]).unwrap_err(), Error::Invalid);
         let entries: Vec<_> = (0..63).map(|_| MetadataBlock { fs_block: 1, data: &data }).collect();
         assert_eq!(encode_v3_transaction(1024, &uuid, 9, 10, TargetWidth::Bits32, &entries).unwrap_err(), Error::LimitExceeded);
+    }
+
+    #[test]
+    fn transaction_credits_match_descriptor_boundaries() {
+        let data = [0u8; 1024];
+        for width in [TargetWidth::Bits32, TargetWidth::Bits64] {
+            for v3 in [false, true] {
+                let limit = metadata_capacity(1024, width, v3);
+                let entries: Vec<_> = (0..=limit).map(|_| MetadataBlock { fs_block: 1, data: &data }).collect();
+                let encode = |entries: &[MetadataBlock<'_>]| {
+                    if v3 { encode_v3_transaction(1024, &[0; 16], 1, 10, width, entries) }
+                    else { encode_unchecked_transaction(1024, &[0; 16], 1, 10, width, entries) }
+                };
+                assert!(encode(&entries[..limit]).is_ok());
+                assert_eq!(encode(&entries), Err(Error::LimitExceeded));
+            }
+        }
     }
 
     #[test]
