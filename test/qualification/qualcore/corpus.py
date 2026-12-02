@@ -74,15 +74,32 @@ def compatibility_report(suite: str, data: bytes, selection: object, exit_code: 
 
 
 def run_corpus_controls(repo: Path) -> int:
-    suite = unittest.defaultTestLoader.discover(str(repo / "test/qualification/tests"), pattern="test_corpus.py")
-    selected = suite.countTestCases()
-    if not selected:
-        raise ValueError("no corpus controls selected")
+    formats = ("gtest", "tap", "ktap", "kirk", "xfstests")
+    controls = (
+        "complete_native_run", "missing_subtest_internally_consistent_with_native_total",
+        "zero_execution", "all_skipped", "native_failure_with_successful_wrapper",
+        "complete_native_report_with_failed_wrapper",
+    )
+    selected = [f"{fmt}.test_{control}" for fmt in formats for control in controls]
+    loader = unittest.defaultTestLoader
+    discovered = loader.discover(str(repo / "test/qualification/tests"), pattern="test_corpus.py")
+    observed = []
+
+    def enumerate_tests(test: unittest.TestSuite | unittest.TestCase) -> None:
+        if isinstance(test, unittest.TestSuite):
+            for child in test:
+                enumerate_tests(child)
+        else:
+            observed.append(str(test))
+
+    enumerate_tests(discovered)
+    if sorted(observed) != sorted(selected):
+        raise ValueError(f"corpus control selection mismatch: expected {selected}, discovered {observed}")
     bundle = EvidenceBundle.create(repo / "target/qualification")
     stream = io.StringIO()
-    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(discovered)
     bundle.register_artifact("native-report-controls.txt", stream.getvalue().encode())
-    passed = result.wasSuccessful() and result.testsRun == selected and not result.skipped
+    passed = result.wasSuccessful() and result.testsRun == len(selected) and not result.skipped
     bundle.publish_report({"profile": "corpus-smoke", "run_id": bundle.run_id, "selected": selected,
                            "executed": result.testsRun, "passed": passed})
     print(stream.getvalue(), end="")
