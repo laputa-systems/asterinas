@@ -41,6 +41,61 @@
       "procedure": "On the pinned ext2 adapter, use a private guest-owned scratch directory to check POSIX, open-file-description, and flock lock ownership across fork, dup, close, exec and a blocked-waiter interruption. Parse /proc/locks to verify holder and waiter ownership before interrupting. Exercise inotify init flags, paired rename cookies, unlink and watch removal, and unmount events from a fresh tmpfs superblock mounted in a private namespace. Read max_queued_events from procfs, generate at most that queue limit plus 64 attribute events alternating between two watched files, and require the documented IN_Q_OVERFLOW record. Capture results and errno at each operation; report dependent skips and clean all children, descriptors, files, watches, mounts and the private scratch directory.",
       "expected_subtests": [
         {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "ext2",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
           "id": "posix-dup",
           "assertions": [
             {
