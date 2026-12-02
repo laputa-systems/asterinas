@@ -261,12 +261,6 @@ impl<E: Ext> TcpListenerBg<E> {
             return (TcpProcessResult::Processed, None);
         }
 
-        let Some(mut new_socket) = new_tcp_socket(backlog.socket.recv_capacity(), backlog.socket.send_capacity()) else {
-            return (TcpProcessResult::Processed, None);
-        };
-        RawTcpOption::inherit(&backlog.socket, &mut new_socket);
-        new_socket.listen(backlog.socket.listen_endpoint()).unwrap();
-
         let result = match backlog
             .socket
             .process(iface.context_mut(), ip_repr, tcp_repr, payload)
@@ -278,6 +272,16 @@ impl<E: Ext> TcpListenerBg<E> {
         if backlog.socket.state() == smoltcp::socket::tcp::State::Listen {
             return (result, None);
         }
+
+        let Some(mut new_socket) = new_tcp_socket(backlog.socket.recv_capacity(), backlog.socket.send_capacity()) else {
+            let endpoint = backlog.socket.listen_endpoint();
+            backlog.socket.abort();
+            backlog.socket.listen(endpoint).unwrap();
+            backlog.socket.set_tsval_generator(Some(|| ostd::timer::Jiffies::elapsed().as_duration().as_millis() as u32));
+            return (TcpProcessResult::Processed, None);
+        };
+        RawTcpOption::inherit(&backlog.socket, &mut new_socket);
+        new_socket.listen(backlog.socket.listen_endpoint()).unwrap();
 
         let conn = TcpConnection::new_cyclic(
             self.bound
