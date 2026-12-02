@@ -106,6 +106,7 @@ mod statmount;
 mod listxattr;
 mod lseek;
 mod madvise;
+mod mlock;
 mod memfd_create;
 mod mkdir;
 mod mknod;

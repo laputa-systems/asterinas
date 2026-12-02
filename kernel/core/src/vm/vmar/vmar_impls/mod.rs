@@ -2,6 +2,8 @@
 
 mod access_alien;
 mod fork;
+mod locked_ranges;
+pub(super) mod lock;
 pub(super) mod map;
 pub(super) mod page_fault;
 mod protect;
@@ -57,6 +59,7 @@ pub(crate) struct Vmar {
 
 pub(crate) struct MemoryUsage {
     pub(crate) virtual_bytes: usize,
+    pub(crate) locked_bytes: usize,
     pub(crate) anonymous_resident_pages: usize,
     pub(crate) file_resident_pages: usize,
 }
@@ -81,8 +84,10 @@ impl Vmar {
 
     /// Returns mapped and resident memory statistics in bytes and pages.
     pub(crate) fn memory_usage(&self) -> MemoryUsage {
+        let inner = self.inner.read();
         MemoryUsage {
-            virtual_bytes: self.inner.read().total_vm,
+            virtual_bytes: inner.total_vm,
+            locked_bytes: inner.locked_ranges.bytes(),
             anonymous_resident_pages: self.rss_counters[RssType::Anon as usize].sum_all_cpus(),
             file_resident_pages: self.rss_counters[RssType::File as usize].sum_all_cpus(),
         }
@@ -212,6 +217,7 @@ struct VmarInner {
     vm_mappings: IntervalSet<Vaddr, VmMapping>,
     /// The total mapped memory in bytes.
     total_vm: usize,
+    locked_ranges: locked_ranges::LockedRanges,
 }
 
 impl VmarInner {
@@ -219,6 +225,7 @@ impl VmarInner {
         Self {
             vm_mappings: IntervalSet::new(),
             total_vm: 0,
+            locked_ranges: locked_ranges::LockedRanges::new(),
         }
     }
 
@@ -394,6 +401,7 @@ impl VmarInner {
         rss_delta: &mut RssDelta,
     ) -> Range<Vaddr> {
         let range = offset..offset + size;
+        self.locked_ranges.remove(&range);
 
         let mut mappings_to_remove = Vec::new();
         for vm_mapping in self.vm_mappings.find(&range) {

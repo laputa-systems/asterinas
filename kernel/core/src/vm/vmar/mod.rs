@@ -17,6 +17,7 @@ pub(crate) use self::{
     rmap::{Rmap, RmapEntry},
     vmar_impls::{
         RssType, Vmar,
+        lock::MemlockLimit,
         map::{MmapMode, VmarMapOffset},
         page_fault::PageFaultInfo,
         remap::RemapOldMappingAction,
