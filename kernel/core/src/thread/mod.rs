@@ -37,6 +37,12 @@ fn pre_schedule_handler(irq_guard: &DisabledLocalIrqGuard) {
         return;
     };
 
+    let needs_barrier = thread_local.vmar().try_borrow().map_or(true, |vmar| {
+        vmar.as_ref().is_some_and(|vmar| vmar.private_expedited_needs_switch_barrier())
+    });
+    if needs_barrier {
+        core::sync::atomic::fence(Ordering::SeqCst);
+    }
     thread_local.supp_user_context().before_schedule(irq_guard);
 }
 
@@ -51,7 +57,10 @@ fn post_schedule_handler(irq_guard: &DisabledLocalIrqGuard) {
     if let Some(thread_local) = task.as_thread_local() {
         let vmar = thread_local.vmar().borrow();
         if let Some(vmar) = vmar.as_ref() {
-            vmar.vm_space().activate(irq_guard)
+            vmar.vm_space().activate(irq_guard);
+            if vmar.private_expedited_needs_switch_barrier() {
+                core::sync::atomic::fence(Ordering::SeqCst);
+            }
         }
     } else if let Some(vmar) = task
         .as_kernel_thread()

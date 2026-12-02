@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MPL-2.0
+
+#define _GNU_SOURCE
+#include <assert.h>
+#include <errno.h>
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define MB_PRIVATE_EXPEDITED (1 << 3)
+#define MB_REGISTER_PRIVATE_EXPEDITED (1 << 4)
+#define ITERATIONS 256
+
+static long mb(int command, int flags)
+{
+	return syscall(SYS_membarrier, command, flags, 0);
+}
+
+static void require_errno(int command, int flags, int expected)
+{
+	errno = 0;
+	assert(mb(command, flags) == -1 && errno == expected);
+}
+
+static int clone_vm_child(void *unused)
+{
+	(void)unused;
+	return mb(MB_PRIVATE_EXPEDITED, 0) != 0;
+}
+
+static void wait_success(pid_t child)
+{
+	int status;
+	assert(waitpid(child, &status, 0) == child);
+	assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+static pthread_barrier_t start, done;
+static _Atomic int x, y, worker_result;
+
+static void *worker(void *unused)
+{
+	(void)unused;
+	for (int i = 0; i < ITERATIONS; i++) {
+		pthread_barrier_wait(&start);
+		atomic_store_explicit(&x, 1, memory_order_relaxed);
+		__asm__ __volatile__("" ::: "memory");
+		if (i & 1)
+			sched_yield();
+		atomic_store_explicit(&worker_result,
+			atomic_load_explicit(&y, memory_order_relaxed), memory_order_relaxed);
+		pthread_barrier_wait(&done);
+	}
+	return NULL;
+}
+
+static void *concurrent_barriers(void *unused)
+{
+	(void)unused;
+	for (int i = 0; i < 64; i++)
+		assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
+	return NULL;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc == 2 && strcmp(argv[1], "exec-check") == 0) {
+		require_errno(MB_PRIVATE_EXPEDITED, 0, EPERM);
+		return 0;
+	}
+	assert((mb(0, 0) & (MB_PRIVATE_EXPEDITED | MB_REGISTER_PRIVATE_EXPEDITED)) ==
+	       (MB_PRIVATE_EXPEDITED | MB_REGISTER_PRIVATE_EXPEDITED));
+	require_errno(0, 1, EINVAL);
+	require_errno(1 << 29, 0, EINVAL);
+	require_errno(MB_PRIVATE_EXPEDITED, 0, EPERM);
+	assert(mb(MB_REGISTER_PRIVATE_EXPEDITED, 0) == 0);
+	assert(mb(MB_REGISTER_PRIVATE_EXPEDITED, 0) == 0);
+	assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
+
+	void *stack = mmap(NULL, 1024 * 1024, PROT_READ | PROT_WRITE,
+			   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	assert(stack != MAP_FAILED);
+	pid_t child = clone(clone_vm_child, (char *)stack + 1024 * 1024,
+			    CLONE_VM | SIGCHLD, NULL);
+	assert(child > 0);
+	wait_success(child);
+	assert(munmap(stack, 1024 * 1024) == 0);
+	child = fork();
+	assert(child >= 0);
+	if (child == 0) {
+		if (mb(MB_PRIVATE_EXPEDITED, 0) != 0)
+			_exit(1);
+		execl(argv[0], argv[0], "exec-check", NULL);
+		_exit(2);
+	}
+	wait_success(child);
+
+	assert(pthread_barrier_init(&start, NULL, 2) == 0);
+	assert(pthread_barrier_init(&done, NULL, 2) == 0);
+	pthread_t thread;
+	assert(pthread_create(&thread, NULL, worker, NULL) == 0);
+	for (int i = 0; i < ITERATIONS; i++) {
+		atomic_store_explicit(&x, 0, memory_order_relaxed);
+		atomic_store_explicit(&y, 0, memory_order_relaxed);
+		pthread_barrier_wait(&start);
+		atomic_store_explicit(&y, 1, memory_order_relaxed);
+		assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
+		int observed = atomic_load_explicit(&x, memory_order_relaxed);
+		pthread_barrier_wait(&done);
+		assert(observed || atomic_load_explicit(&worker_result, memory_order_relaxed));
+	}
+	assert(pthread_join(thread, NULL) == 0);
+	assert(pthread_barrier_destroy(&start) == 0);
+	assert(pthread_barrier_destroy(&done) == 0);
+	pthread_t callers[2];
+	for (int i = 0; i < 2; i++)
+		assert(pthread_create(&callers[i], NULL, concurrent_barriers, NULL) == 0);
+	for (int i = 0; i < 64; i++)
+		assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
+	for (int i = 0; i < 2; i++)
+		assert(pthread_join(callers[i], NULL) == 0);
+	puts("membarrier private expedited: PASS");
+	return 0;
+}
