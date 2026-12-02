@@ -453,6 +453,7 @@ pub struct Socket<'a> {
     assembler: Assembler,
     rx_buffer: SocketBuffer<'a>,
     rx_limit: usize,
+    rx_promised_end: Option<TcpSeqNumber>,
     rx_fin_received: bool,
     tx_buffer: SocketBuffer<'a>,
     tx_limit: usize,
@@ -567,6 +568,7 @@ impl<'a> Socket<'a> {
             tx_limit,
             rx_buffer,
             rx_limit: rx_capacity,
+            rx_promised_end: None,
             rx_fin_received: false,
             timeout: None,
             keep_alive: None,
@@ -758,17 +760,34 @@ impl<'a> Socket<'a> {
     /// Used in internal calculations as well as packet generation.
     #[inline]
     fn scaled_window(&self) -> u16 {
-        u16::try_from(self.receive_window() >> self.remote_win_shift).unwrap_or(u16::MAX)
+        let window = self.receive_window();
+        let target = self.rx_limit.saturating_sub(self.rx_buffer.len());
+        let alignment = 1usize << self.remote_win_shift;
+        let rounded = window.saturating_add(alignment - 1) & !(alignment - 1);
+        let window = if window > target && rounded <= self.rx_buffer.window() {
+            rounded
+        } else {
+            window
+        };
+        u16::try_from(window >> self.remote_win_shift).unwrap_or(u16::MAX)
     }
 
     fn receive_window(&self) -> usize {
         let next_ack = self.remote_seq_no + self.rx_buffer.len();
         let target = self.rx_limit.saturating_sub(self.rx_buffer.len());
-        let promised = self.remote_last_ack.map_or(0, |last_ack| {
-            let end = last_ack + ((self.remote_last_win as usize) << self.remote_win_shift);
+        let promised = self.rx_promised_end.map_or(0, |end| {
             if end > next_ack { end - next_ack } else { 0 }
         });
         target.max(promised).min(self.rx_buffer.window())
+    }
+
+    fn record_receive_window(&mut self, ack: Option<TcpSeqNumber>, window: u16, shift: u8) {
+        if let Some(ack) = ack {
+            let end = ack + ((window as usize) << shift);
+            if self.rx_promised_end.map_or(true, |old| end > old) {
+                self.rx_promised_end = Some(end);
+            }
+        }
     }
 
     /// Return the last window field value, including scaling according to RFC 1323.
@@ -922,6 +941,7 @@ impl<'a> Socket<'a> {
         self.assembler = Assembler::new();
         self.tx_buffer.clear();
         self.rx_buffer.clear();
+        self.rx_promised_end = None;
         self.rx_fin_received = false;
         self.listen_endpoint = IpListenEndpoint::default();
         self.tuple = None;
@@ -1522,6 +1542,7 @@ impl<'a> Socket<'a> {
         // segments, is right-shifted by [advertised scale value] bits[...]
         reply_repr.window_len = self.scaled_window();
         self.remote_last_win = reply_repr.window_len;
+        self.record_receive_window(reply_repr.ack_number, reply_repr.window_len, self.remote_win_shift);
 
         // If the remote supports selective acknowledgement, add the option to the outgoing
         // segment.
@@ -1967,6 +1988,7 @@ impl<'a> Socket<'a> {
                 self.remote_seq_no = repr.seq_number + 1;
                 self.remote_last_seq = self.local_seq_no + 1;
                 self.remote_last_ack = Some(repr.seq_number);
+                self.record_receive_window(Some(self.remote_seq_no), self.remote_last_win, 0);
                 self.remote_has_sack = repr.sack_permitted;
                 self.remote_win_scale = repr.window_scale;
                 // Remote doesn't support window scaling, don't do it.
@@ -2692,6 +2714,8 @@ impl<'a> Socket<'a> {
         self.remote_last_seq = repr.seq_number + repr.segment_len();
         self.remote_last_ack = repr.ack_number;
         self.remote_last_win = repr.window_len;
+        let shift = if repr.control == TcpControl::Syn { 0 } else { self.remote_win_shift };
+        self.record_receive_window(repr.ack_number, repr.window_len, shift);
 
         if repr.segment_len() > 0 {
             self.rtte
@@ -3051,6 +3075,7 @@ mod test {
         let mut s = socket_established_with_buffer_sizes(64, 64);
         s.remote_last_ack = Some(s.remote_seq_no);
         s.remote_last_win = 64;
+        s.rx_promised_end = Some(s.remote_seq_no + 64);
         s.set_recv_buffer(8, vec![0; 8]);
         assert_eq!(s.receive_window(), 64);
         assert_eq!(s.rx_buffer.enqueue_slice(&[1; 16]), 16);
@@ -3058,6 +3083,20 @@ mod test {
         s.remote_seq_no += 16;
         s.rx_buffer.dequeue_allocated(16);
         assert_eq!(s.receive_window(), 48);
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn scaled_window_keeps_earlier_unaligned_promise() {
+        let mut s = socket_established_with_buffer_sizes(64, 64);
+        s.remote_win_shift = 2;
+        s.rx_promised_end = Some(s.remote_seq_no + 64);
+        s.set_recv_buffer(8, vec![0; 8]);
+        assert_eq!(s.rx_buffer.enqueue_slice(&[1]), 1);
+        assert_eq!(s.scaled_window(), 15);
+        let ack = Some(s.remote_seq_no + 1);
+        s.record_receive_window(ack, 15, 2);
+        assert_eq!(s.receive_window(), 63);
     }
 
     fn socket_with_buffer_sizes(tx_len: usize, rx_len: usize) -> TestSocket {
