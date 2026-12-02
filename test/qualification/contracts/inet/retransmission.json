@@ -1,0 +1,308 @@
+{
+  "cases": [
+    {
+      "id": "inet.tcp-retransmission",
+      "contract_revision": "lc33-inet-retransmission-r1",
+      "area": "inet",
+      "item": "LC-33",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "inet-retransmission-r1",
+        "upstream": "asterinas-qualification-inet-retransmission"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_INET": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_NET": "y",
+          "CONFIG_NETDEVICES": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "The guest configures the QEMU virtio interface for the private restricted slirp network, connects to its explicit guestfwd TCP echo service, sends exactly \u201cping\u201d, and verifies the exact echo. The host relay drops the first matching guest TCP data frame, returns every other frame unchanged, and records the matching retransmission that delivers the bytes.",
+      "expected_subtests": [
+        {
+          "id": "interface-get-flags-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interface-get-flags-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interface-set-flags-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interface-set-flags-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interface-set-address-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interface-set-address-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interface-set-netmask-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "interface-set-netmask-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "socket-fd",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "socket-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "connect-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "connect-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "receive-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "receive-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "payload-byte-0",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 112,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "payload-byte-1",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 105,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "payload-byte-2",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 110,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "payload-byte-3",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 103,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "close-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "close-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 25,
+      "budget_bytes": 262144,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "inet-retransmission.json",
+        "inet-frame-trace.jsonl"
+      ],
+      "validators": [
+        "reference-contract",
+        "inet-retransmission-fixture"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n0-inet --candidate asterinas",
+      "payload": {
+        "network_fixture": "inet-tcp-retransmission",
+        "test_payload_hex": "70696e67"
+      }
+    }
+  ]
+}

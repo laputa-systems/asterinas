@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "inet.h"
 
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <net/if.h>
@@ -374,6 +375,153 @@ static void udp_recvmmsg(struct inet_outcome *out) {
     close_socket(out, sender); close_socket(out, receiver);
 }
 
+static bool configure_ethernet(struct inet_outcome *out) {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        out->error = PROBE_SETUP_FAILED;
+        return false;
+    }
+
+    struct ifreq request = {0};
+    memcpy(request.ifr_name, "eth0", sizeof("eth0"));
+    errno = 0;
+    int result = ioctl(fd, SIOCGIFFLAGS, &request);
+    int error = errno;
+    record(out, 0, result);
+    record(out, 1, error);
+    if (result < 0) {
+        out->error = PROBE_SETUP_FAILED;
+        close_socket(out, fd);
+        return false;
+    }
+
+    request.ifr_flags |= IFF_UP;
+    errno = 0;
+    result = ioctl(fd, SIOCSIFFLAGS, &request);
+    error = errno;
+    record(out, 2, result);
+    record(out, 3, error);
+    if (result < 0) {
+        out->error = PROBE_SETUP_FAILED;
+        close_socket(out, fd);
+        return false;
+    }
+
+    memset(&request, 0, sizeof(request));
+    memcpy(request.ifr_name, "eth0", sizeof("eth0"));
+    struct sockaddr_in *address = (struct sockaddr_in *)&request.ifr_addr;
+    address->sin_family = AF_INET;
+    if (inet_pton(AF_INET, "10.0.2.15", &address->sin_addr) != 1) {
+        out->error = PROBE_SETUP_FAILED;
+        close_socket(out, fd);
+        return false;
+    }
+    errno = 0;
+    result = ioctl(fd, SIOCSIFADDR, &request);
+    error = errno;
+    record(out, 4, result);
+    record(out, 5, error);
+    if (result < 0) {
+        out->error = PROBE_SETUP_FAILED;
+        close_socket(out, fd);
+        return false;
+    }
+
+    memset(&request, 0, sizeof(request));
+    memcpy(request.ifr_name, "eth0", sizeof("eth0"));
+    struct sockaddr_in *netmask = (struct sockaddr_in *)&request.ifr_netmask;
+    netmask->sin_family = AF_INET;
+    if (inet_pton(AF_INET, "255.255.255.0", &netmask->sin_addr) != 1) {
+        out->error = PROBE_SETUP_FAILED;
+        close_socket(out, fd);
+        return false;
+    }
+    errno = 0;
+    result = ioctl(fd, SIOCSIFNETMASK, &request);
+    error = errno;
+    record(out, 6, result);
+    record(out, 7, error);
+    if (result < 0) out->error = PROBE_SETUP_FAILED;
+    close_socket(out, fd);
+    return result == 0 && out->error == PROBE_OK && !out->cleanup_failed;
+}
+
+static void tcp_retransmission(struct inet_outcome *out) {
+    static const unsigned char payload[] = "ping";
+    if (!configure_ethernet(out)) return;
+
+    errno = 0;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    int socket_error = errno;
+    record(out, 8, fd);
+    record(out, 9, socket_error);
+    if (fd < 0) {
+        out->error = PROBE_SETUP_FAILED;
+        return;
+    }
+    timeouts(out, fd);
+    if (out->error != PROBE_OK) {
+        errno = 0;
+        int close_result = close(fd);
+        int close_error = errno;
+        record(out, 19, close_result);
+        record(out, 20, close_error);
+        return;
+    }
+
+    struct sockaddr_in destination = {
+        .sin_family = AF_INET,
+        .sin_port = htons(4444),
+    };
+    if (inet_pton(AF_INET, "10.0.2.2", &destination.sin_addr) != 1) {
+        out->error = PROBE_SETUP_FAILED;
+        close_socket(out, fd);
+        return;
+    }
+    errno = 0;
+    int result = connect(fd, (struct sockaddr *)&destination, sizeof(destination));
+    int error = errno;
+    record(out, 10, result);
+    record(out, 11, error);
+    if (result < 0) {
+        errno = 0;
+        int close_result = close(fd);
+        int close_error = errno;
+        record(out, 19, close_result);
+        record(out, 20, close_error);
+        return;
+    }
+
+    errno = 0;
+    ssize_t sent = send(fd, payload, sizeof(payload) - 1, MSG_NOSIGNAL);
+    error = errno;
+    record(out, 12, sent);
+    record(out, 13, error);
+    if (sent != (ssize_t)(sizeof(payload) - 1)) {
+        errno = 0;
+        int close_result = close(fd);
+        int close_error = errno;
+        record(out, 19, close_result);
+        record(out, 20, close_error);
+        return;
+    }
+
+    unsigned char received[sizeof(payload) - 1] = {0};
+    errno = 0;
+    ssize_t received_length = receive_exact(fd, received, sizeof(received));
+    error = errno;
+    record(out, 14, received_length);
+    record(out, 15, error);
+    if (received_length == (ssize_t)sizeof(received)) {
+        for (size_t i = 0; i < sizeof(received); i++) record(out, 16 + i, received[i]);
+    }
+    errno = 0;
+    int close_result = close(fd);
+    int close_error = errno;
+    record(out, 19, close_result);
+    record(out, 20, close_error);
+}
+
 static const struct inet_case cases[] = {
     {"inet.tcp-half-close", {"connect-result", "connect-errno", "client-send", "client-send-errno", "client-shutdown-write", "client-shutdown-errno", "server-read", "server-read-errno", "server-byte-0", "server-byte-1", "server-byte-2", "server-byte-3", "server-eof", "server-eof-errno", "server-reply", "server-reply-errno", "server-shutdown-write", "server-shutdown-errno", "client-reply", "client-reply-errno", "client-byte-0", "client-byte-1", "client-byte-2", "client-byte-3", "client-eof", "client-eof-errno"}, {0, 0, 4, 0, 0, 0, 4, 0, 'p', 'i', 'n', 'g', 0, 0, 4, 0, 0, 0, 4, 0, 'p', 'o', 'n', 'g', 0, 0}, 26, tcp_half_close},
     {"inet.tcp-reset", {"connect-result", "connect-errno", "linger-result", "linger-errno", "server-close", "server-close-errno", "client-read", "client-read-errno"}, {0, 0, 0, 0, 0, 0, -1, ECONNRESET}, 8, tcp_reset},
@@ -381,6 +529,7 @@ static const struct inet_case cases[] = {
     {"inet.udp-trunc", {"send-result", "send-errno", "recv-result", "recv-errno", "truncated-flag", "byte-0", "byte-1", "byte-2", "byte-3"}, {10, 0, 10, 0, 1, 'a', 'b', 'c', 'd'}, 9, udp_trunc},
     {"inet.udp-error-queue", {"option-result", "option-errno", "send-result", "send-errno", "poll-result", "poll-errno", "recv-result", "recv-errno", "error-present", "error-errno", "error-origin", "error-type", "error-code"}, {0, 0, 1, 0, 1, 0, 1, 0, 1, ECONNREFUSED, SO_EE_ORIGIN_ICMP, ICMP_DEST_UNREACH, ICMP_PORT_UNREACH}, 13, udp_error_queue},
     {"inet.udp-recvmmsg", {"send-one", "send-one-errno", "send-two", "send-two-errno", "receive-count", "receive-errno", "first-length", "second-length", "first-byte", "first-last-byte", "second-byte", "second-last-byte"}, {5, 0, 5, 0, 2, 0, 5, 5, 'a', 'a', 'b', 'o'}, 12, udp_recvmmsg},
+    {"inet.tcp-retransmission", {"interface-get-flags-result", "interface-get-flags-errno", "interface-set-flags-result", "interface-set-flags-errno", "interface-set-address-result", "interface-set-address-errno", "interface-set-netmask-result", "interface-set-netmask-errno", "socket-fd", "socket-errno", "connect-result", "connect-errno", "send-result", "send-errno", "receive-result", "receive-errno", "payload-byte-0", "payload-byte-1", "payload-byte-2", "payload-byte-3", "close-result", "close-errno"}, {0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 4, 0, 4, 0, 'p', 'i', 'n', 'g', 0, 0}, 22, tcp_retransmission},
 };
 
 static const struct inet_case *find_case(const char *id) {
@@ -401,8 +550,10 @@ struct probe_result inet_run(const char *case_id, probe_emit_fn emit, void *cont
             if (result.error == PROBE_OK) result.error = PROBE_INCOMPLETE;
             continue;
         }
+        bool passed = outcome.value[i] == test->expected[i];
+        if (!strcmp(case_id, "inet.tcp-retransmission") && i == 8) passed = outcome.value[i] >= 0;
         struct probe_observation observation = {
-            .name = test->names[i], .value = outcome.value[i], .passed = outcome.value[i] == test->expected[i],
+            .name = test->names[i], .value = outcome.value[i], .passed = passed,
         };
         emit(context, &observation);
         result.emitted++;
