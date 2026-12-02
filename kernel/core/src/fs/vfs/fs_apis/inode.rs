@@ -752,7 +752,14 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     ///
     /// Similar to Linux, using "fsuid" here allows setting filesystem permissions
     /// without changing the "normal" uids for other tasks.
+    fn is_immutable(&self) -> bool {
+        false
+    }
+
     fn check_permission(&self, mut perm: Permission) -> Result<()> {
+        if perm.may_write() && self.is_immutable() {
+            return Err(errno!(EPERM, "the inode is immutable"));
+        }
         let Some(task) = Task::current() else {
             return Ok(());
         };
