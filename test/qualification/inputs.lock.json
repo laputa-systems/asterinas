@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "661b907a0d3f745fdf30119c39254ed4dd3ad6ee6c3727e93ec98b4d3842c6e4",
+    "kernel_sha256": "3260f1aaa91b71c494de55c4712731ff6447c07017857f4ad6d89911ec6c892a",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "cce6e67e125aa81cc21b3317cecd527b57a65adc93c85aac2b8c993764b8699e",
-    "source_tree_sha256": "3c93d07b4b28530c2353e0b2f2799eb87bf4aa4ccdde559bc0a1e5e152ae4644"
+    "rw_kernel_sha256": "acaec727efe6bdb859c83c5292634e8e5adf7277856b81cdc5f8d2076ca72c49",
+    "source_tree_sha256": "a4115be912374918ab002ec76b4785b363fe7ef2f9a37f74180b8c658c03eb69"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -114,7 +114,7 @@
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "b51e670478e8f66d37bdcfa5e858e8971668ad7af96bfe98f850c086d79b8f1d",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "85061e3d800fb93d57b9302a92f1e164644c83fb357e98a64be94d7456726500",
+      "test/qualification/qualcore/runner.py": "8cdccda8c1153a166b0461abbf291385f3a50e71eed502794f55e21d1d60c9f9",
       "test/qualification/qualcore/selftest.py": "7f447ef6a3c65b86a5b7d38043a12d47d4c2ea3bc74d55b2e76f5b4b54aa3ec5",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
