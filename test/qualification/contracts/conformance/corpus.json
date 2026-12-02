@@ -1,0 +1,1715 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "gtest.test_complete_native_run",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "gtest",
+        "control": "complete_native_run"
+      }
+    },
+    {
+      "id": "gtest.test_missing_subtest_internally_consistent_with_native_total",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "gtest",
+        "control": "missing_subtest_internally_consistent_with_native_total"
+      }
+    },
+    {
+      "id": "gtest.test_zero_execution",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "gtest",
+        "control": "zero_execution"
+      }
+    },
+    {
+      "id": "gtest.test_all_skipped",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "gtest",
+        "control": "all_skipped"
+      }
+    },
+    {
+      "id": "gtest.test_native_failure_with_successful_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "gtest",
+        "control": "native_failure_with_successful_wrapper"
+      }
+    },
+    {
+      "id": "gtest.test_complete_native_report_with_failed_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "gtest",
+        "control": "complete_native_report_with_failed_wrapper"
+      }
+    },
+    {
+      "id": "tap.test_complete_native_run",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "tap",
+        "control": "complete_native_run"
+      }
+    },
+    {
+      "id": "tap.test_missing_subtest_internally_consistent_with_native_total",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "tap",
+        "control": "missing_subtest_internally_consistent_with_native_total"
+      }
+    },
+    {
+      "id": "tap.test_zero_execution",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "tap",
+        "control": "zero_execution"
+      }
+    },
+    {
+      "id": "tap.test_all_skipped",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "tap",
+        "control": "all_skipped"
+      }
+    },
+    {
+      "id": "tap.test_native_failure_with_successful_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "tap",
+        "control": "native_failure_with_successful_wrapper"
+      }
+    },
+    {
+      "id": "tap.test_complete_native_report_with_failed_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "tap",
+        "control": "complete_native_report_with_failed_wrapper"
+      }
+    },
+    {
+      "id": "ktap.test_complete_native_run",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "ktap",
+        "control": "complete_native_run"
+      }
+    },
+    {
+      "id": "ktap.test_missing_subtest_internally_consistent_with_native_total",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "ktap",
+        "control": "missing_subtest_internally_consistent_with_native_total"
+      }
+    },
+    {
+      "id": "ktap.test_zero_execution",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "ktap",
+        "control": "zero_execution"
+      }
+    },
+    {
+      "id": "ktap.test_all_skipped",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "ktap",
+        "control": "all_skipped"
+      }
+    },
+    {
+      "id": "ktap.test_native_failure_with_successful_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "ktap",
+        "control": "native_failure_with_successful_wrapper"
+      }
+    },
+    {
+      "id": "ktap.test_complete_native_report_with_failed_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "ktap",
+        "control": "complete_native_report_with_failed_wrapper"
+      }
+    },
+    {
+      "id": "kirk.test_complete_native_run",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "kirk",
+        "control": "complete_native_run"
+      }
+    },
+    {
+      "id": "kirk.test_missing_subtest_internally_consistent_with_native_total",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "kirk",
+        "control": "missing_subtest_internally_consistent_with_native_total"
+      }
+    },
+    {
+      "id": "kirk.test_zero_execution",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "kirk",
+        "control": "zero_execution"
+      }
+    },
+    {
+      "id": "kirk.test_all_skipped",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "kirk",
+        "control": "all_skipped"
+      }
+    },
+    {
+      "id": "kirk.test_native_failure_with_successful_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "kirk",
+        "control": "native_failure_with_successful_wrapper"
+      }
+    },
+    {
+      "id": "kirk.test_complete_native_report_with_failed_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "kirk",
+        "control": "complete_native_report_with_failed_wrapper"
+      }
+    },
+    {
+      "id": "xfstests.test_complete_native_run",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "xfstests",
+        "control": "complete_native_run"
+      }
+    },
+    {
+      "id": "xfstests.test_missing_subtest_internally_consistent_with_native_total",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "xfstests",
+        "control": "missing_subtest_internally_consistent_with_native_total"
+      }
+    },
+    {
+      "id": "xfstests.test_zero_execution",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "xfstests",
+        "control": "zero_execution"
+      }
+    },
+    {
+      "id": "xfstests.test_all_skipped",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "xfstests",
+        "control": "all_skipped"
+      }
+    },
+    {
+      "id": "xfstests.test_native_failure_with_successful_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "xfstests",
+        "control": "native_failure_with_successful_wrapper"
+      }
+    },
+    {
+      "id": "xfstests.test_complete_native_report_with_failed_wrapper",
+      "contract_revision": "lc13-corpus-r1",
+      "area": "conformance",
+      "item": "LC-13",
+      "source": {
+        "upstream": "asterinas-native-report-controls",
+        "revision": "lc13-r1",
+        "license": "MPL-2.0",
+        "patch_hash": "0"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "host"
+        ],
+        "backends": [
+          "host-process"
+        ],
+        "privileges": [],
+        "required_config": {}
+      },
+      "procedure": "Parse a controlled native report and reconcile every selected case with wrapper status.",
+      "expected_subtests": [
+        {
+          "id": "compatibility",
+          "assertions": [
+            {
+              "id": "accepted",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "deadline_seconds": 2,
+      "budget_bytes": 65536,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [
+        "native-report-controls.txt"
+      ],
+      "validators": [
+        "selection-complete",
+        "native-outcome"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile corpus-smoke --controls",
+      "payload": {
+        "format": "xfstests",
+        "control": "complete_native_report_with_failed_wrapper"
+      }
+    }
+  ]
+}

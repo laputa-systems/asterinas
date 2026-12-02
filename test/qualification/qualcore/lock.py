@@ -231,6 +231,27 @@ SOURCE_TREE_EXCLUDED_FILES = frozenset(
         "test/qualification/linux/bzImage",
     }
 )
+CORPUS_CONTROL_PATHS = (
+    "test/qualification/qualcore/corpus.py",
+    "test/qualification/qualcore/gtest.py",
+    "test/qualification/qualcore/kirk.py",
+    "test/qualification/qualcore/tap.py",
+    "test/qualification/qualcore/xfstests.py",
+    "test/qualification/registry/registry.py",
+    "test/qualification/registry/test_registry.py",
+    "test/qualification/tests/test_conformance_reports.py",
+    "test/qualification/tests/test_corpus.py",
+    "test/qualification/tests/test_corpus_binding.py",
+    "test/qualification/tests/test_kirk.py",
+    "test/qualification/tests/test_xfstests.py",
+    "test/qualification/test_tap.py",
+    "test/initramfs/src/conformance/gvisor/run_gvisor_test.sh",
+    "test/initramfs/src/conformance/kselftest/run_kselftest.sh",
+    "test/initramfs/src/conformance/ltp/run_ltp_test.sh",
+    "test/initramfs/src/conformance/pjdfstest/capture-tap.sh",
+    "test/initramfs/src/conformance/pjdfstest/run_pjdfstest_test.sh",
+    "test/initramfs/src/conformance/xfstests/run_xfstests.sh",
+)
 
 
 def repository_policy() -> dict[str, str]:
@@ -248,7 +269,8 @@ def repository_policy() -> dict[str, str]:
 def harness_file_paths(repo: Path) -> list[str]:
     paths = [repo / "test/qualification/run.py"]
     paths.extend(sorted((repo / "test/qualification/qualcore").glob("*.py")))
-    return [str(path.relative_to(repo)) for path in paths]
+    paths.extend(repo / relative for relative in CORPUS_CONTROL_PATHS)
+    return sorted({str(path.relative_to(repo)) for path in paths})
 
 
 def harness_lock(repo: Path) -> dict[str, Any]:
@@ -259,6 +281,68 @@ def harness_lock(repo: Path) -> dict[str, Any]:
             raise LockError(f"harness input is missing: {relative}")
         files[relative] = _sha256_file(path)
     return {"files": files}
+
+
+def verify_harness_files(repo: Path, paths: list[str], expected_files: dict[str, Any]) -> dict[str, str]:
+    if not all(isinstance(relative, str) for relative in expected_files):
+        raise LockError("invalid harness input path in policy")
+    if sorted(expected_files) != sorted(paths):
+        raise LockError("harness input set drift")
+    actual_hashes: dict[str, str] = {}
+    failures: list[str] = []
+    for relative in paths:
+        path = repo / relative
+        if not path.is_file():
+            failures.append(f"harness input is missing: {relative}")
+            continue
+        try:
+            actual_hash = _sha256_file(path)
+        except OSError as error:
+            failures.append(f"harness input cannot be read: {relative}: {error}")
+            continue
+        actual_hashes[relative] = actual_hash
+        expected_hash = expected_files[relative]
+        if not isinstance(expected_hash, str) or actual_hash != expected_hash:
+            failures.append(f"harness input {relative} hash drift: got {actual_hash} expected {expected_hash}")
+    if failures:
+        raise LockError("; ".join(failures))
+    return actual_hashes
+
+
+def verify_corpus_lock(repo: Path) -> tuple[LockVerification, Selection, dict[str, str]]:
+    document, policy_hash = _load_lock(repo)
+    _require_lock_shape(document)
+    if document["repository"].get("binding") != "run-effective-lock":
+        raise LockError(f"repository binding drift: {document['repository'].get('binding')!r}")
+    if not _verify_version(sys.version.split()[0]):
+        raise LockError(f"Python is below the locked minimum: {sys.version.split()[0]}")
+    try:
+        selection = _load_selection(repo, "corpus-smoke")
+    except Exception as error:
+        raise LockError(f"corpus-smoke selection resolution failed: {error}") from error
+    failures: list[str] = []
+    checked: list[str] = []
+    _verify_selection(repo, document, "corpus-smoke", failures, checked)
+
+    expected_files = document["harness"].get("files")
+    actual_paths = harness_file_paths(repo)
+    actual_hashes: dict[str, str] = {}
+    try:
+        if not isinstance(expected_files, dict):
+            raise LockError("harness file hashes are missing")
+        actual_hashes = verify_harness_files(repo, actual_paths, expected_files)
+    except LockError as error:
+        failures.append(str(error))
+    else:
+        checked.append("corpus control and registry sources")
+
+    if failures:
+        raise LockError("; ".join(failures))
+    if _sha256_file(repo / LOCK_PATH) != policy_hash:
+        raise LockError("input policy changed during verification")
+    checked.append("input policy")
+    verification = LockVerification(policy_hash, tuple(checked), repository_provenance(repo), document)
+    return verification, selection, actual_hashes
 
 
 def _load_selection(repo: Path, profile_name: str) -> Selection:
@@ -424,6 +508,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     adapter_sparse_disk = repo / CACHE_DIR / "adapter-sparse.ext4"
     selection = _load_selection(repo, "selfcheck")
     control_selection = _load_selection(repo, "lc02-selftest")
+    corpus_selection = _load_selection(repo, "corpus-smoke")
     adapter_selection = _load_selection(repo, "adapter")
     pilot_selection = _load_selection(repo, "pilot-ext2")
     effects_selection = _load_selection(repo, "effects")
@@ -549,6 +634,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "ext4-errors": _selection_lock(ext4_errors_selection),
             "xfs-policy": _selection_lock(_load_selection(repo, "xfs-policy")),
             "xfs-read": _selection_lock(_load_selection(repo, "xfs-read")),
+            "corpus-smoke": _selection_lock(corpus_selection),
         },
     }
 
@@ -744,6 +830,12 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("selections", "s0-persistence", "cases"),
         ("selections", "s0-persistence", "excluded"),
         ("selections", "s0-persistence", "normalization_rules"),
+        ("selections", "corpus-smoke", "manifest_hash"),
+        ("selections", "corpus-smoke", "payload_hash"),
+        ("selections", "corpus-smoke", "case_ids"),
+        ("selections", "corpus-smoke", "cases"),
+        ("selections", "corpus-smoke", "excluded"),
+        ("selections", "corpus-smoke", "normalization_rules"),
     )
     missing: list[str] = []
     for path in required:
@@ -897,7 +989,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:

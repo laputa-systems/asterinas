@@ -1,4 +1,6 @@
 import io
+import json
+import sys
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -7,6 +9,7 @@ from typing import NotRequired, TypedDict
 from .evidence import EvidenceBundle
 from .gtest import parse_gtest_report
 from .kirk import parse_kirk_report
+from .lock import LockError, verify_corpus_lock, write_effective_lock
 from .tap import parse_tap_report
 from .xfstests import parse_xfstests_report
 
@@ -74,16 +77,15 @@ def compatibility_report(suite: str, data: bytes, selection: object, exit_code: 
 
 
 def run_corpus_controls(repo: Path) -> int:
-    formats = ("gtest", "tap", "ktap", "kirk", "xfstests")
-    controls = (
-        "complete_native_run", "missing_subtest_internally_consistent_with_native_total",
-        "zero_execution", "all_skipped", "native_failure_with_successful_wrapper",
-        "complete_native_report_with_failed_wrapper",
-    )
-    selected = [f"{fmt}.test_{control}" for fmt in formats for control in controls]
-    loader = unittest.defaultTestLoader
+    try:
+        verification, selection, input_hashes = verify_corpus_lock(repo)
+    except LockError as error:
+        print(f"LOCK ERROR {error}", file=sys.stderr)
+        return 1
+
+    loader = unittest.TestLoader()
     discovered = loader.discover(str(repo / "test/qualification/tests"), pattern="test_corpus.py")
-    observed = []
+    observed: list[str] = []
 
     def enumerate_tests(test: unittest.TestSuite | unittest.TestCase) -> None:
         if isinstance(test, unittest.TestSuite):
@@ -93,15 +95,36 @@ def run_corpus_controls(repo: Path) -> int:
             observed.append(str(test))
 
     enumerate_tests(discovered)
+    selected = list(selection.case_ids)
     if sorted(observed) != sorted(selected):
-        raise ValueError(f"corpus control selection mismatch: expected {selected}, discovered {observed}")
+        print(f"LOCK ERROR corpus-smoke control selection drift: expected {selected}, discovered {observed}", file=sys.stderr)
+        return 1
+
     bundle = EvidenceBundle.create(repo / "target/qualification")
+    (bundle.inputs_dir / "manifest.json").write_text(
+        json.dumps(input_hashes, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
+    effective_hash = write_effective_lock(
+        bundle.inputs_dir / "effective-inputs.lock.json", verification, selection, input_hashes
+    )
     stream = io.StringIO()
     result = unittest.TextTestRunner(stream=stream, verbosity=2).run(discovered)
     bundle.register_artifact("native-report-controls.txt", stream.getvalue().encode())
     passed = result.wasSuccessful() and result.testsRun == len(selected) and not result.skipped
-    bundle.publish_report({"profile": "corpus-smoke", "run_id": bundle.run_id, "selected": selected,
-                           "executed": result.testsRun, "passed": passed})
+    bundle.publish_report({
+        "profile": "corpus-smoke",
+        "run_id": bundle.run_id,
+        "lock_hash": verification.lock_hash,
+        "manifest_hash": selection.manifest_hash,
+        "payload_hash": selection.payload_hash,
+        "selection_snapshot": {"manifest_hash": selection.manifest_hash, "payload_hash": selection.payload_hash,
+                               "case_ids": selected},
+        "input_hashes": input_hashes,
+        "effective_lock_sha256": effective_hash,
+        "selected": selected,
+        "executed": result.testsRun,
+        "passed": passed,
+    })
     print(stream.getvalue(), end="")
     print(f"Report: {bundle.report_path}")
     return 0 if passed else 1
