@@ -1339,6 +1339,9 @@ mod tests {
         assert_eq!(parts, selected(&image));
         assert_eq!(parts.iter().map(Vec::as_ptr).collect::<Vec<_>>(), pointers);
         pending.create(&device, 2, b"window-test", 0o644).unwrap();
+        let debug = format!("{pending:?}");
+        assert!(debug.contains("blocks:"));
+        assert!(!debug.contains('['));
         let view = PendingRead { device: &device, pending: &pending };
         let expected: Vec<_> = windows.iter().map(|range| view.read_at(range.start as u64, range.len()).unwrap()).collect();
         assert_ne!(expected[1], image[windows[1].clone()]);

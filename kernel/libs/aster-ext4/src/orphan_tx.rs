@@ -413,12 +413,22 @@ fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kin
 /// The caller must use the same device for every operation, serialize access, and
 /// preserve exclusive ownership from construction through publication. Reads must
 /// apply [`Self::overlay`] until publication. Other mutations must wait for publication.
-#[derive(Debug)]
 pub struct PendingCreates {
     blocks: BTreeMap<u64, Vec<u8>>,
     block_size: usize,
     journal: crate::recovery::StagedJournal,
     failed: bool,
+}
+
+impl core::fmt::Debug for PendingCreates {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.debug_struct("PendingCreates")
+            .field("blocks", &self.blocks.len())
+            .field("block_size", &self.block_size)
+            .field("credits", &self.journal.credits)
+            .field("failed", &self.failed)
+            .finish()
+    }
 }
 
 /// An unsuccessful attempt to stage a regular-file create.
