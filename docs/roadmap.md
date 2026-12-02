@@ -335,9 +335,9 @@ These do not hold the campaign open. When the owner records a Linux x86-64 KVM h
 
 ### Execution boundary and non-goals
 
-**Authorized:** edits anywhere in this repository; local commits on `main` and lane branches; Docker runs of the dev image; host QEMU guests; fetching pinned public sources, Nix substitutes, and the pinned dev image; creating disposable images under `target/qualification/` and `.work/`.
+**Authorized:** edits anywhere in this repository; commits on `main` and lane branches and pushes to the `laputa-systems/asterinas` fork; Docker runs of the dev image; host QEMU guests; fetching pinned public sources, Nix substitutes, and the pinned dev image; creating disposable images under `target/qualification/` and `.work/`.
 
-**Forbidden:** pushing; issues, PRs, or messages anywhere; `.github/` edits (O3); installing or changing host packages; changing `rust-toolchain.toml`, `DOCKER_IMAGE_VERSION`, or `distro/nixpkgs.nix` pins; running formatters (`make format`); destructive operations on any path outside `target/qualification/<run-id>/` and `.work/`; inferring a test disk from device order instead of its serial; implementing anything below as a feature.
+**Forbidden:** issues, PRs, or messages anywhere; `.github/` edits (O3); installing or changing host packages; changing `rust-toolchain.toml`, `DOCKER_IMAGE_VERSION`, or `distro/nixpkgs.nix` pins; running formatters (`make format`); destructive operations on any path outside `target/qualification/<run-id>/` and `.work/`; inferring a test disk from device order instead of its serial; implementing anything below as a feature.
 
 **Contract changes for the owner** (all additive): new `ext4` filesystem type (read-only until LC-23); new `xfs` filesystem type (read-only until XF-11); new syscalls `landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self`, `seccomp`, `mincore`, `mlock`/`munlock`/`mlock2`, `membarrier`, `recvmmsg` (D6); `prctl(PR_SET_SECCOMP)`; `/sys/block/<dev>/queue/write_cache`; enforced cgroup v2 CPU and memory controllers that previously only stored values; fsync family now reports writeback errors it used to drop; new `test/qualification/` entry point and profile manifests.
 
