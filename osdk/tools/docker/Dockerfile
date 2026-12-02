@@ -193,7 +193,6 @@ RUN apt update \
     libnuma1            `# running dependency for QEMU` \
     libpixman-1-dev     `# running dependency for QEMU` \
     libsqlite3-dev      `# used by klint` \
-    libssl-dev \
     mtools              `# used by grub-mkrescue` \
     pkg-config          `# used by cargo-udeps` \
     xorriso \
