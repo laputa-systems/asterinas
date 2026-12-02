@@ -15,7 +15,11 @@ use core::mem::DropGuard;
 
 use self::dir_entry::{DOT_BYTE, DOT_DOT_BYTE, DirBlockView, DirEntryFileType, DirEntryHeader};
 use super::{super::Ext2, FileFlags, FilePerm, Inode, InodeInner, MAX_LINK_COUNT};
-use crate::fs::{ext2::{prelude::*, utils}, file::InodeMode};
+use crate::fs::{
+    ext2::{fs::InitialLinks, prelude::*, utils},
+    file::InodeMode,
+    vfs::inode::HardLinkability,
+};
 
 /// Information about a candidate directory entry slot.
 #[derive(Clone, Copy, Debug)]
@@ -171,7 +175,7 @@ impl Inode {
         } else {
             None
         };
-        let child = fs.create_inode(self.ino, type_, perm, inherited_gid)?;
+        let child = fs.create_inode(self.ino, type_, perm, inherited_gid, InitialLinks::Named)?;
         let child_ino = child.ino();
         let result = init_child_fn(&fs, &child)
             .and_then(|_| parent_inner.add_entry(&slot, name, child_ino, dir_entry_file_type));
@@ -192,19 +196,50 @@ impl Inode {
         Ok(child)
     }
 
+    pub(in ext2) fn create_tmpfile(
+        &self,
+        perm: FilePerm,
+        linkability: HardLinkability,
+    ) -> Result<Arc<Inode>> {
+        if self.type_ != InodeType::Dir {
+            return Err(errno!(ENOTDIR));
+        }
+        let fs = self.fs()?;
+        let parent_inner = self.inner.read();
+        let inherited_gid = parent_inner.mode().has_set_gid().then(|| parent_inner.gid());
+        let child = fs.create_inode(
+            self.ino,
+            InodeType::File,
+            perm,
+            inherited_gid,
+            InitialLinks::Anonymous,
+        )?;
+        {
+            let mut inner = child.inner.write();
+            inner.tmpfile_linkable = linkability == HardLinkability::Linkable;
+        }
+        fs.block_group(child.block_group_idx()).insert_unlinked_inode(&child);
+        Ok(child)
+    }
+
     /// Adds a hard link in this directory to an existing non-directory inode.
-    pub(in ext2) fn link(&self, old: &Inode, name: &str) -> Result<()> {
+    pub(in ext2) fn link(&self, old: &Arc<Inode>, name: &str) -> Result<()> {
         self.link_bytes(old, name.as_bytes())
     }
 
-    pub(in ext2) fn link_bytes(&self, old: &Inode, name: &[u8]) -> Result<()> {
+    pub(in ext2) fn link_bytes(&self, old: &Arc<Inode>, name: &[u8]) -> Result<()> {
         let fs = self.fs()?;
         let dir_entry_file_type = DirEntryFileType::from(old.type_);
-        let lock_targets = [self, old];
+        let lock_targets = [self, old.as_ref()];
         let mut guards = MultiInodeInnerGuards::lock(&lock_targets);
 
         if guards.inner(old.ino()).link_count() >= MAX_LINK_COUNT {
             return Err(errno!(EOVERFLOW));
+        }
+        let old_inner = guards.inner(old.ino());
+        let first_link = old_inner.link_count() == 0;
+        if first_link && !old_inner.tmpfile_linkable {
+            return Err(errno!(ENOENT, "inode is not linkable"));
         }
 
         let dir_inner = guards.inner_mut(self.ino());
@@ -218,6 +253,10 @@ impl Inode {
         let old_inner = guards.inner_mut(old.ino());
         old_inner.set_ctime(utils::now());
         old_inner.inc_link_count(1);
+        old_inner.tmpfile_linkable = false;
+        if first_link {
+            fs.insert_inode(old.clone());
+        }
         Ok(())
     }
 
@@ -858,6 +897,68 @@ mod test {
     };
 
     #[ktest]
+    fn filesystem_sync_persists_anonymous_file_data() {
+        let (fixture, root) = default_fixture();
+        let file = root
+            .create_tmpfile(FilePerm::from_bits_truncate(0o600), HardLinkability::Linkable)
+            .unwrap();
+        let payload = *b"anonymous sync";
+        let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+        file.write_at(0, &mut reader).unwrap();
+        fixture.ext2.sync_all().unwrap();
+        let raw = read_raw_inode_from_disk(&fixture, file.ino());
+        assert_eq!(raw.link_count, 0);
+        assert_eq!(raw.size_lo as usize, payload.len());
+        assert_ne!(raw.sector_count, 0);
+        assert_ne!(raw.block[0], 0);
+        let stored = fixture.disk.segment().read_val::<[u8; 14]>(
+            Bid::new(raw.block[0] as u64).to_offset(),
+        ).unwrap();
+        assert_eq!(stored, payload);
+        let ino = file.ino();
+        drop(file);
+        assert_errno!(fixture.ext2.read_inode(ino), Errno::ENOENT);
+    }
+
+    #[ktest]
+    fn tmpfile_publication_and_reclaim() {
+        let (fixture, root) = default_fixture();
+        let free_inodes = fixture.ext2.super_block().free_inodes_count();
+        root.set_gid(42).unwrap();
+        root.set_mode(InodeMode::from_bits_truncate(0o2777)).unwrap();
+        let file = root
+            .create_tmpfile(FilePerm::from_bits_truncate(0o600), HardLinkability::Linkable)
+            .unwrap();
+        let ino = file.ino();
+        assert_eq!(file.link_count(), 0);
+        fixture.ext2.sync_all().unwrap();
+        assert_eq!(read_raw_inode_from_disk(&fixture, ino).link_count, 0);
+        assert_eq!(file.mode().bits() & 0o777, 0o600);
+        assert_eq!(file.gid(), 42);
+        root.link_bytes(&file, b"published").unwrap();
+        assert_eq!(file.link_count(), 1);
+        assert!(Arc::ptr_eq(
+            &file,
+            &root.lookup_bytes(b"published").unwrap()
+        ));
+        root.unlink_bytes(b"published", &file).unwrap();
+        assert_errno!(root.link_bytes(&file, b"again"), Errno::ENOENT);
+        drop(file);
+        assert_errno!(fixture.ext2.read_inode(ino), Errno::ENOENT);
+        assert_eq!(fixture.ext2.super_block().free_inodes_count(), free_inodes);
+
+        let file = root
+            .create_tmpfile(
+                FilePerm::from_bits_truncate(0o600),
+                HardLinkability::Unlinkable,
+            )
+            .unwrap();
+        assert_errno!(root.link_bytes(&file, b"exclusive"), Errno::ENOENT);
+        drop(file);
+        assert_eq!(fixture.ext2.super_block().free_inodes_count(), free_inodes);
+    }
+
+    #[ktest]
     fn unlink_last_link_deallocates_on_drop() {
         let (f, root) = default_fixture();
 
@@ -869,6 +970,9 @@ mod test {
 
         let free_blocks_before = f.ext2.super_block().free_blocks_count();
         root.unlink_bytes(b"old", old.as_ref()).unwrap();
+        let updated = *b"unlinked sync";
+        let mut reader = VmReader::from(updated.as_slice()).to_fallible();
+        old.write_at(0, &mut reader).unwrap();
         assert_errno!(f.ext2.read_inode(old_ino), Errno::ESTALE);
         assert!(
             f.ext2
@@ -883,6 +987,10 @@ mod test {
         assert_eq!(raw_before_drop.link_count, 0);
         assert_eq!(raw_before_drop.dtime, 0);
         assert_ne!(raw_before_drop.sector_count, 0);
+        let stored = f.disk.segment().read_val::<[u8; 13]>(
+            Bid::new(raw_before_drop.block[0] as u64).to_offset(),
+        ).unwrap();
+        assert_eq!(stored, updated);
 
         drop(old);
         f.ext2.sync_all().unwrap();

@@ -533,6 +533,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     corpus_selection = _load_selection(repo, "corpus-smoke")
     adapter_selection = _load_selection(repo, "adapter")
     pilot_selection = _load_selection(repo, "pilot-ext2")
+    vfs_selection = _load_selection(repo, "c2-vfs")
     effects_selection = _load_selection(repo, "effects")
     fd_selection = _load_selection(repo, "pilot-fd")
     errors_selection = _load_selection(repo, "s0-errors")
@@ -642,6 +643,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "lc02-selftest": _selection_lock(control_selection),
             "adapter": _selection_lock(adapter_selection),
             "pilot-ext2": _selection_lock(pilot_selection),
+            "c2-vfs": _selection_lock(vfs_selection),
             "pilot-fd": _selection_lock(fd_selection),
             "c0-lifecycle": _selection_lock(_load_selection(repo, "c0-lifecycle")),
             "c0-sync": _selection_lock(_load_selection(repo, "c0-sync")),
@@ -846,6 +848,12 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("selections", "pilot-ext2", "cases"),
         ("selections", "pilot-ext2", "excluded"),
         ("selections", "pilot-ext2", "normalization_rules"),
+        ("selections", "c2-vfs", "manifest_hash"),
+        ("selections", "c2-vfs", "payload_hash"),
+        ("selections", "c2-vfs", "case_ids"),
+        ("selections", "c2-vfs", "cases"),
+        ("selections", "c2-vfs", "excluded"),
+        ("selections", "c2-vfs", "normalization_rules"),
         ("selections", "c0-lifecycle", "manifest_hash"),
         ("selections", "c0-sync", "manifest_hash"),
         ("selections", "c0-apps", "manifest_hash"),
@@ -1054,7 +1062,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "c0-lifecycle", "c0-sync", "c0-apps", "c1-mm", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "c2-vfs", "pilot-fd", "c0-lifecycle", "c0-sync", "c0-apps", "c1-mm", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:

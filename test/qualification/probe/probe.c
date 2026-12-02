@@ -45,6 +45,7 @@
 #include "lifecycle.h"
 #include "sync.h"
 #include "memory.h"
+#include "vfs-path.h"
 
 #define SELFCHECK_CASE_ID "core.selfcheck"
 #define ADAPTER_CASE_ID "core.adapter"
@@ -3523,6 +3524,83 @@ static void emit_probe_observation(void *context, const struct probe_observation
     stream->passed &= observation->passed;
 }
 
+struct vfs_probe_stream {
+    struct probe_stream stream;
+    char subtest[64];
+    char assertions[768];
+    size_t length;
+    bool subtest_passed;
+    size_t assertion_count;
+    size_t subtests_emitted;
+    size_t assertions_emitted;
+};
+
+static void flush_vfs_path_observation(struct vfs_probe_stream *stream) {
+    if (stream->assertion_count == 0) return;
+    char fields[1024];
+    char line[1800];
+    common_fields(fields, sizeof(fields), stream->stream.run, stream->stream.nonce,
+                  stream->stream.manifest, stream->stream.payload);
+    snprintf(line, sizeof(line),
+             "QUAL %s %s {%s,\"kind\":\"subtest\",\"subtest\":\"%s\",\"status\":\"%s\",\"assertions\":[%s]}\n",
+             stream->stream.run, stream->stream.nonce, fields, stream->subtest,
+             stream->subtest_passed ? "pass" : "fail", stream->assertions);
+    emit_record(line);
+    stream->stream.passed &= stream->subtest_passed;
+    stream->subtests_emitted++;
+    stream->assertions_emitted += stream->assertion_count;
+    stream->assertion_count = 0;
+}
+
+static void emit_vfs_path_observation(void *context, const struct vfs_path_observation *observation) {
+    struct vfs_probe_stream *stream = context;
+    if (stream->assertion_count != 0 && strcmp(stream->subtest, observation->subtest) != 0)
+        flush_vfs_path_observation(stream);
+    if (stream->assertion_count == 0) {
+        snprintf(stream->subtest, sizeof(stream->subtest), "%s", observation->subtest);
+        stream->length = 0;
+        stream->subtest_passed = true;
+    }
+    size_t remaining = sizeof(stream->assertions) - stream->length;
+    int written = snprintf(stream->assertions + stream->length, remaining,
+                           "%s{\"id\":\"%s\",\"value\":%ld}",
+                           stream->assertion_count ? "," : "", observation->assertion, observation->value);
+    if (written < 0 || (size_t)written >= remaining) {
+        stream->assertions[stream->length] = '\0';
+        diagnostic("VFS observation JSON overflow for %s", stream->subtest);
+        stream->stream.passed = false;
+        return;
+    }
+    stream->length += (size_t)written;
+    stream->assertion_count++;
+    stream->subtest_passed &= observation->passed;
+}
+
+static void run_vfs_path_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                              const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        if (setup.mounted) unmount_adapter_volume();
+        return;
+    }
+
+    struct vfs_probe_stream stream = {
+        .stream = {run_id, nonce, manifest_hash, payload_hash, true, "value"},
+    };
+    struct vfs_path_result result = vfs_path_run(ADAPTER_MOUNT_POINT, emit_vfs_path_observation, &stream);
+    flush_vfs_path_observation(&stream);
+    if (result.error != VFS_PATH_OK) {
+        diagnostic("%s infrastructure error %d after %zu observations", active_case_id,
+                   result.error, result.emitted);
+    } else {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, stream.stream.passed,
+                   SETUP_SUBTESTS + stream.subtests_emitted,
+                   SETUP_ASSERTIONS + stream.assertions_emitted);
+    }
+    unmount_adapter_volume();
+}
+
 static void emit_apps_observation(void *context, const struct apps_observation *observation) {
     struct probe_stream *stream = context;
     if (observation->type == APPS_TEXT) {
@@ -3668,6 +3746,8 @@ int main(int argc, char **argv) {
         run_ext2_remount_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT2_ENOSPC_CASE_ID) == 0) {
         run_ext2_enospc_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (vfs_path_is_case(active_case_id)) {
+        run_vfs_path_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id) || memory_is_case(active_case_id)) {
         struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true, "ok"};
         struct probe_result result;

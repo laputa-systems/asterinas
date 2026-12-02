@@ -292,6 +292,11 @@ def selftest_main() -> int:
         compare_value("errno", {"nonzero": True}, 1, "invariant").matched
         and compare_value("bytes", {"length": 6}, b"hello\n", "invariant").matched
         and compare_value("permission", {"one_of": ["allow", "deny"]}, "deny", "invariant").matched
+        and compare_value("integer", {"nonnegative": True}, 7, "invariant").matched
+        and not compare_value("integer", {"nonnegative": True}, -1, "invariant").matched
+        and not compare_value("integer", {"nonnegative": True}, True, "invariant").matched
+        and not compare_value("integer", {"nonnegative": 1}, 7, "invariant").matched
+        and not compare_value("integer", {"nonnegative": True, "at_most": 9}, 7, "invariant").matched
     )
     if normalized_match and invariant_match:
         checks.append("normalized and invariant comparator primitives match valid values")

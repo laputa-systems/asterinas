@@ -47,6 +47,11 @@ use crate::{
     thread::Thread,
 };
 
+pub(super) enum InitialLinks {
+    Named,
+    Anonymous,
+}
+
 /// The root inode number defined by the ext2 on-disk format.
 pub(super) const ROOT_INO: u32 = 2;
 
@@ -442,13 +447,18 @@ impl Ext2 {
         inode_type: InodeType,
         perm: FilePerm,
         inherited_gid: Option<u32>,
+        initial_links: InitialLinks,
     ) -> Result<Arc<Inode>> {
         if inode_type == InodeType::Unknown {
             return Err(errno!(EINVAL, "cannot create inode with unknown type"));
         }
 
         let ino = self.alloc_ino(parent_ino, inode_type)?;
-        let link_count = if inode_type.is_directory() { 2 } else { 1 };
+        let link_count = match initial_links {
+            InitialLinks::Anonymous => 0,
+            InitialLinks::Named if inode_type.is_directory() => 2,
+            InitialLinks::Named => 1,
+        };
         let (uid, gid) = Thread::current()
             .and_then(|thread| {
                 thread

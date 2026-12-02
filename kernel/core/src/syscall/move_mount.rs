@@ -68,7 +68,7 @@ enum MoveMountSource {
     Path(CString),
 }
 
-fn get_detached_mount(from_dfd: RawFileDesc, ctx: &Context) -> Result<Arc<Mount>> {
+pub(super) fn get_detached_mount(from_dfd: RawFileDesc, ctx: &Context) -> Result<Arc<Mount>> {
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
     let file = get_file_fast!(&mut file_table, from_dfd.try_into()?);
     let mount_file = file

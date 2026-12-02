@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "c2-vfs",
+  "inherits": [],
+  "cases": ["vfs.paths"],
+  "excludes": []
+}

@@ -19,8 +19,8 @@ use crate::{
         vfs::{
             file_system::FileSystem,
             inode::{
-                Extension, FallocMode, FileOps, Inode, Metadata, MknodType, RenameMode,
-                SymbolicLink,
+                Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType,
+                RenameMode, SymbolicLink,
             },
             path::Dentry,
             posix_acl::{self, AccessAclUpdate, PosixAcl},
@@ -205,6 +205,15 @@ impl Inode for Ext2Inode {
         Ok(self.create_bytes(name, type_, mode.into())?)
     }
 
+    fn create_tmpfile(
+        &self,
+        _self_dentry: &Dentry,
+        mode: InodeMode,
+        linkability: HardLinkability,
+    ) -> Result<Arc<dyn Inode>> {
+        Ok(self.create_tmpfile(mode.into(), linkability)?)
+    }
+
     fn create_symlink(
         &self,
         _self_dentry: &Dentry,
@@ -276,13 +285,13 @@ impl Inode for Ext2Inode {
     }
 
     fn link(&self, _self_dentry: &Dentry, old_dentry: &Dentry, name: &str) -> Result<()> {
-        let old = old_dentry.inode().downcast_ref::<Ext2Inode>().unwrap();
-        self.link(old, name)
+        let old = Arc::downcast::<Ext2Inode>(old_dentry.inode().clone()).unwrap();
+        self.link(&old, name)
     }
 
     fn link_bytes(&self, _self_dentry: &Dentry, old_dentry: &Dentry, name: &[u8]) -> Result<()> {
-        let old = old_dentry.inode().downcast_ref::<Ext2Inode>().unwrap();
-        self.link_bytes(old, name)
+        let old = Arc::downcast::<Ext2Inode>(old_dentry.inode().clone()).unwrap();
+        self.link_bytes(&old, name)
     }
 
     fn unlink(&self, child_dentry: &Dentry) -> Result<()> {

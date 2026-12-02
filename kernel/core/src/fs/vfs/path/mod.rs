@@ -7,7 +7,7 @@ use ostd::sync::RwMutexReadGuard;
 pub(crate) use dentry::Dentry;
 use inherit_methods_macro::inherit_methods;
 use mount::MountTreeCloneMode;
-pub(crate) use mount::{MNT_UNIQUE_ID_MIN, Mount, PerMountFlags};
+pub(crate) use mount::{MNT_UNIQUE_ID_MIN, Mount, MountWriteGuard, PerMountFlags};
 pub(in crate::fs) use mount::{RecyclableMountId, UniqueMountId};
 pub(crate) use mount_namespace::MountNamespace;
 pub(crate) use mount_propagation::MountPropType;
@@ -109,7 +109,7 @@ impl Path {
         debug_assert_ne!(type_, InodeType::SymLink);
 
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         let new_child_dentry = dir_dentry.create_child_bytes(name, || {
             dir_dentry.inode().create_bytes(&dir_dentry, name, type_, mode)
         })?;
@@ -136,7 +136,7 @@ impl Path {
         mode: InodeMode,
     ) -> Result<Self> {
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         let new_child_dentry = dir_dentry.create_child_bytes(name, || {
             dir_dentry
                 .inode()
@@ -169,7 +169,7 @@ impl Path {
         hard_linkability: HardLinkability,
     ) -> Result<Self> {
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         let tmp_inode = self
             .inode()
             .create_tmpfile(&self.dentry, mode, hard_linkability)?;
@@ -251,10 +251,12 @@ impl Path {
             return Err(errno!(ELOOP, "the file is a symlink"));
         }
 
+        let _mount_writer = if inode_type.is_regular_file() && open_args.access_mode.is_writable() {
+            Some(self.check_mount_writable()?)
+        } else {
+            None
+        };
         if inode_type.is_regular_file() {
-            if open_args.access_mode.is_writable() {
-                self.check_mount_writable()?;
-            }
             if creation_flags.contains(CreationFlags::O_TRUNC) {
                 self.resize(0)?;
             }
@@ -265,7 +267,7 @@ impl Path {
 
     /// Changes the mode after checking mount writability and the caller's permissions.
     pub(crate) fn chmod(&self, mut mode: InodeMode, ctx: &Context) -> Result<()> {
-        self.check_mount_writable()?;
+        let _mount_writer = self.check_mount_writable()?;
 
         // FIXME: Keep the ownership checks and mode update in one inode critical
         // section. `metadata()` returns a snapshot, so a concurrent `chown()` can
@@ -317,7 +319,7 @@ impl Path {
     /// and the caller belongs to its group or has `CAP_FSETID`.
     /// Clearing these bits requires the caller to own the file or have `CAP_FOWNER`.
     pub(crate) fn chown(&self, uid: Option<Uid>, gid: Option<Gid>, ctx: &Context) -> Result<()> {
-        self.check_mount_writable()?;
+        let _mount_writer = self.check_mount_writable()?;
 
         // FIXME: Keep the ownership checks and owner, group, and mode updates in
         // one inode critical section. `metadata()` returns a snapshot, so concurrent
@@ -393,7 +395,7 @@ impl Path {
     /// with write permission. Any other timestamp update requires ownership or
     /// `CAP_FOWNER`.
     pub(crate) fn update_times(&self, update: TimestampUpdate, ctx: &Context) -> Result<()> {
-        self.check_mount_writable()?;
+        let _mount_writer = self.check_mount_writable()?;
 
         // FIXME: Keep this check and the timestamp updates in one inode critical
         // section. `metadata()` returns a snapshot, so a concurrent `chown()` can
@@ -533,21 +535,15 @@ impl Path {
     }
 
     /// Checks whether the path is on a writable mount and filesystem.
-    fn check_mount_writable(&self) -> Result<()> {
-        if self.mount.flags().contains(PerMountFlags::RDONLY)
-            || self.fs().flags().contains(FsFlags::RDONLY)
-        {
-            return Err(errno!(EROFS, "the mount or filesystem is read-only"));
-        }
-
-        Ok(())
+    pub(crate) fn check_mount_writable(&self) -> Result<MountWriteGuard> {
+        self.mount.acquire_write()
     }
 
     /// Checks whether a directory entry may be modified in this directory.
-    fn check_dir_entry_mutation(&self) -> Result<()> {
-        self.check_mount_writable()?;
-        self.inode()
-            .check_permission(Permission::MAY_WRITE | Permission::MAY_EXEC)
+    fn check_dir_entry_mutation(&self) -> Result<MountWriteGuard> {
+        let writer = self.check_mount_writable()?;
+        self.inode().check_permission(Permission::MAY_WRITE | Permission::MAY_EXEC)?;
+        Ok(writer)
     }
 
     /// Checks whether an inode may be used as the source of a hard link.
@@ -743,6 +739,48 @@ impl Path {
         let mut topology_guard = MountTopology::write_lock();
         self.mount
             .remount(mount_flags, fs_flags, data, ctx, &mut topology_guard)
+    }
+
+    pub(crate) fn clone_detached_mount(&self, ctx: &Context) -> Result<Arc<Mount>> {
+        let current_ns_proxy = ctx.thread_local.borrow_ns_proxy();
+        let current_mnt_ns = current_ns_proxy.mnt_ns();
+        if !current_mnt_ns.owns(&self.mount) {
+            return Err(errno!(EINVAL, "the source is not in this mount namespace"));
+        }
+        if current_mnt_ns.would_form_mnt_ns_loop(&self.dentry) {
+            return Err(errno!(EINVAL, "the source would create a mount namespace loop"));
+        }
+        let mut topology = MountTopology::write_lock();
+        if self.mount.is_unbindable() {
+            return Err(errno!(EINVAL, "the source mount is unbindable"));
+        }
+        let propagation = self.mount.propagation();
+        if propagation.is_shared() || propagation.master_id().is_some() {
+            return Err(errno!(EOPNOTSUPP, "detached clones of non-private mounts are unsupported"));
+        }
+        let mut changes = PendingPropagationChanges::default();
+        let cloned = self.mount.clone_mount_tree_deferred(
+            &self.dentry,
+            &Arc::downgrade(current_mnt_ns),
+            false,
+            MountTreeCloneMode::Bind,
+            &mut changes,
+            &topology,
+        )?;
+        changes.commit(&mut topology);
+        Ok(cloned)
+    }
+
+    pub(crate) fn set_mount_readonly(&self, readonly: bool, ctx: &Context) -> Result<()> {
+        if !self.is_mount_root() {
+            return Err(errno!(EINVAL, "the path is not a mount root"));
+        }
+        let ns_proxy = ctx.thread_local.borrow_ns_proxy();
+        if !ns_proxy.mnt_ns().owns(&self.mount) {
+            return Err(errno!(EINVAL, "the path is not in this mount namespace"));
+        }
+        let mut topology = MountTopology::write_lock();
+        self.mount.set_readonly(readonly, &mut topology)
     }
 
     /// Creates a bind mount from the current path to the destination path.
@@ -1015,6 +1053,7 @@ impl Path {
         mode: InodeMode,
         umask: u16,
     ) -> Result<Self> {
+        let _mount_writer = self.check_mount_writable()?;
         let creation = self.child_creation(mode, umask)?;
         let child = self.new_child_bytes(name, type_, creation.mode)?;
         if let Err(error) = child.apply_inherited_acls(creation) {
@@ -1032,6 +1071,7 @@ impl Path {
         type_: MknodType,
         umask: u16,
     ) -> Result<Self> {
+        let _mount_writer = self.check_mount_writable()?;
         let creation = self.child_creation(mode, umask)?;
         let child = self.mknod_bytes(name, creation.mode, type_)?;
         if let Err(error) = child.apply_inherited_acls(creation) {
@@ -1048,6 +1088,7 @@ impl Path {
         umask: u16,
         hard_linkability: HardLinkability,
     ) -> Result<Self> {
+        let _mount_writer = self.check_mount_writable()?;
         let creation = self.child_creation(mode, umask)?;
         let child = self.create_tmpfile(creation.mode, hard_linkability)?;
         child.apply_inherited_acls(creation)?;
@@ -1102,7 +1143,7 @@ impl Path {
         type_: MknodType,
     ) -> Result<Self> {
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         let inner = dir_dentry.mknod_bytes(name, mode, type_)?;
         Ok(Self::new(self.mount.clone(), inner))
     }
@@ -1114,19 +1155,19 @@ impl Path {
 
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
         old.check_hardlink_source()?;
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         dir_dentry.link_bytes(&old.dentry, name)
     }
 
     pub(crate) fn unlink_bytes(&self, name: &[u8]) -> Result<()> {
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         dir_dentry.unlink_bytes(name)
     }
 
     pub(crate) fn rmdir_bytes(&self, name: &[u8]) -> Result<()> {
         let dir_dentry = self.dentry.as_dir_dentry_or_err()?;
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         dir_dentry.rmdir_bytes(name)
     }
 
@@ -1144,9 +1185,9 @@ impl Path {
         let old_dir_dentry = self.dentry.as_dir_dentry_or_err()?;
         let new_dir_dentry = new_dir.dentry.as_dir_dentry_or_err()?;
 
-        self.check_dir_entry_mutation()?;
+        let _mount_writer = self.check_dir_entry_mutation()?;
         if !Arc::ptr_eq(&self.dentry, &new_dir.dentry) {
-            new_dir.check_dir_entry_mutation()?;
+            let _new_mount_writer = new_dir.check_dir_entry_mutation()?;
         }
 
         old_dir_dentry.rename_bytes(old_name, &new_dir_dentry, new_name, mode)
@@ -1224,7 +1265,7 @@ impl Path {
 
     /// Resizes the file without inode access checks, but requires a writable mount.
     pub(in crate::fs) fn resize_unchecked_access(&self, size: usize) -> Result<()> {
-        self.check_mount_writable()?;
+        let _mount_writer = self.check_mount_writable()?;
 
         let inode = self.inode();
         xattr::clear_file_priv(&self.dentry)?;
@@ -1239,7 +1280,7 @@ impl Path {
         flags: XattrSetFlags,
         ctx: &Context,
     ) -> Result<()> {
-        self.check_mount_writable()?;
+        let _mount_writer = self.check_mount_writable()?;
 
         let inode = self.inode();
         if name.full_name() == posix_acl::DEFAULT {
@@ -1248,7 +1289,7 @@ impl Path {
         }
         if name.full_name() == posix_acl::ACCESS {
             let acl = posix_acl::read_user_acl(value_reader)?;
-            self.check_mount_writable()?;
+            let _mount_writer = self.check_mount_writable()?;
             let _ownership = inode.fs_lock_context_or_init().ownership_lock().lock();
             let metadata = capable_modify_acl(inode.as_ref(), ctx)?;
             let has_acl = acl.is_some();
@@ -1277,7 +1318,7 @@ impl Path {
         flags: XattrSetFlags,
         ctx: &Context,
     ) -> Result<()> {
-        self.check_mount_writable()?;
+        let _mount_writer = self.check_mount_writable()?;
         if self.type_() != InodeType::Dir {
             if acl.is_some() {
                 return Err(errno!(EACCES, "default ACLs apply only to directories"));
@@ -1327,14 +1368,14 @@ impl Path {
 
     /// Removes an xattr of the file.
     pub(crate) fn remove_xattr(&self, name: XattrName, ctx: &Context) -> Result<()> {
-        self.check_mount_writable()?;
+        let _mount_writer = self.check_mount_writable()?;
 
         let inode = self.inode();
         if name.full_name() == posix_acl::DEFAULT {
             return self.set_default_acl(name, None, XattrSetFlags::CREATE_OR_REPLACE, ctx);
         }
         if name.full_name() == posix_acl::ACCESS {
-            self.check_mount_writable()?;
+            let _mount_writer = self.check_mount_writable()?;
             let _ownership = inode.fs_lock_context_or_init().ownership_lock().lock();
             let metadata = capable_modify_acl(inode.as_ref(), ctx)?;
             return inode.update_access_acl(&self.dentry, AccessAclUpdate::set(None, metadata.mode));
