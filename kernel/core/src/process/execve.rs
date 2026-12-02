@@ -72,7 +72,7 @@ pub(crate) fn do_execve(
     let program_to_load = ProgramToLoad::from_executable(executable, &path_resolver, argv, envp)?;
     let exec_cred = prepare_exec_cred(program_to_load.elf_path(), ctx)?;
 
-    let new_vmar = VmarHandle::new(ProcessVm::new(executable_path.clone()));
+    let new_vmar = VmarHandle::new(ProcessVm::new(program_to_load.elf_path().clone()));
     let credentials = ctx.posix_thread.credentials();
     new_vmar.process_vm().set_dumpable(
         executable_path.inode().check_permission(Permission::MAY_READ).is_ok()
