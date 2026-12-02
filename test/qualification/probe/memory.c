@@ -9,6 +9,7 @@
 #include <signal.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -28,7 +29,7 @@
 #endif
 
 #define PAGE_SIZE 4096
-#define MAX_OBSERVATIONS 16
+#define MAX_OBSERVATIONS 20
 #define CHILD_WAIT_STEPS 200
 #define CHILD_WAIT_NS 10000000L
 
@@ -266,21 +267,120 @@ static void mincore_page(struct memory_outcome *out) {
     if (page == MAP_FAILED) { out->error = PROBE_SETUP_FAILED; return; }
     page[0] = 0x77;
     unsigned char residency = 0;
+    errno = 0;
     int result = mincore(page, PAGE_SIZE, &residency);
+    int error = errno;
     record(out, 0, result);
-    if (!result) record(out, 1, residency & 1);
+    record(out, 1, error);
+    record(out, 2, !result);
+    if (!result) record(out, 3, residency & 1);
     release_map(out, page, PAGE_SIZE);
 }
 
+#define MLOCK_CHILD_SLOTS 12
+struct mlock_payload { unsigned int observed; long values[MLOCK_CHILD_SLOTS]; int setup_result; int setup_errno; uid_t effective_uid; rlim_t lock_limit; bool identity_observed; };
+
+static void mlock_child_record(struct mlock_payload *payload, size_t index, long value) {
+    payload->values[index] = value;
+    payload->observed |= 1u << index;
+}
+
+static void mlock_child(struct mlock_payload *payload, int output_fd, unsigned char *pages) {
+    struct rlimit limit;
+    payload->setup_result = -1;
+    if (getrlimit(RLIMIT_MEMLOCK, &limit)) { payload->setup_errno = errno; goto send; }
+    if (geteuid() != 0 && limit.rlim_max < PAGE_SIZE) { payload->setup_errno = EPERM; goto send; }
+    limit.rlim_cur = PAGE_SIZE;
+    limit.rlim_max = PAGE_SIZE;
+    if (setrlimit(RLIMIT_MEMLOCK, &limit)) { payload->setup_errno = errno; goto send; }
+    if (geteuid() == 0 && (setresgid(1000, 1000, 1000) || setresuid(1000, 1000, 1000))) {
+        payload->setup_errno = errno;
+        goto send;
+    }
+    if (!geteuid()) { payload->setup_errno = EPERM; goto send; }
+    if (getrlimit(RLIMIT_MEMLOCK, &limit)) { payload->setup_errno = errno; goto send; }
+    payload->setup_result = 0;
+    payload->setup_errno = 0;
+    payload->effective_uid = geteuid();
+    payload->lock_limit = limit.rlim_cur;
+    payload->identity_observed = true;
+
+    errno = 0;
+    int result = mlock(pages, PAGE_SIZE);
+    mlock_child_record(payload, 0, result);
+    mlock_child_record(payload, 1, errno);
+    errno = 0;
+    result = mlock(pages + PAGE_SIZE / 2, PAGE_SIZE / 2);
+    mlock_child_record(payload, 2, result);
+    mlock_child_record(payload, 3, errno);
+    errno = 0;
+    result = mlock(pages + PAGE_SIZE, PAGE_SIZE);
+    mlock_child_record(payload, 4, result);
+    mlock_child_record(payload, 5, errno);
+    errno = 0;
+    result = munlock(pages, PAGE_SIZE);
+    mlock_child_record(payload, 6, result);
+    mlock_child_record(payload, 7, errno);
+    errno = 0;
+    result = mlock(pages + PAGE_SIZE, PAGE_SIZE);
+    mlock_child_record(payload, 8, result);
+    mlock_child_record(payload, 9, errno);
+    errno = 0;
+    result = munlock(pages + PAGE_SIZE, PAGE_SIZE);
+    mlock_child_record(payload, 10, result);
+    mlock_child_record(payload, 11, errno);
+send:
+    ssize_t sent;
+    do { sent = write(output_fd, payload, sizeof(*payload)); } while (sent < 0 && errno == EINTR);
+    _exit(sent == sizeof(*payload) ? 0 : 2);
+}
+
 static void bounded_mlock(struct memory_outcome *out) {
-    void *page = mmap(NULL, PAGE_SIZE, PROT_READ | PROT_WRITE,
-                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (page == MAP_FAILED) { out->error = PROBE_SETUP_FAILED; return; }
-    int locked = mlock(page, PAGE_SIZE);
-    record(out, 0, locked);
-    int unlocked = munlock(page, PAGE_SIZE);
-    record(out, 1, unlocked);
-    release_map(out, page, PAGE_SIZE);
+    unsigned char *pages = mmap(NULL, PAGE_SIZE * 2, PROT_READ | PROT_WRITE,
+                                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (pages == MAP_FAILED) { out->error = PROBE_SETUP_FAILED; return; }
+    pages[0] = 1;
+    pages[PAGE_SIZE] = 2;
+    int pipefd[2];
+    if (pipe2(pipefd, O_CLOEXEC)) { out->error = PROBE_SETUP_FAILED; release_map(out, pages, PAGE_SIZE * 2); return; }
+    int read_flags = fcntl(pipefd[0], F_GETFL);
+    if (read_flags < 0 || fcntl(pipefd[0], F_SETFL, read_flags | O_NONBLOCK)) {
+        out->error = PROBE_SETUP_FAILED;
+        close_resource(out, pipefd[0]); close_resource(out, pipefd[1]); release_map(out, pages, PAGE_SIZE * 2); return;
+    }
+    pid_t child = fork();
+    if (!child) {
+        if (close(pipefd[0])) _exit(2);
+        struct mlock_payload payload = {0};
+        mlock_child(&payload, pipefd[1], pages);
+    }
+    if (child < 0) {
+        out->error = PROBE_SETUP_FAILED;
+        close_resource(out, pipefd[0]); close_resource(out, pipefd[1]); release_map(out, pages, PAGE_SIZE * 2); return;
+    }
+    close_resource(out, pipefd[1]);
+    struct mlock_payload payload = {0};
+    bool received = false;
+    for (int i = 0; i < CHILD_WAIT_STEPS; i++) {
+        ssize_t count = read(pipefd[0], &payload, sizeof(payload));
+        if (count == sizeof(payload)) { received = true; break; }
+        if (count == 0 || (count < 0 && errno != EAGAIN && errno != EINTR)) break;
+        struct timespec delay = {.tv_nsec = CHILD_WAIT_NS};
+        nanosleep(&delay, NULL);
+    }
+    collect_child(out, child, 0);
+    close_resource(out, pipefd[0]);
+    release_map(out, pages, PAGE_SIZE * 2);
+    if (!received) { out->error = PROBE_WORKER_FAILED; return; }
+    record(out, 4, payload.setup_result);
+    record(out, 5, payload.setup_errno);
+    if (payload.identity_observed) {
+        record(out, 6, payload.effective_uid);
+        record(out, 7, payload.lock_limit);
+    }
+    for (size_t i = 0; i < MLOCK_CHILD_SLOTS; i++)
+        if (payload.observed & (1u << i)) record(out, 8 + i, payload.values[i]);
+    if (payload.setup_result) out->error = PROBE_SETUP_FAILED;
 }
 
 static void copy_user_efault(struct memory_outcome *out) {
@@ -324,20 +424,23 @@ static void membarrier_private(struct memory_outcome *out) {
     long required = MEMBARRIER_CMD_PRIVATE_EXPEDITED | MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED;
     record(out, 0, query < 0 ? query : query & required);
     record(out, 1, query_error);
-    if (query < 0 || (query & required) != required) return;
+    bool supported = query >= 0 && (query & required) == required;
+    record(out, 2, supported);
+    if (!supported) { record(out, 5, 0); return; }
 
     errno = 0;
     long registered = syscall(SYS_membarrier, MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0);
     int register_error = errno;
-    record(out, 2, registered);
-    record(out, 3, register_error);
-    if (registered) return;
+    record(out, 3, registered);
+    record(out, 4, register_error);
+    if (registered) { record(out, 5, 0); return; }
 
     errno = 0;
     long barrier = syscall(SYS_membarrier, MEMBARRIER_CMD_PRIVATE_EXPEDITED, 0, 0);
     int barrier_error = errno;
-    record(out, 4, barrier);
-    record(out, 5, barrier_error);
+    record(out, 5, 1);
+    record(out, 6, barrier);
+    record(out, 7, barrier_error);
 }
 
 static const struct memory_case cases[] = {
@@ -347,9 +450,9 @@ static const struct memory_case cases[] = {
     {"memory.fixed-noreplace", {"reserve-result", "free-unmap-result", "placement-result", "placement-errno", "duplicate-result", "duplicate-errno", "occupied-byte"}, {0, 0, 0, 0, -1, EEXIST, 102}, 7, fixed_noreplace},
     {"memory.eof-sigbus", {"child-reaped", "child-exited", "child-exit-code", "child-signal"}, {1, 0, -1, SIGBUS}, 4, eof_sigbus},
     {"memory.memfd-seals", {"add-seals", "write-result", "write-errno", "resize-result", "resize-errno", "seal-mask", "seal-seal", "after-seal-result", "after-seal-errno"}, {0, -1, EPERM, -1, EPERM, 14, 0, -1, EPERM}, 9, memfd_seals},
-    {"memory.mincore", {"result", "resident"}, {0, 1}, 2, mincore_page},
-    {"memory.mlock", {"lock", "unlock"}, {0, 0}, 2, bounded_mlock},
-    {"memory.membarrier", {"query-required-bits-present", "query-errno", "register-result", "register-errno", "barrier-result", "barrier-errno"}, {MEMBARRIER_CMD_PRIVATE_EXPEDITED | MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0, 0, 0, 0}, 6, membarrier_private},
+    {"memory.mincore", {"result", "errno", "resident-attempted", "resident"}, {0, 0, 1, 1}, 4, mincore_page},
+    {"memory.mlock", {"child-reaped", "child-exited", "child-exit-code", "child-signal", "setup-result", "setup-errno", "effective-uid", "lock-limit", "first-lock-result", "first-lock-errno", "overlap-lock-result", "overlap-lock-errno", "second-lock-result", "second-lock-errno", "unlock-first-result", "unlock-first-errno", "relock-second-result", "relock-second-errno", "unlock-second-result", "unlock-second-errno"}, {1, 1, 0, 0, 0, 0, 1000, PAGE_SIZE, 0, 0, 0, 0, -1, EAGAIN, 0, 0, 0, 0, 0, 0}, 20, bounded_mlock},
+    {"memory.membarrier", {"query-required-bits-present", "query-errno", "registration-attempted", "register-result", "register-errno", "barrier-attempted", "barrier-result", "barrier-errno"}, {MEMBARRIER_CMD_PRIVATE_EXPEDITED | MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 1, 0, 0, 1, 0, 0}, 8, membarrier_private},
     {"memory.memfd-seal-write", {"add-result", "add-errno", "operation-result", "operation-errno", "file-size", "read-result", "read-byte"}, {0, 0, -1, EPERM, 1, 1, 'w'}, 7, independent_write_seal},
     {"memory.memfd-seal-grow", {"add-result", "add-errno", "operation-result", "operation-errno", "file-size", "read-result", "read-byte"}, {0, 0, -1, EPERM, 1, 1, 'g'}, 7, independent_grow_seal},
     {"memory.memfd-seal-shrink", {"add-result", "add-errno", "operation-result", "operation-errno", "file-size", "read-result", "read-byte"}, {0, 0, -1, EPERM, 1, 1, 's'}, 7, independent_shrink_seal},
