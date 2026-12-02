@@ -50,13 +50,14 @@ static void wait_success(pid_t child)
 }
 
 static pthread_barrier_t start, done;
-static _Atomic int x, y, worker_result;
+static _Atomic int x, y, worker_result, worker_cpu;
 
 static void *worker(void *unused)
 {
 	(void)unused;
 	for (int i = 0; i < ITERATIONS; i++) {
 		pthread_barrier_wait(&start);
+		atomic_store_explicit(&worker_cpu, sched_getcpu(), memory_order_relaxed);
 		atomic_store_explicit(&x, 1, memory_order_relaxed);
 		__asm__ __volatile__("" ::: "memory");
 		if (i & 1)
@@ -150,14 +151,19 @@ int main(int argc, char **argv)
 	assert(pthread_barrier_init(&done, NULL, 2) == 0);
 	pthread_t thread;
 	assert(pthread_create(&thread, NULL, worker, NULL) == 0);
+	int observed_remote_cpu = 0;
 	for (int i = 0; i < ITERATIONS; i++) {
 		atomic_store_explicit(&x, 0, memory_order_relaxed);
 		atomic_store_explicit(&y, 0, memory_order_relaxed);
 		pthread_barrier_wait(&start);
+		int caller_cpu = sched_getcpu();
 		atomic_store_explicit(&y, 1, memory_order_relaxed);
 		assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
 		int observed = atomic_load_explicit(&x, memory_order_relaxed);
 		pthread_barrier_wait(&done);
+		int other_cpu = atomic_load_explicit(&worker_cpu, memory_order_relaxed);
+		if (caller_cpu >= 0 && other_cpu >= 0 && caller_cpu != other_cpu)
+			observed_remote_cpu = 1;
 		assert(observed || atomic_load_explicit(&worker_result, memory_order_relaxed));
 	}
 	assert(pthread_join(thread, NULL) == 0);
@@ -170,6 +176,7 @@ int main(int argc, char **argv)
 		assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
 	for (int i = 0; i < 2; i++)
 		assert(pthread_join(callers[i], NULL) == 0);
-	puts("membarrier private expedited: PASS");
+	printf("membarrier private expedited: PASS (distinct CPUs observed: %s)\n",
+	       observed_remote_cpu ? "yes" : "no");
 	return 0;
 }
