@@ -34,8 +34,9 @@ impl DeviceReader {
     }
 
     pub(super) fn mark_io_failed(&self) {
+        let mut cached = self.journal_layout.lock();
         self.io_failed.store(true, Ordering::Release);
-        self.invalidate_journal_layout();
+        cached.take();
     }
 
     fn read_segment(&self, offset: u64, len: usize) -> Option<(BioSegment, usize)> {
