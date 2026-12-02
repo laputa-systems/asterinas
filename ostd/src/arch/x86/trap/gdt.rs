@@ -58,8 +58,12 @@ pub(super) unsafe fn init_on_cpu() {
     gdt.tss0.store(tss0, Ordering::Relaxed);
     gdt.tss1.store(tss1, Ordering::Relaxed);
     let cpu_id = u32::from(CpuId::current_racy());
-    assert!(cpu_id <= VDSO_CPU_MASK);
-    gdt.cpu_node.store(VDSO_CPU_DESCRIPTOR | u64::from(cpu_id), Ordering::Relaxed);
+    let cpu_node = if cpu_id <= VDSO_CPU_MASK {
+        VDSO_CPU_DESCRIPTOR | u64::from(cpu_id)
+    } else {
+        0
+    };
+    gdt.cpu_node.store(cpu_node, Ordering::Relaxed);
 
     // The kernel CS is considered a global invariant set by the boot GDT. This method is not
     // intended for switching to a new kernel CS.
@@ -153,6 +157,7 @@ const_assert!(offset_of!(Gdt, cpu_node) == 15 * size_of::<u64>());
 
 // ========= Descriptors =========
 
+// Linux's x86 vDSO reads CPU bits 0..11 and node bits 12..19 from this segment limit.
 const VDSO_CPU_MASK: u32 = 0xfff;
 const VDSO_CPU_DESCRIPTOR: u64 = 0x0040_f500_0000_0000;
 

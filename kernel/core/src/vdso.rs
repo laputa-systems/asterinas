@@ -437,6 +437,10 @@ pub(crate) fn vdso_vmo() -> Option<Arc<Vmo>> {
     VDSO.get().map(|vdso| vdso.vmo.clone())
 }
 
+pub(crate) fn advertise_vdso(cpu_count: usize) -> bool {
+    !cfg!(target_arch = "x86_64") || cpu_count <= 4096
+}
+
 #[cfg(target_arch = "x86_64")]
 pub(crate) const VDSO_VMO_LAYOUT: VdsoVmoLayout = VdsoVmoLayout {
     // https://elixir.bootlin.com/linux/v6.2.10/source/arch/x86/entry/vdso/vdso-layout.lds.S#L20
@@ -512,6 +516,13 @@ mod test {
     use crate::syscall::ClockId;
 
     pub(super) const TEST_START_OFFSET: Duration = Duration::new(1_700_000_000, 800_000_000);
+
+    #[cfg(target_arch = "x86_64")]
+    #[ktest]
+    fn x86_vdso_cpu_id_boundary() {
+        assert!(super::advertise_vdso(4096));
+        assert!(!super::advertise_vdso(4097));
+    }
 
     #[ktest]
     fn realtime_duration_adds_fractional_seconds() {
