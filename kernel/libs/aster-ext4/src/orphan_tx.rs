@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-use alloc::{collections::BTreeMap, vec, vec::Vec};
+use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 use core::{cell::RefCell, ops::Range};
 
 use crate::{
@@ -365,16 +365,20 @@ pub fn create(device: &dyn RecoveryDevice, parent: u32, name: &[u8], kind: NewIn
     let cache = CreateDevice { device, reads: RefCell::new(BTreeMap::new()) };
     let device = &cache;
     let mut tx = Transaction::new(device)?;
-    let number = create_in_transaction(&mut tx, parent, name, kind)?;
+    let (number, _, _) = create_in_transaction(&mut tx, parent, name, kind, None)?;
     tx.publish()?;
     Ok(number)
 }
 
-fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kind: NewInode) -> Result<u32, Error> {
+fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kind: NewInode, cached: Option<&DirectorySnapshot>) -> Result<(u32, Vec<u8>, Option<usize>), Error> {
     let device = tx.device;
     let geom = tx.geometry;
     let parent_inode = read_inode_from(device, &geom, parent).map_err(|_| Error::Invalid)?;
-    let parent_data = read_file_from(device, &geom, &parent_inode).map_err(|_| Error::Io)?;
+    let loaded;
+    let parent_data = if let Some(snapshot) = cached { &snapshot.data } else {
+        loaded = read_file_from(device, &geom, &parent_inode).map_err(|_| Error::Io)?;
+        &loaded
+    };
     let (file_type, mode) = match kind {
         NewInode::File(mode) if mode & !0o7777 == 0 => (1, mode | 0x8000),
         NewInode::Directory(mode) if mode & !0o7777 == 0 => (2, mode | 0x4000),
@@ -382,11 +386,17 @@ fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kin
     };
     let (preferred, _) = inode_number_to_group(&geom, parent);
     let (number, group) = tx.allocate_inode(preferred, mode, 0, 0)?;
-    let updated = dir_edit::add(&parent_data, number, name, file_type, geom.block_size).map_err(|error| match error {
-        dir_edit::DirError::Exists => Error::NameExists,
-        _ => Error::Invalid,
-    })?;
-    tx.rewrite_directory(&parent_inode, &parent_data, &updated)?;
+    let fast = cached.and_then(|snapshot| snapshot.append(number, name, file_type, geom.block_size));
+    let (updated, tail) = if let Some(result) = fast {
+        result?
+    } else {
+        let updated = dir_edit::add(parent_data, number, name, file_type, geom.block_size).map_err(|error| match error {
+            dir_edit::DirError::Exists => Error::NameExists,
+            _ => Error::Invalid,
+        })?;
+        (updated, None)
+    };
+    tx.rewrite_directory(&parent_inode, parent_data, &updated)?;
     if matches!(kind, NewInode::Directory(_)) {
         let block = tx.allocate_block(group)?;
         let data = dir_edit::add(&vec![0; geom.block_size], number, b".", 2, geom.block_size).map_err(|_| Error::Invalid)?;
@@ -405,7 +415,57 @@ fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kin
         tx.add_u16(parent_offset + 0x1a, 1)?;
         tx.add_u16((geom.group_desc_table + group * geom.group_desc_size + 16) as u64, 1)?;
     }
-    Ok(number)
+    Ok((number, updated, tail))
+}
+
+// The snapshot exists only while the batch owns exclusive access. Its bytes are
+// the canonical output of dir_edit::add, never an unvalidated disk image.
+struct DirectorySnapshot {
+    parent: u32,
+    data: Vec<u8>,
+    names: BTreeSet<Vec<u8>>,
+    tail: usize,
+}
+
+impl DirectorySnapshot {
+    fn new(parent: u32, data: Vec<u8>, block_size: usize) -> Option<Self> {
+        // Bound both stored bytes and the number/size of names derived from them.
+        if data.len() > 128 * 1024 || block_size == 0 { return None; }
+        let entries = dir_edit::parse(&data).ok()?;
+        let names = entries.into_iter().map(|entry| entry.name).collect();
+        let mut cursor = 0;
+        let mut tail = None;
+        while cursor + 8 <= data.len() {
+            let number = u32::from_le_bytes(data[cursor..cursor + 4].try_into().ok()?);
+            let len = u16::from_le_bytes(data[cursor + 4..cursor + 6].try_into().ok()?) as usize;
+            if len < 8 || cursor.checked_add(len)? > data.len() { return None; }
+            if number != 0 { tail = Some(cursor); }
+            cursor += len;
+        }
+        Some(Self { parent, data, names, tail: tail? })
+    }
+
+    // Only use slack in the final live record, within the same block. All other
+    // layouts use the original builder, preserving compaction and growth behavior.
+    fn append(&self, ino: u32, name: &[u8], file_type: u8, block_size: usize) -> Option<Result<(Vec<u8>, Option<usize>), Error>> {
+        if self.names.contains(name) { return Some(Err(Error::NameExists)); }
+        if name.len() > 255 { return None; }
+        let old_name_len = self.data[self.tail + 6] as usize;
+        let old_used = (8 + old_name_len + 3) & !3;
+        let needed = (8 + name.len() + 3) & !3;
+        let rec_len = u16::from_le_bytes(self.data[self.tail + 4..self.tail + 6].try_into().ok()?) as usize;
+        let next = self.tail.checked_add(old_used)?;
+        let end = self.tail.checked_add(rec_len)?;
+        if end != self.data.len() || end % block_size != 0 || needed > rec_len.checked_sub(old_used)? { return None; }
+        let mut updated = self.data.clone();
+        updated[self.tail + 4..self.tail + 6].copy_from_slice(&(old_used as u16).to_le_bytes());
+        updated[next..next + 4].copy_from_slice(&ino.to_le_bytes());
+        updated[next + 4..next + 6].copy_from_slice(&((end - next) as u16).to_le_bytes());
+        updated[next + 6] = name.len() as u8;
+        updated[next + 7] = file_type;
+        updated[next + 8..next + 8 + name.len()].copy_from_slice(name);
+        Some(Ok((updated, Some(next))))
+    }
 }
 
 /// A bounded set of regular-file creates awaiting one journal publication.
@@ -418,6 +478,7 @@ pub struct PendingCreates {
     block_size: usize,
     journal: crate::recovery::StagedJournal,
     failed: bool,
+    directory: Option<DirectorySnapshot>,
 }
 
 impl core::fmt::Debug for PendingCreates {
@@ -448,7 +509,7 @@ impl PendingCreates {
     pub fn new(device: &dyn RecoveryDevice) -> Result<Self, crate::recovery::ReplayError> {
         let journal = crate::recovery::metadata_transaction_capacity(device)?;
         let block_size = geometry_from(device).map_err(crate::recovery::ReplayError::Read)?.block_size;
-        Ok(Self { blocks: BTreeMap::new(), block_size, journal, failed: false })
+        Ok(Self { blocks: BTreeMap::new(), block_size, journal, failed: false, directory: None })
     }
 
     /// Returns the device byte offset of the atomic journal checkpoint sector.
@@ -458,7 +519,10 @@ impl PendingCreates {
     pub fn overlay(&self, offset: u64, data: &mut [u8]) -> Option<()> {
         if self.failed { return None; }
         let end = offset.checked_add(data.len() as u64)?;
-        for (&number, block) in &self.blocks {
+        if data.is_empty() { return Some(()); }
+        let first = offset / self.block_size as u64;
+        let last = (end - 1) / self.block_size as u64;
+        for (&number, block) in self.blocks.range(first..=last) {
             let start = number.checked_mul(self.block_size as u64)?;
             let stop = start.checked_add(block.len() as u64)?;
             let lo = start.max(offset);
@@ -497,17 +561,30 @@ impl PendingCreates {
             let view = PendingView { device, pending: self };
             let cache = CreateDevice { device: &view, reads: RefCell::new(BTreeMap::new()) };
             let mut tx = Transaction::new(&cache).map_err(|_| StageError::Create(Error::Publication))?;
-            let number = create_in_transaction(&mut tx, parent, name, NewInode::File(mode)).map_err(StageError::Create)?;
+            let cached = self.directory.as_ref().filter(|directory| directory.parent == parent);
+            let (number, updated, tail) = create_in_transaction(&mut tx, parent, name, NewInode::File(mode), cached).map_err(StageError::Create)?;
             let additional = tx.blocks.keys().filter(|key| !self.blocks.contains_key(key)).count();
             if self.blocks.len() + additional > self.journal.credits { return Err(StageError::Full); }
             let updates: Vec<_> = tx.blocks.iter().map(|(&number, block)| (number, block.as_slice())).collect();
             if !self.journal.validate(&cache, &updates) { return Err(StageError::Create(Error::Publication)); }
-            Ok((number, tx.blocks))
+            Ok((number, tx.blocks, updated, tail))
         })();
         match attempt {
-            Ok((number, blocks)) => { self.blocks.extend(blocks); Ok(number) }
+            Ok((number, blocks, data, tail)) => {
+                self.blocks.extend(blocks);
+                if let Some(tail) = tail {
+                    let directory = self.directory.as_mut().expect("fast append needs a directory snapshot");
+                    directory.names.insert(name.to_vec());
+                    directory.data = data;
+                    directory.tail = tail;
+                } else {
+                    self.directory = DirectorySnapshot::new(parent, data, self.block_size);
+                }
+                Ok(number)
+            }
             Err(error @ StageError::Create(Error::Io | Error::Publication)) => {
                 self.blocks.clear();
+                self.directory = None;
                 self.failed = true;
                 Err(error)
             }
@@ -528,6 +605,7 @@ impl PendingCreates {
         let metadata: Vec<_> = self.blocks.iter().map(|(&fs_block, data)| MetadataBlock { fs_block, data }).collect();
         let result = publish_internal_transaction(device, &[], &metadata);
         self.blocks.clear();
+        self.directory = None;
         if result.is_err() { self.failed = true; return Err(Error::Publication); }
         Ok(())
     }
@@ -536,6 +614,25 @@ impl PendingCreates {
 struct PendingView<'a> { device: &'a dyn RecoveryDevice, pending: &'a PendingCreates }
 impl BlockReader for PendingView<'_> {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        if self.pending.failed { return None; }
+        let end = offset.checked_add(u64::try_from(len).ok()?)?;
+        if len != 0 {
+            let block_size = self.pending.block_size as u64;
+            let mut cursor = offset;
+            while cursor < end {
+                let number = cursor / block_size;
+                let Some(block) = self.pending.blocks.get(&number) else { break };
+                if block.len() != self.pending.block_size { return None; }
+                cursor = end.min(number.checked_add(1)?.checked_mul(block_size)?);
+            }
+            if cursor == end {
+                let mut bytes = Vec::new();
+                bytes.try_reserve_exact(len).ok()?;
+                bytes.resize(len, 0);
+                self.pending.overlay(offset, &mut bytes)?;
+                return Some(bytes);
+            }
+        }
         let mut bytes = self.device.read_at(offset, len)?;
         if bytes.len() != len { return None; }
         self.pending.overlay(offset, &mut bytes)?;
@@ -904,13 +1001,18 @@ mod tests {
         bytes: RefCell<Vec<u8>>,
         reads: Cell<usize>,
         fail_write: Cell<bool>,
+        fail_read: Cell<bool>,
+        short_read: Cell<bool>,
     }
 
     impl BlockReader for TestDevice {
         fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
             self.reads.set(self.reads.get() + 1);
+            if self.fail_read.get() { return None; }
             let offset = usize::try_from(offset).ok()?;
-            Some(self.bytes.borrow().get(offset..offset.checked_add(len)?)?.to_vec())
+            let mut bytes = self.bytes.borrow().get(offset..offset.checked_add(len)?)?.to_vec();
+            if self.short_read.get() { bytes.pop(); }
+            Some(bytes)
         }
     }
 
@@ -936,6 +1038,83 @@ mod tests {
     }
 
     #[test]
+    fn staged_reads_use_only_fully_covered_blocks_and_publish_still_checks_device() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/basic.ext4");
+        let image = std::fs::read(path).unwrap();
+        let device = TestDevice { bytes: RefCell::new(image), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
+        let mut pending = PendingCreates::new(&device).unwrap();
+        pending.create(&device, 2, b"staged", 0o644).unwrap();
+        let size = pending.block_size;
+        let number = *pending.blocks.keys().find(|&&number| !pending.blocks.contains_key(&(number + 1))).unwrap();
+        let offset = number * size as u64;
+        let expected = pending.blocks[&number][size - 8..].to_vec();
+        device.reads.set(0);
+        device.fail_read.set(true);
+        let view = PendingView { device: &device, pending: &pending };
+        assert_eq!(view.read_at(offset + size as u64 - 8, 8), Some(expected.clone()));
+        assert_eq!(device.reads.get(), 0);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), None);
+        assert_eq!(device.reads.get(), 1);
+        device.fail_read.set(false);
+        device.short_read.set(true);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), None);
+        device.short_read.set(false);
+        let next_offset = offset + size as u64;
+        let next = device.read_at(next_offset, size).unwrap();
+        pending.blocks.insert(number + 1, next.clone());
+        device.reads.set(0);
+        let view = PendingView { device: &device, pending: &pending };
+        let mut joined = expected;
+        joined.extend_from_slice(&next[..8]);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), Some(joined));
+        assert_eq!(device.reads.get(), 0);
+        device.fail_read.set(true);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+        device.fail_read.set(false);
+        let reads = device.reads.get();
+        let view = PendingView { device: &device, pending: &pending };
+        assert_eq!(view.read_at(offset, 8), None);
+        assert_eq!(device.reads.get(), reads);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+    }
+
+    #[test]
+    fn directory_snapshot_matches_builder_across_boundaries_and_duplicates() {
+        let block = 1024;
+        let mut data = vec![0; block];
+        let mut fast_count = 0;
+        for i in 0..350 {
+            let name = alloc::format!("entry-{i:04}-{}", "x".repeat(i % 13));
+            let expected = dir_edit::add(&data, i as u32 + 10, name.as_bytes(), 1, block).unwrap();
+            if let Some(snapshot) = DirectorySnapshot::new(2, data.clone(), block) {
+                if let Some(result) = snapshot.append(i as u32 + 10, name.as_bytes(), 1, block) {
+                    let (actual, _) = result.unwrap();
+                    assert_eq!(actual, expected);
+                    fast_count += 1;
+                }
+                if i > 0 {
+                    assert_eq!(snapshot.append(i as u32 + 10, b"entry-0000-", 1, block), Some(Err(Error::NameExists)));
+                }
+            }
+            data = expected;
+        }
+        assert!(fast_count > 300);
+        assert!(DirectorySnapshot::new(2, vec![0; 128 * 1024 + 1024], block).is_none());
+    }
+
+    #[test]
+    fn directory_snapshot_rejects_corruption_and_does_not_hide_late_errors() {
+        let block = 1024;
+        let mut data = dir_edit::add(&vec![0; block], 2, b"duplicate", 1, block).unwrap();
+        data[4..6].copy_from_slice(&20u16.to_le_bytes());
+        data[20..24].copy_from_slice(&3u32.to_le_bytes());
+        data[24..26].copy_from_slice(&0u16.to_le_bytes());
+        assert!(DirectorySnapshot::new(2, data.clone(), block).is_none());
+        assert_eq!(dir_edit::add(&data, 4, b"duplicate", 1, block), Err(dir_edit::DirError::Truncated));
+    }
+
+    #[test]
     fn allocation_does_not_use_bitmap_padding() {
         assert_eq!(first_free_bit(&[0xff, 0xfe], 9), Some(8));
         assert_eq!(first_free_bit(&[0xff, 0xfd], 9), None);
@@ -944,7 +1123,7 @@ mod tests {
 
     #[test]
     fn create_device_invalidates_reads_even_when_a_write_fails() {
-        let device = TestDevice { bytes: RefCell::new(vec![0; 4096]), reads: Cell::new(0), fail_write: Cell::new(false) };
+        let device = TestDevice { bytes: RefCell::new(vec![0; 4096]), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
         let cache = CreateDevice { device: &device, reads: RefCell::new(BTreeMap::new()) };
         assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
         assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
