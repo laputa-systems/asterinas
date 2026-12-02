@@ -218,6 +218,7 @@ impl Inode {
             let mut inner = child.inner.write();
             inner.tmpfile_linkable = linkability == HardLinkability::Linkable;
         }
+        fs.block_group(child.block_group_idx()).insert_unlinked_inode(&child);
         Ok(child)
     }
 
@@ -896,6 +897,30 @@ mod test {
     };
 
     #[ktest]
+    fn filesystem_sync_persists_anonymous_file_data() {
+        let (fixture, root) = default_fixture();
+        let file = root
+            .create_tmpfile(FilePerm::from_bits_truncate(0o600), HardLinkability::Linkable)
+            .unwrap();
+        let payload = *b"anonymous sync";
+        let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+        file.write_at(0, &mut reader).unwrap();
+        fixture.ext2.sync_all().unwrap();
+        let raw = read_raw_inode_from_disk(&fixture, file.ino());
+        assert_eq!(raw.link_count, 0);
+        assert_eq!(raw.size_lo as usize, payload.len());
+        assert_ne!(raw.sector_count, 0);
+        assert_ne!(raw.block[0], 0);
+        let stored = fixture.disk.segment().read_val::<[u8; 14]>(
+            Bid::new(raw.block[0] as u64).to_offset(),
+        ).unwrap();
+        assert_eq!(stored, payload);
+        let ino = file.ino();
+        drop(file);
+        assert_errno!(fixture.ext2.read_inode(ino), Errno::ENOENT);
+    }
+
+    #[ktest]
     fn tmpfile_publication_and_reclaim() {
         let (fixture, root) = default_fixture();
         let free_inodes = fixture.ext2.super_block().free_inodes_count();
@@ -945,6 +970,9 @@ mod test {
 
         let free_blocks_before = f.ext2.super_block().free_blocks_count();
         root.unlink_bytes(b"old", old.as_ref()).unwrap();
+        let updated = *b"unlinked sync";
+        let mut reader = VmReader::from(updated.as_slice()).to_fallible();
+        old.write_at(0, &mut reader).unwrap();
         assert_errno!(f.ext2.read_inode(old_ino), Errno::ESTALE);
         assert!(
             f.ext2
@@ -959,6 +987,10 @@ mod test {
         assert_eq!(raw_before_drop.link_count, 0);
         assert_eq!(raw_before_drop.dtime, 0);
         assert_ne!(raw_before_drop.sector_count, 0);
+        let stored = f.disk.segment().read_val::<[u8; 13]>(
+            Bid::new(raw_before_drop.block[0] as u64).to_offset(),
+        ).unwrap();
+        assert_eq!(stored, updated);
 
         drop(old);
         f.ext2.sync_all().unwrap();
