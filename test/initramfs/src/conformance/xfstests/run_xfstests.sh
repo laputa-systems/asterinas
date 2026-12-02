@@ -144,4 +144,4 @@ while IFS= read -r test_name || [ -n "$test_name" ]; do
     set -- "$@" "$test_name"
 done < "$SELECTED_TESTS"
 
-./check "$@"
+./check -R xunit-quiet "$@"
