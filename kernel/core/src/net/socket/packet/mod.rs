@@ -384,6 +384,6 @@ impl SocketPrivate for PacketSocket {
 impl Pollable for PacketSocket {
     fn poll(&self, mask: IoEvents, poller: Option<&mut PollHandle>) -> IoEvents {
         self.pollee
-            .poll_with(mask, poller, || self.tap.io_events())
+            .poll_with(mask, poller, || self.tap.io_events()) | self.common.deferred_error_events()
     }
 }

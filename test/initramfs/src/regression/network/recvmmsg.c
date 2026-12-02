@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/epoll.h>
+#include <poll.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -123,6 +125,41 @@ FN_TEST(deferred_error_consumption)
 		TEST_SUCC(close(sockets[0]));
 		TEST_SUCC(close(sockets[1]));
 	}
+}
+END_TEST()
+
+FN_TEST(deferred_error_poll_readiness)
+{
+	int sockets[2];
+	CHECK(socketpair(AF_UNIX, SOCK_DGRAM, 0, sockets));
+	CHECK(send(sockets[0], "a", 1, 0));
+	CHECK(send(sockets[0], "b", 1, 0));
+	int epoll = CHECK(epoll_create1(0));
+	struct epoll_event registration = { 0 };
+	CHECK(epoll_ctl(epoll, EPOLL_CTL_ADD, sockets[1], &registration));
+	char data;
+	struct iovec iov;
+	struct mmsghdr messages[2];
+	init_message(&messages[0], &iov, &data, 1);
+	memset(&messages[1], 0, sizeof(messages[1]));
+	messages[1].msg_hdr.msg_iov = (void *)(uintptr_t)1;
+	messages[1].msg_hdr.msg_iovlen = 1;
+	TEST_RES(recvmmsg(sockets[1], messages, 2, MSG_DONTWAIT, NULL), _ret == 1);
+	struct pollfd pollfd = { .fd = sockets[1], .events = 0 };
+	TEST_RES(poll(&pollfd, 1, 0), _ret == 1 && pollfd.revents == POLLERR);
+	struct epoll_event event;
+	TEST_RES(epoll_wait(epoll, &event, 1, 0), _ret == 0);
+	TEST_SUCC(epoll_ctl(epoll, EPOLL_CTL_MOD, sockets[1], &registration));
+	TEST_RES(epoll_wait(epoll, &event, 1, 0), _ret == 1 && (event.events & EPOLLERR));
+	int pending;
+	socklen_t len = sizeof(pending);
+	TEST_SUCC(getsockopt(sockets[1], SOL_SOCKET, SO_ERROR, &pending, &len));
+	TEST_RES(pending, _ret == EFAULT);
+	TEST_RES(poll(&pollfd, 1, 0), _ret == 0);
+	TEST_RES(epoll_wait(epoll, &event, 1, 0), _ret == 0);
+	TEST_SUCC(close(epoll));
+	TEST_SUCC(close(sockets[0]));
+	TEST_SUCC(close(sockets[1]));
 }
 END_TEST()
 
