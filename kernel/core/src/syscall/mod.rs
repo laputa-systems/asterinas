@@ -108,6 +108,7 @@ mod lseek;
 mod madvise;
 mod mlock;
 mod memfd_create;
+mod mincore;
 mod mkdir;
 mod mknod;
 mod mmap;

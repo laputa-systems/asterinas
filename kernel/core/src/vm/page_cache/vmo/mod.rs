@@ -481,6 +481,17 @@ impl Vmo {
         count
     }
 
+    pub(crate) fn is_page_resident(&self, offset: usize) -> bool {
+        if offset >= self.size() {
+            return false;
+        }
+        let guard = disable_preempt();
+        let mut cursor = self.pages.cursor(&guard, (offset / PAGE_SIZE) as u64);
+        cursor.load().is_some_and(|page| {
+            matches!(page.state(), PageState::UpToDate | PageState::Dirty)
+        })
+    }
+
     /// Returns the status of writable mappings of the VMO.
     pub(crate) fn writable_mapping_status(&self) -> &WritableMappingStatus {
         // Currently, only VMOs used by `MemfdInode` (anonymous) track writable mapping status.
