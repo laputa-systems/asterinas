@@ -46,7 +46,6 @@ let
         runHook preInstall
         install -D -m 0755 c0-pthread-stress $out/bin/c0-pthread-stress
         install -D -m 0644 libc-runtime.txt $out/share/c0/libc-runtime.txt
-        ${if static then ''install -D -m 0644 c0-pthread-link.map $out/share/c0/libc-link.map'' else ""}
         runHook postInstall
       '';
     };
