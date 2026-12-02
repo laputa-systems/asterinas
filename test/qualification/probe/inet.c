@@ -446,6 +446,15 @@ static bool configure_ethernet(struct inet_outcome *out) {
     return result == 0 && out->error == PROBE_OK && !out->cleanup_failed;
 }
 
+static void close_retransmission_socket(struct inet_outcome *out, int fd) {
+    errno = 0;
+    int result = close(fd);
+    int error = errno;
+    record(out, 20, result);
+    record(out, 21, error);
+    if (result < 0) out->cleanup_failed = true;
+}
+
 static void tcp_retransmission(struct inet_outcome *out) {
     static const unsigned char payload[] = "ping";
     if (!configure_ethernet(out)) return;
@@ -459,15 +468,9 @@ static void tcp_retransmission(struct inet_outcome *out) {
         out->error = PROBE_SETUP_FAILED;
         return;
     }
+
     timeouts(out, fd);
-    if (out->error != PROBE_OK) {
-        errno = 0;
-        int close_result = close(fd);
-        int close_error = errno;
-        record(out, 19, close_result);
-        record(out, 20, close_error);
-        return;
-    }
+    if (out->error != PROBE_OK) goto close_fd;
 
     struct sockaddr_in destination = {
         .sin_family = AF_INET,
@@ -475,36 +478,21 @@ static void tcp_retransmission(struct inet_outcome *out) {
     };
     if (inet_pton(AF_INET, "10.0.2.2", &destination.sin_addr) != 1) {
         out->error = PROBE_SETUP_FAILED;
-        close_socket(out, fd);
-        return;
+        goto close_fd;
     }
     errno = 0;
     int result = connect(fd, (struct sockaddr *)&destination, sizeof(destination));
     int error = errno;
     record(out, 10, result);
     record(out, 11, error);
-    if (result < 0) {
-        errno = 0;
-        int close_result = close(fd);
-        int close_error = errno;
-        record(out, 19, close_result);
-        record(out, 20, close_error);
-        return;
-    }
+    if (result < 0) goto close_fd;
 
     errno = 0;
     ssize_t sent = send(fd, payload, sizeof(payload) - 1, MSG_NOSIGNAL);
     error = errno;
     record(out, 12, sent);
     record(out, 13, error);
-    if (sent != (ssize_t)(sizeof(payload) - 1)) {
-        errno = 0;
-        int close_result = close(fd);
-        int close_error = errno;
-        record(out, 19, close_result);
-        record(out, 20, close_error);
-        return;
-    }
+    if (sent != (ssize_t)(sizeof(payload) - 1)) goto close_fd;
 
     unsigned char received[sizeof(payload) - 1] = {0};
     errno = 0;
@@ -515,11 +503,9 @@ static void tcp_retransmission(struct inet_outcome *out) {
     if (received_length == (ssize_t)sizeof(received)) {
         for (size_t i = 0; i < sizeof(received); i++) record(out, 16 + i, received[i]);
     }
-    errno = 0;
-    int close_result = close(fd);
-    int close_error = errno;
-    record(out, 19, close_result);
-    record(out, 20, close_error);
+
+close_fd:
+    close_retransmission_socket(out, fd);
 }
 
 static const struct inet_case cases[] = {
