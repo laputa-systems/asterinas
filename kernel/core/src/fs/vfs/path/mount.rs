@@ -758,7 +758,8 @@ impl Mount {
         _topology: &mut MountTopology,
     ) -> Result<()> {
         let old_flags = self.flags();
-        let reserve_readonly = mount_flags.contains(PerMountFlags::RDONLY)
+        let reserve_readonly = fs_flags.is_none()
+            && mount_flags.contains(PerMountFlags::RDONLY)
             && !old_flags.contains(PerMountFlags::RDONLY);
         if reserve_readonly {
             let writers = self.writers.lock();
