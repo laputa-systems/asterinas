@@ -147,7 +147,7 @@ pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record
     let headers = circular_bytes(log, block * BASIC_BLOCK, header_len)?;
     let mut data = circular_bytes(log, (block * BASIC_BLOCK + header_len) % log.len(), size)?;
     let stored = u32::from_le_bytes(header[32..36].try_into().map_err(|_| Error::Corrupt)?);
-    if stored != 0 && stored != record_checksum(&headers, &data, 328)
+    if stored != record_checksum(&headers, &data, 328)
         && stored != record_checksum(&headers, &data, 324) {
         return Err(Error::Corrupt);
     }
@@ -292,6 +292,13 @@ mod tests {
         assert_eq!(decoded.data.len(), 65 * 512);
         assert_eq!(&decoded.data[..4], &7u32.to_be_bytes());
         assert_eq!(&decoded.data[64 * 512..64 * 512 + 4], &71u32.to_be_bytes());
+    }
+
+    #[test]
+    fn rejects_zero_checksum_on_a_replay_record() {
+        let mut log = record(512, 1);
+        log[32..36].fill(0);
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Corrupt);
     }
 
     #[test]
