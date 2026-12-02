@@ -6,6 +6,7 @@ use options::SocketOption;
 use util::{MessageHeader, RecvFlags, RecvOutput, SendFlags, SockShutdownCmd, SocketAddr};
 
 use crate::{
+    events::IoEvents,
     fs::{
         file::{
             AccessMode, CreationFlags, FileCommon, FileLike, SettableStatusFlags, StatusFlags,
