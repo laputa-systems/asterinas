@@ -50,6 +50,24 @@ FN_TEST(batch_and_wait_for_one)
 }
 END_TEST()
 
+FN_TEST(large_message_vector)
+{
+	int sockets[2];
+	CHECK(socketpair(AF_UNIX, SOCK_DGRAM, 0, sockets));
+	CHECK(send(sockets[0], "a", 1, 0));
+	static struct mmsghdr messages[1025];
+	static struct iovec iov[1025];
+	static char buffers[1025];
+	for (int i = 0; i < 1025; i++)
+		init_message(&messages[i], &iov[i], &buffers[i], 1);
+	TEST_RES(recvmmsg(sockets[1], messages, 1025, MSG_DONTWAIT, NULL), _ret == 1);
+	TEST_RES(messages[0].msg_len, _ret == 1);
+	TEST_RES(buffers[0], _ret == 'a');
+	TEST_SUCC(close(sockets[0]));
+	TEST_SUCC(close(sockets[1]));
+}
+END_TEST()
+
 FN_TEST(timeout_and_partial_error)
 {
 	int sockets[2];
