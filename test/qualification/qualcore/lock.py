@@ -417,6 +417,7 @@ def _selection_lock(selection: Selection) -> dict[str, Any]:
                 "contract_revision": case.contract_revision,
                 "deadline_seconds": case.deadline_seconds,
                 "artifacts": list(case.artifacts),
+                **({"host_artifacts": list(case.host_artifacts)} if case.host_artifacts else {}),
                 "validators": list(case.validators),
             }
             for case in selection.cases

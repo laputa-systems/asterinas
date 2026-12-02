@@ -39,6 +39,7 @@ class CaseSpec:
     seed: int
     iterations: int
     artifacts: tuple[str, ...]
+    host_artifacts: tuple[str, ...]
     validators: tuple[str, ...]
     replay: str
     payload: dict[str, Any]
@@ -175,6 +176,9 @@ def parse_case(raw: dict[str, Any], path: Path) -> CaseSpec:
     artifacts = raw["artifacts"]
     if not isinstance(artifacts, list) or not all(isinstance(item, str) and item for item in artifacts):
         raise ManifestError(f"{path}: case {case_id} artifacts must be a string list")
+    host_artifacts = raw.get("host_artifacts", [])
+    if not isinstance(host_artifacts, list) or not all(isinstance(item, str) and item for item in host_artifacts):
+        raise ManifestError(f"{path}: case {case_id} host_artifacts must be a string list")
     validators = raw["validators"]
     if not isinstance(validators, list) or not all(isinstance(item, str) and item for item in validators):
         raise ManifestError(f"{path}: case {case_id} validators must be a string list")
@@ -201,6 +205,7 @@ def parse_case(raw: dict[str, Any], path: Path) -> CaseSpec:
         seed=int(raw["seed"]),
         iterations=int(raw["iterations"]),
         artifacts=tuple(artifacts),
+        host_artifacts=tuple(host_artifacts),
         validators=tuple(validators),
         replay=raw["replay"],
         payload=payload,

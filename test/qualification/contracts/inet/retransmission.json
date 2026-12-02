@@ -290,7 +290,8 @@
       "budget_bytes": 262144,
       "seed": 0,
       "iterations": 1,
-      "artifacts": [
+      "artifacts": [],
+      "host_artifacts": [
         "inet-retransmission.json",
         "inet-frame-trace.jsonl"
       ],

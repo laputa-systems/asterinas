@@ -556,6 +556,9 @@ def execute_backend(
     stream_text = stream_bytes.decode("utf-8", errors="replace")
     ingestion = ingest_result_stream(stream_text, result_context())
     diagnostics = tuple(ingestion.rendered())
+    for name in case.host_artifacts:
+        if f"{label}/{name}" not in bundle.registry:
+            diagnostics = (*diagnostics, f"missing required host artifact: {label}/{name}")
     if network_fixture is not None:
         try:
             network_fixture.validate()
