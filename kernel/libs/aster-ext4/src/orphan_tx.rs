@@ -458,7 +458,10 @@ impl PendingCreates {
     pub fn overlay(&self, offset: u64, data: &mut [u8]) -> Option<()> {
         if self.failed { return None; }
         let end = offset.checked_add(data.len() as u64)?;
-        for (&number, block) in &self.blocks {
+        if data.is_empty() { return Some(()); }
+        let first = offset / self.block_size as u64;
+        let last = (end - 1) / self.block_size as u64;
+        for (&number, block) in self.blocks.range(first..=last) {
             let start = number.checked_mul(self.block_size as u64)?;
             let stop = start.checked_add(block.len() as u64)?;
             let lo = start.max(offset);
@@ -536,6 +539,25 @@ impl PendingCreates {
 struct PendingView<'a> { device: &'a dyn RecoveryDevice, pending: &'a PendingCreates }
 impl BlockReader for PendingView<'_> {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        if self.pending.failed { return None; }
+        let end = offset.checked_add(u64::try_from(len).ok()?)?;
+        if len != 0 {
+            let block_size = self.pending.block_size as u64;
+            let mut cursor = offset;
+            while cursor < end {
+                let number = cursor / block_size;
+                let Some(block) = self.pending.blocks.get(&number) else { break };
+                if block.len() != self.pending.block_size { return None; }
+                cursor = end.min(number.checked_add(1)?.checked_mul(block_size)?);
+            }
+            if cursor == end {
+                let mut bytes = Vec::new();
+                bytes.try_reserve_exact(len).ok()?;
+                bytes.resize(len, 0);
+                self.pending.overlay(offset, &mut bytes)?;
+                return Some(bytes);
+            }
+        }
         let mut bytes = self.device.read_at(offset, len)?;
         if bytes.len() != len { return None; }
         self.pending.overlay(offset, &mut bytes)?;
@@ -904,13 +926,18 @@ mod tests {
         bytes: RefCell<Vec<u8>>,
         reads: Cell<usize>,
         fail_write: Cell<bool>,
+        fail_read: Cell<bool>,
+        short_read: Cell<bool>,
     }
 
     impl BlockReader for TestDevice {
         fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
             self.reads.set(self.reads.get() + 1);
+            if self.fail_read.get() { return None; }
             let offset = usize::try_from(offset).ok()?;
-            Some(self.bytes.borrow().get(offset..offset.checked_add(len)?)?.to_vec())
+            let mut bytes = self.bytes.borrow().get(offset..offset.checked_add(len)?)?.to_vec();
+            if self.short_read.get() { bytes.pop(); }
+            Some(bytes)
         }
     }
 
@@ -936,6 +963,48 @@ mod tests {
     }
 
     #[test]
+    fn staged_reads_use_only_fully_covered_blocks_and_publish_still_checks_device() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/basic.ext4");
+        let image = std::fs::read(path).unwrap();
+        let device = TestDevice { bytes: RefCell::new(image), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
+        let mut pending = PendingCreates::new(&device).unwrap();
+        pending.create(&device, 2, b"staged", 0o644).unwrap();
+        let size = pending.block_size;
+        let number = *pending.blocks.keys().find(|&&number| !pending.blocks.contains_key(&(number + 1))).unwrap();
+        let offset = number * size as u64;
+        let expected = pending.blocks[&number][size - 8..].to_vec();
+        device.reads.set(0);
+        device.fail_read.set(true);
+        let view = PendingView { device: &device, pending: &pending };
+        assert_eq!(view.read_at(offset + size as u64 - 8, 8), Some(expected.clone()));
+        assert_eq!(device.reads.get(), 0);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), None);
+        assert_eq!(device.reads.get(), 1);
+        device.fail_read.set(false);
+        device.short_read.set(true);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), None);
+        device.short_read.set(false);
+        let next_offset = offset + size as u64;
+        let next = device.read_at(next_offset, size).unwrap();
+        pending.blocks.insert(number + 1, next.clone());
+        device.reads.set(0);
+        let view = PendingView { device: &device, pending: &pending };
+        let mut joined = expected;
+        joined.extend_from_slice(&next[..8]);
+        assert_eq!(view.read_at(offset + size as u64 - 8, 16), Some(joined));
+        assert_eq!(device.reads.get(), 0);
+        device.fail_read.set(true);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+        device.fail_read.set(false);
+        let reads = device.reads.get();
+        let view = PendingView { device: &device, pending: &pending };
+        assert_eq!(view.read_at(offset, 8), None);
+        assert_eq!(device.reads.get(), reads);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+    }
+
+    #[test]
     fn allocation_does_not_use_bitmap_padding() {
         assert_eq!(first_free_bit(&[0xff, 0xfe], 9), Some(8));
         assert_eq!(first_free_bit(&[0xff, 0xfd], 9), None);
@@ -944,7 +1013,7 @@ mod tests {
 
     #[test]
     fn create_device_invalidates_reads_even_when_a_write_fails() {
-        let device = TestDevice { bytes: RefCell::new(vec![0; 4096]), reads: Cell::new(0), fail_write: Cell::new(false) };
+        let device = TestDevice { bytes: RefCell::new(vec![0; 4096]), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
         let cache = CreateDevice { device: &device, reads: RefCell::new(BTreeMap::new()) };
         assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
         assert_eq!(cache.read_at(0, 4), Some(vec![0; 4]));
