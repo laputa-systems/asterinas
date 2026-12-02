@@ -14,7 +14,6 @@ let
     gnugrep
     gnused
     gawk
-    openssl
   ];
 
   runtimePath = lib.makeBinPath runtimeDeps + ":/bin:/usr/bin";
@@ -34,6 +33,10 @@ stdenv.mkDerivation rec {
     autoreconfHook
     pkg-config
   ];
+
+  postPatch = ''
+    substituteInPlace tests/misc.sh --replace-fail 'openssl md5' 'md5sum --tag'
+  '';
 
   enableParallelBuilding = true;
 
