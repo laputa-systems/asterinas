@@ -3522,12 +3522,12 @@ static void emit_probe_observation(void *context, const struct probe_observation
     stream->passed &= observation->passed;
 }
 
-#define VFS_GROUP_ASSERTIONS 4
-
 struct vfs_probe_stream {
     struct probe_stream stream;
     char subtest[64];
-    struct vfs_path_observation assertions[VFS_GROUP_ASSERTIONS];
+    char assertions[768];
+    size_t length;
+    bool subtest_passed;
     size_t assertion_count;
     size_t subtests_emitted;
     size_t assertions_emitted;
@@ -3537,31 +3537,14 @@ static void flush_vfs_path_observation(struct vfs_probe_stream *stream) {
     if (stream->assertion_count == 0) return;
     char fields[1024];
     char line[1800];
-    char assertions[768];
-    size_t offset = 0;
-    bool passed = true;
-    for (size_t i = 0; i < stream->assertion_count; i++) {
-        const struct vfs_path_observation *assertion = &stream->assertions[i];
-        int written = snprintf(assertions + offset, sizeof(assertions) - offset,
-                               "%s{\"id\":\"%s\",\"value\":%ld}",
-                               i == 0 ? "" : ",", assertion->assertion, assertion->value);
-        if (written < 0 || (size_t)written >= sizeof(assertions) - offset) {
-            diagnostic("VFS observation JSON overflow for %s", stream->subtest);
-            stream->stream.passed = false;
-            stream->assertion_count = 0;
-            return;
-        }
-        offset += (size_t)written;
-        passed &= assertion->passed;
-    }
     common_fields(fields, sizeof(fields), stream->stream.run, stream->stream.nonce,
                   stream->stream.manifest, stream->stream.payload);
     snprintf(line, sizeof(line),
              "QUAL %s %s {%s,\"kind\":\"subtest\",\"subtest\":\"%s\",\"status\":\"%s\",\"assertions\":[%s]}\n",
              stream->stream.run, stream->stream.nonce, fields, stream->subtest,
-             passed ? "pass" : "fail", assertions);
+             stream->subtest_passed ? "pass" : "fail", stream->assertions);
     emit_record(line);
-    stream->stream.passed &= passed;
+    stream->stream.passed &= stream->subtest_passed;
     stream->subtests_emitted++;
     stream->assertions_emitted += stream->assertion_count;
     stream->assertion_count = 0;
@@ -3573,13 +3556,22 @@ static void emit_vfs_path_observation(void *context, const struct vfs_path_obser
         flush_vfs_path_observation(stream);
     if (stream->assertion_count == 0) {
         snprintf(stream->subtest, sizeof(stream->subtest), "%s", observation->subtest);
+        stream->length = 0;
+        stream->subtest_passed = true;
     }
-    if (stream->assertion_count == VFS_GROUP_ASSERTIONS) {
-        diagnostic("too many VFS assertions for %s", stream->subtest);
+    size_t remaining = sizeof(stream->assertions) - stream->length;
+    int written = snprintf(stream->assertions + stream->length, remaining,
+                           "%s{\"id\":\"%s\",\"value\":%ld}",
+                           stream->assertion_count ? "," : "", observation->assertion, observation->value);
+    if (written < 0 || (size_t)written >= remaining) {
+        stream->assertions[stream->length] = '\0';
+        diagnostic("VFS observation JSON overflow for %s", stream->subtest);
         stream->stream.passed = false;
         return;
     }
-    stream->assertions[stream->assertion_count++] = *observation;
+    stream->length += (size_t)written;
+    stream->assertion_count++;
+    stream->subtest_passed &= observation->passed;
 }
 
 static void run_vfs_path_case(const char *run_id, const char *nonce, const char *manifest_hash,
