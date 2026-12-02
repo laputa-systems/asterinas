@@ -15,6 +15,8 @@ LOG_SHA256 = "af1bf1e47f674222a78bf447135bd6f01a1c5608d47904d86bb53585294288d9"
 IMAGE_SHA256 = "10e39098670b763084fb578236321fe9acdf844df8bd51c2ebbce500e146001e"
 UNLINKED_LOG_SHA256 = "28f5f473e79e4b1795ad64a4cfe6229d73aa71a0a92dec38f6629f709e604f80"
 UNLINKED_IMAGE_SHA256 = "2887ffc8e967dce7ee616410a02832bfea428c87a992486d76a48735cd8630c0"
+ATTR_LOG_SHA256 = "e9f8f299ec8b0d0307d2a46d8d15f4829da0c54e78f34aa5ecb8ccb480c54a6f"
+ATTR_IMAGE_SHA256 = "ae5724e4aa4661eb077dbb916e7e6926e9266f597bd8023ac2d15d8781337fd5"
 FRAGMENTED_LOG_SHA256 = "f1be59051a48afc4b553c1a9bd39bfc761024a0bb3ad6c628fd1e371de041f0c"
 FRAGMENTED_IMAGE_SHA256 = "278d931bef08da6f31c46a4949c3bac041c3b054e2966fc3c2bc8c21caeb0f83"
 
@@ -58,6 +60,13 @@ def materialize_unlinked(clean: Path, output: Path) -> None:
         (327738, 4096, 0), (192, 8, 0), (0, 0, 1), (327738, 6, 0), (0, 0, 1),
         (327744, 3, 0), (0, 0, 1),
     ], 7)
+
+
+def materialize_attr(clean: Path, output: Path) -> None:
+    """Reconstruct the Linux attribute-leaf split flush-prefix image."""
+    _materialize(clean, output, "linux-attr-writes.log.xz", ATTR_LOG_SHA256, ATTR_IMAGE_SHA256, [
+        (327738, 4096, 0), (0, 0, 1), (327738, 54, 0), (0, 0, 1),
+    ], 4)
 
 
 def materialize_fragmented(clean: Path, output: Path) -> None:
