@@ -15,9 +15,10 @@ fn remote_barrier() {
 }
 
 fn synchronize_cpus() {
+    let cpus = CpuSet::new_full();
     let _preempt = disable_preempt();
     fence(Ordering::SeqCst);
-    inter_processor_call(&CpuSet::new_full(), remote_barrier).wait();
+    inter_processor_call(&cpus, remote_barrier).wait();
     fence(Ordering::SeqCst);
 }
 
