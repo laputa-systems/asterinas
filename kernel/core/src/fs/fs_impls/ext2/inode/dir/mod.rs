@@ -847,6 +847,8 @@ impl<'a> MultiInodeInnerGuards<'a> {
 
 #[cfg(ktest)]
 mod test {
+    use alloc::format;
+
     use ostd::prelude::ktest;
 
     use super::*;
