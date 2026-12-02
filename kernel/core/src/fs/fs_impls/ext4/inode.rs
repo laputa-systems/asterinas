@@ -126,6 +126,10 @@ impl Drop for Ext4Inode {
             }
         }
         if !fs.writable() || *failed { return; }
+        if let Err(error) = fs.drain_creates(&mut failed) {
+            error!("ext4: failed to publish creates on inode release: {:?}", error);
+            return;
+        }
         match Self::read_raw(&fs, self.number) {
             Ok(raw) if raw.links == 0 => {
                 if let Err(error) = aster_ext4::orphan_tx::reclaim(fs.reader().as_ref(), self.number) {
@@ -409,6 +413,7 @@ impl Ext4Inode {
         if !fs.writable() { return Err(errno!(EROFS, "ext4 mounts are read-only")); }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         let raw = Self::read_raw(&fs, self.number)?;
         let (group, _) = inode_number_to_group(fs.geometry(), self.number);
         let engine = WriteEngine::new(fs.reader().as_ref(), fs.reader().as_ref(), fs.geometry(), &raw, group);
@@ -453,6 +458,7 @@ impl Ext4Inode {
         if !fs.writable() { return Err(errno!(EROFS, "ext4 mounts are read-only")); }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         let raw = Self::read_raw(fs, number)?;
         let (group, _) = inode_number_to_group(fs.geometry(), number);
         let engine = WriteEngine::new(fs.reader().as_ref(), fs.reader().as_ref(), fs.geometry(), &raw, group);
@@ -787,8 +793,14 @@ impl Inode for Ext4Inode {
             InodeType::Dir => aster_ext4::orphan_tx::NewInode::Directory(mode.bits()),
             _ => return Err(errno!(EOPNOTSUPP, "unsupported ext4 inode type")),
         };
-        let ino = aster_ext4::orphan_tx::create(fs.reader().as_ref(), self.number, name, kind)
-            .map_err(|error| match error {
+        let result = match kind {
+            aster_ext4::orphan_tx::NewInode::File(mode) => fs.reader().stage_create(self.number, name, mode),
+            aster_ext4::orphan_tx::NewInode::Directory(_) => {
+                fs.drain_creates(&mut failed)?;
+                aster_ext4::orphan_tx::create(fs.reader().as_ref(), self.number, name, kind)
+            }
+        };
+        let ino = result.map_err(|error| match error {
                 aster_ext4::orphan_tx::Error::Publication => { *failed = true; errno!(EIO, "ext4 journal publication failed") }
                 aster_ext4::orphan_tx::Error::NameExists => errno!(EEXIST, "ext4 directory entry already exists"),
                 aster_ext4::orphan_tx::Error::NoSpace => errno!(ENOSPC, "ext4 filesystem is full"),
@@ -813,6 +825,7 @@ impl Inode for Ext4Inode {
             .ok_or_else(|| errno!(EINVAL))?;
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         aster_ext4::orphan_tx::unlink(fs.reader().as_ref(), self.number, &child_dentry.name_bytes(), child.number)
             .map_err(|error| {
                 match error {
@@ -839,6 +852,7 @@ impl Inode for Ext4Inode {
         }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         aster_ext4::orphan_tx::link(fs.reader().as_ref(), self.number, name, old.number, Self::dirent_type(old.type_()))
             .map_err(|error| {
                 match error {
@@ -875,6 +889,7 @@ impl Inode for Ext4Inode {
         }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         aster_ext4::orphan_tx::remove_directory(fs.reader().as_ref(), self.number, &child_dentry.name_bytes(), child.number)
             .map_err(|error| {
                 if error == aster_ext4::orphan_tx::Error::Publication { *failed = true; }
@@ -927,6 +942,7 @@ impl Inode for Ext4Inode {
             let owner = aster_ext4::orphan_tx::WhiteoutOwner { uid: uid.into(), gid: gid.into() };
             let mut failed = fs.write_failed.lock();
             if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+            fs.drain_creates(&mut failed)?;
             aster_ext4::orphan_tx::rename_whiteout(
                 fs.reader().as_ref(), self.number, &old_name, new_dir.number, new_name,
                 child.number, replaced.map(|inode| inode.number), owner,
@@ -949,6 +965,7 @@ impl Inode for Ext4Inode {
                 .ok_or_else(|| errno!(ENOENT, "exchange target is missing"))?;
             let mut failed = fs.write_failed.lock();
             if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+            fs.drain_creates(&mut failed)?;
             aster_ext4::orphan_tx::exchange(
                 fs.reader().as_ref(), self.number, &old_name, child.number,
                 new_dir.number, new_name, target.number,
@@ -965,6 +982,7 @@ impl Inode for Ext4Inode {
             let replaced = replaced_inode.downcast_ref::<Ext4Inode>().ok_or_else(|| errno!(EINVAL))?;
             let mut failed = fs.write_failed.lock();
             if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+            fs.drain_creates(&mut failed)?;
             aster_ext4::orphan_tx::rename_replace(
                 fs.reader().as_ref(), self.number, &old_name, new_dir.number, new_name,
                 child.number, replaced.number,
@@ -984,6 +1002,7 @@ impl Inode for Ext4Inode {
 
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         aster_ext4::orphan_tx::rename_move(
             fs.reader().as_ref(), self.number, &old_name, new_dir.number, new_name, child.number,
         ).map_err(|error| {
@@ -1050,6 +1069,7 @@ impl Inode for Ext4Inode {
         }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         let (index, suffix) = Self::name_parts(&name)?;
         let (block, current) = match Self::xattr_block(&fs, self.number)? {
             Some(entry) => (Some(entry.0), entry.1),
@@ -1143,6 +1163,7 @@ impl Inode for Ext4Inode {
         }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         let (index, suffix) = Self::name_parts(&name)?;
         let (block, current) = Self::xattr_block(&fs, self.number)?
             .ok_or_else(|| errno!(ENODATA, "no ext4 xattrs"))?;
@@ -1167,6 +1188,7 @@ impl Inode for Ext4Inode {
         if !fs.writable() { return Err(errno!(EROFS)); }
         let mut failed = fs.write_failed.lock();
         if *failed { return Err(errno!(EIO, "ext4 journal publication failed")); }
+        fs.drain_creates(&mut failed)?;
         let (block, current) = match Self::xattr_block(&fs, self.number)? {
             Some((block, data)) => (Some(block), data),
             None => (None, Vec::new()),
