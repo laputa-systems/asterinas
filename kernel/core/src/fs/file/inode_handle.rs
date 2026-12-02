@@ -37,15 +37,11 @@ pub(crate) struct InodeHandle {
     /// and `ioctl` will be provided by the per-open file object instead of `path`.
     open_file: Option<Box<dyn PerOpenFileOps>>,
     offset: Mutex<usize>,
-    _mount_writer: Option<MountWriteGuard>,
     /// Path and common states of the handle.
-    //
-    // This field is placed last so that its `Path` keeps the corresponding filesystem alive
-    // while `open_file` is dropped, because releasing `open_file` may access that filesystem.
-    //
-    // Struct fields are dropped in declaration order.
-    // Reference: <https://doc.rust-lang.org/reference/destructors.html>.
+    // `open_file` drops before `common`; the writer lease drops after both, so
+    // final inode reclamation remains covered while the lease retains the mount.
     common: FileCommon,
+    _mount_writer: Option<MountWriteGuard>,
 }
 
 impl InodeHandle {
