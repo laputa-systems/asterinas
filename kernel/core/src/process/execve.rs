@@ -427,7 +427,17 @@ fn reset_vfork_child(process: &Process) {
 }
 
 fn unshare_and_close_files(ctx: &Context) {
-    ctx.unshare_files();
+    // Exec only needs to unshare a file table shared with another process. Replacing an already
+    // private table would change its identity and drop that process's POSIX record locks, which
+    // must survive execve while their file descriptors remain open.
+    let file_table_is_shared = ctx
+        .thread_local
+        .borrow_file_table_mut()
+        .get()
+        .is_none();
+    if file_table_is_shared {
+        ctx.unshare_files();
+    }
 
     let closed_files = {
         let file_table = ctx.thread_local.borrow_file_table();
