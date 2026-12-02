@@ -2,13 +2,13 @@
   "cases": [
     {
       "id": "memory.anonymous",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -74,13 +74,13 @@
     },
     {
       "id": "memory.file-cow",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -157,13 +157,13 @@
     },
     {
       "id": "memory.mprotect",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -251,13 +251,13 @@
     },
     {
       "id": "memory.fixed-noreplace",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -334,13 +334,13 @@
     },
     {
       "id": "memory.eof-sigbus",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -395,13 +395,13 @@
     },
     {
       "id": "memory.memfd-seals",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -544,13 +544,13 @@
     },
     {
       "id": "memory.mincore",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -616,13 +616,13 @@
     },
     {
       "id": "memory.mlock",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -688,13 +688,13 @@
     },
     {
       "id": "memory.membarrier",
-      "contract_revision": "lc28-memory-r1",
+      "contract_revision": "lc28-memory-r2",
       "area": "memory",
       "item": "LC-28",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "memory-pilot-r1",
+        "revision": "memory-pilot-r2",
         "upstream": "asterinas-qualification-memory-pilot"
       },
       "membership": "required",
@@ -718,10 +718,10 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Query the required private expedited capability bits, register private expedited membarrier, and issue the registered barrier.",
+      "procedure": "Query membarrier and retain the intersection of the returned capability mask with PRIVATE_EXPEDITED and REGISTER_PRIVATE_EXPEDITED (24), plus the syscall errno. If either capability is absent or query fails, the case is incomplete. Otherwise register private expedited membarrier and issue the registered barrier, retaining each raw result and errno.",
       "expected_subtests": [
         {
-          "id": "query-capability-mask",
+          "id": "query-required-bits-present",
           "assertions": [
             {
               "id": "value",
@@ -732,7 +732,7 @@
           ]
         },
         {
-          "id": "register",
+          "id": "query-errno",
           "assertions": [
             {
               "id": "value",
@@ -743,12 +743,183 @@
           ]
         },
         {
-          "id": "barrier",
+          "id": "register-result",
           "assertions": [
             {
               "id": "value",
               "type": "integer",
               "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "register-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "barrier-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "barrier-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.copy-user-efault",
+      "contract_revision": "lc28-memory-r2",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r2",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Use an ordinary pipe read/write with a PROT_NONE user buffer. Both operations return EFAULT, the queued read byte remains available, and an ordinary write/read succeeds afterward.",
+      "expected_subtests": [
+        {
+          "id": "read-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "read-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 14,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "read-retry-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "read-retry-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 114,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 14,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-retry-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-retry-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 119,
               "mode": "exact"
             }
           ]

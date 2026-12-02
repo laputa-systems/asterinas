@@ -29,12 +29,20 @@
 #define PAGE_SIZE 4096
 #define MAX_OBSERVATIONS 9
 
-struct memory_outcome { unsigned int observed; long value[MAX_OBSERVATIONS]; };
+struct memory_outcome { unsigned int observed; long value[MAX_OBSERVATIONS]; bool cleanup_failed; };
 struct memory_case { const char *id; const char *names[MAX_OBSERVATIONS]; const long expected[MAX_OBSERVATIONS]; size_t count; void (*run)(struct memory_outcome *); };
 
 static void record(struct memory_outcome *out, size_t index, long value) {
     out->value[index] = value;
     out->observed |= 1u << index;
+}
+
+static void release_map(struct memory_outcome *out, void *address, size_t length) {
+    if (munmap(address, length)) out->cleanup_failed = true;
+}
+
+static void close_resource(struct memory_outcome *out, int fd) {
+    if (close(fd)) out->cleanup_failed = true;
 }
 
 static void anonymous_map(struct memory_outcome *out) {
@@ -44,20 +52,20 @@ static void anonymous_map(struct memory_outcome *out) {
     record(out, 0, 0);
     page[0] = 0x5a;
     record(out, 1, page[0]);
-    munmap(page, PAGE_SIZE);
+    release_map(out, page, PAGE_SIZE);
 }
 
 static void file_cow(struct memory_outcome *out) {
     int fd = memfd_create("qual-memory", 0);
-    if (fd < 0 || ftruncate(fd, PAGE_SIZE)) { if (fd >= 0) close(fd); return; }
+    if (fd < 0 || ftruncate(fd, PAGE_SIZE)) { if (fd >= 0) close_resource(out, fd); return; }
     unsigned char initial = 'a';
-    if (pwrite(fd, &initial, 1, 0) != 1) { close(fd); return; }
+    if (pwrite(fd, &initial, 1, 0) != 1) { close_resource(out, fd); return; }
     unsigned char *shared = mmap(NULL, PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     unsigned char *private = mmap(NULL, PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
     if (shared == MAP_FAILED || private == MAP_FAILED) {
-        if (shared != MAP_FAILED) munmap(shared, PAGE_SIZE);
-        if (private != MAP_FAILED) munmap(private, PAGE_SIZE);
-        close(fd); return;
+        if (shared != MAP_FAILED) release_map(out, shared, PAGE_SIZE);
+        if (private != MAP_FAILED) release_map(out, private, PAGE_SIZE);
+        close_resource(out, fd); return;
     }
     /* Dirty the private page before the fork so this check exercises private COW. */
     private[0] = 'p';
@@ -72,7 +80,7 @@ static void file_cow(struct memory_outcome *out) {
             record(out, 2, private[0]);
         }
     }
-    munmap(shared, PAGE_SIZE); munmap(private, PAGE_SIZE); close(fd);
+    release_map(out, shared, PAGE_SIZE); release_map(out, private, PAGE_SIZE); close_resource(out, fd);
 }
 
 static void protection_change(struct memory_outcome *out) {
@@ -86,7 +94,7 @@ static void protection_change(struct memory_outcome *out) {
     int second = mprotect(page, PAGE_SIZE, PROT_READ | PROT_WRITE);
     record(out, 2, second);
     if (!second) { page[0] = 0x42; record(out, 3, page[0]); }
-    munmap(page, PAGE_SIZE);
+    release_map(out, page, PAGE_SIZE);
 }
 
 static void fixed_noreplace(struct memory_outcome *out) {
@@ -101,22 +109,22 @@ static void fixed_noreplace(struct memory_outcome *out) {
     record(out, 0, duplicate == MAP_FAILED ? -1 : 0);
     record(out, 1, error);
     record(out, 2, page[0]);
-    if (duplicate != MAP_FAILED && duplicate != page) munmap(duplicate, PAGE_SIZE);
-    munmap(page, PAGE_SIZE);
+    if (duplicate != MAP_FAILED && duplicate != page) release_map(out, duplicate, PAGE_SIZE);
+    release_map(out, page, PAGE_SIZE);
 }
 
 static void eof_sigbus(struct memory_outcome *out) {
     int fd = memfd_create("qual-eof", 0);
-    if (fd < 0 || ftruncate(fd, PAGE_SIZE)) { if (fd >= 0) close(fd); return; }
+    if (fd < 0 || ftruncate(fd, PAGE_SIZE)) { if (fd >= 0) close_resource(out, fd); return; }
     unsigned char *map = mmap(NULL, PAGE_SIZE * 2, PROT_READ, MAP_PRIVATE, fd, 0);
-    if (map == MAP_FAILED) { close(fd); return; }
+    if (map == MAP_FAILED) { close_resource(out, fd); return; }
     pid_t child = fork();
     if (!child) { volatile unsigned char byte = map[PAGE_SIZE]; (void)byte; _exit(0); }
     if (child > 0) {
         int status;
         if (waitpid(child, &status, 0) == child && WIFSIGNALED(status)) record(out, 0, WTERMSIG(status));
     }
-    munmap(map, PAGE_SIZE * 2); close(fd);
+    release_map(out, map, PAGE_SIZE * 2); close_resource(out, fd);
 }
 
 static void memfd_seals(struct memory_outcome *out) {
@@ -143,7 +151,7 @@ static void memfd_seals(struct memory_outcome *out) {
     int after_error = errno;
     record(out, 7, after);
     record(out, 8, after_error);
-    close(fd);
+    close_resource(out, fd);
 }
 
 static void mincore_page(struct memory_outcome *out) {
@@ -155,7 +163,7 @@ static void mincore_page(struct memory_outcome *out) {
     int result = mincore(page, PAGE_SIZE, &residency);
     record(out, 0, result);
     if (!result) record(out, 1, residency & 1);
-    munmap(page, PAGE_SIZE);
+    release_map(out, page, PAGE_SIZE);
 }
 
 static void bounded_mlock(struct memory_outcome *out) {
@@ -166,17 +174,64 @@ static void bounded_mlock(struct memory_outcome *out) {
     record(out, 0, locked);
     int unlocked = munlock(page, PAGE_SIZE);
     record(out, 1, unlocked);
-    munmap(page, PAGE_SIZE);
+    release_map(out, page, PAGE_SIZE);
+}
+
+static void copy_user_efault(struct memory_outcome *out) {
+    int pipefd[2];
+    if (pipe(pipefd)) return;
+    unsigned char *inaccessible = mmap(NULL, PAGE_SIZE, PROT_NONE,
+                                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (inaccessible == MAP_FAILED) { close_resource(out, pipefd[0]); close_resource(out, pipefd[1]); return; }
+    if (write(pipefd[1], "r", 1) != 1) goto cleanup;
+    errno = 0;
+    ssize_t bad_read = read(pipefd[0], inaccessible, 1);
+    int read_error = errno;
+    record(out, 0, bad_read);
+    record(out, 1, read_error);
+    unsigned char byte = 0;
+    ssize_t good_read = read(pipefd[0], &byte, 1);
+    record(out, 2, good_read);
+    record(out, 3, byte);
+
+    errno = 0;
+    ssize_t bad_write = write(pipefd[1], inaccessible, 1);
+    int write_error = errno;
+    record(out, 4, bad_write);
+    record(out, 5, write_error);
+    if (write(pipefd[1], "w", 1) == 1) {
+        byte = 0;
+        ssize_t recovered = read(pipefd[0], &byte, 1);
+        record(out, 6, recovered);
+        record(out, 7, byte);
+    }
+cleanup:
+    release_map(out, inaccessible, PAGE_SIZE);
+    close_resource(out, pipefd[0]);
+    close_resource(out, pipefd[1]);
 }
 
 static void membarrier_private(struct memory_outcome *out) {
+    errno = 0;
     long query = syscall(SYS_membarrier, MEMBARRIER_CMD_QUERY, 0, 0);
+    int query_error = errno;
     long required = MEMBARRIER_CMD_PRIVATE_EXPEDITED | MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED;
     record(out, 0, query < 0 ? query : query & required);
+    record(out, 1, query_error);
+    if (query < 0 || (query & required) != required) return;
+
+    errno = 0;
     long registered = syscall(SYS_membarrier, MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0);
-    record(out, 1, registered);
-    long barrier = registered == 0 ? syscall(SYS_membarrier, MEMBARRIER_CMD_PRIVATE_EXPEDITED, 0, 0) : -1;
-    record(out, 2, barrier);
+    int register_error = errno;
+    record(out, 2, registered);
+    record(out, 3, register_error);
+    if (registered) return;
+
+    errno = 0;
+    long barrier = syscall(SYS_membarrier, MEMBARRIER_CMD_PRIVATE_EXPEDITED, 0, 0);
+    int barrier_error = errno;
+    record(out, 4, barrier);
+    record(out, 5, barrier_error);
 }
 
 static const struct memory_case cases[] = {
@@ -188,7 +243,8 @@ static const struct memory_case cases[] = {
     {"memory.memfd-seals", {"add-seals", "write-result", "write-errno", "resize-result", "resize-errno", "seal-mask", "seal-seal", "after-seal-result", "after-seal-errno"}, {0, -1, EPERM, -1, EPERM, 14, 0, -1, EPERM}, 9, memfd_seals},
     {"memory.mincore", {"result", "resident"}, {0, 1}, 2, mincore_page},
     {"memory.mlock", {"lock", "unlock"}, {0, 0}, 2, bounded_mlock},
-    {"memory.membarrier", {"query-capability-mask", "register", "barrier"}, {MEMBARRIER_CMD_PRIVATE_EXPEDITED | MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0}, 3, membarrier_private},
+    {"memory.membarrier", {"query-required-bits-present", "query-errno", "register-result", "register-errno", "barrier-result", "barrier-errno"}, {MEMBARRIER_CMD_PRIVATE_EXPEDITED | MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0, 0, 0, 0}, 6, membarrier_private},
+    {"memory.copy-user-efault", {"read-result", "read-errno", "read-retry-result", "read-retry-byte", "write-result", "write-errno", "write-retry-result", "write-retry-byte"}, {-1, EFAULT, 1, 'r', -1, EFAULT, 1, 'w'}, 8, copy_user_efault},
 };
 
 static const struct memory_case *find_case(const char *id) {
@@ -213,5 +269,6 @@ struct probe_result memory_run(const char *case_id, probe_emit_fn emit, void *co
         emit(context, &observation);
         result.emitted++;
     }
+    if (outcome.cleanup_failed) result.error = PROBE_WORKER_FAILED;
     return result;
 }
