@@ -19,6 +19,7 @@ use ostd::{
 use crate::{
     nvme_regs::NvmeDoorbellRegs,
     nvme_spec::{NvmeCommand, NvmeCompletion},
+    submission_context::SubmissionContexts,
     transport::pci::transport::DbregAccess,
 };
 
@@ -102,11 +103,11 @@ pub(crate) struct NvmeSubmissionQueue<C = NoContext> {
 #[derive(Default)]
 pub(crate) struct NoContext;
 
-pub(crate) struct Context<T>([Option<T>; QUEUE_DEPTH]);
+pub(crate) struct Context<T>(SubmissionContexts<T, QUEUE_DEPTH>);
 
 impl<T> Default for Context<T> {
     fn default() -> Self {
-        Self(core::array::from_fn(|_| None))
+        Self(SubmissionContexts::default())
     }
 }
 
@@ -140,16 +141,6 @@ impl<C> NvmeSubmissionQueue<C> {
     pub(crate) fn sq_daddr(&self) -> usize {
         self.inner.squeue.daddr()
     }
-
-    /// Returns the number of SQ slots available for new commands starting at the current tail.
-    pub(crate) fn free_slots(&self) -> usize {
-        let used = if self.inner.tail >= self.inner.head {
-            (self.inner.tail - self.inner.head) as usize
-        } else {
-            QUEUE_DEPTH - (self.inner.head - self.inner.tail) as usize
-        };
-        (QUEUE_DEPTH - 1) - used
-    }
 }
 
 impl NvmeSubmissionQueue<NoContext> {
@@ -163,11 +154,15 @@ impl NvmeSubmissionQueue<NoContext> {
 }
 
 impl<T> NvmeSubmissionQueue<Context<T>> {
+    pub(crate) fn free_slots(&self) -> usize {
+        self.context.0.free_slots(self.inner.head, self.inner.tail)
+    }
+
     /// Removes and returns the outstanding context for `cid`.
     ///
     /// Returns `None` if `cid` is out of range or the slot has no outstanding context.
     pub(crate) fn take_item(&mut self, cid: u16) -> Option<T> {
-        self.context.0.get_mut(cid as usize)?.take()
+        self.context.0.take(cid)
     }
 }
 
@@ -307,11 +302,6 @@ where
         }
     }
 
-    /// Returns the number of free SQ slots available for new commands.
-    pub(crate) fn free_slots(&self) -> usize {
-        self.queue.free_slots()
-    }
-
     /// Rings the SQ tail doorbell after one or more enqueued commands.
     fn ring_doorbell(&mut self) {
         let new_tail = self.queue.inner.tail;
@@ -350,14 +340,21 @@ impl<'a, Q, T> NvmeSubmissionQueueAccess<'a, Q>
 where
     Q: DerefMut<Target = NvmeSubmissionQueue<Context<T>>>,
 {
+    pub(crate) fn free_slots(&self) -> usize {
+        self.queue.free_slots()
+    }
+
     /// Submits a batch of commands with contexts and rings the SQ doorbell once.
     pub(crate) fn submit_with_items(
         &mut self,
-        commands: impl IntoIterator<Item = (NvmeCommand, T)>,
+        commands: impl ExactSizeIterator<Item = (NvmeCommand, T)>,
     ) -> Option<usize> {
+        if commands.len() > self.free_slots() {
+            return None;
+        }
         let mut count = 0;
         for (entry, item) in commands {
-            self.enqueue_one(entry, item)?;
+            self.enqueue_one(entry, item).expect("preflight guarantees SQ and CID capacity");
             count += 1;
         }
         if count > 0 {
@@ -368,17 +365,10 @@ where
 
     /// Enqueues one command and context without ringing the SQ doorbell.
     fn enqueue_one(&mut self, mut entry: NvmeCommand, item: T) -> Option<u16> {
-        let cid = self.queue.inner.tail;
-        if self.queue.context.0[cid as usize].is_some() {
-            warn!(
-                "submission queue {} slot {} is still outstanding",
-                self.qid, cid
-            );
-            return None;
-        }
+        let cid = self.queue.context.0.next_cid(self.queue.inner.tail)?;
         entry.set_cid(cid);
         self.queue.inner.submit(entry)?;
-        self.queue.context.0[cid as usize] = Some(item);
+        self.queue.context.0.insert(cid, item);
         Some(cid)
     }
 }
