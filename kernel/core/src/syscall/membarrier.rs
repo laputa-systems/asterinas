@@ -15,9 +15,10 @@ fn remote_barrier() {
 }
 
 fn synchronize_cpus() {
+    let cpus = CpuSet::new_full();
     let _preempt = disable_preempt();
     fence(Ordering::SeqCst);
-    inter_processor_call(&CpuSet::new_full(), remote_barrier).wait();
+    inter_processor_call(&cpus, remote_barrier).wait();
     fence(Ordering::SeqCst);
 }
 
@@ -30,13 +31,10 @@ pub(super) fn sys_membarrier(command: u32, flags: u32, _cpu_id: i32, ctx: &Conte
         REGISTER_PRIVATE_EXPEDITED => {
             let user_space = ctx.user_space();
             let vmar = user_space.vmar();
-            if vmar.begin_private_expedited_registration() {
+            if !vmar.private_expedited_registered() {
+                vmar.begin_private_expedited_registration();
                 synchronize_cpus();
                 vmar.finish_private_expedited_registration();
-            } else {
-                while !vmar.private_expedited_registered() {
-                    core::hint::spin_loop();
-                }
             }
             Ok(SyscallReturn::Return(0))
         }

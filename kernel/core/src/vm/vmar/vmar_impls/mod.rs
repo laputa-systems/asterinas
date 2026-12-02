@@ -88,8 +88,8 @@ impl Vmar {
         })
     }
 
-    pub(crate) fn begin_private_expedited_registration(&self) -> bool {
-        self.membarrier_private_expedited.compare_exchange(MEMBARRIER_UNREGISTERED, MEMBARRIER_REGISTERING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    pub(crate) fn begin_private_expedited_registration(&self) {
+        let _ = self.membarrier_private_expedited.compare_exchange(MEMBARRIER_UNREGISTERED, MEMBARRIER_REGISTERING, Ordering::SeqCst, Ordering::SeqCst);
     }
 
     pub(crate) fn finish_private_expedited_registration(&self) {
