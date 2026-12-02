@@ -707,9 +707,9 @@ impl<E: Ext> RawTcpSetOption for TcpConnection<E> {
     }
 
     fn set_recv_buffer(&self, limit: usize, storage: Vec<u8>) -> NeedIfacePoll {
+        self.0.inner.lock().set_recv_buffer(limit, storage);
         let mut iface = self.iface().common().interface();
-        let mut socket = self.0.inner.lock();
-        socket.set_recv_buffer(limit, storage);
+        let socket = self.0.inner.lock();
         let poll_at = socket.poll_at(iface.context_mut());
         iface.update_next_poll_at_ms(&self.0, poll_at)
     }
