@@ -132,7 +132,7 @@ impl FileTable {
         RangeLockOwner::from_address(file_table.as_ptr().addr())
     }
 
-    fn as_range_lock_owner(&self) -> RangeLockOwner {
+    pub(crate) fn as_range_lock_owner(&self) -> RangeLockOwner {
         RangeLockOwner::from_address(self as *const Self as usize)
     }
 
