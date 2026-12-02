@@ -529,6 +529,81 @@ struct PendingTransaction {
     continued: bool,
 }
 
+/// The action for one log item after accounting for buffer cancellations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplayDisposition {
+    Apply,
+    Cancelled,
+    Cancellation,
+}
+
+/// Resolves buffer cancellations in transaction order.
+///
+/// Cancellation items take effect after the other items in their transaction.
+/// The returned rows correspond to the input transactions and item positions.
+///
+/// # Errors
+/// Returns an error for malformed items or unsupported inode-creation cancellations.
+pub fn buffer_cancellations(
+    transactions: &[Transaction], inode_size: usize,
+) -> Result<Vec<Vec<ReplayDisposition>>, Error> {
+    #[derive(Clone, Copy)]
+    enum Item {
+        Other,
+        Buffer((u64, usize)),
+        Cancel((u64, usize)),
+    }
+    let mut counts = BTreeMap::<(u64, usize), usize>::new();
+    let mut items = Vec::new();
+    for transaction in transactions {
+        let mut row = Vec::new();
+        for item in &transaction.items {
+            let first = item.regions.first().ok_or(Error::Corrupt)?;
+            let kind = u16::from_le_bytes(first.get(..2).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+            let entry = match kind {
+                0x123c => {
+                    let buffer = decode_buffer_item(item)?;
+                    let key = (buffer.block, buffer.bytes);
+                    if matches!(buffer.action, BufferAction::Cancel) {
+                        let count = counts.entry(key).or_insert(0);
+                        *count = count.checked_add(1).ok_or(Error::Corrupt)?;
+                        Item::Cancel(key)
+                    } else { Item::Buffer(key) }
+                }
+                0x123b => {
+                    let inode = decode_inode_item(item, inode_size)?;
+                    Item::Buffer((inode.block, inode.buffer_bytes))
+                }
+                0x1236 | 0x1237 | 0x1240..=0x1249 => Item::Other,
+                _ => return Err(Error::Unsupported),
+            };
+            row.push(entry);
+        }
+        items.push(row);
+    }
+    let mut dispositions = Vec::new();
+    for row in items {
+        let mut results = Vec::new();
+        for item in &row {
+            results.push(match item {
+                Item::Other => ReplayDisposition::Apply,
+                Item::Buffer(key) if counts.contains_key(key) => ReplayDisposition::Cancelled,
+                Item::Buffer(_) => ReplayDisposition::Apply,
+                Item::Cancel(_) => ReplayDisposition::Cancellation,
+            });
+        }
+        for item in row {
+            if let Item::Cancel(key) = item {
+                let count = counts.get_mut(&key).ok_or(Error::Corrupt)?;
+                *count = count.checked_sub(1).ok_or(Error::Corrupt)?;
+                if *count == 0 { counts.remove(&key); }
+            }
+        }
+        dispositions.push(results);
+    }
+    Ok(dispositions)
+}
+
 /// Refuses transactions with unfinished deferred intents.
 ///
 /// This checks intent pairing; callers must also validate each item's contents.
@@ -837,6 +912,74 @@ mod tests {
         format[48..52].copy_from_slice(&8u32.to_le_bytes());
         let item = LogItem { regions: vec![format, vec![0; 176], vec![0; 8]] };
         assert_eq!(decode_inode_item(&item, 512).unwrap_err(), Error::Corrupt);
+    }
+
+    fn buffer_item(block: u64, cancel: bool) -> LogItem {
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&(if cancel { 1u16 } else { 2u16 }).to_le_bytes());
+        format[4..6].copy_from_slice(&(if cancel { 2u16 } else { 7u16 << 11 }).to_le_bytes());
+        format[6..8].copy_from_slice(&1u16.to_le_bytes());
+        format[8..16].copy_from_slice(&block.to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&1u32.to_le_bytes());
+        let mut regions = vec![format];
+        if !cancel { regions.push(vec![0; 128]); }
+        LogItem { regions }
+    }
+
+    #[test]
+    fn cancels_earlier_buffers_and_allows_updates_after_last_cancel() {
+        let transactions = vec![
+            Transaction { lsn: 1, items: vec![buffer_item(2, false)] },
+            Transaction { lsn: 2, items: vec![buffer_item(2, true), buffer_item(2, false)] },
+            Transaction { lsn: 3, items: vec![buffer_item(2, false)] },
+        ];
+        assert_eq!(buffer_cancellations(&transactions, 512).unwrap(), vec![
+            vec![ReplayDisposition::Cancelled],
+            vec![ReplayDisposition::Cancellation, ReplayDisposition::Cancelled],
+            vec![ReplayDisposition::Apply],
+        ]);
+    }
+
+    #[test]
+    fn refuses_unresolved_inode_creation_cancellation() {
+        let item = LogItem { regions: vec![vec![0x3f, 0x12, 1, 0]] };
+        let transactions = vec![Transaction { lsn: 1, items: vec![item] }];
+        assert_eq!(buffer_cancellations(&transactions, 512), Err(Error::Unsupported));
+    }
+
+    #[test]
+    fn cancels_inode_items_in_the_same_buffer() {
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[4..8].copy_from_slice(&1u32.to_le_bytes());
+        format[16..24].copy_from_slice(&128u64.to_le_bytes());
+        format[40..48].copy_from_slice(&2u64.to_le_bytes());
+        format[48..52].copy_from_slice(&1u32.to_le_bytes());
+        let mut core = vec![0; 176];
+        core[..2].copy_from_slice(&0x494eu16.to_le_bytes());
+        core[4] = 3;
+        let inode = LogItem { regions: vec![format, core] };
+        let transactions = vec![Transaction { lsn: 1, items: vec![buffer_item(2, true), inode] }];
+        assert_eq!(buffer_cancellations(&transactions, 512).unwrap(), vec![
+            vec![ReplayDisposition::Cancellation, ReplayDisposition::Cancelled],
+        ]);
+    }
+
+    #[test]
+    fn retains_cancellation_until_all_matching_records_are_consumed() {
+        let transactions = vec![
+            Transaction { lsn: 1, items: vec![buffer_item(2, true)] },
+            Transaction { lsn: 2, items: vec![buffer_item(2, false), buffer_item(2, true)] },
+            Transaction { lsn: 3, items: vec![buffer_item(2, false), buffer_item(3, false)] },
+        ];
+        assert_eq!(buffer_cancellations(&transactions, 512).unwrap(), vec![
+            vec![ReplayDisposition::Cancellation],
+            vec![ReplayDisposition::Cancelled, ReplayDisposition::Cancellation],
+            vec![ReplayDisposition::Apply, ReplayDisposition::Apply],
+        ]);
     }
 
     #[test]
