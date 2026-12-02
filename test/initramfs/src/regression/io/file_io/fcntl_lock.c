@@ -357,10 +357,10 @@ static void check_ofd_waiter(int interrupt, int *passed, int *failed)
 	char byte;
 	CHECK(read(ready[0], &byte, 1));
 	int count = 0;
-	for (int i = 0; i < 400 && count == 0; i++) {
+	for (int i = 0; i < 10000 && count == 0; i++) {
 		count = ofd_waiter_count(&st);
 		if (count == 0)
-			usleep(5000);
+			sched_yield();
 	}
 	TEST_RES(count, _ret == 1);
 	if (interrupt)
