@@ -10,13 +10,19 @@ use crate::{fs::file::FileLike, prelude::*, process::{Pid, PidChain, PidNamespac
 
 mod range;
 
-/// Identifies the file table that owns a [`RangeLock`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct RangeLockOwner(usize);
+pub(crate) enum RangeLockOwner {
+    Process(usize),
+    OpenFile(usize),
+}
 
 impl RangeLockOwner {
-    pub(in crate::fs) fn from_address(address: usize) -> Self {
-        Self(address)
+    pub(crate) fn open_file(handle: &crate::fs::file::InodeHandle) -> Self {
+        Self::OpenFile(handle as *const _ as usize)
+    }
+
+    pub(crate) fn is_open_file(self) -> bool {
+        matches!(self, Self::OpenFile(_))
     }
 }
 
@@ -36,6 +42,14 @@ struct RangeLock {
 }
 
 impl RangeLock {
+    fn visible_pid(&self, ns: &PidNamespace) -> Option<Pid> {
+        if self.owner.is_open_file() {
+            Some(Pid::MAX)
+        } else {
+            self.pid_chain.nr_in(ns)
+        }
+    }
+
     fn conflicts(&self, other: &Self) -> bool {
         self.owner != other.owner
             && self.range.overlap_with(&other.range).is_some()
@@ -97,7 +111,7 @@ impl RangeLockItem {
     }
 
     pub(crate) fn visible_pid(&self, ns: &PidNamespace) -> Option<Pid> {
-        self.lock.pid_chain.nr_in(ns)
+        self.lock.visible_pid(ns)
     }
 
     /// Sets the process ID reported for the lock.
@@ -245,24 +259,24 @@ impl RangeLockList {
         }
     }
 
-    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(Pid, RangeLockType, usize, usize, Vec<(Pid, RangeLockType, usize, usize)>)> {
+    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(RangeLockOwner, Pid, RangeLockType, usize, usize, Vec<(RangeLockOwner, Pid, RangeLockType, usize, usize)>)> {
         let state = self.inner.read();
         let mut rows: Vec<_> = state.held.iter().map(|lock| {
-            (lock.visible_pid(ns), lock.type_(), lock.start(), lock.end(), Vec::new())
+            (lock.owner(), lock.visible_pid(ns), lock.type_(), lock.start(), lock.end(), Vec::new())
         }).collect();
         let blockers: BTreeMap<_, _> = state.held.iter().enumerate().map(|(index, lock)| {
             (lock.id, index)
         }).collect();
         for (waiting, blocker, _) in state.waiting.values() {
-            let Some(pid) = waiting.pid_chain.nr_in(ns) else { continue };
+            let Some(pid) = waiting.visible_pid(ns) else { continue };
             if let Some(&index) = blockers.get(blocker)
                 && waiting.conflicts(&state.held[index].lock)
             {
-                rows[index].4.push((pid, waiting.type_, waiting.range.start(), waiting.range.end()));
+                rows[index].5.push((waiting.owner, pid, waiting.type_, waiting.range.start(), waiting.range.end()));
             }
         }
-        rows.into_iter().filter_map(|(pid, type_, start, end, waiting)| {
-            Some((pid?, type_, start, end, waiting))
+        rows.into_iter().filter_map(|(ofd, pid, type_, start, end, waiting)| {
+            Some((ofd, pid?, type_, start, end, waiting))
         }).collect()
     }
 
@@ -271,11 +285,13 @@ impl RangeLockList {
         ns: &PidNamespace,
         owner: RangeLockOwner,
         file: &Arc<dyn FileLike>,
-    ) -> Vec<(Pid, RangeLockType, usize, usize)> {
+    ) -> Vec<(RangeLockOwner, Pid, RangeLockType, usize, usize)> {
+        let open_file = file.as_inode_handle_or_err().ok().map(RangeLockOwner::open_file);
         let file = Arc::downgrade(file);
         self.inner.read().held.iter().filter_map(|lock| {
-            if lock.owner() != owner || !lock.lock.file.ptr_eq(&file) { return None; }
-            Some((lock.visible_pid(ns)?, lock.type_(), lock.start(), lock.end()))
+            if lock.owner() != owner && Some(lock.owner()) != open_file { return None; }
+            if !lock.lock.file.ptr_eq(&file) { return None; }
+            Some((lock.owner(), lock.visible_pid(ns)?, lock.type_(), lock.start(), lock.end()))
         }).collect()
     }
 
@@ -295,6 +311,7 @@ impl RangeLockList {
             if lock.conflict_with(existing_lock) {
                 req_lock.set_owner(existing_lock.owner());
                 req_lock.set_pid(existing_lock.pid());
+                req_lock.lock.pid_chain = existing_lock.lock.pid_chain.clone();
                 req_lock.set_type(existing_lock.type_());
                 req_lock.set_range(existing_lock.range());
                 return req_lock;
