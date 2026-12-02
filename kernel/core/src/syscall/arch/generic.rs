@@ -82,6 +82,7 @@ macro_rules! import_generic_syscall_entries {
             mknod::sys_mknodat,
             mmap::sys_mmap,
             mount::sys_mount,
+            mount_setattr::sys_mount_setattr,
             move_mount::sys_move_mount,
             mprotect::sys_mprotect,
             mremap::sys_mremap,
@@ -89,6 +90,7 @@ macro_rules! import_generic_syscall_entries {
             munmap::sys_munmap,
             nanosleep::{sys_clock_nanosleep, sys_nanosleep, sys_restart_syscall},
             open::{sys_openat, sys_openat2},
+            open_tree::sys_open_tree,
             personality::sys_personality,
             pidfd_getfd::sys_pidfd_getfd,
             pidfd_open::sys_pidfd_open,
@@ -417,6 +419,7 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_PWRITEV2 = 287               => sys_pwritev2(args[..6]);
             SYS_STATX = 291                  => sys_statx(args[..5]);
             SYS_PIDFD_SEND_SIGNAL = 424      => sys_pidfd_send_signal(args[..4]);
+            SYS_OPEN_TREE = 428              => sys_open_tree(args[..3]);
             SYS_MOVE_MOUNT = 429             => sys_move_mount(args[..5]);
             SYS_FSOPEN = 430                 => sys_fsopen(args[..2]);
             SYS_FSCONFIG = 431               => sys_fsconfig(args[..5]);
@@ -428,6 +431,7 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_PIDFD_GETFD = 438            => sys_pidfd_getfd(args[..3]);
             SYS_FACCESSAT2 = 439             => sys_faccessat2(args[..4]);
             SYS_EPOLL_PWAIT2 = 441           => sys_epoll_pwait2(args[..6]);
+            SYS_MOUNT_SETATTR = 442          => sys_mount_setattr(args[..5]);
             SYS_FCHMODAT2 = 452              => sys_fchmodat2(args[..4]);
             SYS_STATMOUNT = 457              => sys_statmount(args[..4]);
             SYS_LISTMOUNT = 458              => sys_listmount(args[..4]);

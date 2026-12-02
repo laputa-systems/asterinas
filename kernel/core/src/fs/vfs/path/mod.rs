@@ -745,6 +745,36 @@ impl Path {
             .remount(mount_flags, fs_flags, data, ctx, &mut topology_guard)
     }
 
+    pub(crate) fn clone_detached_mount(&self, ctx: &Context) -> Result<Arc<Mount>> {
+        let current_ns_proxy = ctx.thread_local.borrow_ns_proxy();
+        let current_mnt_ns = current_ns_proxy.mnt_ns();
+        if !current_mnt_ns.owns(&self.mount) {
+            return Err(errno!(EINVAL, "the source is not in this mount namespace"));
+        }
+        if current_mnt_ns.would_form_mnt_ns_loop(&self.dentry) {
+            return Err(errno!(EINVAL, "the source would create a mount namespace loop"));
+        }
+        let mut topology = MountTopology::write_lock();
+        if self.mount.is_unbindable() {
+            return Err(errno!(EINVAL, "the source mount is unbindable"));
+        }
+        let propagation = self.mount.propagation();
+        if propagation.is_shared() || propagation.master_id().is_some() {
+            return Err(errno!(EOPNOTSUPP, "detached clones of non-private mounts are unsupported"));
+        }
+        let mut changes = PendingPropagationChanges::default();
+        let cloned = self.mount.clone_mount_tree_deferred(
+            &self.dentry,
+            &Arc::downgrade(current_mnt_ns),
+            false,
+            MountTreeCloneMode::Bind,
+            &mut changes,
+            &topology,
+        )?;
+        changes.commit(&mut topology);
+        Ok(cloned)
+    }
+
     /// Creates a bind mount from the current path to the destination path.
     ///
     /// Creates a new mount tree that mirrors either the root mount (non-recursive)

@@ -218,3 +218,36 @@ FN_TEST(move_mount_empty_path_nonempty_from_path)
 	TEST_SUCC(rmdir(dst));
 }
 END_TEST()
+
+FN_TEST(open_tree_clone_can_be_used_and_published)
+{
+	const char *src = "/tmp/open_tree_clone_src";
+	const char *dst = "/tmp/open_tree_clone_dst";
+	const char *name = "/tmp/open_tree_clone_src/marker";
+
+	TEST_SUCC(unshare(CLONE_NEWNS));
+	TEST_SUCC(mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL));
+	ensure_dir(src);
+	ensure_dir(dst);
+	TEST_SUCC(mount("tmpfs", src, "tmpfs", 0, NULL));
+	int marker = TEST_SUCC(open(name, O_CREAT | O_RDWR, 0600));
+	TEST_RES(write(marker, "x", 1), _ret == 1);
+	TEST_SUCC(close(marker));
+
+	int tree = TEST_SUCC(syscall(SYS_open_tree, AT_FDCWD, src,
+				     OPEN_TREE_CLONE | OPEN_TREE_CLOEXEC));
+	TEST_RES(fcntl(tree, F_GETFD), _ret & FD_CLOEXEC);
+	marker = TEST_SUCC(openat(tree, "marker", O_RDWR));
+	char data = 0;
+	TEST_RES(read(marker, &data, 1), _ret == 1);
+	TEST_RES(data, _ret == 'x');
+	TEST_SUCC(close(marker));
+	TEST_SUCC(syscall(SYS_move_mount, tree, "", AT_FDCWD, dst,
+			  MOVE_MOUNT_F_EMPTY_PATH));
+	TEST_SUCC(close(tree));
+	TEST_SUCC(umount(dst));
+	TEST_SUCC(umount(src));
+	TEST_SUCC(rmdir(src));
+	TEST_SUCC(rmdir(dst));
+}
+END_TEST()
