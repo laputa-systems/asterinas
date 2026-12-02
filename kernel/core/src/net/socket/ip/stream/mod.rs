@@ -34,7 +34,7 @@ use crate::{
         socket::{
             Socket, new_udp_socket_common,
             options::{
-                Error as SocketError, SocketMark, SocketOption,
+                Error as SocketError, RecvBuf, SendBuf, SocketMark, SocketOption,
                 macros::{sock_option_mut, sock_option_ref},
             },
             private::SocketPrivate,
@@ -58,6 +58,10 @@ mod init;
 mod listen;
 pub(super) mod observer;
 pub(crate) mod options;
+
+const TCP_BUFFER_MAX: u32 = 4 * 1024 * 1024;
+const TCP_SEND_BUFFER_MIN: u32 = 4608;
+const TCP_RECV_BUFFER_MIN: u32 = 2304;
 mod util;
 
 pub(crate) struct StreamSocket {
@@ -105,6 +109,8 @@ impl OptionSet {
         let keep_alive_interval = Duration::from_secs(self.tcp.keep_intvl() as u64);
 
         RawTcpOption {
+            recv_buf: self.socket.recv_buf().min(TCP_BUFFER_MAX * 2) as usize,
+            send_buf: self.socket.send_buf().min(TCP_BUFFER_MAX * 2) as usize,
             mark: self.mark,
             keep_alive: self.socket.keep_alive().then_some(keep_alive_interval),
             is_nagle_enabled: !self.tcp.no_delay(),
@@ -141,6 +147,8 @@ impl StreamSocket {
     ) -> Arc<Self> {
         let options = connected_stream.raw_with(|raw_tcp_socket| {
             let mut options = OptionSet::new();
+            options.socket.set_recv_buf(raw_tcp_socket.recv_capacity() as u32);
+            options.socket.set_send_buf(raw_tcp_socket.send_capacity() as u32);
             options.mark = connected_stream.set_raw_option(|socket| socket.mark());
 
             // Inherit socket options from `raw_tcp_socket` first, then fall
@@ -775,6 +783,35 @@ impl Socket for StreamSocket {
 
     fn set_option(&self, option: &dyn SocketOption) -> Result<()> {
         sock_option_ref!(match option {
+            recv_buf @ RecvBuf => {
+                let requested = *recv_buf.get().unwrap();
+                let size = requested.min(TCP_BUFFER_MAX).saturating_mul(2).max(TCP_RECV_BUFFER_MIN);
+                let mut storage = Vec::new();
+                storage.try_reserve_exact(size as usize)
+                    .map_err(|_| errno!(ENOMEM, "cannot allocate TCP receive buffer"))?;
+                storage.resize(size as usize, 0);
+                let state = self.write_updated_state();
+                self.options.write().socket.set_recv_buf(size);
+                let need_poll = state.set_raw_option(|socket| socket.set_recv_buffer(size as usize, storage));
+                let iface = need_poll.filter(|need| **need).and_then(|_| state.iface().cloned());
+                drop(state);
+                if let Some(iface) = iface { iface.poll(); }
+                return Ok(());
+            }
+            send_buf @ SendBuf => {
+                let requested = *send_buf.get().unwrap();
+                let size = requested.min(TCP_BUFFER_MAX).saturating_mul(2).max(TCP_SEND_BUFFER_MIN);
+                let mut storage = Vec::new();
+                storage.try_reserve_exact(size as usize)
+                    .map_err(|_| errno!(ENOMEM, "cannot allocate TCP send buffer"))?;
+                storage.resize(size as usize, 0);
+                let state = self.write_updated_state();
+                self.options.write().socket.set_send_buf(size);
+                state.set_raw_option(|socket| socket.set_send_buffer(size as usize, storage));
+                drop(state);
+                self.pollee.invalidate();
+                return Ok(());
+            }
             mark @ SocketMark => {
                 check_current_net_raw().or_else(|_| check_current_privileged())?;
                 let mark = *mark.get().unwrap();

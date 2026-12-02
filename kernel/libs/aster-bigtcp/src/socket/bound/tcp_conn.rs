@@ -4,6 +4,7 @@ use alloc::{
     boxed::Box,
     collections::VecDeque,
     sync::{Arc, Weak},
+    vec::Vec,
 };
 use core::{
     num::NonZeroUsize,
@@ -357,7 +358,9 @@ impl<E: Ext> TcpConnection<E> {
         }
 
         let socket = {
-            let mut socket = new_tcp_socket();
+            let Some(mut socket) = new_tcp_socket(option.recv_buf, option.send_buf) else {
+                return Err((bound, ConnectError::NoMemory));
+            };
 
             option.apply(&mut socket);
 
@@ -691,6 +694,23 @@ impl<E: Ext> RawTcpSetOption for TcpConnection<E> {
         let _ = self.0.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
             ((state as u32) != mark).then_some(u64::from(mark))
         });
+    }
+
+    fn set_send_buffer(&self, limit: usize, storage: Vec<u8>) {
+        let mut socket = self.0.inner.lock();
+        let was_writable = socket.can_send();
+        socket.set_send_buffer(limit, storage);
+        if !was_writable && socket.can_send() {
+            self.0.notify_events(SocketEvents::CAN_SEND);
+        }
+    }
+
+    fn set_recv_buffer(&self, limit: usize, storage: Vec<u8>) -> NeedIfacePoll {
+        let mut iface = self.iface().common().interface();
+        let mut socket = self.0.inner.lock();
+        socket.set_recv_buffer(limit, storage);
+        let poll_at = socket.poll_at(iface.context_mut());
+        iface.update_next_poll_at_ms(&self.0, poll_at)
     }
 
     fn set_keep_alive(&self, interval: Option<Duration>) -> NeedIfacePoll {

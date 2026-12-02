@@ -31,6 +31,9 @@ impl ListenStream {
 
         match TcpListener::new_listen(bound_port, max_conn, option, observer, diagnostic) {
             Ok(tcp_listener) => Ok(Self { tcp_listener }),
+            Err((bound_port, ListenError::NoMemory)) => {
+                Err((bound_port, errno!(ENOMEM, "cannot allocate TCP buffers")))
+            }
             Err((bound_port, ListenError::AddressInUse)) => {
                 Err((bound_port, errno!(EADDRINUSE, "listener key conflicts")))
             }

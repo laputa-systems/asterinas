@@ -115,7 +115,9 @@ impl<E: Ext> TcpListener<E> {
         }
 
         let socket = {
-            let mut socket = new_tcp_socket();
+            let Some(mut socket) = new_tcp_socket(option.recv_buf, option.send_buf) else {
+                return Err((bound, ListenError::NoMemory));
+            };
 
             option.apply(&mut socket);
 
@@ -206,6 +208,15 @@ impl<E: Ext> RawTcpSetOption for TcpListener<E> {
     fn route_valid(&self) -> bool { false }
     fn set_mark(&self, mark: u32) { self.0.inner.mark.store(mark, Ordering::Release); }
 
+    fn set_send_buffer(&self, limit: usize, storage: Vec<u8>) {
+        self.0.inner.backlog.lock().socket.set_send_buffer(limit, storage);
+    }
+
+    fn set_recv_buffer(&self, limit: usize, storage: Vec<u8>) -> NeedIfacePoll {
+        self.0.inner.backlog.lock().socket.set_recv_buffer(limit, storage);
+        NeedIfacePoll::FALSE
+    }
+
     fn set_keep_alive(&self, interval: Option<Duration>) -> NeedIfacePoll {
         let mut backlog = self.0.inner.backlog.lock();
         backlog.socket.set_keep_alive(interval);
@@ -250,6 +261,12 @@ impl<E: Ext> TcpListenerBg<E> {
             return (TcpProcessResult::Processed, None);
         }
 
+        let Some(mut new_socket) = new_tcp_socket(backlog.socket.recv_capacity(), backlog.socket.send_capacity()) else {
+            return (TcpProcessResult::Processed, None);
+        };
+        RawTcpOption::inherit(&backlog.socket, &mut new_socket);
+        new_socket.listen(backlog.socket.listen_endpoint()).unwrap();
+
         let result = match backlog
             .socket
             .process(iface.context_mut(), ip_repr, tcp_repr, payload)
@@ -261,13 +278,6 @@ impl<E: Ext> TcpListenerBg<E> {
         if backlog.socket.state() == smoltcp::socket::tcp::State::Listen {
             return (result, None);
         }
-
-        let new_socket = {
-            let mut socket = new_tcp_socket();
-            RawTcpOption::inherit(&backlog.socket, &mut socket);
-            socket.listen(backlog.socket.listen_endpoint()).unwrap();
-            socket
-        };
 
         let conn = TcpConnection::new_cyclic(
             self.bound
