@@ -17,6 +17,7 @@ use crate::{
 };
 
 mod nr_open;
+mod inotify;
 
 /// Represents the inode at `/proc/sys/fs`.
 pub(super) struct FsDirOps;
@@ -30,7 +31,8 @@ impl FsDirOps {
     }
 
     const STATIC_ENTRIES: &'static [StaticEntry] =
-        &[("nr_open", InodeType::File, NrOpenFileOps::new_inode)];
+        &[("nr_open", InodeType::File, NrOpenFileOps::new_inode),
+          ("inotify", InodeType::Dir, inotify::InotifyDirOps::new_inode)];
 }
 
 impl ProcDirOps for FsDirOps {

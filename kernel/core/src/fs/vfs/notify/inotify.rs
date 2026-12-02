@@ -87,7 +87,15 @@ impl Drop for InotifyFile {
 /// The default maximum capacity of the event queue.
 ///
 /// Reference: <https://elixir.bootlin.com/linux/v6.14/source/fs/notify/inotify/inotify_user.c#L853>
-const DEFAULT_MAX_QUEUED_EVENTS: usize = 16384;
+static MAX_QUEUED_EVENTS: AtomicU32 = AtomicU32::new(16384);
+
+pub(crate) fn max_queued_events() -> u32 {
+    MAX_QUEUED_EVENTS.load(Ordering::Acquire)
+}
+
+pub(crate) fn set_max_queued_events(limit: u32) {
+    MAX_QUEUED_EVENTS.store(limit, Ordering::Release);
+}
 
 impl InotifyFile {
     /// Creates a new inotify file.
@@ -106,7 +114,7 @@ impl InotifyFile {
             watch_map: SpinLock::new(HashMap::new()),
             read_mutex: Mutex::new(()),
             event_queue: SpinLock::new(VecDeque::new()),
-            queue_capacity: DEFAULT_MAX_QUEUED_EVENTS,
+            queue_capacity: max_queued_events() as usize,
             pollee: Pollee::new(),
             // Reference: <https://elixir.bootlin.com/linux/v7.0/source/fs/notify/inotify/inotify_user.c#L711>.
             common: FileCommon::new(pseudo_path, AccessMode::O_RDONLY, status_flags),
@@ -167,7 +175,7 @@ impl InotifyFile {
 
         // Create a new subscriber and register it.
 
-        let inotify_subscriber = InotifySubscriber::new(self.this(), interesting, options)?;
+        let inotify_subscriber = InotifySubscriber::new(self.this(), path.inode().clone(), interesting, options)?;
         let subscriber = inotify_subscriber.clone() as Arc<dyn FsEventSubscriber>;
 
         let inode = path.inode();
@@ -185,6 +193,7 @@ impl InotifyFile {
             ));
         }
         inode.fs().fs_event_subscriber_stats().add_subscriber();
+        inode.fs().fs_event_subscriber_stats().register_watched_inode(inode);
 
         let wd = inotify_subscriber.wd();
         let entry = SubscriberEntry {
@@ -227,30 +236,25 @@ impl InotifyFile {
     /// The event will be queued and can be read by users.
     /// If the event can be merged with the last event in the queue, it will be merged.
     /// The event is only queued if it matches one of the subscriber's interesting events.
-    fn receive_event(&self, wd: u32, event: FsEvents, name: Option<Vec<u8>>) {
-        let new_event = InotifyEvent::new(wd, event, 0, name);
+    fn receive_event(&self, wd: u32, event: FsEvents, cookie: u32, name: Option<Vec<u8>>) {
+        let new_event = InotifyEvent::new(wd, event, cookie, name);
 
         'notify: {
             let mut event_queue = self.event_queue.lock();
-            if let Some(last_event) = event_queue.back()
-                && can_merge_events(last_event, &new_event)
-            {
-                event_queue.pop_back();
-                event_queue.push_back(new_event);
-                break 'notify;
-            }
-
             // If the queue is full, drop the event.
             // Try to queue an overflow event in advance to alert the user.
-            if event_queue.len() == self.queue_capacity - 1 {
-                let overflow_event = InotifyEvent::new(u32::MAX, FsEvents::Q_OVERFLOW, 0, None);
-                event_queue.push_back(overflow_event);
-                return;
-            } else if event_queue.len() >= self.queue_capacity {
-                return;
+            if event_queue.len() >= self.queue_capacity {
+                if !event_queue.iter().any(|queued| queued.header.event == FsEvents::Q_OVERFLOW.bits()) {
+                    event_queue.push_back(InotifyEvent::new(u32::MAX, FsEvents::Q_OVERFLOW, 0, None));
+                }
+            } else {
+                if let Some(last_event) = event_queue.back()
+                    && can_merge_events(last_event, &new_event)
+                {
+                    break 'notify;
+                }
+                event_queue.push_back(new_event);
             }
-
-            event_queue.push_back(new_event);
         }
         // The new event or the merged event makes the file readable.
         self.pollee.notify(IoEvents::IN);
@@ -444,13 +448,15 @@ pub(crate) struct InotifySubscriber {
     // Watch descriptor.
     wd: u32,
     // Reference to the owning inotify file.
-    inotify_file: Arc<InotifyFile>,
+    inotify_file: Weak<InotifyFile>,
+    _inode: Arc<dyn Inode>,
 }
 
 impl InotifySubscriber {
     /// Creates a new `InotifySubscriber` with initial interesting events and options.
     pub(crate) fn new(
         inotify_file: Arc<InotifyFile>,
+        inode: Arc<dyn Inode>,
         interesting: InotifyEvents,
         options: InotifyControls,
     ) -> Result<Arc<Self>> {
@@ -459,7 +465,8 @@ impl InotifySubscriber {
             interesting_and_controls: AtomicU64::new(0),
             is_dead: AtomicBool::new(false),
             wd,
-            inotify_file,
+            inotify_file: Arc::downgrade(&inotify_file),
+            _inode: inode,
         });
         // Initialize the `interesting_and_controls` field.
         this.update_interesting_and_controls(interesting.bits(), options.bits());
@@ -477,10 +484,6 @@ impl InotifySubscriber {
             InotifyEvents::from_bits_truncate((flags & 0xFFFFFFFF) as u32),
             InotifyControls::from_bits_truncate((flags >> 32) as u32),
         )
-    }
-
-    pub(crate) fn inotify_file(&self) -> &Arc<InotifyFile> {
-        &self.inotify_file
     }
 
     /// Updates the interesting events and options atomically.
@@ -515,10 +518,17 @@ impl InotifySubscriber {
 
 impl FsEventSubscriber for InotifySubscriber {
     /// Sends FS events to the inotify file.
-    fn deliver_event(&self, event: FsEvents, name: Option<Vec<u8>>) -> bool {
+    fn deliver_event(&self, event: FsEvents, cookie: u32, name: Option<Vec<u8>>) -> bool {
         let (interesting, options) = self.interesting_and_controls();
 
-        if !event.contains(FsEvents::IN_IGNORED) && !is_interesting(interesting, event) {
+        if !event.intersects(FsEvents::IN_IGNORED | FsEvents::UNMOUNT) && !is_interesting(interesting, event) {
+            return false;
+        }
+
+        if event.contains(FsEvents::UNMOUNT) {
+            if let Some(file) = self.inotify_file.upgrade() {
+                file.receive_event(self.wd(), event, cookie, name);
+            }
             return false;
         }
 
@@ -531,13 +541,14 @@ impl FsEventSubscriber for InotifySubscriber {
             return false;
         }
 
-        let inotify_file = self.inotify_file();
+        let Some(inotify_file) = self.inotify_file.upgrade() else { return false; };
         let wd = self.wd();
 
-        inotify_file.receive_event(wd, event, name);
+        inotify_file.receive_event(wd, event, cookie, name);
 
         if !event.contains(FsEvents::IN_IGNORED) && is_oneshot {
-            inotify_file.receive_event(wd, FsEvents::IN_IGNORED, None);
+            inotify_file.receive_event(wd, FsEvents::IN_IGNORED, 0, None);
+            self._inode.fs().fs_event_subscriber_stats().remove_subscriber();
         }
 
         is_oneshot
