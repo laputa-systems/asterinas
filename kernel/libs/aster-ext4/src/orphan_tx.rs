@@ -99,6 +99,10 @@ impl BlockReader for CreateDevice<'_> {
         Some(bytes)
     }
 
+    fn read_sparse_windows(&self, offset: u64, len: usize, windows: &[Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        self.device.read_sparse_windows(offset, len, windows)
+    }
+
     fn read_windows(&self, offset: u64, len: usize, windows: &[Range<usize>]) -> Option<Vec<Vec<u8>>> {
         self.device.read_windows(offset, len, windows)
     }
@@ -121,6 +125,14 @@ impl ReplayDevice for CreateDevice<'_> {
 }
 
 impl RecoveryDevice for CreateDevice<'_> {
+    fn take_journal_layout(&self) -> Option<crate::recovery::JournalLayout> {
+        self.device.take_journal_layout()
+    }
+
+    fn put_journal_layout(&self, layout: crate::recovery::JournalLayout) {
+        self.device.put_journal_layout(layout);
+    }
+
     fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
         self.invalidate(SUPER_BLOCK_OFFSET as u64, data.len());
         self.device.write_recovered_superblock(data)

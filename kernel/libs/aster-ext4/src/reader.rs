@@ -40,12 +40,57 @@ pub trait BlockReader {
         Some(())
     }
 
+    /// Reads selected windows after checking that the complete source range is mapped.
+    /// Errors in unselected bytes need not be detected.
+    ///
+    /// Returns `None` for an invalid mapping or a failed selected read.
+    fn read_sparse_windows(&self, offset: u64, len: usize, windows: &[core::ops::Range<usize>]) -> Option<Vec<Vec<u8>>> {
+        self.read_windows(offset, len, windows)
+    }
+
     /// Reads the entire source range and returns only the requested byte windows.
     fn read_windows(&self, offset: u64, len: usize, windows: &[core::ops::Range<usize>]) -> Option<Vec<Vec<u8>>> {
         let bytes = self.read_at(offset, len)?;
         if bytes.len() != len { return None; }
         windows.iter().map(|window| bytes.get(window.clone()).map(|part| part.to_vec())).collect()
     }
+}
+
+/// Reads selected windows within a source range bounded by the device capacity.
+/// `capacity` must be the current byte length of `reader`. Read errors in
+/// unselected bytes need not be detected.
+///
+/// Returns `None` for an invalid range, a short read, or a failed selected read.
+pub fn read_sparse_windows(
+    reader: &dyn BlockReader, offset: u64, len: usize, capacity: u64,
+    windows: &[core::ops::Range<usize>],
+) -> Option<Vec<Vec<u8>>> {
+    if offset.checked_add(u64::try_from(len).ok()?)? > capacity
+        || windows.iter().any(|window| window.start > window.end || window.end > len)
+    {
+        return None;
+    }
+    let mut order: Vec<usize> = (0..windows.len()).filter(|&index| windows[index].start != windows[index].end).collect();
+    order.sort_unstable_by_key(|&index| (windows[index].start, windows[index].end));
+    let mut parts = vec![Vec::new(); windows.len()];
+    let mut next = 0;
+    while next < order.len() {
+        let start = windows[order[next]].start;
+        let mut end = windows[order[next]].end;
+        let mut last = next + 1;
+        while last < order.len() && windows[order[last]].start <= end.saturating_add(4096) {
+            end = end.max(windows[order[last]].end);
+            last += 1;
+        }
+        let bytes = reader.read_at(offset.checked_add(u64::try_from(start).ok()?)?, end - start)?;
+        if bytes.len() != end - start { return None; }
+        for &index in &order[next..last] {
+            let window = &windows[index];
+            parts[index] = bytes.get(window.start - start..window.end - start)?.to_vec();
+        }
+        next = last;
+    }
+    Some(parts)
 }
 
 /// A bounded destination for ext4 metadata and data bytes.
@@ -705,6 +750,29 @@ mod tests {
         assert_eq!(reader.read_windows(1, 6, &[0..2]), None);
         assert_eq!(reader.read_windows(1, 6, &[]), None);
         assert_eq!(reader.read_windows(1, 5, &[4..6]), None);
+    }
+
+    #[test]
+    fn sparse_windows_check_mapping_and_propagate_requested_read_errors() {
+        struct FaultReader;
+        impl BlockReader for FaultReader {
+            fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+                if offset >= 8192 { return None; }
+                if offset == 4096 { return Some(Vec::new()); }
+                Some(vec![offset as u8; len])
+            }
+        }
+        let reader = FaultReader;
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[0..2, 8192..8194]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12287, &[0..2]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[4096..4098]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[12287..12289]), None);
+        assert_eq!(read_sparse_windows(&reader, u64::MAX, 2, u64::MAX, &[]), None);
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[0..2]), Some(vec![vec![0; 2]]));
+        assert_eq!(read_sparse_windows(&reader, 0, 12288, 12288, &[8192..8192, 1..3]), Some(vec![vec![], vec![1; 2]]));
+        let slice = SliceReader::new(b"abcde");
+        assert_eq!(read_sparse_windows(&slice, 0, 5, 5, &[3..5, 0..2, 1..4]),
+            Some(vec![b"de".to_vec(), b"ab".to_vec(), b"bcd".to_vec()]));
     }
 
     fn fixture(name: &str) -> Vec<u8> {
