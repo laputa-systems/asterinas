@@ -7,6 +7,7 @@
 #include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -20,8 +21,49 @@ static void set_buffer(int fd, int option, int size, int expected)
 	assert(len == sizeof(size) && size == expected);
 }
 
+static int buffer_size(int fd, int option)
+{
+	int size = 0;
+	socklen_t len = sizeof(size);
+	assert(getsockopt(fd, SOL_SOCKET, option, &size, &len) == 0);
+	assert(len == sizeof(size));
+	return size;
+}
+
+static void large_listener_transfer(void)
+{
+	int listener = socket(AF_INET, SOCK_STREAM, 0);
+	assert(listener >= 0);
+	int requested = 262144;
+	assert(setsockopt(listener, SOL_SOCKET, SO_RCVBUF, &requested, sizeof(requested)) == 0);
+	assert(setsockopt(listener, SOL_SOCKET, SO_SNDBUF, &requested, sizeof(requested)) == 0);
+	int recv_limit = buffer_size(listener, SO_RCVBUF);
+	int send_limit = buffer_size(listener, SO_SNDBUF);
+	assert(recv_limit > 131072 && send_limit > 131072);
+	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+	assert(bind(listener, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+	assert(listen(listener, 1) == 0);
+	socklen_t addr_len = sizeof(addr);
+	assert(getsockname(listener, (struct sockaddr *)&addr, &addr_len) == 0);
+	int client = socket(AF_INET, SOCK_STREAM, 0);
+	assert(client >= 0 && connect(client, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+	assert(send(client, "before", 6, 0) == 6);
+	int accepted = accept(listener, NULL, NULL);
+	assert(accepted >= 0);
+	assert(buffer_size(accepted, SO_RCVBUF) == recv_limit);
+	assert(buffer_size(accepted, SO_SNDBUF) == send_limit);
+	char data[6];
+	assert(recv(accepted, data, sizeof(data), MSG_WAITALL) == sizeof(data));
+	assert(memcmp(data, "before", 6) == 0);
+	assert(send(accepted, "return", 6, 0) == 6);
+	assert(recv(client, data, sizeof(data), MSG_WAITALL) == sizeof(data));
+	assert(memcmp(data, "return", 6) == 0);
+	assert(close(accepted) == 0 && close(client) == 0 && close(listener) == 0);
+}
+
 int main(void)
 {
+	large_listener_transfer();
 	int listener = socket(AF_INET, SOCK_STREAM, 0);
 	assert(listener >= 0);
 	set_buffer(listener, SO_RCVBUF, 4096, 8192);

@@ -22,12 +22,27 @@ use crate::{
     iface::{BindPortConfig, BoundTcpPort, PacketSlice, PollableIfaceMut},
     socket::{
         option::{RawTcpOption, RawTcpSetOption},
-        unbound::{RawTcpSocket, new_tcp_socket},
+        unbound::{RawTcpSocket, TCP_RECV_BUF_LEN, TCP_SEND_BUF_LEN, TCP_WINDOW_ROUNDING_RESERVE, new_tcp_socket},
     },
     socket_table::{ConnectionKey, ListenerKey},
 };
 
 pub type TcpListener<E> = Socket<TcpListenerInner<E>, E>;
+
+fn allocate_buffer(size: usize) -> Option<Vec<u8>> {
+    let mut storage = Vec::new();
+    storage.try_reserve_exact(size).ok()?;
+    storage.resize(size, 0);
+    Some(storage)
+}
+
+fn bounded_passive_storage(storage: Vec<u8>, maximum: usize) -> Vec<u8> {
+    if storage.len() <= maximum {
+        storage
+    } else {
+        allocate_buffer(maximum).unwrap_or_default()
+    }
+}
 
 pub(super) struct TcpBacklog<E: Ext> {
     socket: Box<RawTcpSocket>,
@@ -115,9 +130,10 @@ impl<E: Ext> TcpListener<E> {
         }
 
         let socket = {
-            let Some(mut socket) = new_tcp_socket(option.recv_buf, option.send_buf) else {
+            let Some(mut socket) = new_tcp_socket(option.recv_buf.min(TCP_RECV_BUF_LEN), option.send_buf.min(TCP_SEND_BUF_LEN)) else {
                 return Err((bound, ListenError::NoMemory));
             };
+            socket.set_passive_buffer_limits(option.recv_buf, option.send_buf);
 
             option.apply(&mut socket);
 
@@ -168,6 +184,21 @@ impl<E: Ext> TcpListener<E> {
             accepted.0.connection_key().remote_endpoint()
         };
 
+        let (recv, send, recv_storage, send_storage) = accepted.raw_with(|socket| {
+            (socket.recv_capacity(), socket.send_capacity(),
+             socket.recv_storage_capacity(), socket.send_storage_capacity())
+        });
+        if recv > recv_storage {
+            if let Some(storage) = allocate_buffer(recv.saturating_add(TCP_WINDOW_ROUNDING_RESERVE).min(1 << 30)) {
+                accepted.set_recv_buffer(recv, storage);
+            }
+        }
+        if send > send_storage {
+            if let Some(storage) = allocate_buffer(send) {
+                accepted.set_send_buffer(send, storage);
+            }
+        }
+
         Some((accepted, remote_endpoint))
     }
 
@@ -209,11 +240,21 @@ impl<E: Ext> RawTcpSetOption for TcpListener<E> {
     fn set_mark(&self, mark: u32) { self.0.inner.mark.store(mark, Ordering::Release); }
 
     fn set_send_buffer(&self, limit: usize, storage: Vec<u8>) {
-        self.0.inner.backlog.lock().socket.set_send_buffer(limit, storage);
+        let storage = bounded_passive_storage(storage, limit.min(TCP_SEND_BUF_LEN));
+        let mut backlog = self.0.inner.backlog.lock();
+        let recv = backlog.socket.recv_capacity();
+        let effective = limit.min(backlog.socket.send_storage_capacity().max(storage.len()));
+        backlog.socket.set_send_buffer(effective, storage);
+        backlog.socket.set_passive_buffer_limits(recv, limit);
     }
 
     fn set_recv_buffer(&self, limit: usize, storage: Vec<u8>) -> NeedIfacePoll {
-        self.0.inner.backlog.lock().socket.set_recv_buffer(limit, storage);
+        let storage = bounded_passive_storage(storage, limit.min(TCP_RECV_BUF_LEN) + TCP_WINDOW_ROUNDING_RESERVE);
+        let mut backlog = self.0.inner.backlog.lock();
+        let send = backlog.socket.send_capacity();
+        let effective = limit.min(backlog.socket.recv_storage_capacity().max(storage.len()));
+        backlog.socket.set_recv_buffer(effective, storage);
+        backlog.socket.set_passive_buffer_limits(limit, send);
         NeedIfacePoll::FALSE
     }
 
@@ -273,13 +314,16 @@ impl<E: Ext> TcpListenerBg<E> {
             return (result, None);
         }
 
-        let Some(mut new_socket) = new_tcp_socket(backlog.socket.recv_capacity(), backlog.socket.send_capacity()) else {
+        let recv = backlog.socket.recv_capacity();
+        let send = backlog.socket.send_capacity();
+        let Some(mut new_socket) = new_tcp_socket(recv.min(TCP_RECV_BUF_LEN), send.min(TCP_SEND_BUF_LEN)) else {
             let endpoint = backlog.socket.listen_endpoint();
             backlog.socket.abort();
             backlog.socket.listen(endpoint).unwrap();
             backlog.socket.set_tsval_generator(Some(|| ostd::timer::Jiffies::elapsed().as_duration().as_millis() as u32));
             return (TcpProcessResult::Processed, None);
         };
+        new_socket.set_passive_buffer_limits(recv, send);
         RawTcpOption::inherit(&backlog.socket, &mut new_socket);
         new_socket.listen(backlog.socket.listen_endpoint()).unwrap();
 
