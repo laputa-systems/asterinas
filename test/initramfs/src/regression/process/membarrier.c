@@ -147,10 +147,37 @@ int main(int argc, char **argv)
 	}
 	wait_success(child);
 
+	cpu_set_t available;
+	assert(sched_getaffinity(0, sizeof(available), &available) == 0);
+	int allowed_cpus = CPU_COUNT(&available);
+	long online_cpus = sysconf(_SC_NPROCESSORS_ONLN);
+	int original_cpu = sched_getcpu();
+	assert(original_cpu >= 0 && original_cpu < CPU_SETSIZE);
+	assert(CPU_ISSET(original_cpu, &available));
+	int remote_cpu = -1;
+	for (int cpu = 0; cpu < CPU_SETSIZE; cpu++) {
+		if (cpu != original_cpu && CPU_ISSET(cpu, &available)) {
+			remote_cpu = cpu;
+			break;
+		}
+	}
+	assert(allowed_cpus == 1 || remote_cpu >= 0);
 	assert(pthread_barrier_init(&start, NULL, 2) == 0);
 	assert(pthread_barrier_init(&done, NULL, 2) == 0);
+	if (remote_cpu >= 0) {
+		cpu_set_t worker_affinity;
+		CPU_ZERO(&worker_affinity);
+		CPU_SET(remote_cpu, &worker_affinity);
+		assert(sched_setaffinity(0, sizeof(worker_affinity), &worker_affinity) == 0);
+	}
 	pthread_t thread;
 	assert(pthread_create(&thread, NULL, worker, NULL) == 0);
+	if (remote_cpu >= 0) {
+		cpu_set_t caller_affinity;
+		CPU_ZERO(&caller_affinity);
+		CPU_SET(original_cpu, &caller_affinity);
+		assert(sched_setaffinity(0, sizeof(caller_affinity), &caller_affinity) == 0);
+	}
 	int observed_remote_cpu = 0;
 	for (int i = 0; i < ITERATIONS; i++) {
 		atomic_store_explicit(&x, 0, memory_order_relaxed);
@@ -167,6 +194,9 @@ int main(int argc, char **argv)
 		assert(observed || atomic_load_explicit(&worker_result, memory_order_relaxed));
 	}
 	assert(pthread_join(thread, NULL) == 0);
+	assert(sched_setaffinity(0, sizeof(available), &available) == 0);
+	if (remote_cpu >= 0)
+		assert(observed_remote_cpu);
 	assert(pthread_barrier_destroy(&start) == 0);
 	assert(pthread_barrier_destroy(&done) == 0);
 	pthread_t callers[2];
@@ -176,7 +206,7 @@ int main(int argc, char **argv)
 		assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
 	for (int i = 0; i < 2; i++)
 		assert(pthread_join(callers[i], NULL) == 0);
-	printf("membarrier private expedited: PASS (distinct CPUs observed: %s)\n",
-	       observed_remote_cpu ? "yes" : "no");
+	printf("membarrier private expedited: PASS (online CPUs: %ld; allowed CPUs: %d; distinct CPUs observed: %s)\n",
+	       online_cpus, allowed_cpus, observed_remote_cpu ? "yes" : "no");
 	return 0;
 }
