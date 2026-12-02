@@ -17,6 +17,13 @@ struct Flock {
     pid: PidChain,
 }
 
+impl Flock {
+    fn conflicts(&self, other: &Self) -> bool {
+        !self.owner.ptr_eq(&other.owner)
+            && (self.type_ == FlockType::ExclusiveLock || other.type_ == FlockType::ExclusiveLock)
+    }
+}
+
 /// Represents a Flock item that can be held in a list of file locks.
 /// Each FlockItem contains a lock and a wait queue for threads that are blocked by the lock.
 pub(crate) struct FlockItem {
@@ -46,11 +53,6 @@ impl FlockItem {
         self.lock.type_
     }
 
-    /// Returns the owner of the lock if it exists.
-    pub(crate) fn owner(&self) -> Option<Arc<dyn FileLike>> {
-        Weak::upgrade(&self.lock.owner)
-    }
-
     /// Checks if this lock has the same owner as another lock.
     pub(crate) fn same_owner_with(&self, other: &Self) -> bool {
         self.lock.owner.ptr_eq(&other.lock.owner)
@@ -59,15 +61,7 @@ impl FlockItem {
     /// Returns true if this lock conflicts with another lock.
     /// Two locks conflict if they have different owners and at least one of them is an exclusive lock.
     pub(crate) fn conflict_with(&self, other: &Self) -> bool {
-        if self.same_owner_with(other) {
-            return false;
-        }
-        if self.lock.type_ == FlockType::ExclusiveLock
-            || other.lock.type_ == FlockType::ExclusiveLock
-        {
-            return true;
-        }
-        false
+        self.lock.conflicts(&other.lock)
     }
 
     /// Wakes all threads that are waiting for this lock.
@@ -103,27 +97,45 @@ impl Debug for FlockItem {
 
 /// Represents a list of non-POSIX file advisory locks (FLOCK).
 /// The list is used to manage file locks and resolve conflicts between them.
+struct FlockState {
+    held: Vec<FlockItem>,
+    waiting: BTreeMap<usize, (Flock, usize, Arc<WaitQueue>)>,
+}
+
 pub(crate) struct FlockList {
-    inner: Mutex<Vec<FlockItem>>,
+    inner: Mutex<FlockState>,
 }
 
 impl FlockList {
     /// Creates a new FlockList.
     pub(crate) fn new() -> Self {
         Self {
-            inner: Mutex::new(Vec::new()),
+            inner: Mutex::new(FlockState { held: Vec::new(), waiting: BTreeMap::new() }),
         }
     }
 
-    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(u32, FlockType)> {
-        self.inner.lock().iter().filter_map(|lock| {
-            if lock.lock.owner.strong_count() == 0 { return None; }
-            Some((lock.visible_pid(ns)?, lock.type_()))
-        }).collect()
+    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(u32, FlockType, Vec<(u32, FlockType)>)> {
+        let state = self.inner.lock();
+        let mut rows: Vec<_> = state.held.iter().map(|lock| {
+            let pid = if lock.lock.owner.strong_count() == 0 { None } else { lock.visible_pid(ns) };
+            (pid, lock.type_(), Vec::new())
+        }).collect();
+        let blockers: BTreeMap<_, _> = state.held.iter().enumerate().map(|(index, lock)| {
+            (Arc::as_ptr(&lock.waitqueue) as usize, index)
+        }).collect();
+        for (waiting, blocker, _) in state.waiting.values() {
+            let Some(pid) = waiting.pid.nr_in(ns) else { continue };
+            if let Some(&index) = blockers.get(blocker)
+                && waiting.conflicts(&state.held[index].lock)
+            {
+                rows[index].2.push((pid, waiting.type_));
+            }
+        }
+        rows.into_iter().filter_map(|(pid, type_, waiting)| Some((pid?, type_, waiting))).collect()
     }
 
     pub(crate) fn snapshot_for_handle(&self, ns: &PidNamespace, handle: &InodeHandle) -> Vec<(u32, FlockType)> {
-        self.inner.lock().iter().filter_map(|lock| {
+        self.inner.lock().held.iter().filter_map(|lock| {
             if !ptr::eq(lock.lock.owner.as_ptr() as *const InodeHandle, handle as *const InodeHandle) {
                 return None;
             }
@@ -132,7 +144,7 @@ impl FlockList {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.inner.lock().is_empty()
+        self.inner.lock().held.is_empty()
     }
 
     /// Attempts to set a lock on the file.
@@ -142,20 +154,24 @@ impl FlockList {
     /// - If waker is not `None`, it is added to the conflicting lock's waitqueue, and the function returns `EAGAIN`.
     /// - If waker is `None`, the function returns `EAGAIN`.
     fn try_set_lock(&self, req_lock: &FlockItem, waker: Option<&Arc<Waker>>) -> Result<()> {
-        let mut list = self.inner.lock();
-        if let Some(conflict_lock) = list.iter().find(|l| req_lock.conflict_with(l)) {
+        let mut state = self.inner.lock();
+        if let Some(waker) = waker
+            && let Some((_, _, queue)) = state.waiting.remove(&(Arc::as_ptr(waker) as usize))
+        {
+            queue.remove(waker);
+        }
+        if let Some(index) = state.held.iter().position(|lock| req_lock.conflict_with(lock)) {
             if let Some(waker) = waker {
-                conflict_lock.waitqueue.enqueue(waker.clone());
+                let queue = state.held[index].waitqueue.clone();
+                queue.enqueue(waker.clone());
+                let blocker = Arc::as_ptr(&state.held[index].waitqueue) as usize;
+                state.waiting.insert(Arc::as_ptr(waker) as usize, (req_lock.lock.clone(), blocker, queue));
             }
             Err(errno!(EAGAIN, "the file is locked"))
         } else {
-            match list.iter().position(|l| req_lock.same_owner_with(l)) {
-                Some(idx) => {
-                    list[idx] = req_lock.clone();
-                }
-                None => {
-                    list.push(req_lock.clone());
-                }
+            match state.held.iter().position(|lock| req_lock.same_owner_with(lock)) {
+                Some(index) => state.held[index] = req_lock.clone(),
+                None => state.held.push(req_lock.clone()),
             }
             Ok(())
         }
@@ -175,14 +191,19 @@ impl FlockList {
             self.try_set_lock(&req_lock, None)
         } else {
             let (waiter, waker) = Waiter::new_pair();
-            waiter.pause_until(|| {
+            let result = waiter.pause_until(|| {
                 let result = self.try_set_lock(&req_lock, Some(&waker));
                 if result.is_err_and(|err| err.error() == Errno::EAGAIN) {
                     None
                 } else {
                     Some(result)
                 }
-            })?
+            });
+            let queued = self.inner.lock().waiting.remove(&(Arc::as_ptr(&waker) as usize));
+            if let Some((_, _, queue)) = queued {
+                queue.remove(&waker);
+            }
+            result?
         }
     }
 
@@ -193,21 +214,15 @@ impl FlockList {
     /// The function is called when the file is closed or the lock is released.
     pub(crate) fn unlock(&self, req_owner: &InodeHandle) {
         debug!("unlock with owner: {:?}", req_owner as *const InodeHandle);
-        let mut list = self.inner.lock();
-        list.retain(|lock| {
-            if let Some(owner) = lock.owner() {
-                if ptr::eq(
-                    Arc::as_ptr(&owner) as *const InodeHandle,
-                    req_owner as *const InodeHandle,
-                ) {
-                    lock.wake_all(); // Wake all threads waiting for this lock.
-                    false // Remove lock from the list.
-                } else {
-                    true // Keep lock in the list.
-                }
-            } else {
-                false // Remove lock if the owner is no longer valid.
+        let mut state = self.inner.lock();
+        state.held.retain(|lock| {
+            let owner = &lock.lock.owner;
+            let remove = owner.strong_count() == 0
+                || ptr::eq(owner.as_ptr() as *const InodeHandle, req_owner as *const InodeHandle);
+            if remove {
+                lock.wake_all();
             }
+            !remove
         });
     }
 }

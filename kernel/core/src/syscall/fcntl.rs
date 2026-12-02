@@ -108,7 +108,7 @@ fn handle_setfl(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> 
 fn handle_getlk(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> {
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
     let owner = FileTable::range_lock_owner(&file_table);
-    let file = get_file_fast!(&mut file_table, fd);
+    let file = get_file_fast!(&mut file_table, fd).into_owned();
 
     let lock_mut_ptr = arg as Vaddr;
     let mut lock_mut_c = ctx.user_space().read_val::<c_flock>(lock_mut_ptr)?;
@@ -120,8 +120,9 @@ fn handle_getlk(fd: FileDesc, arg: u64, ctx: &Context) -> Result<SyscallReturn> 
         owner,
         ctx.process.pid(),
         ctx.process.pid_chain().clone(),
+        &file,
         lock_type,
-        from_c_flock_and_file(&lock_mut_c, &**file)?,
+        from_c_flock_and_file(&lock_mut_c, &*file)?,
     );
 
     let lock = file.as_inode_handle_or_err()?.test_range_lock(lock)?;
@@ -149,6 +150,7 @@ fn handle_setlk(
         owner,
         ctx.process.pid(),
         ctx.process.pid_chain().clone(),
+        &file,
         lock_type,
         from_c_flock_and_file(&lock_mut_c, &*file)?,
     );

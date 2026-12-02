@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use core::fmt;
+use core::{fmt, sync::atomic::{AtomicU64, Ordering}};
 
-use ostd::sync::{RwMutexWriteGuard, WaitQueue, Waiter, Waker};
+use ostd::sync::{WaitQueue, Waiter, Waker};
 pub(crate) use range::{FileRange, OFFSET_MAX};
 use range::{FileRangeChange, OverlapWith};
 
-use crate::{prelude::*, process::{Pid, PidChain, PidNamespace}};
+use crate::{fs::file::FileLike, prelude::*, process::{Pid, PidChain, PidNamespace}};
 
 mod range;
 
@@ -28,16 +28,26 @@ struct RangeLock {
     /// PID associated with this lock.
     pid: Pid,
     pid_chain: PidChain,
+    file: Weak<dyn FileLike>,
     /// Type of the lock: `F_RDLCK` (read lock), `F_WRLCK` (write lock), or `F_UNLCK` (unlock).
     type_: RangeLockType,
     /// Range of the lock which specifies the portion of the file being locked.
     range: FileRange,
 }
 
+impl RangeLock {
+    fn conflicts(&self, other: &Self) -> bool {
+        self.owner != other.owner
+            && self.range.overlap_with(&other.range).is_some()
+            && (self.type_ == RangeLockType::WriteLock || other.type_ == RangeLockType::WriteLock)
+    }
+}
+
 /// Represents a POSIX advisory file range lock in the kernel.
 /// Contains metadata about the lock and the processes waiting for it.
 /// The lock is associated with a specific range of the file.
 pub(crate) struct RangeLockItem {
+    id: u64,
     /// The lock data including its properties.
     lock: RangeLock,
     /// Waiters that are being blocked by this lock.
@@ -52,6 +62,7 @@ impl RangeLockItem {
         owner: RangeLockOwner,
         pid: Pid,
         pid_chain: PidChain,
+        file: &Arc<dyn FileLike>,
         type_: RangeLockType,
         range: FileRange,
     ) -> Self {
@@ -59,10 +70,12 @@ impl RangeLockItem {
             owner,
             pid,
             pid_chain,
+            file: Arc::downgrade(file),
             type_,
             range,
         };
         Self {
+            id: next_lock_id(),
             lock,
             waitqueue: Arc::new(WaitQueue::new()),
         }
@@ -115,19 +128,7 @@ impl RangeLockItem {
     /// Checks if this lock conflicts with another lock
     /// Returns true if there is a conflict, otherwise false
     pub(crate) fn conflict_with(&self, other: &Self) -> bool {
-        // If locks are owned by the same file table, they do not conflict
-        if self.owner() == other.owner() {
-            return false;
-        }
-        // If the ranges do not overlap, they do not conflict
-        if self.overlap_with(other).is_none() {
-            return false;
-        }
-        // Write locks are exclusive and conflict with any other lock
-        if self.type_() == RangeLockType::WriteLock || other.type_() == RangeLockType::WriteLock {
-            return true;
-        }
-        false
+        self.lock.conflicts(&other.lock)
     }
 
     /// Checks if this lock overlaps with another lock
@@ -204,10 +205,17 @@ impl Debug for RangeLockItem {
 impl Clone for RangeLockItem {
     fn clone(&self) -> Self {
         Self {
+            id: next_lock_id(),
             lock: self.lock.clone(),
             waitqueue: self.waitqueue.clone(),
         }
     }
+}
+
+fn next_lock_id() -> u64 {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    NEXT_ID.try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .expect("range lock identifiers exhausted")
 }
 
 /// List of File POSIX advisory range locks.
@@ -221,25 +229,58 @@ impl Clone for RangeLockItem {
 /// Rule of updating:
 /// New locks with different type will replace or split the overlapping locks
 /// if they have same owner.
+struct RangeLockState {
+    held: Vec<RangeLockItem>,
+    waiting: BTreeMap<usize, (RangeLock, u64, Arc<WaitQueue>)>,
+}
+
 pub(crate) struct RangeLockList {
-    inner: RwMutex<Vec<RangeLockItem>>,
+    inner: RwMutex<RangeLockState>,
 }
 
 impl RangeLockList {
     pub(crate) fn new() -> Self {
         Self {
-            inner: RwMutex::new(Vec::new()),
+            inner: RwMutex::new(RangeLockState { held: Vec::new(), waiting: BTreeMap::new() }),
         }
     }
 
-    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(Pid, RangeLockType, usize, usize)> {
-        self.inner.read().iter().filter_map(|lock| {
+    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(Pid, RangeLockType, usize, usize, Vec<(Pid, RangeLockType, usize, usize)>)> {
+        let state = self.inner.read();
+        let mut rows: Vec<_> = state.held.iter().map(|lock| {
+            (lock.visible_pid(ns), lock.type_(), lock.start(), lock.end(), Vec::new())
+        }).collect();
+        let blockers: BTreeMap<_, _> = state.held.iter().enumerate().map(|(index, lock)| {
+            (lock.id, index)
+        }).collect();
+        for (waiting, blocker, _) in state.waiting.values() {
+            let Some(pid) = waiting.pid_chain.nr_in(ns) else { continue };
+            if let Some(&index) = blockers.get(blocker)
+                && waiting.conflicts(&state.held[index].lock)
+            {
+                rows[index].4.push((pid, waiting.type_, waiting.range.start(), waiting.range.end()));
+            }
+        }
+        rows.into_iter().filter_map(|(pid, type_, start, end, waiting)| {
+            Some((pid?, type_, start, end, waiting))
+        }).collect()
+    }
+
+    pub(crate) fn snapshot_for_handle(
+        &self,
+        ns: &PidNamespace,
+        owner: RangeLockOwner,
+        file: &Arc<dyn FileLike>,
+    ) -> Vec<(Pid, RangeLockType, usize, usize)> {
+        let file = Arc::downgrade(file);
+        self.inner.read().held.iter().filter_map(|lock| {
+            if lock.owner() != owner || !lock.lock.file.ptr_eq(&file) { return None; }
             Some((lock.visible_pid(ns)?, lock.type_(), lock.start(), lock.end()))
         }).collect()
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.inner.read().is_empty()
+        self.inner.read().held.is_empty()
     }
 
     /// Test whether `lock` may be set.
@@ -250,7 +291,7 @@ impl RangeLockList {
         debug!("test_lock with RangeLock: {:?}", lock);
         let mut req_lock = lock.clone();
         let list = self.inner.read();
-        for existing_lock in list.iter() {
+        for existing_lock in list.held.iter() {
             if lock.conflict_with(existing_lock) {
                 req_lock.set_owner(existing_lock.owner());
                 req_lock.set_pid(existing_lock.pid());
@@ -270,14 +311,22 @@ impl RangeLockList {
     /// - If waker is not `None`, it is added to the conflicting lock's waitqueue, and the function returns `EAGAIN`.
     /// - If waker is `None`, the function returns `EAGAIN`.
     fn try_set_lock(&self, req_lock: &RangeLockItem, waker: Option<&Arc<Waker>>) -> Result<()> {
-        let mut list = self.inner.write();
-        if let Some(conflict_lock) = list.iter().find(|l| req_lock.conflict_with(l)) {
+        let mut state = self.inner.write();
+        if let Some(waker) = waker
+            && let Some((_, _, queue)) = state.waiting.remove(&(Arc::as_ptr(waker) as usize))
+        {
+            queue.remove(waker);
+        }
+        if let Some(index) = state.held.iter().position(|lock| req_lock.conflict_with(lock)) {
             if let Some(waker) = waker {
-                conflict_lock.waitqueue.enqueue(waker.clone());
+                let queue = state.held[index].waitqueue.clone();
+                queue.enqueue(waker.clone());
+                let blocker = state.held[index].id;
+                state.waiting.insert(Arc::as_ptr(waker) as usize, (req_lock.lock.clone(), blocker, queue));
             }
             Err(errno!(EAGAIN, "the file is locked"))
         } else {
-            Self::insert_lock_into_list(&mut list, req_lock);
+            Self::insert_lock_into_list(&mut state.held, req_lock);
             Ok(())
         }
     }
@@ -295,20 +344,25 @@ impl RangeLockList {
             self.try_set_lock(req_lock, None)
         } else {
             let (waiter, waker) = Waiter::new_pair();
-            waiter.pause_until(|| {
+            let result = waiter.pause_until(|| {
                 let result = self.try_set_lock(req_lock, Some(&waker));
                 if result.is_err_and(|err| err.error() == Errno::EAGAIN) {
                     None
                 } else {
                     Some(result)
                 }
-            })?
+            });
+            let queued = self.inner.write().waiting.remove(&(Arc::as_ptr(&waker) as usize));
+            if let Some((_, _, queue)) = queued {
+                queue.remove(&waker);
+            }
+            result?
         }
     }
 
     /// Insert a lock into the list.
     fn insert_lock_into_list(
-        list: &mut RwMutexWriteGuard<Vec<RangeLockItem>>,
+        list: &mut Vec<RangeLockItem>,
         lock: &RangeLockItem,
     ) {
         let first_same_owner_idx = match list.iter().position(|lk| lk.owner() == lock.owner()) {
@@ -326,6 +380,7 @@ impl RangeLockList {
         list.insert(first_same_owner_idx, lock.clone());
         let mut pre_idx = first_same_owner_idx;
         let mut next_idx = pre_idx + 1;
+        let mut merged_existing = false;
         loop {
             if next_idx >= list.len() {
                 break;
@@ -348,8 +403,14 @@ impl RangeLockList {
                     next_idx += 1;
                 } else {
                     // Merge adjacent or overlapping locks
-                    next_lock.merge_with(pre_lock);
-                    list.remove(pre_idx);
+                    if merged_existing {
+                        pre_lock.merge_with(next_lock);
+                        list.remove(next_idx);
+                    } else {
+                        next_lock.merge_with(pre_lock);
+                        list.remove(pre_idx);
+                        merged_existing = true;
+                    }
                 }
             } else {
                 // Different type
@@ -401,7 +462,8 @@ impl RangeLockList {
     /// Overlapping locks will be split or merged if they have the same owner.
     pub(crate) fn unlock(&self, lock: &RangeLockItem) {
         debug!("unlock with RangeLock: {:?}", lock);
-        let mut list = self.inner.write();
+        let mut state = self.inner.write();
+        let list = &mut state.held;
         let mut skipped = 0;
         while let Some(idx) = list
             .iter()
@@ -451,8 +513,8 @@ impl RangeLockList {
 
     /// Removes all locks belonging to `owner`.
     pub(crate) fn unlock_all(&self, owner: RangeLockOwner) {
-        let mut list = self.inner.write();
-        list.retain(|lock| lock.owner() != owner);
+        let mut state = self.inner.write();
+        state.held.retain(|lock| lock.owner() != owner);
     }
 }
 

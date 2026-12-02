@@ -28,29 +28,56 @@ impl ProcFileOps for LocksFileOps {
         let viewer = current!();
         let locks = lock_registry::snapshot(viewer.active_pid_ns());
         let mut printer = VmPrinter::new_skip(writer, offset);
-        for (index, (inode, lock)) in locks.iter().enumerate() {
-            let (kind, mode, pid, start, end) = match lock {
-                Lock::Range { pid, type_, start, end } => (
-                    "POSIX",
-                    match type_ { RangeLockType::ReadLock => "READ", RangeLockType::WriteLock => "WRITE", RangeLockType::Unlock => continue },
-                    *pid, *start, *end,
-                ),
-                Lock::Flock { pid, type_ } => (
-                    "FLOCK",
-                    match type_ { FlockType::SharedLock => "READ", FlockType::ExclusiveLock => "WRITE" },
-                    *pid, 0, OFFSET_MAX,
-                ),
-            };
+        for (index, (inode, lock, waiting)) in locks.iter().enumerate() {
             let metadata = inode.metadata()?;
-            let device = metadata.container_dev_id;
-            write!(printer, "{}: {}  ADVISORY  {} {} {:02x}:{:02x}:{} {} ",
-                index + 1, kind, mode, pid, device.major().get(), device.minor().get(), metadata.ino, start)?;
-            if end == OFFSET_MAX {
-                writeln!(printer, "EOF")?;
-            } else {
-                writeln!(printer, "{}", end - 1)?;
+            write_lock(&mut printer, index + 1, LockState::Held, &metadata, lock)?;
+            for waiter in waiting {
+                write_lock(&mut printer, index + 1, LockState::Waiting, &metadata, waiter)?;
             }
         }
         Ok(printer.bytes_written())
     }
+}
+
+enum LockState {
+    Held,
+    Waiting,
+}
+
+fn write_lock(
+    printer: &mut VmPrinter,
+    index: usize,
+    state: LockState,
+    metadata: &crate::fs::vfs::inode::Metadata,
+    lock: &Lock,
+) -> Result<()> {
+    let (kind, mode, pid, start, end) = match lock {
+        Lock::Range { pid, type_, start, end } => (
+            "POSIX",
+            match type_ {
+                RangeLockType::ReadLock => "READ",
+                RangeLockType::WriteLock => "WRITE",
+                RangeLockType::Unlock => return Ok(()),
+            },
+            *pid, *start, *end,
+        ),
+        Lock::Flock { pid, type_ } => (
+            "FLOCK",
+            match type_ {
+                FlockType::SharedLock => "READ",
+                FlockType::ExclusiveLock => "WRITE",
+            },
+            *pid, 0, OFFSET_MAX,
+        ),
+    };
+    let device = metadata.container_dev_id;
+    let arrow = match state { LockState::Held => "", LockState::Waiting => " ->" };
+    write!(printer, "{}:{} {}  ADVISORY  {} {} {:02x}:{:02x}:{} {} ",
+        index, arrow, kind, mode, pid, device.major().get(), device.minor().get(), metadata.ino, start)?;
+    if end == OFFSET_MAX {
+        writeln!(printer, "EOF")?;
+    } else {
+        writeln!(printer, "{}", end - 1)?;
+    }
+    Ok(())
 }
