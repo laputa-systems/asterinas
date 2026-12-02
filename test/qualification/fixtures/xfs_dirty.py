@@ -15,6 +15,8 @@ LOG_SHA256 = "af1bf1e47f674222a78bf447135bd6f01a1c5608d47904d86bb53585294288d9"
 IMAGE_SHA256 = "10e39098670b763084fb578236321fe9acdf844df8bd51c2ebbce500e146001e"
 UNLINKED_LOG_SHA256 = "28f5f473e79e4b1795ad64a4cfe6229d73aa71a0a92dec38f6629f709e604f80"
 UNLINKED_IMAGE_SHA256 = "2887ffc8e967dce7ee616410a02832bfea428c87a992486d76a48735cd8630c0"
+FRAGMENTED_LOG_SHA256 = "f1be59051a48afc4b553c1a9bd39bfc761024a0bb3ad6c628fd1e371de041f0c"
+FRAGMENTED_IMAGE_SHA256 = "278d931bef08da6f31c46a4949c3bac041c3b054e2966fc3c2bc8c21caeb0f83"
 
 
 def validate_clean(clean: Path) -> None:
@@ -24,7 +26,7 @@ def validate_clean(clean: Path) -> None:
         raise ValueError("clean XFS fixture does not match the pinned manifest")
 
 
-def _materialize(clean: Path, output: Path, name: str, log_sha256: str, image_sha256: str, expected: list[tuple[int, int, int]]) -> None:
+def _materialize(clean: Path, output: Path, name: str, log_sha256: str, image_sha256: str, expected: list[tuple[int, int, int]] | None, cut: int) -> None:
     validate_clean(clean)
     log = lzma.decompress((HERE / name).read_bytes())
     if hashlib.sha256(log).hexdigest() != log_sha256:
@@ -34,9 +36,9 @@ def _materialize(clean: Path, output: Path, name: str, log_sha256: str, image_sh
         log_path, image = directory / "writes.log", directory / "image.xfs"
         log_path.write_bytes(log)
         records = parse_records(log_path)
-        if [(r.sector, r.nr_sectors, r.flags) for r in records] != expected:
+        if expected is not None and [(r.sector, r.nr_sectors, r.flags) for r in records] != expected:
             raise ValueError("unexpected Linux write stream")
-        if reconstruct_after_flush(clean, log_path, image) != len(expected) or xfs.sha256(image) != image_sha256:
+        if reconstruct_after_flush(clean, log_path, image) != cut or xfs.sha256(image) != image_sha256:
             raise ValueError("Linux flush-prefix image hash mismatch")
         with image.open("rb") as recovered:
             os.fsync(recovered.fileno())
@@ -47,7 +49,7 @@ def materialize(clean: Path, output: Path) -> None:
     """Reconstruct the pinned Linux flush-prefix image without overwriting output."""
     _materialize(clean, output, "linux-crash-writes.log.xz", LOG_SHA256, IMAGE_SHA256, [
         (327738, 4096, 0), (192, 8, 0), (0, 0, 1), (327738, 6, 0), (0, 0, 1),
-    ])
+    ], 5)
 
 
 def materialize_unlinked(clean: Path, output: Path) -> None:
@@ -55,7 +57,13 @@ def materialize_unlinked(clean: Path, output: Path) -> None:
     _materialize(clean, output, "linux-unlinked-writes.log.xz", UNLINKED_LOG_SHA256, UNLINKED_IMAGE_SHA256, [
         (327738, 4096, 0), (192, 8, 0), (0, 0, 1), (327738, 6, 0), (0, 0, 1),
         (327744, 3, 0), (0, 0, 1),
-    ])
+    ], 7)
+
+
+def materialize_fragmented(clean: Path, output: Path) -> None:
+    """Reconstruct the Linux flush-prefix containing logged B-tree roots."""
+    _materialize(clean, output, "linux-fragmented-writes.log.xz", FRAGMENTED_LOG_SHA256,
+                 FRAGMENTED_IMAGE_SHA256, None, 131)
 
 
 def ensure(clean: Path, output: Path) -> None:
