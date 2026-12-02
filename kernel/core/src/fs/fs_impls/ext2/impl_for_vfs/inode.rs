@@ -66,6 +66,10 @@ impl FileOps for Ext2Inode {
 }
 
 impl Inode for Ext2Inode {
+    fn is_immutable(&self) -> bool {
+        self.is_immutable()
+    }
+
     fn size(&self) -> usize {
         self.file_size()
     }

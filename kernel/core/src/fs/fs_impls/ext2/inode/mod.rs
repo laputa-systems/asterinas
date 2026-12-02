@@ -142,6 +142,10 @@ pub(crate) struct Inode {
 }
 
 impl Inode {
+    pub(super) fn is_immutable(&self) -> bool {
+        self.inner.read().desc.flags.contains(FileFlags::IMMUTABLE)
+    }
+
     /// Creates a new `Inode` and returns it wrapped in `Arc`.
     pub(super) fn new(
         ino: Ext2Ino,
@@ -734,8 +738,19 @@ bitflags! {
 
 #[cfg(ktest)]
 mod test {
+    use ostd::prelude::ktest;
+
     use super::*;
+    use crate::fs::{file::Permission, vfs::inode::Inode as VfsInode};
     use crate::fs::fs_impls::ext2::test_utils::{self, RawInodeBuilder};
+
+    #[ktest]
+    fn immutable_inode_rejects_write_permission() {
+        let (fixture, _) = test_utils::default_fixture();
+        let inode = make_live_file_inode(&fixture.ext2, 2, 0, 0, FileFlags::IMMUTABLE, [0; RAW_BLOCK_PTRS_LEN]);
+        assert!(VfsInode::check_permission(inode.as_ref(), Permission::MAY_WRITE).is_err());
+        assert!(VfsInode::check_permission(inode.as_ref(), Permission::MAY_READ).is_ok());
+    }
 
     /// Reads a `RawInode` directly from the test fixture's disk image.
     pub(super) fn read_raw_inode_from_disk(f: &test_utils::Ext2Fixture, ino: u32) -> RawInode {

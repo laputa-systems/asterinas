@@ -5,6 +5,7 @@
 set -e
 
 ./mmap/mmap_and_fork
+./mmap/mmap_and_mlock
 ./mmap/mmap_and_mprotect
 ./mmap/mmap_and_mremap
 ./mmap/mmap_beyond_the_file
@@ -13,5 +14,6 @@ set -e
 ./mmap/mmap_readahead
 ./mmap/mmap_shared_filebacked
 ./mmap/mmap_vmrss
+./mmap/mincore
 ./mmap/rev_map_ext2
 ./mmap/rev_map_tmpfs

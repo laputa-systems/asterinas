@@ -77,9 +77,12 @@ macro_rules! import_generic_syscall_entries {
             listxattr::{sys_flistxattr, sys_listxattr, sys_llistxattr},
             lseek::sys_lseek,
             madvise::sys_madvise,
+            membarrier::sys_membarrier,
             memfd_create::sys_memfd_create,
+            mincore::sys_mincore,
             mkdir::sys_mkdirat,
             mknod::sys_mknodat,
+            mlock::{sys_mlock, sys_munlock},
             mmap::sys_mmap,
             mount::sys_mount,
             mount_setattr::sys_mount_setattr,
@@ -400,7 +403,10 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_FADVISE64 = 223              => sys_fadvise64(args[..4]);
             SYS_MPROTECT = 226               => sys_mprotect(args[..3]);
             SYS_MSYNC = 227                  => sys_msync(args[..3]);
+            SYS_MINCORE = 232                => sys_mincore(args[..3]);
             SYS_MADVISE = 233                => sys_madvise(args[..3]);
+            SYS_MLOCK = 228                  => sys_mlock(args[..2]);
+            SYS_MUNLOCK = 229                => sys_munlock(args[..2]);
             SYS_ACCEPT4 = 242                => sys_accept4(args[..4]);
             SYS_WAIT4 = 260                  => sys_wait4(args[..4]);
             SYS_PRLIMIT64 = 261              => sys_prlimit64(args[..4]);
@@ -413,6 +419,7 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_SECCOMP = 277                => sys_seccomp(args[..3]);
             SYS_GETRANDOM = 278              => sys_getrandom(args[..3]);
             SYS_MEMFD_CREATE = 279           => sys_memfd_create(args[..2]);
+            SYS_MEMBARRIER = 283             => sys_membarrier(args[..3]);
             SYS_COPY_FILE_RANGE = 285        => sys_copy_file_range(args[..6]);
             SYS_EXECVEAT = 281               => sys_execveat(args[..5], &mut user_ctx);
             SYS_PREADV2 = 286                => sys_preadv2(args[..6]);

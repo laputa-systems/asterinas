@@ -2,6 +2,8 @@
 
 mod access_alien;
 mod fork;
+mod locked_ranges;
+pub(super) mod lock;
 pub(super) mod map;
 pub(super) mod page_fault;
 mod protect;
@@ -12,7 +14,7 @@ mod unmap;
 use core::{
     array,
     ops::Range,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicU8, AtomicUsize, Ordering},
 };
 
 use align_ext::AlignExt;
@@ -36,6 +38,10 @@ use crate::{
 #[cfg(target_arch = "x86_64")]
 const MAP_32BIT_HIGH_LIMIT: Vaddr = 0x8000_0000;
 
+const MEMBARRIER_UNREGISTERED: u8 = 0;
+const MEMBARRIER_REGISTERING: u8 = 1;
+const MEMBARRIER_READY: u8 = 2;
+
 /// The VMAR (used to be Virtual Memory Address Region, but now an orphan
 /// initialism).
 ///
@@ -51,12 +57,14 @@ pub(crate) struct Vmar {
     process_vm: ProcessVm,
     /// The number of handles that this `Vmar` has (see [`super::VmarHandle`])
     num_handles: AtomicUsize,
+    membarrier_private_expedited: AtomicU8,
     /// Weak self reference
     weak_self: Weak<Self>,
 }
 
 pub(crate) struct MemoryUsage {
     pub(crate) virtual_bytes: usize,
+    pub(crate) locked_bytes: usize,
     pub(crate) anonymous_resident_pages: usize,
     pub(crate) file_resident_pages: usize,
 }
@@ -75,14 +83,33 @@ impl Vmar {
             rss_counters,
             process_vm,
             num_handles: AtomicUsize::new(1),
+            membarrier_private_expedited: AtomicU8::new(MEMBARRIER_UNREGISTERED),
             weak_self: weak_self.clone(),
         })
     }
 
+    pub(crate) fn begin_private_expedited_registration(&self) {
+        let _ = self.membarrier_private_expedited.compare_exchange(MEMBARRIER_UNREGISTERED, MEMBARRIER_REGISTERING, Ordering::SeqCst, Ordering::SeqCst);
+    }
+
+    pub(crate) fn finish_private_expedited_registration(&self) {
+        self.membarrier_private_expedited.store(MEMBARRIER_READY, Ordering::SeqCst);
+    }
+
+    pub(crate) fn private_expedited_registered(&self) -> bool {
+        self.membarrier_private_expedited.load(Ordering::SeqCst) == MEMBARRIER_READY
+    }
+
+    pub(crate) fn private_expedited_needs_switch_barrier(&self) -> bool {
+        self.membarrier_private_expedited.load(Ordering::SeqCst) != MEMBARRIER_UNREGISTERED
+    }
+
     /// Returns mapped and resident memory statistics in bytes and pages.
     pub(crate) fn memory_usage(&self) -> MemoryUsage {
+        let inner = self.inner.read();
         MemoryUsage {
-            virtual_bytes: self.inner.read().total_vm,
+            virtual_bytes: inner.total_vm,
+            locked_bytes: inner.locked_ranges.bytes(),
             anonymous_resident_pages: self.rss_counters[RssType::Anon as usize].sum_all_cpus(),
             file_resident_pages: self.rss_counters[RssType::File as usize].sum_all_cpus(),
         }
@@ -212,6 +239,7 @@ struct VmarInner {
     vm_mappings: IntervalSet<Vaddr, VmMapping>,
     /// The total mapped memory in bytes.
     total_vm: usize,
+    locked_ranges: locked_ranges::LockedRanges,
 }
 
 impl VmarInner {
@@ -219,6 +247,7 @@ impl VmarInner {
         Self {
             vm_mappings: IntervalSet::new(),
             total_vm: 0,
+            locked_ranges: locked_ranges::LockedRanges::new(),
         }
     }
 
@@ -301,7 +330,10 @@ impl VmarInner {
         let mut vm_mapping = vm_mapping;
         let addr = vm_mapping.map_to_addr();
 
-        if let Some(prev) = self.vm_mappings.find_prev(&addr) {
+        if let Some(prev) = self.vm_mappings.find_prev(&addr)
+            && self.locked_ranges.contains(prev.map_end() - 1)
+                == self.locked_ranges.contains(vm_mapping.map_to_addr())
+        {
             let (new_mapping, to_remove) = vm_mapping.try_merge_with(prev);
             vm_mapping = new_mapping;
             if let Some(addr) = to_remove {
@@ -312,7 +344,10 @@ impl VmarInner {
             }
         }
 
-        if let Some(next) = self.vm_mappings.find_next(&addr) {
+        if let Some(next) = self.vm_mappings.find_next(&addr)
+            && self.locked_ranges.contains(vm_mapping.map_end() - 1)
+                == self.locked_ranges.contains(next.map_to_addr())
+        {
             let (new_mapping, to_remove) = vm_mapping.try_merge_with(next);
             vm_mapping = new_mapping;
             if let Some(addr) = to_remove {
@@ -334,6 +369,33 @@ impl VmarInner {
             );
         }
         self.vm_mappings.insert(vm_mapping);
+    }
+
+    fn split_mapping_at(&mut self, vmar: &Vmar, addr: Vaddr) {
+        let Some(mapping) = self.vm_mappings.find_one(&addr) else {
+            return;
+        };
+        let start = mapping.map_to_addr();
+        if start == addr {
+            return;
+        }
+        let (mapping, mut rmap_to_remove) = self.remove(&start).unwrap();
+        let mut rmap = rmap_to_remove.remove(vmar, start);
+        let (left, right) = mapping.split(addr);
+        self.insert_without_try_merge(vmar, left, rmap.as_deref_mut());
+        self.insert_without_try_merge(vmar, right, rmap.as_deref_mut());
+    }
+
+    fn merge_mapping_at(&mut self, vmar: &Vmar, addr: Vaddr) {
+        let mapping = self.vm_mappings.find_one(&addr).or_else(|| {
+            self.vm_mappings.find_prev(&addr).filter(|mapping| mapping.map_end() == addr)
+        });
+        let Some(start) = mapping.map(|mapping| mapping.map_to_addr()) else {
+            return;
+        };
+        let (mapping, mut rmap_to_remove) = self.remove(&start).unwrap();
+        let mut rmap = rmap_to_remove.remove(vmar, start);
+        self.insert_try_merge(vmar, mapping, rmap.as_deref_mut());
     }
 
     /// Removes a `VmMapping` based on the provided key from the `Vmar`.
@@ -394,6 +456,7 @@ impl VmarInner {
         rss_delta: &mut RssDelta,
     ) -> Range<Vaddr> {
         let range = offset..offset + size;
+        self.locked_ranges.remove(&range);
 
         let mut mappings_to_remove = Vec::new();
         for vm_mapping in self.vm_mappings.find(&range) {

@@ -211,9 +211,10 @@ impl ProcFileOps for StatusFileOps {
             let rss = anon + file;
             writeln!(
                 printer,
-                "VmPeak:\t{} kB\nVmSize:\t{} kB\nVmHWM:\t{} kB\nVmRSS:\t{} kB\nRssAnon:\t{} kB\nRssFile:\t{} kB",
+                "VmPeak:\t{} kB\nVmSize:\t{} kB\nVmLck:\t{} kB\nVmHWM:\t{} kB\nVmRSS:\t{} kB\nRssAnon:\t{} kB\nRssFile:\t{} kB",
                 peak_virtual / 1024,
                 vsize,
+                usage.locked_bytes / 1024,
                 peak_resident * (PAGE_SIZE / 1024),
                 rss,
                 anon,

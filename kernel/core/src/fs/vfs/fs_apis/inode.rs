@@ -748,11 +748,18 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         Err(Error::new(Errno::EOPNOTSUPP))
     }
 
+    fn is_immutable(&self) -> bool {
+        false
+    }
+
     /// Used to check for read/write/execute permissions on a file.
     ///
     /// Similar to Linux, using "fsuid" here allows setting filesystem permissions
     /// without changing the "normal" uids for other tasks.
     fn check_permission(&self, mut perm: Permission) -> Result<()> {
+        if perm.may_write() && self.is_immutable() {
+            return Err(errno!(EPERM, "the inode is immutable"));
+        }
         let Some(task) = Task::current() else {
             return Ok(());
         };
@@ -765,7 +772,7 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         let mode = metadata.mode;
 
         // With DAC_OVERRIDE capability, the user can bypass some permission checks.
-        if has_dac_override_capability(&task, posix_thread) {
+        if has_dac_override_capability(&task, posix_thread, &metadata) {
             if metadata.type_ == InodeType::Dir {
                 // DACs are overridable for directories, including the search permission
                 // even when the directory has no execute bits set.
@@ -864,9 +871,15 @@ pub(in crate::fs) fn may_retain_setgid(thread: &PosixThread, group: Gid) -> bool
     )).is_ok()
 }
 
-fn has_dac_override_capability(task: &CurrentTask, posix_thread: &PosixThread) -> bool {
+fn has_dac_override_capability(task: &CurrentTask, posix_thread: &PosixThread, metadata: &Metadata) -> bool {
     let thread_local = task.as_thread_local().unwrap();
     let user_ns = thread_local.borrow_user_ns();
+    if metadata.uid == Uid::INVALID || metadata.gid == Gid::INVALID
+        || user_ns.try_kuid_to_uid(metadata.uid).is_none()
+        || user_ns.try_kgid_to_gid(metadata.gid).is_none()
+    {
+        return false;
+    }
     lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
         user_ns.as_ref(),
         posix_thread,

@@ -45,6 +45,7 @@
 #include "lifecycle.h"
 #include "sync.h"
 #include "locks-notify.h"
+#include "memory.h"
 #include "vfs-path.h"
 
 #define SELFCHECK_CASE_ID "core.selfcheck"
@@ -3514,12 +3515,13 @@ struct probe_stream {
     const char *manifest;
     const char *payload;
     bool passed;
+    const char *integer_assertion;
 };
 
 static void emit_probe_observation(void *context, const struct probe_observation *observation) {
     struct probe_stream *stream = context;
     emit_integer_named(stream->run, stream->nonce, stream->manifest, stream->payload,
-                       observation->name, "ok", observation->value, observation->passed);
+                       observation->name, stream->integer_assertion, observation->value, observation->passed);
     stream->passed &= observation->passed;
 }
 
@@ -3587,7 +3589,7 @@ static void run_mounted_case(mounted_workload_fn run, const char *run_id, const 
     }
 
     struct vfs_probe_stream stream = {
-        .stream = {run_id, nonce, manifest_hash, payload_hash, true},
+        .stream = {run_id, nonce, manifest_hash, payload_hash, true, "value"},
     };
     struct vfs_path_result result = run(ADAPTER_MOUNT_POINT, emit_vfs_path_observation, &stream);
     flush_vfs_path_observation(&stream);
@@ -3752,11 +3754,14 @@ int main(int argc, char **argv) {
         run_mounted_case(vfs_path_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (locks_notify_is_case(active_case_id)) {
         run_mounted_case(locks_notify_run, run_id, nonce, manifest_hash, payload_hash);
-    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id)) {
-        struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true};
+    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id) || memory_is_case(active_case_id)) {
+        struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true, "ok"};
         struct probe_result result;
         if (apps_is_case(active_case_id)) {
             result = apps_run(active_case_id, emit_apps_observation, &stream);
+        } else if (memory_is_case(active_case_id)) {
+            stream.integer_assertion = "value";
+            result = memory_run(active_case_id, emit_probe_observation, &stream);
         } else if (sync_is_case(active_case_id)) {
             result = sync_run(active_case_id, emit_probe_observation, &stream);
         } else {

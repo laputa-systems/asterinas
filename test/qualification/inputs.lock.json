@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "ef23aa4171cb88ad5b35ebcf109b513809c9f6d4e776d35ff1e76239a6dce97c",
+    "kernel_sha256": "5956e2ff3f133fb8206f2559ef7a19f6ef543bf7b91d5072c66041bfbed9abf6",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "2ffddf552f38a76abfb5f80abd98ad2ac0c30bf70123a8628e44049e9cf502fb",
-    "source_tree_sha256": "be249028f7a8d59af3831012f0322332ed290b33aa62ea223ce530a1b8946f4e"
+    "rw_kernel_sha256": "3d5ff1010a287a7b62f612ba272319973a60b7a558008ecbf5bf28d3577ce968",
+    "source_tree_sha256": "9b10dc3ad6415b2ca686d5435f0da15bc73ec7d8663d309fd1049be09c7fb624"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -109,7 +109,7 @@
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/initramfs.py": "50f32a4d01ba8d2b82c9bc6b3b6785aa4dc78d303fab20b4fc7e03f8eafe7494",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "399472501bf0a77d850311e6a5b57f51331229cdbe9d24e7ce64a85aa1c5eba1",
+      "test/qualification/qualcore/lock.py": "9cd106a49671d665bd54949aaf00900d98dee9118cec4fe5fc9d6f652582c8b3",
       "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
@@ -147,11 +147,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "e931f8d5e033be1b9becfb127bb7474d5b8a5ceb746b5ee142655716de61eb5e",
+    "apps_initramfs_sha256": "2534bd99d37c3206f2f43808927dae4daad53265e2a6b9001c2a5fae9f10ebf6",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "e4a06521195f7fd607a2567ce855e4534beab83597786e099438c822a93f38ce",
+    "binary_sha256": "758f14cb7ebb48d18eb9af4980a7b7a99c4424e4964404f9cd9abe0bf727f9c6",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "a7f30ba07663b0651d5605dba3d4e33b090a9792b661805894bc344f71ff4185",
+    "initramfs_sha256": "9d1420eaa51a46ec1119e141074805f16c4d4fcf6ae83b202b97d99a87c176f9",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -163,6 +163,8 @@
       "lifecycle.c": "17c4c14893f55b5455564821bc77036c50046c6d8dc602800d00e53c0032d08c",
       "lifecycle.h": "894175ad993270dbbe7d0a16e7b8631b199ea176ad3a9758dcf890309e327945",
       "lifecycle_failure_test.c": "8539f0428a35ecda1c1cd6d0eb759285f6780a2aa27743e345aac1c7879ae19c",
+      "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
+      "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
@@ -171,9 +173,9 @@
       "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"
     },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "488e5b9ba4fc9f314aca0faab75bf684ea6d73c7f99e630ea2436357c1b323ea",
+    "nix_sha256": "7ecd6a5c8108cdbc847c0cbc62a4c574e2cf2d4fd48c145fb8e8f041ca2369a3",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "d502a4054e024701ed512f02852eafb8fbfc3d76af5e669293dd8a5ab320a058"
+    "source_sha256": "79b29a8a40cc8bd89e7b7f523abe4d19ffeb8318b91671dfab27f1c385406d32"
   },
   "python": {
     "minimum_version": "3.11"
@@ -431,6 +433,146 @@
       "manifest_hash": "80d60574441bb39c5ae10fdb02452ed10c4342de33c61a6407d228aa6ae75cc7",
       "normalization_rules": [],
       "payload_hash": "02c5e1134ea457fd41aa497e001e5413f23e04e60fe793bcf3f4688c4321111e"
+    },
+    "c1-mm": {
+      "case_ids": [
+        "memory.anonymous",
+        "memory.file-cow",
+        "memory.mprotect",
+        "memory.fixed-noreplace",
+        "memory.eof-sigbus",
+        "memory.memfd-seals",
+        "memory.mincore",
+        "memory.mlock",
+        "memory.membarrier",
+        "memory.copy-user-efault",
+        "memory.memfd-seal-write",
+        "memory.memfd-seal-grow",
+        "memory.memfd-seal-shrink"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.anonymous",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.file-cow",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.mprotect",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.fixed-noreplace",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.eof-sigbus",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.memfd-seals",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.mincore",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.mlock",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.membarrier",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.copy-user-efault",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.memfd-seal-write",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.memfd-seal-grow",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc28-memory-r2",
+          "deadline_seconds": 60.0,
+          "id": "memory.memfd-seal-shrink",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "ebb9708db24ffd18c446d99472afa9713641fd6eea14a5517edc2e913fe3e18a",
+      "normalization_rules": [],
+      "payload_hash": "112f417381dae71cd045338d65ca4907d69375d232c29114776b638e49aa460e"
     },
     "c2-vfs": {
       "case_ids": [
