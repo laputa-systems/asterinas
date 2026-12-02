@@ -68,6 +68,30 @@ static void *worker(void *unused)
 	return NULL;
 }
 
+static pthread_barrier_t registration_start;
+
+static void *register_concurrently(void *unused)
+{
+	(void)unused;
+	pthread_barrier_wait(&registration_start);
+	assert(mb(MB_REGISTER_PRIVATE_EXPEDITED, 0) == 0);
+	return NULL;
+}
+
+static void test_concurrent_registration(void)
+{
+	assert(pthread_barrier_init(&registration_start, NULL, 3) == 0);
+	pthread_t callers[2];
+	for (int i = 0; i < 2; i++)
+		assert(pthread_create(&callers[i], NULL, register_concurrently, NULL) == 0);
+	pthread_barrier_wait(&registration_start);
+	assert(mb(MB_REGISTER_PRIVATE_EXPEDITED, 0) == 0);
+	for (int i = 0; i < 2; i++)
+		assert(pthread_join(callers[i], NULL) == 0);
+	assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
+	assert(pthread_barrier_destroy(&registration_start) == 0);
+}
+
 static void *concurrent_barriers(void *unused)
 {
 	(void)unused;
@@ -86,6 +110,14 @@ int main(int argc, char **argv)
 	       (MB_PRIVATE_EXPEDITED | MB_REGISTER_PRIVATE_EXPEDITED));
 	require_errno(0, 1, EINVAL);
 	require_errno(1 << 29, 0, EINVAL);
+	require_errno(MB_PRIVATE_EXPEDITED, 0, EPERM);
+	pid_t registration_child = fork();
+	assert(registration_child >= 0);
+	if (registration_child == 0) {
+		test_concurrent_registration();
+		_exit(0);
+	}
+	wait_success(registration_child);
 	require_errno(MB_PRIVATE_EXPEDITED, 0, EPERM);
 	void *stack = mmap(NULL, 1024 * 1024, PROT_READ | PROT_WRITE,
 			   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
