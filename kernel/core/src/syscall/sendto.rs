@@ -36,6 +36,9 @@ pub(super) fn sys_sendto(
 
     let user_space = ctx.user_space();
     let mut reader = user_space.reader(buf, len)?;
+    if let Some(error) = socket.common().take_deferred_socket_error() {
+        return Err(error);
+    }
     let send_size = socket.sendmsg(&mut reader, message_header, flags)?;
 
     Ok(SyscallReturn::Return(send_size as _))

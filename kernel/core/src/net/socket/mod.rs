@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use core::{fmt::Display, sync::atomic::AtomicU32};
+use core::{fmt::Display, ops::Deref, sync::atomic::AtomicU32};
 
 use options::SocketOption;
 use util::{MessageHeader, RecvFlags, RecvOutput, SendFlags, SockShutdownCmd, SocketAddr};
 
 use crate::{
+    events::IoEvents,
     fs::{
         file::{
             AccessMode, CreationFlags, FileCommon, FileLike, SettableStatusFlags, StatusFlags,
@@ -82,6 +83,41 @@ mod private {
     }
 }
 
+pub(crate) struct SocketCommon {
+    file: FileCommon,
+    deferred_error: Mutex<Option<Error>>,
+}
+
+impl SocketCommon {
+    fn new(file: FileCommon) -> Self {
+        Self { file, deferred_error: Mutex::new(None) }
+    }
+
+    pub(crate) fn set_deferred_socket_error(&self, error: Error) {
+        *self.deferred_error.lock() = Some(error);
+    }
+
+    pub(crate) fn take_deferred_socket_error(&self) -> Option<Error> {
+        self.deferred_error.lock().take()
+    }
+
+    fn deferred_error_events(&self) -> IoEvents {
+        if self.deferred_error.lock().is_some() {
+            IoEvents::ERR
+        } else {
+            IoEvents::empty()
+        }
+    }
+}
+
+impl Deref for SocketCommon {
+    type Target = FileCommon;
+
+    fn deref(&self) -> &FileCommon {
+        &self.file
+    }
+}
+
 /// Operations defined on a socket.
 pub(crate) trait Socket: private::SocketPrivate + Send + Sync {
     /// Assigns the specified address to the socket.
@@ -149,10 +185,12 @@ pub(crate) trait Socket: private::SocketPrivate + Send + Sync {
         flags: RecvFlags,
     ) -> Result<(RecvOutput, MessageHeader)>;
 
+    fn has_error_queue(&self) -> bool { false }
+
     fn proc_info(&self) -> Option<proc_registry::ProcSocket> { None }
 
     /// Returns the common state for this socket.
-    fn common(&self) -> &FileCommon;
+    fn common(&self) -> &SocketCommon;
 }
 
 impl<T: Socket + 'static> FileLike for T {
@@ -162,12 +200,18 @@ impl<T: Socket + 'static> FileLike for T {
             return Ok(0);
         }
 
+        if let Some(error) = Socket::common(self).take_deferred_socket_error() {
+            return Err(error);
+        }
         // TODO: Set correct flags
         self.recvmsg(writer, RecvFlags::empty())
             .map(|(output, _)| output.len())
     }
 
     fn write(&self, reader: &mut VmReader) -> Result<usize> {
+        if let Some(error) = Socket::common(self).take_deferred_socket_error() {
+            return Err(error);
+        }
         // TODO: Set correct flags
         self.sendmsg(
             reader,
@@ -220,28 +264,28 @@ impl<T: Socket + 'static> FileLike for T {
 }
 
 /// Create the `FileCommon` for the socket files.
-fn new_socket_common(is_nonblocking: bool) -> FileCommon {
+fn new_socket_common(is_nonblocking: bool) -> SocketCommon {
     let status_flags = if is_nonblocking {
         StatusFlags::O_NONBLOCK
     } else {
         StatusFlags::empty()
     };
     // Reference: <https://elixir.bootlin.com/linux/v7.0/source/net/socket.c#L483>.
-    FileCommon::new(SockFs::new_path(), AccessMode::O_RDWR, status_flags)
+    SocketCommon::new(FileCommon::new(SockFs::new_path(), AccessMode::O_RDWR, status_flags))
 }
 
-fn new_unix_socket_common(is_nonblocking: bool) -> FileCommon {
+fn new_unix_socket_common(is_nonblocking: bool) -> SocketCommon {
     let credentials = current_thread!().as_posix_thread().unwrap().credentials();
     new_udp_socket_common(is_nonblocking, credentials.fsuid(), credentials.fsgid()).0
 }
 
-fn new_netlink_socket_common(is_nonblocking: bool) -> FileCommon {
+fn new_netlink_socket_common(is_nonblocking: bool) -> SocketCommon {
     let status_flags = if is_nonblocking { StatusFlags::O_NONBLOCK } else { StatusFlags::empty() };
-    FileCommon::new(SockFs::new_netlink_path(), AccessMode::O_RDWR, status_flags)
+    SocketCommon::new(FileCommon::new(SockFs::new_netlink_path(), AccessMode::O_RDWR, status_flags))
 }
 
-fn new_udp_socket_common(is_nonblocking: bool, uid: crate::process::Uid, gid: crate::process::Gid) -> (FileCommon, Arc<AtomicU32>) {
+fn new_udp_socket_common(is_nonblocking: bool, uid: crate::process::Uid, gid: crate::process::Gid) -> (SocketCommon, Arc<AtomicU32>) {
     let status_flags = if is_nonblocking { StatusFlags::O_NONBLOCK } else { StatusFlags::empty() };
     let (path, owner) = SockFs::new_path_with_owner(uid, gid);
-    (FileCommon::new(path, AccessMode::O_RDWR, status_flags), owner)
+    (SocketCommon::new(FileCommon::new(path, AccessMode::O_RDWR, status_flags)), owner)
 }

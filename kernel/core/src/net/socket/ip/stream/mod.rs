@@ -27,7 +27,7 @@ use super::{
 use crate::{
     process::posix_thread::AsPosixThread,
     events::IoEvents,
-    fs::file::{FileCommon, FileLike},
+    fs::file::FileLike,
     net::{
         iface::Iface,
         route::lookup_output_route,
@@ -70,7 +70,7 @@ pub(crate) struct StreamSocket {
     timeouts: SocketTimeouts,
 
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
     diagnostic: Arc<TcpDiagnosticIdentity>,
 }
 
@@ -450,7 +450,7 @@ impl StreamSocket {
 impl Pollable for StreamSocket {
     fn poll(&self, mask: IoEvents, poller: Option<&mut PollHandle>) -> IoEvents {
         self.pollee
-            .poll_with(mask, poller, || self.check_io_events())
+            .poll_with(mask, poller, || self.check_io_events()) | self.common.deferred_error_events()
     }
 }
 
@@ -822,7 +822,7 @@ impl Socket for StreamSocket {
         Ok(())
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }

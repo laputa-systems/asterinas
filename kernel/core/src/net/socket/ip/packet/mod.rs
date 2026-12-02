@@ -6,7 +6,6 @@ use aster_softirq::BottomHalfDisabled;
 use super::{common::{get_ephemeral_endpoint_on, icmp_error_errno, map_unspecified_to_localhost}, ioctl::ipv4_ioctl, options::{IpOptionSet, Pktinfo, Recverr, SetIpLevelOption}};
 use crate::{
     events::IoEvents,
-    fs::file::FileCommon,
     net::{iface::{Iface, iter_all_ifaces}, route::{is_broadcast_endpoint, lookup_output_route, lookup_local_iface}, socket::{
         Socket, new_socket_common,
         sockstat::{Counted, RAW_SOCKETS},
@@ -133,7 +132,7 @@ pub(crate) struct IpPacketSocket {
     options: RwLock<Options>,
     timeouts: SocketTimeouts,
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
     _counted: Option<Counted>,
 }
 
@@ -270,7 +269,7 @@ impl Pollable for IpPacketSocket {
             if !state.packets.is_empty() { events |= IoEvents::IN; }
             if state.pending_error.is_some() || !state.errors.is_empty() { events |= IoEvents::ERR; }
             events
-        })
+        }) | self.common.deferred_error_events()
     }
 }
 
@@ -389,6 +388,8 @@ impl Socket for IpPacketSocket {
         Ok(copied)
     }
 
+    fn has_error_queue(&self) -> bool { true }
+
     fn recvmsg(&self, writer: &mut dyn MultiWrite, flags: RecvFlags) -> Result<(RecvOutput, MessageHeader)> {
         if flags.contains(RecvFlags::MSG_ERRQUEUE) { return self.recv_error_queue(writer, flags); }
         if flags.bits() & !(RecvFlags::MSG_DONTWAIT | RecvFlags::MSG_PEEK | RecvFlags::MSG_TRUNC | RecvFlags::MSG_CMSG_CLOEXEC).bits() != 0 {
@@ -447,7 +448,7 @@ impl Socket for IpPacketSocket {
         if !state.receive_errors { state.errors.clear(); state.error_bytes = 0; }
         Ok(())
     }
-    fn common(&self) -> &FileCommon { &self.common }
+    fn common(&self) -> &crate::net::socket::SocketCommon { &self.common }
 }
 
 impl SetIpLevelOption for IpPacketSocket {
