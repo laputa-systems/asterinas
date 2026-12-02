@@ -152,6 +152,40 @@ FN_TEST(reopened_unlinked_file_keeps_late_watch)
 }
 END_TEST()
 
+FN_TEST(tmpfile_watch_follows_publication)
+{
+	char dir[] = "/tmp/inotify-tmpfile-XXXXXX";
+	TEST_RES(mkdtemp(dir), _ret != NULL);
+	int dirfd = TEST_SUCC(open(dir, O_RDONLY | O_DIRECTORY));
+	int fd = TEST_SUCC(inotify_init1(IN_NONBLOCK));
+	char path[64];
+	char buffer[128] __attribute__((aligned(8)));
+	for (int publish = 0; publish < 2; publish++) {
+		int tmp = TEST_SUCC(openat(dirfd, ".", O_TMPFILE | O_RDWR, 0600));
+		snprintf(path, sizeof(path), "/proc/self/fd/%d", tmp);
+		int wd = TEST_SUCC(inotify_add_watch(fd, path, IN_DELETE_SELF));
+		if (publish) TEST_SUCC(linkat(tmp, "", dirfd, "published", AT_EMPTY_PATH));
+		TEST_SUCC(close(tmp));
+		if (publish) {
+			TEST_ERRNO(read(fd, buffer, sizeof(buffer)), EAGAIN);
+			TEST_SUCC(unlinkat(dirfd, "published", 0));
+		}
+		ssize_t count = TEST_RES(read(fd, buffer, sizeof(buffer)), _ret >= (ssize_t)(2 * sizeof(struct inotify_event)));
+		if (count >= (ssize_t)(2 * sizeof(struct inotify_event))) {
+			struct inotify_event *event = (struct inotify_event *)buffer;
+			if ((size_t)count >= sizeof(*event) + event->len + sizeof(*event)) {
+				struct inotify_event *ignored = (struct inotify_event *)(buffer + sizeof(*event) + event->len);
+				TEST_RES(event->wd == wd && event->mask == IN_DELETE_SELF, _ret);
+				TEST_RES(ignored->wd == wd && ignored->mask == IN_IGNORED, _ret);
+			} else TEST_RES(0, _ret != 0);
+		}
+	}
+	TEST_SUCC(close(fd));
+	TEST_SUCC(close(dirfd));
+	TEST_SUCC(rmdir(dir));
+}
+END_TEST()
+
 FN_TEST(queue_retains_the_documented_limit)
 {
 	char dir[] = "/tmp/inotify-queue-XXXXXX";
