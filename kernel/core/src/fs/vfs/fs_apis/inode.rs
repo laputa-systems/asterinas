@@ -748,14 +748,14 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         Err(Error::new(Errno::EOPNOTSUPP))
     }
 
-    /// Used to check for read/write/execute permissions on a file.
-    ///
-    /// Similar to Linux, using "fsuid" here allows setting filesystem permissions
-    /// without changing the "normal" uids for other tasks.
     fn is_immutable(&self) -> bool {
         false
     }
 
+    /// Used to check for read/write/execute permissions on a file.
+    ///
+    /// Similar to Linux, using "fsuid" here allows setting filesystem permissions
+    /// without changing the "normal" uids for other tasks.
     fn check_permission(&self, mut perm: Permission) -> Result<()> {
         if perm.may_write() && self.is_immutable() {
             return Err(errno!(EPERM, "the inode is immutable"));
