@@ -19,7 +19,10 @@ def sha256(path: Path) -> str:
 def validate_selection(lock, selection, driver_hash: str) -> None:
     if selection.case_ids != ("xfs.read-write",) or selection.cases[0].payload["disk_image"] != "xfs-clean.xfs":
         raise RuntimeError("candidate-only selection is not the locked clean XFS case")
-    if not any(entry["case"] == "xfs.read-write" for entry in lock["selections"]["xfs-policy"]["excluded"]):
+    if not any(
+        entry["case"] == "xfs.read-write" and entry["reason"].partition(";")[0] == "D5 candidate-only refusal"
+        for entry in lock["selections"]["xfs-policy"]["excluded"]
+    ):
         raise RuntimeError("the locked paired policy does not record this D5 exclusion")
     selected = lock["selections"][selection.profile_name]
     if (selection.manifest_hash, selection.payload_hash, list(selection.case_ids)) != (

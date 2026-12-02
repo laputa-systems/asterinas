@@ -65,7 +65,7 @@ class ReadWriteRefusalSelectionTests(unittest.TestCase):
         selection = load_profile("xfs-read-write-refusal", ROOT / "profiles", cases)
         lock = {
             "selections": {
-                "xfs-policy": {"excluded": [{"case": "xfs.read-write", "reason": "D5"}]},
+                "xfs-policy": _selection_lock(load_profile("xfs-policy", ROOT / "profiles", cases)),
                 selection.profile_name: _selection_lock(selection),
             },
             "harness": {"files": {"test/qualification/check-xfs-read-write-refusal.py": "driver"}},
@@ -73,6 +73,12 @@ class ReadWriteRefusalSelectionTests(unittest.TestCase):
         driver.validate_selection(lock, selection, "driver")
         with self.assertRaisesRegex(RuntimeError, "driver differs"):
             driver.validate_selection(lock, selection, "other")
+        exclusion = lock["selections"]["xfs-policy"]["excluded"][0]
+        reason = exclusion["reason"]
+        exclusion["reason"] = "unavailable fixture"
+        with self.assertRaisesRegex(RuntimeError, "D5 exclusion"):
+            driver.validate_selection(lock, selection, "driver")
+        exclusion["reason"] = reason
         lock["selections"][selection.profile_name]["payload_hash"] = "changed"
         with self.assertRaisesRegex(RuntimeError, "selection differs"):
             driver.validate_selection(lock, selection, "driver")
