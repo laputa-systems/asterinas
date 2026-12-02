@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use alloc::{boxed::Box, vec};
+use alloc::{boxed::Box, vec::Vec};
 
 pub(super) type RawTcpSocket = smoltcp::socket::tcp::Socket<'static>;
 
-pub(super) fn new_tcp_socket() -> Box<RawTcpSocket> {
+pub(super) fn new_tcp_socket(recv_len: usize, send_len: usize) -> Option<Box<RawTcpSocket>> {
     let raw_tcp_socket = {
-        let rx_buffer = smoltcp::socket::tcp::SocketBuffer::new(vec![0u8; TCP_RECV_BUF_LEN]);
-        let tx_buffer = smoltcp::socket::tcp::SocketBuffer::new(vec![0u8; TCP_SEND_BUF_LEN]);
+        let mut rx = Vec::new();
+        rx.try_reserve_exact(recv_len).ok()?;
+        rx.resize(recv_len, 0);
+        let mut tx = Vec::new();
+        tx.try_reserve_exact(send_len).ok()?;
+        tx.resize(send_len, 0);
+        let rx_buffer = smoltcp::socket::tcp::SocketBuffer::new(rx);
+        let tx_buffer = smoltcp::socket::tcp::SocketBuffer::new(tx);
         let mut socket = RawTcpSocket::new(rx_buffer, tx_buffer);
         socket.set_tsval_generator(Some(|| ostd::timer::Jiffies::elapsed().as_duration().as_millis() as u32));
         socket
     };
-    Box::new(raw_tcp_socket)
+    Some(Box::new(raw_tcp_socket))
 }
 
 // TCP socket buffer sizes:

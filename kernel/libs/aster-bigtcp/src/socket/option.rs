@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use alloc::vec::Vec;
+
 use smoltcp::time::Duration;
 
 use super::{NeedIfacePoll, unbound::RawTcpSocket};
@@ -15,6 +17,12 @@ pub trait RawTcpSetOption {
     /// Changes the socket mark used for route selection.
     fn set_mark(&self, mark: u32);
 
+    /// Changes the send limit and retains already queued data.
+    fn set_send_buffer(&self, limit: usize, storage: Vec<u8>);
+
+    /// Changes the receive limit and retains queued data.
+    fn set_recv_buffer(&self, limit: usize, storage: Vec<u8>) -> NeedIfacePoll;
+
     /// Sets the keep alive interval.
     ///
     /// Polling the iface _may_ be required after this method succeeds.
@@ -28,6 +36,10 @@ pub trait RawTcpSetOption {
 
 /// Socket options on a raw socket.
 pub struct RawTcpOption {
+    /// The receive buffer size.
+    pub recv_buf: usize,
+    /// The send buffer size.
+    pub send_buf: usize,
     /// The socket mark used for route selection.
     pub mark: u32,
     /// The keep alive interval.

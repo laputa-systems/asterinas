@@ -56,6 +56,8 @@ pub mod tcp {
     /// [`TcpListener::new_listen`]: crate::socket::TcpListener::new_listen
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     pub enum ListenError {
+        /// A socket buffer could not be allocated.
+        NoMemory,
         InvalidState,
         Unaddressable,
         /// The specified address is in use.
@@ -76,6 +78,8 @@ pub mod tcp {
     /// [`TcpConnection::new_connect`]: crate::socket::TcpConnection::new_connect
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     pub enum ConnectError {
+        /// A socket buffer could not be allocated.
+        NoMemory,
         InvalidState,
         Unaddressable,
         /// The specified address is in use.

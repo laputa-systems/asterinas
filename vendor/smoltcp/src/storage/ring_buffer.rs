@@ -56,6 +56,21 @@ impl<'a, T: 'a> RingBuffer<'a, T> {
         self.storage.len()
     }
 
+    #[cfg(feature = "alloc")]
+    pub(crate) fn grow<S>(&mut self, storage: S)
+    where
+        S: Into<ManagedSlice<'a, T>>,
+        T: Copy,
+    {
+        let mut storage = storage.into();
+        assert!(storage.len() >= self.capacity());
+        for index in 0..self.capacity() {
+            storage[index] = self.storage[self.get_idx_unchecked(index)];
+        }
+        self.storage = storage;
+        self.read_at = 0;
+    }
+
     /// Clear the ring buffer, and reset every element.
     pub fn reset(&mut self)
     where
@@ -411,6 +426,20 @@ impl<'a, T: 'a> From<ManagedSlice<'a, T>> for RingBuffer<'a, T> {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn grow_preserves_wrapped_and_out_of_order_bytes() {
+        let mut ring = RingBuffer::new(vec![0; 8]);
+        assert_eq!(ring.enqueue_slice(&[1, 2, 3, 4, 5, 6]), 6);
+        ring.dequeue_allocated(5);
+        assert_eq!(ring.enqueue_slice(&[7, 8]), 2);
+        assert_eq!(ring.write_unallocated(2, &[11, 12][..]), 2);
+        ring.grow(vec![0; 16]);
+        assert_eq!(ring.len(), 3);
+        assert_eq!(ring.get_allocated(0, 3), &[6, 7, 8]);
+        assert_eq!(ring.get_unallocated(2, 2), &[11, 12]);
+    }
 
     #[test]
     fn test_buffer_length_changes() {
