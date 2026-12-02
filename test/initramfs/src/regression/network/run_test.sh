@@ -24,6 +24,7 @@ sleep 0.2
 ./msg_trunc
 ./privileged_ports
 ./send_buf_full
+./recvmmsg
 ./sendmmsg
 ./socketpair
 ./socket_ioctl
@@ -37,6 +38,7 @@ sleep 0.2
 ./tcp_poll
 ./tcp_reuseaddr
 ./tcp_wrapped_buffer_io
+./tcp_buffer_options
 ./udp_broadcast
 ./udp_err
 ./udp_icmp_error

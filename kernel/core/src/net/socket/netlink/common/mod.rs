@@ -10,7 +10,6 @@ use super::{
 };
 use crate::{
     events::IoEvents,
-    fs::file::FileCommon,
     net::socket::{
         Socket,
         netlink::{AddMembership, DropMembership, table::SupportedNetlinkProtocol},
@@ -43,7 +42,7 @@ pub(crate) struct NetlinkSocket<P: SupportedNetlinkProtocol> {
     timeouts: SocketTimeouts,
 
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
 }
 
 #[derive(Clone, Debug)]
@@ -266,7 +265,7 @@ where
         do_netlink_setsockopt(option, options, &mut inner)
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }

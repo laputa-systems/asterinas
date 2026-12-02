@@ -231,8 +231,8 @@ impl InodeHandle {
         Ok(req_lock)
     }
 
-    pub(crate) fn set_range_lock(&self, lock: &RangeLockItem, is_nonblocking: bool) -> Result<()> {
-        match lock.type_() {
+    pub(crate) fn check_range_lock_access(&self, type_: RangeLockType) -> Result<()> {
+        match type_ {
             RangeLockType::ReadLock => {
                 if self.status_flags().contains(StatusFlags::O_PATH)
                     || !self.access_mode().is_readable()
@@ -254,6 +254,11 @@ impl InodeHandle {
             }
         }
 
+        Ok(())
+    }
+
+    pub(crate) fn set_range_lock(&self, lock: &RangeLockItem, is_nonblocking: bool) -> Result<()> {
+        self.check_range_lock_access(lock.type_())?;
         if RangeLockType::Unlock == lock.type_() {
             self.unlock_range_lock(lock);
             return Ok(());
@@ -619,6 +624,7 @@ impl FileLike for InodeHandle {
 
 impl Drop for InodeHandle {
     fn drop(&mut self) {
+        self.release_range_locks(RangeLockOwner::open_file(self));
         let _ = self.unlock_flock();
     }
 }

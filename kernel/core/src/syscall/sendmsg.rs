@@ -55,5 +55,8 @@ pub(super) fn send_one_message(
     };
     let mut io_vec_reader = c_user_msghdr.copy_reader_array_from_user(user_space)?;
 
+    if let Some(error) = socket.common().take_deferred_socket_error() {
+        return Err(error);
+    }
     socket.sendmsg(&mut io_vec_reader, message_header, flags)
 }

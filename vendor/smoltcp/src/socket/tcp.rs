@@ -3,7 +3,7 @@
 // Consult RFC 7414 when implementing a new feature.
 
 #[cfg(feature = "alloc")]
-use alloc::collections::VecDeque;
+use alloc::{collections::VecDeque, vec::Vec};
 use core::fmt::Display;
 #[cfg(feature = "async")]
 use core::task::Waker;
@@ -452,8 +452,10 @@ pub struct Socket<'a> {
     rtte: RttEstimator,
     assembler: Assembler,
     rx_buffer: SocketBuffer<'a>,
+    rx_limit: usize,
     rx_fin_received: bool,
     tx_buffer: SocketBuffer<'a>,
+    tx_limit: usize,
     /// Interval after which, if no inbound packets are received, the connection is aborted.
     timeout: Option<Duration>,
     /// Interval at which keep-alive packets will be sent.
@@ -539,6 +541,7 @@ impl<'a> Socket<'a> {
     {
         let (rx_buffer, tx_buffer) = (rx_buffer.into(), tx_buffer.into());
         let rx_capacity = rx_buffer.capacity();
+        let tx_limit = tx_buffer.capacity();
 
         // From RFC 1323:
         // [...] the above constraints imply that 2 * the max window size must be less
@@ -561,7 +564,9 @@ impl<'a> Socket<'a> {
             rtte: RttEstimator::default(),
             assembler: Assembler::new(),
             tx_buffer,
+            tx_limit,
             rx_buffer,
+            rx_limit: rx_capacity,
             rx_fin_received: false,
             timeout: None,
             keep_alive: None,
@@ -753,7 +758,17 @@ impl<'a> Socket<'a> {
     /// Used in internal calculations as well as packet generation.
     #[inline]
     fn scaled_window(&self) -> u16 {
-        u16::try_from(self.rx_buffer.window() >> self.remote_win_shift).unwrap_or(u16::MAX)
+        u16::try_from(self.receive_window() >> self.remote_win_shift).unwrap_or(u16::MAX)
+    }
+
+    fn receive_window(&self) -> usize {
+        let next_ack = self.remote_seq_no + self.rx_buffer.len();
+        let target = self.rx_limit.saturating_sub(self.rx_buffer.len());
+        let promised = self.remote_last_ack.map_or(0, |last_ack| {
+            let end = last_ack + ((self.remote_last_win as usize) << self.remote_win_shift);
+            if end > next_ack { end - next_ack } else { 0 }
+        });
+        target.max(promised).min(self.rx_buffer.window())
     }
 
     /// Return the last window field value, including scaling according to RFC 1323.
@@ -1210,19 +1225,52 @@ impl<'a> Socket<'a> {
             return false;
         }
 
-        !self.tx_buffer.is_full()
+        self.tx_buffer.len() < self.tx_limit && !self.tx_buffer.is_full()
     }
 
     /// Return the maximum number of bytes inside the recv buffer.
     #[inline]
     pub fn recv_capacity(&self) -> usize {
-        self.rx_buffer.capacity()
+        self.rx_limit
+    }
+
+    /// Updates the receive limit while retaining unread and out-of-order bytes.
+    ///
+    /// # Panics
+    /// Panics if `limit` or supplied storage exceeds 1 GiB, or neither buffer can hold `limit` bytes.
+    #[cfg(feature = "alloc")]
+    pub fn set_recv_buffer(&mut self, limit: usize, storage: Vec<u8>) {
+        assert!(limit <= 1 << 30, "receiving buffer cannot exceed 1 GiB");
+        assert!(storage.len() <= 1 << 30, "receiving storage cannot exceed 1 GiB");
+        if storage.len() > self.rx_buffer.capacity() {
+            self.rx_buffer.grow(storage);
+        }
+        assert!(limit <= self.rx_buffer.capacity());
+        self.rx_limit = limit;
+        if matches!(self.state, State::Closed | State::Listen) {
+            let bits = mem::size_of::<usize>() * 8 - limit.leading_zeros() as usize;
+            self.remote_win_shift = bits.saturating_sub(16) as u8;
+        }
     }
 
     /// Return the maximum number of bytes inside the transmit buffer.
     #[inline]
     pub fn send_capacity(&self) -> usize {
-        self.tx_buffer.capacity()
+        self.tx_limit
+    }
+
+    /// Updates the transmit limit while retaining queued bytes.
+    ///
+    /// # Panics
+    /// Panics if `limit` exceeds 1 GiB or neither buffer can hold `limit` bytes.
+    #[cfg(feature = "alloc")]
+    pub fn set_send_buffer(&mut self, limit: usize, storage: Vec<u8>) {
+        assert!(limit <= 1 << 30, "transmit buffer cannot exceed 1 GiB");
+        if storage.len() > self.tx_buffer.capacity() {
+            self.tx_buffer.grow(storage);
+        }
+        assert!(limit <= self.tx_buffer.capacity());
+        self.tx_limit = limit;
     }
 
     /// Check whether the receive half of the full-duplex connection buffer is open
@@ -1273,7 +1321,11 @@ impl<'a> Socket<'a> {
     where
         F: FnOnce(&'b mut [u8]) -> (usize, R),
     {
-        self.send_impl(|tx_buffer| tx_buffer.enqueue_many_with(f))
+        let available = self.tx_limit.saturating_sub(self.tx_buffer.len());
+        self.send_impl(|tx_buffer| tx_buffer.enqueue_many_with(|buffer| {
+            let len = buffer.len().min(available);
+            f(&mut buffer[..len])
+        }))
     }
 
     /// Enqueue a sequence of octets to be sent, and fill it from a slice.
@@ -1283,8 +1335,9 @@ impl<'a> Socket<'a> {
     ///
     /// See also [send](#method.send).
     pub fn send_slice(&mut self, data: &[u8]) -> Result<usize, SendError> {
+        let available = self.tx_limit.saturating_sub(self.tx_buffer.len());
         self.send_impl(|tx_buffer| {
-            let size = tx_buffer.enqueue_slice(data);
+            let size = tx_buffer.enqueue_slice(&data[..data.len().min(available)]);
             (size, size)
         })
     }
@@ -1679,7 +1732,7 @@ impl<'a> Socket<'a> {
         }
 
         let window_start = self.remote_seq_no + self.rx_buffer.len();
-        let window_end = self.remote_seq_no + self.rx_buffer.capacity();
+        let window_end = window_start + self.receive_window();
         let segment_start = repr.seq_number;
         let segment_end = repr.seq_number + repr_payload.len();
 
@@ -2477,7 +2530,7 @@ impl<'a> Socket<'a> {
                 repr.control = TcpControl::Syn;
                 repr.seq_number = self.local_seq_no;
                 // window len must NOT be scaled in SYNs.
-                repr.window_len = u16::try_from(self.rx_buffer.window()).unwrap_or(u16::MAX);
+                repr.window_len = u16::try_from(self.receive_window()).unwrap_or(u16::MAX);
                 if self.state == State::SynSent {
                     repr.ack_number = None;
                     repr.window_scale = Some(self.remote_win_shift);
@@ -2975,6 +3028,36 @@ mod test {
 
     fn socket() -> TestSocket {
         socket_with_buffer_sizes(64, 64)
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn send_buffer_shrink_retains_queued_bytes_and_blocks_new_writes() {
+        let mut s = socket_established_with_buffer_sizes(16, 16);
+        assert_eq!(s.send_slice(&[1; 12]), Ok(12));
+        s.set_send_buffer(4, vec![0; 4]);
+        assert_eq!(s.send_queue(), 12);
+        assert!(!s.can_send());
+        assert_eq!(s.send_slice(&[2]), Ok(0));
+        s.tx_buffer.dequeue_allocated(9);
+        assert!(s.can_send());
+        assert_eq!(s.send_slice(&[2; 4]), Ok(1));
+        assert_eq!(s.send_queue(), 4);
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn receive_buffer_shrink_preserves_advertised_window() {
+        let mut s = socket_established_with_buffer_sizes(64, 64);
+        s.remote_last_ack = Some(s.remote_seq_no);
+        s.remote_last_win = 64;
+        s.set_recv_buffer(8, vec![0; 8]);
+        assert_eq!(s.receive_window(), 64);
+        assert_eq!(s.rx_buffer.enqueue_slice(&[1; 16]), 16);
+        assert_eq!(s.receive_window(), 48);
+        s.remote_seq_no += 16;
+        s.rx_buffer.dequeue_allocated(16);
+        assert_eq!(s.receive_window(), 48);
     }
 
     fn socket_with_buffer_sizes(tx_len: usize, rx_len: usize) -> TestSocket {

@@ -5,6 +5,7 @@ use ostd::mm::VmIo;
 use super::SyscallReturn;
 use crate::{
     fs::file::file_table::{RawFileDesc, get_file_fast},
+    net::socket::options::Error as SocketError,
     prelude::*,
     util::net::{CSocketOptionLevel, new_raw_socket_option},
 };
@@ -35,7 +36,15 @@ pub(super) fn sys_getsockopt(
     let mut raw_option = new_raw_socket_option(level, optname)?;
     debug!("raw option: {:?}", raw_option);
 
-    socket.get_option(raw_option.as_sock_option_mut())?;
+    if let Some(option) = raw_option.as_sock_option_mut().as_any_mut().downcast_mut::<SocketError>() {
+        if let Some(error) = socket.common().take_deferred_socket_error() {
+            option.set(Some(error));
+        } else {
+            socket.get_option(raw_option.as_sock_option_mut())?;
+        }
+    } else {
+        socket.get_option(raw_option.as_sock_option_mut())?;
+    }
 
     let write_len = {
         let mut new_opt_len = optlen;

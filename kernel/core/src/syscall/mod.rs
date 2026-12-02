@@ -145,6 +145,7 @@ mod readlink;
 mod reboot;
 mod recvfrom;
 mod recvmsg;
+mod recvmmsg;
 mod removexattr;
 mod rename;
 mod rmdir;

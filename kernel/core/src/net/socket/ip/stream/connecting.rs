@@ -36,6 +36,9 @@ impl ConnectingStream {
         let tcp_conn =
             match TcpConnection::new_connect(bound_port, remote_endpoint, option, observer, diagnostic) {
                 Ok(tcp_conn) => tcp_conn,
+                Err((bound_port, ConnectError::NoMemory)) => {
+                    return Err((errno!(ENOMEM, "cannot allocate TCP buffers"), bound_port));
+                }
                 Err((bound_port, ConnectError::AddressInUse)) => {
                     return Err((
                         errno!(EADDRNOTAVAIL, "connection key conflicts"),

@@ -12,7 +12,6 @@ use unbound::{BindOptions, UnboundDatagram};
 use super::{addr::UNSPECIFIED_LOCAL_ENDPOINT, ctrl_msg::IpControlMessage, ioctl::ipv4_ioctl};
 use crate::{
     events::IoEvents,
-    fs::file::FileCommon,
     net::{
         iface::iter_all_ifaces,
         route::{is_broadcast_endpoint, lookup_output_route},
@@ -62,7 +61,7 @@ pub(crate) struct DatagramSocket {
     tx_timestamp_key: AtomicU32,
 
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
     _counted: Counted,
 }
 
@@ -583,6 +582,8 @@ impl Socket for DatagramSocket {
         self.try_send(reader, endpoint.as_ref(), flags)
     }
 
+    fn has_error_queue(&self) -> bool { true }
+
     fn recvmsg(
         &self,
         writer: &mut dyn MultiWrite,
@@ -746,7 +747,7 @@ impl Socket for DatagramSocket {
         Ok(())
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }
