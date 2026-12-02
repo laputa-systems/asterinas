@@ -8,7 +8,8 @@
     "inet.tcp-backpressure",
     "inet.udp-trunc",
     "inet.udp-error-queue",
-    "inet.udp-recvmmsg"
+    "inet.udp-recvmmsg",
+    "inet.tcp-retransmission"
   ],
   "excludes": []
 }

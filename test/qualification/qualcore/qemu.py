@@ -75,6 +75,7 @@ def qemu_command(
     adapter_disk: AdapterDisk | None = None,
     isolated_network: bool = False,
     kernel_kind: str = "linux",
+    network_args_override: tuple[str, ...] | None = None,
 ) -> tuple[str, ...]:
     base_cmdline = ASTERINAS_CMDLINE if kernel_kind == "asterinas" else BASE_CMDLINE
     cmdline = (
@@ -83,7 +84,11 @@ def qemu_command(
         f"qual.control={control} qual.case_id={case_id}"
     )
     network_args: tuple[str, ...]
-    if isolated_network:
+    if network_args_override is not None:
+        if isolated_network:
+            raise QemuError("network args override cannot be combined with the isolated adapter hub")
+        network_args = tuple(network_args_override)
+    elif isolated_network:
         network_args = (
             "-netdev",
             "hubport,id=net0,hubid=0",
@@ -206,6 +211,7 @@ def run_qemu(
     inject_stalled_write: bool = False,
     kernel_kind: str = "linux",
     power_cut_on_result: Callable[[bytes], bool] | None = None,
+    network_args_override: tuple[str, ...] | None = None,
 ) -> QemuExecution:
     vm_dir = work_dir / label
     vm_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -259,6 +265,7 @@ def run_qemu(
         adapter_disk,
         isolated_network,
         kernel_kind,
+        network_args_override,
     )
     started = time.monotonic()
 

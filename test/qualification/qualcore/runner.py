@@ -18,6 +18,7 @@ from .adapter import validate_blklogwrites
 from .compare import compare_value, verify_comparison_claim
 from .evidence import EvidenceBundle
 from .ext_image import inspect_ext_image, verify_pinned_replay
+from .inet_retransmission import InetRetransmissionError, InetRetransmissionFixture
 from .lock import (
     CACHE_DIR,
     LOCK_PATH,
@@ -455,6 +456,15 @@ def execute_backend(
     if input_failures:
         raise RunFailure("backend inputs changed before use: " + "; ".join(input_failures))
 
+    network_fixture = None
+    fixture_name = case.payload.get("network_fixture")
+    if fixture_name == "inet-tcp-retransmission":
+        network_fixture = InetRetransmissionFixture()
+        network_fixture.start()
+    elif fixture_name is not None:
+        raise RunFailure(f"unknown network fixture: {fixture_name!r}")
+    network_args_override = network_fixture.qemu_network_args if network_fixture is not None else None
+
     def result_context() -> ResultContext:
         return ResultContext(
             run_id=stream_run_id, nonce=nonce, manifest_hash=selection.manifest_hash,
@@ -472,40 +482,50 @@ def execute_backend(
             and not compare_against_contract(case, _observed_values(result, case.case_id))
         )
 
-    execution = run_qemu(
-        qemu_path=snapshot.qemu_resolved_path,
-        kernel=inputs[kernel_name],
-        initramfs=inputs["initramfs.cpio"],
-        work_dir=bundle.work_dir,
-        label=label,
-        run_id=stream_run_id,
-        nonce=nonce,
-        manifest_hash=selection.manifest_hash,
-        payload_hash=selection.payload_hash,
-        deadline=deadline or case.deadline_seconds,
-        output_budget=case.budget_bytes,
-        control=control,
-        silence_timeout=silence_timeout,
-        case_id=case.case_id,
-        adapter_image=adapter_image,
-        adapter_serial=(
-            ""
-            if control == "missing-identity"
-            else "qual-lc06-wrong"
-            if control == "wrong-disk"
-            else str(case.payload.get("disk_serial", "qual-lc06-adapter"))
-        ),
-        adapter_write_through=control == "wrong-cache",
-        adapter_nvme_atomic=backend == "asterinas" and bool(case.payload.get("adapter_nvme_atomic")),
-        adapter_read_only=bool(case.payload.get("adapter_read_only")),
-        isolated_network=adapter_enabled,
-        inject_read_errors=control == "failed-mount",
-        inject_writeback_eio=bool(case.payload.get("inject_writeback_eio")),
-        inject_flush_eio=bool(case.payload.get("inject_flush_eio")),
-        inject_stalled_write=bool(case.payload.get("inject_stalled_write")),
-        kernel_kind=backend,
-        power_cut_on_result=acknowledged if control == "persistence-cut" else None,
-    )
+    try:
+        execution = run_qemu(
+            qemu_path=snapshot.qemu_resolved_path,
+            kernel=inputs[kernel_name],
+            initramfs=inputs["initramfs.cpio"],
+            work_dir=bundle.work_dir,
+            label=label,
+            run_id=stream_run_id,
+            nonce=nonce,
+            manifest_hash=selection.manifest_hash,
+            payload_hash=selection.payload_hash,
+            deadline=deadline or case.deadline_seconds,
+            output_budget=case.budget_bytes,
+            control=control,
+            silence_timeout=silence_timeout,
+            case_id=case.case_id,
+            adapter_image=adapter_image,
+            adapter_serial=(
+                ""
+                if control == "missing-identity"
+                else "qual-lc06-wrong"
+                if control == "wrong-disk"
+                else str(case.payload.get("disk_serial", "qual-lc06-adapter"))
+            ),
+            adapter_write_through=control == "wrong-cache",
+            adapter_nvme_atomic=backend == "asterinas" and bool(case.payload.get("adapter_nvme_atomic")),
+            adapter_read_only=bool(case.payload.get("adapter_read_only")),
+            isolated_network=adapter_enabled,
+            inject_read_errors=control == "failed-mount",
+            inject_writeback_eio=bool(case.payload.get("inject_writeback_eio")),
+            inject_flush_eio=bool(case.payload.get("inject_flush_eio")),
+            inject_stalled_write=bool(case.payload.get("inject_stalled_write")),
+            kernel_kind=backend,
+            power_cut_on_result=acknowledged if control == "persistence-cut" else None,
+            network_args_override=network_args_override,
+        )
+    finally:
+        if network_fixture is not None:
+            network_fixture.close()
+            bundle.register_artifact(
+                f"{label}/inet-retransmission.json",
+                (json.dumps(network_fixture.receipt(), indent=2, sort_keys=True) + "\n").encode("utf-8"),
+            )
+            bundle.register_artifact(f"{label}/inet-frame-trace.jsonl", network_fixture.trace_bytes())
     assert_backend_snapshot(snapshot.qemu_path, snapshot)
     if execution.adapter_disk is not None:
         bundle.register_file(f"{label}/adapter-disk.img", execution.adapter_disk.image)
@@ -536,6 +556,11 @@ def execute_backend(
     stream_text = stream_bytes.decode("utf-8", errors="replace")
     ingestion = ingest_result_stream(stream_text, result_context())
     diagnostics = tuple(ingestion.rendered())
+    if network_fixture is not None:
+        try:
+            network_fixture.validate()
+        except InetRetransmissionError as error:
+            diagnostics = (*diagnostics, f"network fixture: {error}")
     if not qual_exists:
         diagnostics = (*diagnostics, "missing-artifact: qemu did not create the dedicated serial log")
     observed = {case.case_id: _observed_values(ingestion, case.case_id)}
