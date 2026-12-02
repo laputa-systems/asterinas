@@ -32,15 +32,13 @@
 //! # Types
 //!
 //! - `DirEntryHeader` — the 8-byte on-disk header (`#[repr(C)]`, `Pod`).
-//! - `DirEntry` — a parsed header plus a borrowed name slice from the
-//!   iterator's reusable name buffer.
+//! - `DirEntry` — a parsed header plus a borrowed name slice.
 //! - `DirEntryFileType` — the `file_type` field enum, with conversions
 //!   to/from `InodeType`.
 //! - `DirBlockView` — a bounded view into one directory block,
 //!   providing entry iteration, entry writing, deletion, and field updates.
 //! - `DirBlockViewIter` — the iterator returned by `DirBlockView::iter_entries`;
-//!   reads entry headers from the page cache, copies live-entry names into a
-//!   reusable buffer, and validates each header before yielding it.
+//!   reads and validates entries within a bounded block.
 
 use ostd::const_assert;
 
@@ -50,8 +48,7 @@ pub(super) const DOT_BYTE: &[u8] = b".";
 pub(super) const DOT_DOT_BYTE: &[u8] = b"..";
 
 /// Parsed ext2 directory entry.
-///
-/// The `name` slice borrows from the iterator's reusable name buffer.
+
 #[derive(Clone, Debug)]
 pub(super) struct DirEntry<'a> {
     pub header: DirEntryHeader,
@@ -167,53 +164,14 @@ impl<'a> DirBlockView<'a> {
         }
     }
 
-    /// Reads and validates a directory entry header at an absolute offset.
-    ///
-    /// `offset` is an absolute byte offset in the page cache, matching the
-    /// iterator cursor. The header is checked before being returned, so callers
-    /// can use its `rec_len` and `name_len` to advance within this view.
-    fn read_header(&self, offset: usize) -> Result<DirEntryHeader> {
-        let header: DirEntryHeader = self
-            .page_cache
-            .read_val(offset)
-            .map_err(|_| errno!(EIO, "failed to read dir entry header"))?;
-
-        let end = self.offset + self.limit;
-        let rec_len = header.rec_len as usize;
-        if (rec_len & DirEntryHeader::ALIGN_MASK) != 0 {
-            return Err(errno!(
-                EIO,
-                "invalid dir entry: rec_len is not 4-byte aligned"
-            ));
-        }
-        let name_len = header.name_len as usize;
-        if name_len > NAME_MAX {
-            return Err(errno!(EIO, "invalid dir entry: name_len exceeds NAME_MAX"));
-        }
-        if header.ino != 0 && name_len == 0 {
-            return Err(errno!(EIO, "invalid dir entry: name_len is zero"));
-        }
-        if rec_len < DirEntryHeader::min_rec_len(name_len) as usize {
-            return Err(errno!(
-                EIO,
-                "invalid dir entry: rec_len is smaller than required by name_len"
-            ));
-        }
-        if offset + rec_len > end {
-            return Err(errno!(
-                EIO,
-                "invalid dir entry: entry extends beyond block limit"
-            ));
-        }
-        Ok(header)
-    }
-
     /// Returns an iterator over entries in this view.
     pub(super) fn iter_entries(&self) -> DirBlockViewIter<'_> {
         DirBlockViewIter {
             block: self,
             cursor: self.offset,
-            name_buf: [0u8; NAME_MAX],
+            bytes: None,
+            #[cfg(ktest)]
+            page_cache_reads: 0,
         }
     }
 
@@ -312,8 +270,9 @@ pub(super) struct DirBlockViewIter<'a> {
     block: &'a DirBlockView<'a>,
     /// Absolute offset of the next entry in the page cache.
     cursor: usize,
-    /// Reusable buffer for the current entry's name bytes.
-    name_buf: [u8; NAME_MAX],
+    bytes: Option<Vec<u8>>,
+    #[cfg(ktest)]
+    pub(super) page_cache_reads: usize,
 }
 
 impl DirBlockViewIter<'_> {
@@ -328,9 +287,41 @@ impl DirBlockViewIter<'_> {
             return Ok(None);
         }
 
-        let header = self.block.read_header(self.cursor)?;
-        let rec_len = header.rec_len as usize;
+        if self.bytes.is_none() {
+            let mut bytes = vec![0u8; self.block.limit];
+            #[cfg(ktest)]
+            { self.page_cache_reads += 1; }
+            self.block.page_cache.read_bytes(self.block.offset, &mut bytes)
+                .map_err(|_| errno!(EIO, "failed to read directory block"))?;
+            self.bytes = Some(bytes);
+        }
+        let bytes = self.bytes.as_ref().unwrap();
         let entry_offset = self.cursor - self.block.offset;
+        let raw = bytes.get(entry_offset..entry_offset + Self::HEADER_LEN)
+            .ok_or_else(|| errno!(EIO, "failed to read dir entry header"))?;
+        let header = DirEntryHeader {
+            ino: u32::from_ne_bytes([raw[0], raw[1], raw[2], raw[3]]),
+            rec_len: u16::from_ne_bytes([raw[4], raw[5]]),
+            name_len: raw[6],
+            file_type: raw[7],
+        };
+        let rec_len = header.rec_len as usize;
+        let name_len = header.name_len as usize;
+        if (rec_len & DirEntryHeader::ALIGN_MASK) != 0 {
+            return Err(errno!(EIO, "invalid dir entry: rec_len is not 4-byte aligned"));
+        }
+        if name_len > NAME_MAX {
+            return Err(errno!(EIO, "invalid dir entry: name_len exceeds NAME_MAX"));
+        }
+        if header.ino != 0 && name_len == 0 {
+            return Err(errno!(EIO, "invalid dir entry: name_len is zero"));
+        }
+        if rec_len < DirEntryHeader::min_rec_len(name_len) as usize {
+            return Err(errno!(EIO, "invalid dir entry: rec_len is smaller than required by name_len"));
+        }
+        if rec_len > self.block.limit - entry_offset {
+            return Err(errno!(EIO, "invalid dir entry: entry extends beyond block limit"));
+        }
         self.cursor += rec_len;
 
         Ok(Some((entry_offset, header)))
@@ -341,20 +332,14 @@ impl DirBlockViewIter<'_> {
     /// Returns `(offset_within_block, DirEntry)` when an entry is found. The
     /// `offset_within_block` is relative to the start of the `DirBlockView`.
     /// Deleted entries are returned with an empty `name`.
-    ///
-    /// The returned `name` borrows from the iterator's reusable buffer.
     pub(super) fn next_entry(&mut self) -> Result<Option<(usize, DirEntry<'_>)>> {
         let Some((entry_offset, header)) = self.next_entry_header()? else {
             return Ok(None);
         };
 
         let name = if header.ino != 0 {
-            let name_len = header.name_len as usize;
-            let name_abs_offset = self.block.offset + entry_offset + Self::HEADER_LEN;
-            self.block
-                .page_cache
-                .read_bytes(name_abs_offset, &mut self.name_buf[..name_len])?;
-            &self.name_buf[..name_len]
+            let name_start = entry_offset + Self::HEADER_LEN;
+            &self.bytes.as_ref().unwrap()[name_start..name_start + header.name_len as usize]
         } else {
             &[]
         };
@@ -487,4 +472,16 @@ mod test {
 
         assert!(iter.next_entry().unwrap().is_none());
     }
+    #[ktest]
+    fn iteration_rejects_truncated_tail_header() {
+        let page_cache = PageCache::new_anon(BLOCK_SIZE).unwrap();
+        let view = DirBlockView::from_index(&page_cache, 0, 10);
+        let mut block = vec![0u8; 10];
+        block[4..6].copy_from_slice(&8u16.to_le_bytes());
+        page_cache.write_bytes(0, &block).unwrap();
+        let mut iter = view.iter_entries();
+        assert!(iter.next_entry().unwrap().is_some());
+        assert_errno!(iter.next_entry(), Errno::EIO);
+    }
+
 }
