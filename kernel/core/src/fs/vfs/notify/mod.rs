@@ -91,21 +91,21 @@ impl FsEventPublisher {
         true
     }
 
-    fn unmount_and_remove_subscribers(&self) -> usize {
+    fn unmount_and_remove_subscribers(&self, inode_type: InodeType) {
+        let mut event = FsEvents::UNMOUNT;
+        event.set(FsEvents::ISDIR, inode_type == InodeType::Dir);
         self.accepts_new_subscribers.store(false, Ordering::Relaxed);
         let mut subscribers = self.subscribers.write();
         let removed = core::mem::take(&mut *subscribers);
         let mut pending = Vec::new();
         for subscriber in &removed {
-            pending.extend(subscriber.queue_event(FsEvents::UNMOUNT, 0, None).1);
+            pending.extend(subscriber.queue_event(event, 0, None).1);
             pending.extend(subscriber.queue_event(FsEvents::IN_IGNORED, 0, None).1);
             subscriber.on_removed();
         }
-        let count = removed.len();
         self.all_interesting_events.store(FsEvents::empty(), Ordering::Relaxed);
         drop(subscribers);
         flush_pending(pending);
-        count
     }
 
     fn stage_inode_removal(&self) -> Vec<Arc<dyn EventDispatch>> {
@@ -408,7 +408,7 @@ pub(crate) fn on_unmount(fs: &Arc<dyn FileSystem>) {
     let stats = fs.fs_event_subscriber_stats();
     for inode in stats.take_watched_inodes().into_iter().filter_map(|inode| inode.upgrade()) {
         if let Some(publisher) = inode.fs_event_publisher() {
-            publisher.unmount_and_remove_subscribers();
+            publisher.unmount_and_remove_subscribers(inode.type_());
         }
     }
 }
