@@ -11,11 +11,39 @@ with e2fsck -fn. Inspect /idle-writeback on idle.ext4 with debugfs.
 
 import argparse
 import hashlib
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+
+class Interrupted(Exception):
+    pass
+
+
+class GuestExited(Exception):
+    def __init__(self, kind: str, status: int, log: Path) -> None:
+        super().__init__(f"{kind}: guest exited with status {status} before its pass marker; see {log}")
+        self.status = status
+
+
+def check_interrupted(signals: list[int]) -> None:
+    if signals:
+        raise Interrupted
+
+
+def stop_guest(guest: subprocess.Popen) -> None:
+    try:
+        os.killpg(guest.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        guest.wait(timeout=2)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"guest {guest.pid} did not exit after SIGKILL") from error
 
 
 def archive(init: Path, output: Path) -> None:
@@ -37,7 +65,9 @@ def archive(init: Path, output: Path) -> None:
     output.write_bytes(result)
 
 
-def run_case(args: argparse.Namespace, kind: str, init: Path, marker: bytes) -> None:
+def run_case(args: argparse.Namespace, kind: str, init: Path, marker: bytes,
+             interrupted: list[int]) -> None:
+    check_interrupted(interrupted)
     image = args.work / f"{kind}.ext4"
     log = args.work / f"{kind}.log"
     initramfs = args.work / f"{kind}.cpio"
@@ -45,7 +75,9 @@ def run_case(args: argparse.Namespace, kind: str, init: Path, marker: bytes) -> 
         subprocess.run(["cp", "-c", str(args.disk), str(image)], check=True)
     else:
         shutil.copyfile(args.disk, image)
+    check_interrupted(interrupted)
     archive(init, initramfs)
+    check_interrupted(interrupted)
     qemu = [str(args.qemu), "-accel", "tcg", "-machine", "q35", "-cpu", "max",
             "-smp", "2", "-m", "1024", "-no-reboot", "-display", "none",
             "-monitor", "none", "-serial", "stdio"]
@@ -62,24 +94,25 @@ def run_case(args: argparse.Namespace, kind: str, init: Path, marker: bytes) -> 
              "-kernel", str(args.kernel), "-initrd", str(initramfs),
              "-append", "console=ttyS0 earlycon loglevel=error panic=-1"]
     with log.open("wb") as output:
-        guest = subprocess.Popen(qemu, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+        guest = subprocess.Popen(qemu, stdin=subprocess.DEVNULL, stdout=output,
+                                 stderr=subprocess.STDOUT, start_new_session=True)
         try:
+            check_interrupted(interrupted)
             deadline = time.monotonic() + args.timeout
             while time.monotonic() < deadline:
+                check_interrupted(interrupted)
                 if marker in log.read_bytes():
                     print(f"{kind}: guest marker observed")
                     return
                 if guest.poll() is not None:
-                    raise RuntimeError(f"{kind}: guest exited before its pass marker; see {log}")
+                    raise GuestExited(kind, guest.returncode, log)
                 time.sleep(0.25)
             raise RuntimeError(f"{kind}: guest timed out; see {log}")
         finally:
-            if guest.poll() is None:
-                guest.kill()
-            guest.wait()
+            stop_guest(guest)
 
 
-def main() -> None:
+def main(interrupted: list[int]) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("kernel", "disk", "init-smoke", "init-idle", "init-fault", "work", "qemu"):
         parser.add_argument(f"--{name}", type=Path, required=True)
@@ -92,11 +125,52 @@ def main() -> None:
     for name in ("kernel", "disk", "init_smoke", "init_idle", "init_fault"):
         path = getattr(args, name)
         print(f"{name}: sha256={hashlib.sha256(path.read_bytes()).hexdigest()}")
-    run_case(args, "smoke", args.init_smoke, b"ext4 batch sync and namespace smoke passed")
-    run_case(args, "idle", args.init_idle, b"EXT4_IDLE_READY")
-    run_case(args, "fault", args.init_fault, b"EXT4_STICKY_EIO_PASS")
+    run_case(args, "smoke", args.init_smoke, b"ext4 batch sync and namespace smoke passed", interrupted)
+    run_case(args, "idle", args.init_idle, b"EXT4_IDLE_READY", interrupted)
+    run_case(args, "fault", args.init_fault, b"EXT4_STICKY_EIO_PASS", interrupted)
+    check_interrupted(interrupted)
     print(f"Images and logs retained in {args.work}; run the offline checks described above.")
 
 
+def run_with_interrupt_policy() -> None:
+    interrupted: list[int] = []
+
+    # Deferring interruption keeps spawn and process-group cleanup indivisible.
+    def on_signal(signum: int, _frame: object) -> None:
+        if not interrupted:
+            interrupted.append(signum)
+
+    handled = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+    previous = {signum: signal.signal(signum, on_signal) for signum in handled}
+    try:
+        try:
+            main(interrupted)
+        except Interrupted:
+            pass
+        except GuestExited as error:
+            if not interrupted:
+                print(error, file=sys.stderr, flush=True)
+                if error.status < 0:
+                    signum = -error.status
+                    if signum not in (signal.SIGKILL, signal.SIGSTOP):
+                        signal.signal(signum, signal.SIG_DFL)
+                    os.kill(os.getpid(), signum)
+                    os._exit(128 + signum)
+                raise SystemExit(error.status or 1)
+        except BaseException as error:
+            if not interrupted:
+                raise
+            print(f"interrupted during cleanup: {error}", file=sys.stderr, flush=True)
+        if interrupted:
+            signum = interrupted[0]
+            print("interrupted; guest stopped and partial images retained", file=sys.stderr, flush=True)
+            signal.signal(signum, signal.SIG_DFL)
+            os.kill(os.getpid(), signum)
+            os._exit(128 + signum)
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+
+
 if __name__ == "__main__":
-    main()
+    run_with_interrupt_policy()
