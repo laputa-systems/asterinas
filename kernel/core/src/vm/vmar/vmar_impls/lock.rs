@@ -43,7 +43,13 @@ impl Vmar {
                 }
                 next = mapping.map_end().min(range.end);
             }
-            inner.locked_ranges.insert(range.start..next);
+            if next > range.start {
+                inner.split_mapping_at(self, range.start);
+                inner.split_mapping_at(self, next);
+                inner.locked_ranges.insert(range.start..next);
+                inner.merge_mapping_at(self, range.start);
+                inner.merge_mapping_at(self, next);
+            }
             if next < range.end {
                 return Err(errno!(ENOMEM, "memory locking range is not mapped"));
             }
@@ -58,6 +64,9 @@ impl Vmar {
         for mapping in inner.vm_mappings.find(&range) {
             let start = range.start.max(mapping.map_to_addr());
             let end = range.end.min(mapping.map_end());
+            if inner.locked_ranges.intersection_bytes(&(start..end)) == 0 {
+                continue;
+            }
             if !mapping.perms().intersects(VmPerms::ALL_PERMS) {
                 return Err(errno!(ENOMEM, "memory locking range is inaccessible"));
             }
@@ -67,6 +76,9 @@ impl Vmar {
                 VmPerms::READ
             };
             for addr in (start..end).step_by(PAGE_SIZE) {
+                if !inner.locked_ranges.contains(addr) {
+                    continue;
+                }
                 let fault = PageFaultInfo::new(addr, perms).force();
                 mapping.handle_page_fault(&self.vm_space, &fault, &mut rss_delta)
                     .map_err(|err| match err.error() {
@@ -90,7 +102,13 @@ impl Vmar {
             }
             next = mapping.map_end().min(range.end);
         }
-        inner.locked_ranges.remove(&(range.start..next));
+        if next > range.start {
+            inner.split_mapping_at(self, range.start);
+            inner.split_mapping_at(self, next);
+            inner.locked_ranges.remove(&(range.start..next));
+            inner.merge_mapping_at(self, range.start);
+            inner.merge_mapping_at(self, next);
+        }
         if next < range.end {
             return Err(errno!(ENOMEM, "memory unlocking range is not mapped"));
         }
