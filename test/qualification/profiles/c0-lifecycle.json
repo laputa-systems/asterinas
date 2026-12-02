@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "name": "c0-lifecycle",
+  "inherits": [],
+  "cases": [
+    "lifecycle.fork-wait",
+    "lifecycle.clone",
+    "lifecycle.exec",
+    "lifecycle.session",
+    "lifecycle.exit-group",
+    "lifecycle.reparent",
+    "lifecycle.pidfd",
+    "lifecycle.clone-pidfd"
+  ],
+  "excludes": []
+}

@@ -41,6 +41,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "lifecycle.h"
+
 #define SELFCHECK_CASE_ID "core.selfcheck"
 #define ADAPTER_CASE_ID "core.adapter"
 #define EXT2_CREATE_CASE_ID "ext2.create-read-write"
@@ -3502,7 +3504,27 @@ static void terminate_vm(void) {
     _exit(0);
 }
 
-int main(void) {
+struct lifecycle_stream {
+    const char *run;
+    const char *nonce;
+    const char *manifest;
+    const char *payload;
+    bool passed;
+};
+
+static void emit_lifecycle_observation(void *context, const struct lifecycle_observation *observation) {
+    struct lifecycle_stream *stream = context;
+    emit_integer_named(stream->run, stream->nonce, stream->manifest, stream->payload,
+                       observation->name, "ok", observation->value, observation->passed);
+    stream->passed &= observation->passed;
+}
+
+int main(int argc, char **argv) {
+    int helper = lifecycle_exec_helper(argc, argv);
+    if (helper >= 0) {
+        return helper;
+    }
+
     char cmdline[4096];
     char run_id[128];
     char nonce[128];
@@ -3630,6 +3652,14 @@ int main(void) {
         run_ext2_remount_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT2_ENOSPC_CASE_ID) == 0) {
         run_ext2_enospc_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (lifecycle_is_case(active_case_id)) {
+        struct lifecycle_stream stream = {run_id, nonce, manifest_hash, payload_hash, true};
+        struct lifecycle_result result = lifecycle_run(active_case_id, "/init", emit_lifecycle_observation, &stream);
+        if (result.error != LIFECYCLE_OK) {
+            diagnostic("lifecycle infrastructure error %d after %zu observations", result.error, result.emitted);
+        } else {
+            emit_final(run_id, nonce, manifest_hash, payload_hash, stream.passed, result.emitted, result.emitted);
+        }
     } else if (strcmp(active_case_id, FD_EVENTFD_CASE_ID) == 0) {
         run_fd_eventfd_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, FD_EPOLL_CASE_ID) == 0) {

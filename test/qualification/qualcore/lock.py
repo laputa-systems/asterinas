@@ -453,6 +453,15 @@ def _linux_rebuild_required(repo: Path, linux_path: Path, dev_digest: str) -> bo
     return not (build_inputs_match and linux_inputs_match)
 
 
+def _probe_modules(repo: Path) -> dict[str, str]:
+    directory = repo / "test/qualification/probe"
+    return {
+        path.name: _sha256_file(path)
+        for path in sorted(directory.iterdir())
+        if path.name != "probe.c" and path.suffix in {".c", ".h"}
+    }
+
+
 def _probe_rebuild_required(repo: Path, probe_path: Path, dev_digest: str) -> bool:
     if not probe_path.is_file():
         return True
@@ -472,6 +481,7 @@ def _probe_rebuild_required(repo: Path, probe_path: Path, dev_digest: str) -> bo
     recorded["dev_container_digest"] = container.get("digest")
     current = {
         "source_sha256": _sha256_file(repo / "test/qualification/probe/probe.c"),
+        "modules": _probe_modules(repo),
         "nix_sha256": _sha256_file(repo / "test/qualification/probe/default.nix"),
         "binary_sha256": _sha256_file(probe_path),
         "flake_lock_sha256": _sha256_file(repo / "flake.lock"),
@@ -588,6 +598,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
         "probe": {
             "source_path": "test/qualification/probe/probe.c",
             "source_sha256": _sha256_file(repo / "test/qualification/probe/probe.c"),
+            "modules": _probe_modules(repo),
             "nix_path": "test/qualification/probe/default.nix",
             "nix_sha256": _sha256_file(repo / "test/qualification/probe/default.nix"),
             "binary_path": str(CACHE_DIR / "probe"),
@@ -618,6 +629,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "adapter": _selection_lock(adapter_selection),
             "pilot-ext2": _selection_lock(pilot_selection),
             "pilot-fd": _selection_lock(fd_selection),
+            "c0-lifecycle": _selection_lock(_load_selection(repo, "c0-lifecycle")),
             "effects": _selection_lock(effects_selection),
             "s0-errors": _selection_lock(errors_selection),
             "s0-block": _selection_lock(block_selection),
@@ -769,6 +781,7 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("adapter", "wrong_filesystem_sha256"),
         ("probe", "source_path"),
         ("probe", "source_sha256"),
+        ("probe", "modules"),
         ("probe", "nix_path"),
         ("probe", "nix_sha256"),
         ("probe", "binary_path"),
@@ -814,6 +827,12 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("selections", "pilot-ext2", "cases"),
         ("selections", "pilot-ext2", "excluded"),
         ("selections", "pilot-ext2", "normalization_rules"),
+        ("selections", "c0-lifecycle", "manifest_hash"),
+        ("selections", "c0-lifecycle", "payload_hash"),
+        ("selections", "c0-lifecycle", "case_ids"),
+        ("selections", "c0-lifecycle", "cases"),
+        ("selections", "c0-lifecycle", "excluded"),
+        ("selections", "c0-lifecycle", "normalization_rules"),
         ("selections", "pilot-fd", "manifest_hash"),
         ("selections", "pilot-fd", "payload_hash"),
         ("selections", "pilot-fd", "case_ids"),
@@ -914,6 +933,8 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     probe = lock["probe"]
     adapter = lock["adapter"]
     asterinas_build = lock["asterinas_build"]
+    if _require(probe["modules"] == _probe_modules(repo), "probe module hash drift", failures):
+        checked.append("probe modules")
     for section, path_key, hash_key, label in (
         (adapter, "e2fsprogs_nix_path", "e2fsprogs_nix_sha256", "adapter e2fsprogs Nix expression"),
         (adapter, "xfsprogs_nix_path", "xfsprogs_nix_sha256", "adapter xfsprogs Nix expression"),
@@ -991,7 +1012,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "c0-lifecycle", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:
