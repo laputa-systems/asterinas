@@ -24,6 +24,7 @@ sleep 0.2
 ./msg_trunc
 ./privileged_ports
 ./send_buf_full
+./recvmmsg
 ./sendmmsg
 ./socketpair
 ./socket_ioctl

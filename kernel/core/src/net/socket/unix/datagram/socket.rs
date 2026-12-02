@@ -10,7 +10,6 @@ use aster_rights::ReadDupOp;
 use super::message::{MessageQueue, MessageReceiver};
 use crate::{
     events::IoEvents,
-    fs::file::FileCommon,
     net::socket::{
         Socket, new_unix_socket_common,
         options::{Error as SocketError, PeerCred, SocketOption, macros::sock_option_mut},
@@ -39,7 +38,7 @@ pub(crate) struct UnixDatagramSocket {
     peer_cred: Option<SocketCred>,
 
     is_write_shutdown: AtomicBool,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
 }
 
 #[derive(Clone, Debug)]
@@ -164,7 +163,7 @@ impl Pollable for UnixDatagramSocket {
     fn poll(&self, mask: IoEvents, poller: Option<&mut PollHandle>) -> IoEvents {
         self.local_receiver
             .pollee()
-            .poll_with(mask, poller, || self.check_io_events())
+            .poll_with(mask, poller, || self.check_io_events()) | self.common.deferred_error_events()
     }
 }
 
@@ -345,7 +344,7 @@ impl Socket for UnixDatagramSocket {
         Ok((output, message_header))
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }

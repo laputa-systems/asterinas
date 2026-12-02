@@ -11,7 +11,7 @@ use super::{
 use crate::{
     events::IoEvents,
     fs::{
-        file::{FileCommon, FileLike},
+        file::FileLike,
         utils::EndpointState,
     },
     net::socket::{
@@ -45,7 +45,7 @@ pub(crate) struct UnixStreamSocket {
 
     socket_type: SockType,
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
 }
 
 enum State {
@@ -307,7 +307,7 @@ pub(super) const SHUT_WRITE_EVENTS: IoEvents = IoEvents::OUT.union(IoEvents::HUP
 impl Pollable for UnixStreamSocket {
     fn poll(&self, mask: IoEvents, poller: Option<&mut PollHandle>) -> IoEvents {
         self.pollee
-            .poll_with(mask, poller, || self.state.read().check_io_events())
+            .poll_with(mask, poller, || self.state.read().check_io_events()) | self.common.deferred_error_events()
     }
 }
 
@@ -572,7 +572,7 @@ impl Socket for UnixStreamSocket {
         Ok((output, message_header))
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }

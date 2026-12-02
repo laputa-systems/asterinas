@@ -13,7 +13,7 @@ use takeable::Takeable;
 
 use crate::{
     events::IoEvents,
-    fs::file::{FileCommon, FileLike},
+    fs::file::FileLike,
     net::socket::{
         Socket, new_socket_common,
         options::{Error as SocketError, SocketOption, macros::sock_option_mut},
@@ -31,7 +31,7 @@ pub(crate) struct VsockStreamSocket {
     // Note that for vsock, all pollee notifications and invalidations live in the transport module
     // (e.g., `super::transport`) rather than in this module.
     pollee: Pollee,
-    common: FileCommon,
+    common: crate::net::socket::SocketCommon,
 }
 
 enum State {
@@ -213,7 +213,7 @@ impl VsockStreamSocket {
 impl Pollable for VsockStreamSocket {
     fn poll(&self, mask: IoEvents, poller: Option<&mut PollHandle>) -> IoEvents {
         self.pollee
-            .poll_with(mask, poller, || self.check_io_events())
+            .poll_with(mask, poller, || self.check_io_events()) | self.common.deferred_error_events()
     }
 }
 
@@ -393,7 +393,7 @@ impl Socket for VsockStreamSocket {
         Ok((RecvOutput::new_for_stream(received_bytes), message_header))
     }
 
-    fn common(&self) -> &FileCommon {
+    fn common(&self) -> &crate::net::socket::SocketCommon {
         &self.common
     }
 }
