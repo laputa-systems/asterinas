@@ -15,8 +15,10 @@ use ostd::mm::Vaddr;
 pub(crate) use self::{
     handle::VmarHandle,
     rmap::{Rmap, RmapEntry},
+    vm_mapping::VmMapping,
     vmar_impls::{
         RssType, Vmar,
+        lock::MemlockLimit,
         map::{MmapMode, VmarMapOffset},
         page_fault::PageFaultInfo,
         remap::RemapOldMappingAction,

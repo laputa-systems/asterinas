@@ -12,7 +12,7 @@
 #define REGION (32UL << 20)
 
 struct memory {
-	unsigned long peak, size, hwm, rss;
+	unsigned long peak, size, hwm, rss, locked;
 };
 
 static unsigned long field(const char *status, const char *name)
@@ -50,6 +50,7 @@ static struct memory read_memory(void)
 		.size = field(buf, "VmSize"),
 		.hwm = field(buf, "VmHWM"),
 		.rss = field(buf, "VmRSS"),
+		.locked = field(buf, "VmLck"),
 	};
 	assert(memory.peak >= memory.size);
 	assert(memory.hwm >= memory.rss);
@@ -63,6 +64,10 @@ int main(void)
 	char *region = mmap(NULL, REGION, PROT_READ | PROT_WRITE,
 			    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	assert(region != MAP_FAILED);
+	long page_size = sysconf(_SC_PAGESIZE);
+	assert(page_size > 0);
+	assert(mlock(region, page_size) == 0);
+	assert(read_memory().locked == before.locked + (unsigned long)page_size / 1024);
 	for (size_t offset = 0; offset < REGION; offset += 4096) {
 		region[offset] = 1;
 	}
@@ -76,6 +81,7 @@ int main(void)
 	assert(munmap(region, REGION) == 0);
 
 	struct memory after = read_memory();
+	assert(after.locked == before.locked);
 	assert(after.rss + grown / 2 < during.rss);
 	assert(after.hwm >= before.hwm + grown * 9 / 10);
 	assert(after.peak >= during.peak);

@@ -2,6 +2,8 @@
 
 mod access_alien;
 mod fork;
+mod locked_ranges;
+pub(super) mod lock;
 pub(super) mod map;
 pub(super) mod page_fault;
 mod protect;
@@ -12,7 +14,7 @@ mod unmap;
 use core::{
     array,
     ops::Range,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicU8, AtomicUsize, Ordering},
 };
 
 use align_ext::AlignExt;
@@ -36,6 +38,10 @@ use crate::{
 #[cfg(target_arch = "x86_64")]
 const MAP_32BIT_HIGH_LIMIT: Vaddr = 0x8000_0000;
 
+const MEMBARRIER_UNREGISTERED: u8 = 0;
+const MEMBARRIER_REGISTERING: u8 = 1;
+const MEMBARRIER_READY: u8 = 2;
+
 /// The VMAR (used to be Virtual Memory Address Region, but now an orphan
 /// initialism).
 ///
@@ -51,12 +57,14 @@ pub(crate) struct Vmar {
     process_vm: ProcessVm,
     /// The number of handles that this `Vmar` has (see [`super::VmarHandle`])
     num_handles: AtomicUsize,
+    membarrier_private_expedited: AtomicU8,
     /// Weak self reference
     weak_self: Weak<Self>,
 }
 
 pub(crate) struct MemoryUsage {
     pub(crate) virtual_bytes: usize,
+    pub(crate) locked_bytes: usize,
     pub(crate) anonymous_resident_pages: usize,
     pub(crate) file_resident_pages: usize,
 }
@@ -75,14 +83,33 @@ impl Vmar {
             rss_counters,
             process_vm,
             num_handles: AtomicUsize::new(1),
+            membarrier_private_expedited: AtomicU8::new(MEMBARRIER_UNREGISTERED),
             weak_self: weak_self.clone(),
         })
     }
 
+    pub(crate) fn begin_private_expedited_registration(&self) -> bool {
+        self.membarrier_private_expedited.compare_exchange(MEMBARRIER_UNREGISTERED, MEMBARRIER_REGISTERING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    }
+
+    pub(crate) fn finish_private_expedited_registration(&self) {
+        self.membarrier_private_expedited.store(MEMBARRIER_READY, Ordering::SeqCst);
+    }
+
+    pub(crate) fn private_expedited_registered(&self) -> bool {
+        self.membarrier_private_expedited.load(Ordering::SeqCst) == MEMBARRIER_READY
+    }
+
+    pub(crate) fn private_expedited_needs_switch_barrier(&self) -> bool {
+        self.membarrier_private_expedited.load(Ordering::SeqCst) != MEMBARRIER_UNREGISTERED
+    }
+
     /// Returns mapped and resident memory statistics in bytes and pages.
     pub(crate) fn memory_usage(&self) -> MemoryUsage {
+        let inner = self.inner.read();
         MemoryUsage {
-            virtual_bytes: self.inner.read().total_vm,
+            virtual_bytes: inner.total_vm,
+            locked_bytes: inner.locked_ranges.bytes(),
             anonymous_resident_pages: self.rss_counters[RssType::Anon as usize].sum_all_cpus(),
             file_resident_pages: self.rss_counters[RssType::File as usize].sum_all_cpus(),
         }
@@ -212,6 +239,7 @@ struct VmarInner {
     vm_mappings: IntervalSet<Vaddr, VmMapping>,
     /// The total mapped memory in bytes.
     total_vm: usize,
+    locked_ranges: locked_ranges::LockedRanges,
 }
 
 impl VmarInner {
@@ -219,6 +247,7 @@ impl VmarInner {
         Self {
             vm_mappings: IntervalSet::new(),
             total_vm: 0,
+            locked_ranges: locked_ranges::LockedRanges::new(),
         }
     }
 
@@ -394,6 +423,7 @@ impl VmarInner {
         rss_delta: &mut RssDelta,
     ) -> Range<Vaddr> {
         let range = offset..offset + size;
+        self.locked_ranges.remove(&range);
 
         let mut mappings_to_remove = Vec::new();
         for vm_mapping in self.vm_mappings.find(&range) {

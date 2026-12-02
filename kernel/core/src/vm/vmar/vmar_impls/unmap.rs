@@ -22,6 +22,7 @@ impl Vmar {
             }
         }
         inner.vm_mappings.clear();
+        inner.locked_ranges.clear();
 
         // Keep `inner` locked to avoid race conditions.
         let preempt_guard = disable_preempt();
@@ -70,6 +71,9 @@ impl Vmar {
         debug_assert!(range.end.is_multiple_of(PAGE_SIZE));
 
         let inner = self.inner.read();
+        if inner.locked_ranges.intersection_bytes(&range) != 0 {
+            return Err(errno!(EINVAL, "locked memory cannot be discarded"));
+        }
         let mut rss_delta = RssDelta::new(self);
 
         let mut last_mapping_end = range.start;
