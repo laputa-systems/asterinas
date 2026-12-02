@@ -1338,6 +1338,7 @@ def selftest_main() -> int:
             "payload_hash": selection.payload_hash,
             "case_ids": tuple(selection.case_ids),
             "expected_hashes": {},
+            "initramfs_path": Path("initramfs.cpio"),
         }
         values.update(overrides)
         return RunSnapshot(**values)

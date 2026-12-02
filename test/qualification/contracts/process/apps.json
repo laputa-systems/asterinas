@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "process.apps-pthread-glibc",
+      "contract_revision": "lc27-pthread-glibc-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "c0-apps-r1",
+        "upstream": "asterinas-qualification-c0-apps"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": ["x86_64"],
+        "backends": ["qemu-tcg"],
+        "privileges": ["guest-root"],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Run the pinned glibc pthread workload on both kernels. Eight threads synchronize on a condition variable, contend on a mutex for bounded increments, join, and recover a robust mutex after its owner exits.",
+      "expected_subtests": [
+        {"id": "libc", "assertions": [{"id": "name", "type": "text", "expected": "glibc", "mode": "exact"}]},
+        {"id": "workers", "assertions": [{"id": "count", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "iterations", "assertions": [{"id": "per_worker", "type": "integer", "expected": 2000, "mode": "exact"}]},
+        {"id": "thread-create", "assertions": [{"id": "created", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "condition-start", "assertions": [{"id": "ready", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "thread-join", "assertions": [{"id": "joined", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "mutex-counter", "assertions": [{"id": "total", "type": "integer", "expected": 16000, "mode": "exact"}]},
+        {"id": "robust-owner-death", "assertions": [{"id": "recovered", "type": "integer", "expected": 1, "mode": "exact"}]}
+      ],
+      "comparison": {"mode": "exact", "ignored_fields": []},
+      "deadline_seconds": 90,
+      "budget_bytes": 16384,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": ["reference-contract"],
+      "replay": "python3 test/qualification/run.py run --profile c0-apps --candidate asterinas",
+      "payload": {
+        "workload_artifact": "c0-pthread-glibc",
+        "executable": "c0-pthread-stress",
+        "libc": "glibc",
+        "workers": 8,
+        "iterations_per_worker": 2000
+      }
+    },
+    {
+      "id": "process.apps-pthread-musl",
+      "contract_revision": "lc27-pthread-musl-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "c0-apps-r1",
+        "upstream": "asterinas-qualification-c0-apps"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": ["x86_64"],
+        "backends": ["qemu-tcg"],
+        "privileges": ["guest-root"],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Run the pinned musl pthread workload on both kernels. Eight threads synchronize on a condition variable, contend on a mutex for bounded increments, join, and recover a robust mutex after its owner exits.",
+      "expected_subtests": [
+        {"id": "libc", "assertions": [{"id": "name", "type": "text", "expected": "musl", "mode": "exact"}]},
+        {"id": "workers", "assertions": [{"id": "count", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "iterations", "assertions": [{"id": "per_worker", "type": "integer", "expected": 2000, "mode": "exact"}]},
+        {"id": "thread-create", "assertions": [{"id": "created", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "condition-start", "assertions": [{"id": "ready", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "thread-join", "assertions": [{"id": "joined", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "mutex-counter", "assertions": [{"id": "total", "type": "integer", "expected": 16000, "mode": "exact"}]},
+        {"id": "robust-owner-death", "assertions": [{"id": "recovered", "type": "integer", "expected": 1, "mode": "exact"}]}
+      ],
+      "comparison": {"mode": "exact", "ignored_fields": []},
+      "deadline_seconds": 90,
+      "budget_bytes": 16384,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": ["reference-contract"],
+      "replay": "python3 test/qualification/run.py run --profile c0-apps --candidate asterinas",
+      "payload": {
+        "workload_artifact": "c0-pthread-musl",
+        "executable": "c0-pthread-stress",
+        "libc": "musl",
+        "workers": 8,
+        "iterations_per_worker": 2000
+      }
+    },
+    {
+      "id": "process.apps-tmux-supervisor",
+      "contract_revision": "lc27-tmux-supervisor-r1",
+      "area": "process",
+      "item": "LC-27",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "c0-apps-r1",
+        "upstream": "asterinas-qualification-c0-apps"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": ["x86_64"],
+        "backends": ["qemu-tcg"],
+        "privileges": ["guest-root"],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y"
+        }
+      },
+      "procedure": "Run the pinned tmux supervisor on both kernels. It performs eight fork/exec checks, starts eight detached sessions, cancels each foreground child with SIGINT, verifies signal acknowledgment and session teardown, then checks descriptor and socket cleanup.",
+      "expected_subtests": [
+        {"id": "libc", "assertions": [{"id": "name", "type": "text", "expected": "glibc", "mode": "exact"}]},
+        {"id": "fork-exec", "assertions": [{"id": "count", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "tmux-sessions", "assertions": [{"id": "count", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "cancellation", "assertions": [{"id": "count", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "signal-delivery", "assertions": [{"id": "count", "type": "integer", "expected": 8, "mode": "exact"}]},
+        {"id": "fd-cleanup", "assertions": [{"id": "delta", "type": "integer", "expected": 0, "mode": "exact"}]},
+        {"id": "server-fd-cleanup", "assertions": [{"id": "delta", "type": "integer", "expected": 0, "mode": "exact"}]},
+        {"id": "server-cleanup", "assertions": [{"id": "socket_removed", "type": "integer", "expected": 1, "mode": "exact"}]}
+      ],
+      "comparison": {"mode": "exact", "ignored_fields": []},
+      "deadline_seconds": 120,
+      "budget_bytes": 16384,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": ["reference-contract"],
+      "replay": "python3 test/qualification/run.py run --profile c0-apps --candidate asterinas",
+      "payload": {
+        "workload_artifact": "c0-tmux-supervisor-glibc",
+        "tmux_artifact": "tmux-glibc",
+        "executable": "c0-tmux-supervisor",
+        "libc": "glibc",
+        "sessions": 8
+      }
+    }
+  ]
+}

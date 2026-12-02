@@ -114,6 +114,17 @@ def build_initramfs(repo: Path) -> None:
     )
 
 
+def build_apps_initramfs(repo: Path) -> None:
+    script = (
+        "set -eu; "
+        "layout=$(nix-build --no-out-link test/qualification/workloads/c0/default.nix -A guest-layout); "
+        "PYTHONPATH=test/qualification python3 -m qualcore.apps_image "
+        '"$layout" target/qualification/inputs/cache/probe test/qualification/probe/input.txt '
+        "target/qualification/inputs/cache/c0-apps.cpio"
+    )
+    _docker_build(repo, script, "application workload initramfs build")
+
+
 def build_adapter_fixtures(repo: Path) -> None:
     script = (
         "set -eu; "
@@ -503,6 +514,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     if _probe_rebuild_required(repo, probe_path, dev_digest):
         build_probe(repo)
     build_initramfs(repo)
+    build_apps_initramfs(repo)
     initramfs_path = repo / CACHE_DIR / "initramfs.cpio"
     build_adapter_fixtures(repo)
     generated_xfs = xfs.build(repo)
@@ -608,6 +620,8 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "input_payload_sha256": _sha256_file(repo / "test/qualification/probe/input.txt"),
             "initramfs_path": str(CACHE_DIR / "initramfs.cpio"),
             "initramfs_sha256": _sha256_file(initramfs_path),
+            "apps_initramfs_path": str(CACHE_DIR / "c0-apps.cpio"),
+            "apps_initramfs_sha256": _sha256_file(repo / CACHE_DIR / "c0-apps.cpio"),
         },
         "asterinas_build": {
             "cargo_lock_path": "Cargo.lock",
@@ -633,6 +647,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "pilot-fd": _selection_lock(fd_selection),
             "c0-lifecycle": _selection_lock(_load_selection(repo, "c0-lifecycle")),
             "c0-sync": _selection_lock(_load_selection(repo, "c0-sync")),
+            "c0-apps": _selection_lock(_load_selection(repo, "c0-apps")),
             "effects": _selection_lock(effects_selection),
             "s0-errors": _selection_lock(errors_selection),
             "s0-block": _selection_lock(block_selection),
@@ -793,6 +808,8 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("probe", "input_payload_sha256"),
         ("probe", "initramfs_path"),
         ("probe", "initramfs_sha256"),
+        ("probe", "apps_initramfs_path"),
+        ("probe", "apps_initramfs_sha256"),
         ("asterinas_build", "cargo_lock_path"),
         ("asterinas_build", "cargo_lock_sha256"),
         ("asterinas_build", "rust_toolchain_path"),
@@ -838,16 +855,22 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("selections", "c2-vfs", "normalization_rules"),
         ("selections", "c0-lifecycle", "manifest_hash"),
         ("selections", "c0-sync", "manifest_hash"),
+        ("selections", "c0-apps", "manifest_hash"),
         ("selections", "c0-lifecycle", "payload_hash"),
         ("selections", "c0-sync", "payload_hash"),
+        ("selections", "c0-apps", "payload_hash"),
         ("selections", "c0-lifecycle", "case_ids"),
         ("selections", "c0-sync", "case_ids"),
+        ("selections", "c0-apps", "case_ids"),
         ("selections", "c0-lifecycle", "cases"),
         ("selections", "c0-sync", "cases"),
+        ("selections", "c0-apps", "cases"),
         ("selections", "c0-lifecycle", "excluded"),
         ("selections", "c0-sync", "excluded"),
+        ("selections", "c0-apps", "excluded"),
         ("selections", "c0-lifecycle", "normalization_rules"),
         ("selections", "c0-sync", "normalization_rules"),
+        ("selections", "c0-apps", "normalization_rules"),
         ("selections", "pilot-fd", "manifest_hash"),
         ("selections", "pilot-fd", "payload_hash"),
         ("selections", "pilot-fd", "case_ids"),
@@ -985,6 +1008,11 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
         build_initramfs(repo)
     _check_file_hash(repo, probe["initramfs_path"], probe["initramfs_sha256"], "probe initramfs", failures, checked)
 
+    apps_cache = repo / probe["apps_initramfs_path"]
+    if not apps_cache.exists() and build_missing and not failures:
+        build_apps_initramfs(repo)
+    _check_file_hash(repo, probe["apps_initramfs_path"], probe["apps_initramfs_sha256"], "application workload initramfs", failures, checked)
+
     adapter_cache = repo / adapter["disk_path"]
     if not adapter_cache.exists() and build_missing and not failures:
         build_adapter_fixtures(repo)
@@ -1027,7 +1055,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "c2-vfs", "pilot-fd", "c0-lifecycle", "c0-sync", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "c2-vfs", "pilot-fd", "c0-lifecycle", "c0-sync", "c0-apps", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "corpus-smoke"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:

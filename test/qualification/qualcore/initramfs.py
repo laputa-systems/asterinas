@@ -61,20 +61,22 @@ def newc_archive(entries: list[CpioEntry]) -> bytes:
     return bytes(output)
 
 
+def probe_entries(probe: bytes, payload: bytes) -> list[CpioEntry]:
+    return [
+        CpioEntry("dev", stat.S_IFDIR | 0o755),
+        CpioEntry("dev/console", stat.S_IFCHR | 0o600, device=(5, 1)),
+        CpioEntry("dev/null", stat.S_IFCHR | 0o666, device=(1, 3)),
+        CpioEntry("dev/ttyS0", stat.S_IFCHR | 0o600, device=(4, 64)),
+        CpioEntry("dev/ttyS1", stat.S_IFCHR | 0o600, device=(4, 65)),
+        CpioEntry("init", stat.S_IFREG | 0o755, probe),
+        CpioEntry("proc", stat.S_IFDIR | 0o755),
+        CpioEntry("qual", stat.S_IFDIR | 0o755),
+        CpioEntry("qual/input.txt", stat.S_IFREG | 0o444, payload),
+    ]
+
+
 def selfcheck_archive(probe: bytes, payload: bytes) -> bytes:
-    return newc_archive(
-        [
-            CpioEntry("dev", stat.S_IFDIR | 0o755),
-            CpioEntry("dev/console", stat.S_IFCHR | 0o600, device=(5, 1)),
-            CpioEntry("dev/null", stat.S_IFCHR | 0o666, device=(1, 3)),
-            CpioEntry("dev/ttyS0", stat.S_IFCHR | 0o600, device=(4, 64)),
-            CpioEntry("dev/ttyS1", stat.S_IFCHR | 0o600, device=(4, 65)),
-            CpioEntry("init", stat.S_IFREG | 0o755, probe),
-            CpioEntry("proc", stat.S_IFDIR | 0o755),
-            CpioEntry("qual", stat.S_IFDIR | 0o755),
-            CpioEntry("qual/input.txt", stat.S_IFREG | 0o444, payload),
-        ]
-    )
+    return newc_archive(probe_entries(probe, payload))
 
 
 def write_selfcheck_initramfs(probe_path: Path, payload_path: Path, output_path: Path) -> None:
