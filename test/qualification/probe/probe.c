@@ -44,6 +44,7 @@
 #include "apps.h"
 #include "lifecycle.h"
 #include "sync.h"
+#include "locks-notify.h"
 #include "vfs-path.h"
 
 #define SELFCHECK_CASE_ID "core.selfcheck"
@@ -3574,7 +3575,9 @@ static void emit_vfs_path_observation(void *context, const struct vfs_path_obser
     stream->subtest_passed &= observation->passed;
 }
 
-static void run_vfs_path_case(const char *run_id, const char *nonce, const char *manifest_hash,
+typedef struct vfs_path_result (*mounted_workload_fn)(const char *, vfs_path_emit_fn, void *);
+
+static void run_mounted_case(mounted_workload_fn run, const char *run_id, const char *nonce, const char *manifest_hash,
                               const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -3586,7 +3589,7 @@ static void run_vfs_path_case(const char *run_id, const char *nonce, const char 
     struct vfs_probe_stream stream = {
         .stream = {run_id, nonce, manifest_hash, payload_hash, true},
     };
-    struct vfs_path_result result = vfs_path_run(ADAPTER_MOUNT_POINT, emit_vfs_path_observation, &stream);
+    struct vfs_path_result result = run(ADAPTER_MOUNT_POINT, emit_vfs_path_observation, &stream);
     flush_vfs_path_observation(&stream);
     if (result.error != VFS_PATH_OK) {
         diagnostic("%s infrastructure error %d after %zu observations", active_case_id,
@@ -3613,6 +3616,7 @@ static void emit_apps_observation(void *context, const struct apps_observation *
 
 int main(int argc, char **argv) {
     int helper = lifecycle_exec_helper(argc, argv);
+    if (helper < 0) helper = locks_notify_exec_helper(argc, argv);
     if (helper >= 0) {
         return helper;
     }
@@ -3745,7 +3749,9 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, EXT2_ENOSPC_CASE_ID) == 0) {
         run_ext2_enospc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (vfs_path_is_case(active_case_id)) {
-        run_vfs_path_case(run_id, nonce, manifest_hash, payload_hash);
+        run_mounted_case(vfs_path_run, run_id, nonce, manifest_hash, payload_hash);
+    } else if (locks_notify_is_case(active_case_id)) {
+        run_mounted_case(locks_notify_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id)) {
         struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true};
         struct probe_result result;
