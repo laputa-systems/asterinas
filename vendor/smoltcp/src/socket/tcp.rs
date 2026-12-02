@@ -2720,7 +2720,12 @@ impl<'a> Socket<'a> {
         self.remote_last_ack = repr.ack_number;
         self.remote_last_win = repr.window_len;
         let shift = if repr.control == TcpControl::Syn { 0 } else { self.remote_win_shift };
-        self.record_receive_window(repr.ack_number, repr.window_len, shift);
+        if let Some(ack) = repr.ack_number {
+            let end = ack + ((repr.window_len as usize) << shift);
+            if self.rx_promised_end.map_or(true, |old| end > old) {
+                self.rx_promised_end = Some(end);
+            }
+        }
 
         if repr.segment_len() > 0 {
             self.rtte
@@ -2958,7 +2963,7 @@ mod test {
 
         assert!(socket.socket.accepts(&mut socket.cx, &ip_repr, repr));
 
-        match socket.socket.process(&mut socket.cx, &ip_repr, repr) {
+        match socket.socket.process(&mut socket.cx, &ip_repr, repr, repr.payload) {
             Some((_ip_repr, repr)) => {
                 net_trace!("recv: {}", repr);
                 Some(repr)
