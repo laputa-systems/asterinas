@@ -1265,7 +1265,7 @@ impl<'a> Socket<'a> {
     /// Return the configured receive-buffer limit.
     ///
     /// Previously received bytes and an already advertised window may exceed this limit after a
-    /// decrease. Passive sockets may initially have less physical storage than this limit.
+    /// decrease. Passive sockets may have less physical storage than this limit before acceptance.
     #[inline]
     pub fn recv_capacity(&self) -> usize {
         self.rx_limit
@@ -1328,8 +1328,8 @@ impl<'a> Socket<'a> {
 
     /// Return the configured transmit-buffer limit.
     ///
-    /// Queued bytes can exceed this limit after a decrease. Passive sockets may initially have
-    /// less physical storage than this limit.
+    /// Queued bytes can exceed this limit after a decrease. Passive sockets may have less physical
+    /// storage than this limit before acceptance.
     #[inline]
     pub fn send_capacity(&self) -> usize {
         self.tx_limit

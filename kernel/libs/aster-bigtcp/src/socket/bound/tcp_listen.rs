@@ -17,10 +17,11 @@ use super::{
 };
 use crate::{
     diagnostic::{TcpDiagnosticIdentity, TcpSocketSnapshot, TcpState},
-    errors::tcp::ListenError,
+    errors::tcp::{AcceptError, ListenError},
     ext::Ext,
     iface::{BindPortConfig, BoundTcpPort, PacketSlice, PollableIfaceMut},
     socket::{
+        event::SocketEvents,
         option::{RawTcpOption, RawTcpSetOption},
         unbound::{RawTcpSocket, TCP_RECV_BUF_LEN, TCP_SEND_BUF_LEN, TCP_WINDOW_ROUNDING_RESERVE, new_tcp_socket},
     },
@@ -44,11 +45,205 @@ fn bounded_passive_storage(storage: Vec<u8>, maximum: usize) -> Vec<u8> {
     }
 }
 
+#[cfg(ktest)]
+mod test {
+    use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+
+    use ostd::{prelude::ktest, task::{Task, TaskOptions}};
+
+    use super::*;
+
+    #[ktest]
+    fn failed_buffer_allocation_requeues_the_reserved_connection() {
+        let mut queue = ConnectedQueue::new();
+        queue.push(1);
+        queue.push(2);
+        let (first_slot, first) = queue.reserve().unwrap();
+        let (second_slot, second) = queue.reserve().unwrap();
+        assert_eq!((first, second), (2, 1));
+        assert_eq!(queue.len(), 2);
+        let mut calls = 0;
+        let allocation = prepare_accepted_buffers(64, 32, 8, 8, |size| {
+            calls += 1;
+            (calls == 1).then(|| alloc::vec![0; size])
+        });
+        assert_eq!(allocation, Err(AcceptError::NoMemory));
+        queue.push(3);
+        assert_eq!(queue.restore(first_slot, first), Ok(()));
+        let (slot, retried) = queue.reserve().unwrap();
+        assert_eq!(retried, first);
+        queue.complete(slot);
+        assert_eq!(queue.restore(second_slot, second), Ok(()));
+        let (slot, retried) = queue.reserve().unwrap();
+        assert_eq!(retried, second);
+        queue.complete(slot);
+        let (slot, remaining) = queue.reserve().unwrap();
+        assert_eq!(remaining, 3);
+        queue.complete(slot);
+        assert_eq!(queue.len(), 0);
+        let buffers = prepare_accepted_buffers(64, 32, 8, 8, allocate_buffer).unwrap();
+        assert_eq!(buffers.0.unwrap().len(), 64 + TCP_WINDOW_ROUNDING_RESERVE);
+        assert_eq!(buffers.1.unwrap().len(), 32);
+    }
+
+    #[ktest]
+    fn closed_listener_rejects_a_failed_reservation() {
+        let mut queue = ConnectedQueue::new();
+        queue.push(9);
+        let (slot, pending) = queue.reserve().unwrap();
+        drop(queue.close());
+        assert_eq!(queue.restore(slot, pending), Err(9));
+        assert!(queue.is_empty());
+        assert_eq!(queue.len(), 0);
+    }
+
+    #[ktest]
+    fn concurrent_accept_failure_restores_only_its_own_connection() {
+        let mut initial = ConnectedQueue::new();
+        initial.push(1);
+        initial.push(2);
+        let queue = Arc::new(SpinLock::<_, BottomHalfDisabled>::new(initial));
+        let entered = Arc::new(AtomicUsize::new(0));
+        let release = Arc::new(AtomicBool::new(false));
+        let done = Arc::new(AtomicUsize::new(0));
+        let failed_id = Arc::new(AtomicU32::new(0));
+        for failing in [true, false] {
+            let queue = queue.clone();
+            let entered = entered.clone();
+            let release = release.clone();
+            let done = done.clone();
+            let failed_id = failed_id.clone();
+            TaskOptions::new(move || {
+                let (slot, id) = queue.lock().reserve().unwrap();
+                entered.fetch_add(1, Ordering::SeqCst);
+                while !release.load(Ordering::SeqCst) { Task::yield_now(); }
+                if failing {
+                    assert_eq!(prepare_accepted_buffers(64, 32, 8, 8, |_| None), Err(AcceptError::NoMemory));
+                    failed_id.store(id, Ordering::SeqCst);
+                    assert_eq!(queue.lock().restore(slot, id), Ok(()));
+                } else {
+                    queue.lock().complete(slot);
+                }
+                done.fetch_add(1, Ordering::SeqCst);
+            }).data(()).spawn().unwrap();
+        }
+        while entered.load(Ordering::SeqCst) != 2 { Task::yield_now(); }
+        assert_eq!(queue.lock().len(), 2);
+        release.store(true, Ordering::SeqCst);
+        while done.load(Ordering::SeqCst) != 2 { Task::yield_now(); }
+        let mut queue = queue.lock();
+        let (slot, retried) = queue.reserve().unwrap();
+        assert_eq!(retried, failed_id.load(Ordering::SeqCst));
+        queue.complete(slot);
+        assert_eq!(queue.len(), 0);
+    }
+}
+
+fn prepare_accepted_buffers(
+    recv: usize,
+    send: usize,
+    recv_storage: usize,
+    send_storage: usize,
+    mut allocate: impl FnMut(usize) -> Option<Vec<u8>>,
+) -> Result<(Option<Vec<u8>>, Option<Vec<u8>>), AcceptError> {
+    let rx = if recv > recv_storage {
+        Some(allocate(recv.saturating_add(TCP_WINDOW_ROUNDING_RESERVE).min(1 << 30))
+            .ok_or(AcceptError::NoMemory)?)
+    } else {
+        None
+    };
+    let tx = if send > send_storage {
+        Some(allocate(send).ok_or(AcceptError::NoMemory)?)
+    } else {
+        None
+    };
+    Ok((rx, tx))
+}
+
+pub(super) struct ConnectedQueue<T> {
+    slots: Vec<ConnectedSlot<T>>,
+    ready: Option<usize>,
+    free: Option<usize>,
+    available: usize,
+    reserved: usize,
+    closed: bool,
+}
+
+enum ConnectedSlot<T> {
+    Ready(T, Option<usize>),
+    Reserved,
+    Free(Option<usize>),
+}
+
+impl<T> ConnectedQueue<T> {
+    fn new() -> Self {
+        Self { slots: Vec::new(), ready: None, free: None, available: 0, reserved: 0, closed: false }
+    }
+
+    fn reserve(&mut self) -> Option<(usize, T)> {
+        let index = self.ready?;
+        let ConnectedSlot::Ready(entry, next) = core::mem::replace(&mut self.slots[index], ConnectedSlot::Reserved) else {
+            unreachable!();
+        };
+        self.ready = next;
+        self.available -= 1;
+        self.reserved += 1;
+        Some((index, entry))
+    }
+
+    fn complete(&mut self, index: usize) {
+        debug_assert!(self.reserved > 0);
+        self.reserved -= 1;
+        if !self.closed {
+            debug_assert!(matches!(self.slots[index], ConnectedSlot::Reserved));
+            self.slots[index] = ConnectedSlot::Free(self.free);
+            self.free = Some(index);
+        }
+    }
+
+    fn restore(&mut self, index: usize, entry: T) -> Result<(), T> {
+        debug_assert!(self.reserved > 0);
+        self.reserved -= 1;
+        if self.closed { return Err(entry); }
+        debug_assert!(matches!(self.slots[index], ConnectedSlot::Reserved));
+        self.slots[index] = ConnectedSlot::Ready(entry, self.ready);
+        self.ready = Some(index);
+        self.available += 1;
+        Ok(())
+    }
+
+    fn close(&mut self) -> Vec<ConnectedSlot<T>> {
+        self.closed = true;
+        self.ready = None;
+        self.free = None;
+        self.available = 0;
+        core::mem::take(&mut self.slots)
+    }
+
+    fn len(&self) -> usize { self.available + self.reserved }
+    fn is_empty(&self) -> bool { self.available == 0 }
+
+    pub(super) fn push(&mut self, entry: T) {
+        let index = if let Some(index) = self.free {
+            let ConnectedSlot::Free(next) = &self.slots[index] else { unreachable!(); };
+            self.free = *next;
+            self.slots[index] = ConnectedSlot::Ready(entry, self.ready);
+            index
+        } else {
+            let index = self.slots.len();
+            self.slots.push(ConnectedSlot::Ready(entry, self.ready));
+            index
+        };
+        self.ready = Some(index);
+        self.available += 1;
+    }
+}
+
 pub(super) struct TcpBacklog<E: Ext> {
     socket: Box<RawTcpSocket>,
     max_conn: usize,
     pub(super) connecting: BTreeMap<ConnectionKey, TcpConnection<E>>,
-    pub(super) connected: Vec<TcpConnection<E>>,
+    pub(super) connected: ConnectedQueue<TcpConnection<E>>,
 }
 
 /// States needed by [`TcpListenerBg`].
@@ -149,7 +344,7 @@ impl<E: Ext> TcpListener<E> {
                 socket,
                 max_conn,
                 connecting: BTreeMap::new(),
-                connected: Vec::new(),
+                connected: ConnectedQueue::new(),
             };
 
             TcpListenerInner::new(backlog, listener_key, option.mark, diagnostic)
@@ -166,40 +361,43 @@ impl<E: Ext> TcpListener<E> {
     /// Accepts a TCP connection.
     ///
     /// Polling the iface is _not_ required after this method succeeds.
-    pub fn accept(&self) -> Option<(TcpConnection<E>, IpEndpoint)> {
-        let accepted = {
+    ///
+    /// # Errors
+    /// Returns [`AcceptError::NoMemory`] if allocation fails; an open listener requeues the connection.
+    pub fn accept(&self) -> Result<Option<(TcpConnection<E>, IpEndpoint)>, AcceptError> {
+        let (reservation, accepted) = {
             let mut backlog = self.0.inner.backlog.lock();
-            backlog.connected.pop()?
-        };
-
-        let remote_endpoint = {
-            // The lock on `accepted` cannot be locked after locking `self`, otherwise we might get
-            // a deadlock due to inconsistent lock order problems.
-            let mut socket = accepted.0.inner.lock();
-
-            socket.listener = None;
-
-            // A queued connection may have been reset, which clears smoltcp's internal endpoint tuple.
-            // Use the saved connection key so that it can still be accepted.
-            accepted.0.connection_key().remote_endpoint()
+            let Some(accepted) = backlog.connected.reserve() else { return Ok(None); };
+            accepted
         };
 
         let (recv, send, recv_storage, send_storage) = accepted.raw_with(|socket| {
             (socket.recv_capacity(), socket.send_capacity(),
              socket.recv_storage_capacity(), socket.send_storage_capacity())
         });
-        if recv > recv_storage {
-            if let Some(storage) = allocate_buffer(recv.saturating_add(TCP_WINDOW_ROUNDING_RESERVE).min(1 << 30)) {
-                accepted.set_recv_buffer(recv, storage);
+        let (rx, tx) = match prepare_accepted_buffers(recv, send, recv_storage, send_storage, allocate_buffer) {
+            Ok(buffers) => buffers,
+            Err(error) => {
+                let restored = self.0.inner.backlog.lock().connected.restore(reservation, accepted);
+                match restored {
+                    Ok(()) => self.0.notify_events(SocketEvents::CAN_RECV),
+                    Err(connection) => {
+                        connection.reset();
+                        connection.iface().poll();
+                    }
+                }
+                return Err(error);
             }
-        }
-        if send > send_storage {
-            if let Some(storage) = allocate_buffer(send) {
-                accepted.set_send_buffer(send, storage);
-            }
-        }
-
-        Some((accepted, remote_endpoint))
+        };
+        if let Some(storage) = rx { accepted.set_recv_buffer(recv, storage); }
+        if let Some(storage) = tx { accepted.set_send_buffer(send, storage); }
+        self.0.inner.backlog.lock().connected.complete(reservation);
+        let remote_endpoint = {
+            let mut socket = accepted.0.inner.lock();
+            socket.listener = None;
+            accepted.0.connection_key().remote_endpoint()
+        };
+        Ok(Some((accepted, remote_endpoint)))
     }
 
     /// Returns whether there is a TCP connection to accept.
@@ -223,14 +421,16 @@ impl<E: Ext> TcpListener<E> {
             let mut socket = self.0.inner.backlog.lock();
             (
                 core::mem::take(&mut socket.connecting),
-                core::mem::take(&mut socket.connected),
+                socket.connected.close(),
             )
         };
 
         // The lock on `connecting`/`connected` cannot be locked after locking `self`, otherwise we
         // might get a deadlock due to inconsistent lock order problems.
         connecting.values().for_each(|socket| socket.reset());
-        connected.iter().for_each(|socket| socket.reset());
+        connected.iter().for_each(|slot| {
+            if let ConnectedSlot::Ready(socket, _) = slot { socket.reset(); }
+        });
     }
 }
 
