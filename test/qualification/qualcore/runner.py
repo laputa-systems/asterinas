@@ -106,7 +106,8 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
     policy_selection = document["selections"].get(selection.profile_name)
     if policy_selection is None:
         raise RunFailure(f"profile has no verified selection: {selection.profile_name}")
-    initramfs_key = "apps_initramfs" if selection.profile_name == "c0-apps" else "initramfs"
+    needs_apps = any(case.payload.get("workload_artifact") for case in selection.cases)
+    initramfs_key = "apps_initramfs" if needs_apps else "initramfs"
     expected_hashes = {
         "linux-bzImage": document["linux"]["bzimage_sha256"],
         "linux-config": document["linux"]["config_sha256"],
