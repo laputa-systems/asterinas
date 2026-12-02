@@ -347,6 +347,103 @@ pub fn decode_inode_item(item: &LogItem, inode_size: usize) -> Result<InodeItem<
         data_fork, attribute_fork })
 }
 
+/// Prepares a v3 inode update without writing to the filesystem.
+///
+/// # Errors
+/// Returns an error for malformed metadata, btree or owner updates, or unlinked inodes.
+pub fn prepare_inode_update(
+    superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
+) -> Result<Vec<u8>, Error> {
+    let inode_size = usize::from(superblock.inode_size);
+    let inode = decode_inode_item(item, inode_size)?;
+    let log_blocks = u64::from(superblock.log_blocks) * u64::from(superblock.block_size / BASIC_BLOCK as u32);
+    let valid_lsn = |value: u64| value >> 32 != 0 && value >> 32 != u64::from(MAGIC)
+        && u64::from(value as u32) < log_blocks;
+    if old.len() != inode_size || !valid_lsn(lsn) || crate::be16(old, 0)? != 0x494e || old[4] != 3
+        || be64(old, 152)? != inode.inode || old.get(160..176) != Some(superblock.uuid.as_slice()) {
+        return Err(Error::Corrupt);
+    }
+    crate::checksum(old, 100)?;
+    let shift = u32::from(superblock.inodes_per_block_log);
+    let expected = superblock.fsb_offset(inode.inode >> shift)?
+        .checked_add((inode.inode & ((1u64 << shift) - 1)) * inode_size as u64).ok_or(Error::Corrupt)?;
+    let target = inode.block.checked_mul(BASIC_BLOCK as u64)
+        .and_then(|block| block.checked_add(inode.offset as u64)).ok_or(Error::Corrupt)?;
+    if target != expected { return Err(Error::Corrupt); }
+    let core = inode.core;
+    if u64::from_le_bytes(core[152..160].try_into().map_err(|_| Error::Corrupt)?) != inode.inode
+        || core.get(160..176) != Some(superblock.uuid.as_slice()) { return Err(Error::Corrupt); }
+    if inode.fields & 0x600 != 0 || matches!(inode.data_fork, Some(LoggedFork::Btree(_)))
+        || matches!(inode.attribute_fork, Some(LoggedFork::Btree(_))) { return Err(Error::Unsupported); }
+    let old_lsn = be64(old, 112)?;
+    if old_lsn != 0 && old_lsn != u64::MAX {
+        if !valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+        if old_lsn > lsn { return Ok(old.to_vec()); }
+    }
+    let mut output = old.to_vec();
+    for offset in [0usize, 2, 6, 20, 22, 80, 88, 90] {
+        output[offset..offset + 2].copy_from_slice(&[core[offset + 1], core[offset]]);
+    }
+    for offset in [8usize, 12, 16, 72, 76, 84, 92, 128] {
+        output[offset..offset + 4].copy_from_slice(&[core[offset + 3], core[offset + 2], core[offset + 1], core[offset]]);
+    }
+    for offset in [56usize, 64, 104, 120, 152] {
+        for index in 0..8 { output[offset + index] = core[offset + 7 - index]; }
+    }
+    output[4..6].copy_from_slice(&core[4..6]);
+    output[82..84].copy_from_slice(&core[82..84]);
+    output[112..120].copy_from_slice(&lsn.to_be_bytes());
+    output[132..144].fill(0);
+    output[160..176].copy_from_slice(&core[160..176]);
+    let flags2 = u64::from_le_bytes(core[120..128].try_into().map_err(|_| Error::Corrupt)?);
+    if flags2 & 16 != 0 {
+        for index in 0..8 { output[24 + index] = core[31 - index]; }
+    } else {
+        output[24..32].fill(0);
+    }
+    for offset in [32usize, 40, 48, 144] {
+        if flags2 & 8 != 0 {
+            for index in 0..8 { output[offset + index] = core[offset + 7 - index]; }
+        } else {
+            for half in [0, 4] { for index in 0..4 { output[offset + half + index] = core[offset + half + 3 - index]; } }
+        }
+    }
+    let fork_end = if output[82] == 0 { inode_size } else {
+        176usize.checked_add(usize::from(output[82]) * 8).ok_or(Error::Corrupt)?
+    };
+    if fork_end > inode_size { return Err(Error::Corrupt); }
+    let mut index = 2;
+    if inode.fields & 0x10 != 0 {
+        if 180 > fork_end { return Err(Error::Corrupt); }
+        output[176..180].copy_from_slice(&inode.device.to_be_bytes());
+    }
+    if inode.data_fork.is_some() {
+        let region = &item.regions[index];
+        let end = 176usize.checked_add(region.len()).ok_or(Error::Corrupt)?;
+        if end > fork_end { return Err(Error::Corrupt); }
+        output[176..end].copy_from_slice(region);
+        index += 1;
+    }
+    if inode.attribute_fork.is_some() {
+        let region = &item.regions[index];
+        let end = fork_end.checked_add(region.len()).ok_or(Error::Corrupt)?;
+        if output[82] == 0 || end > inode_size { return Err(Error::Corrupt); }
+        output[fork_end..end].copy_from_slice(region);
+    }
+    output[100..104].fill(0);
+    let crc = aster_ext4::crc32c(0, &output);
+    output[100..104].copy_from_slice(&crc.to_le_bytes());
+    struct InodeReader<'a> { offset: u64, bytes: &'a [u8] }
+    impl crate::BlockReader for InodeReader<'_> {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            (offset == self.offset && len == self.bytes.len()).then(|| self.bytes.to_vec())
+        }
+    }
+    if be32(&output, 16)? == 0 { return Err(Error::Unsupported); }
+    superblock.read_inode(&InodeReader { offset: expected, bytes: &output }, inode.inode)?;
+    Ok(output)
+}
+
 /// A complete transaction in commit order.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Transaction {
@@ -571,6 +668,71 @@ mod tests {
         assert_eq!(ensure_completed_intents(&[intent]), Err(Error::Unsupported));
         let duplicate = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42), intent_item(0x1240, 42)] };
         assert_eq!(ensure_completed_intents(&[duplicate]), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn prepares_inode_core_and_preserves_unlinked_pointer() {
+        extern crate std;
+        use std::io::{Read, Seek, SeekFrom};
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut first = vec![0; 512]; image.read_exact(&mut first).unwrap();
+        let sb = crate::Superblock::decode(&first, crate::MountMode::ReadOnly).unwrap();
+        let inode = sb.root_inode;
+        let shift = u32::from(sb.inodes_per_block_log);
+        let offset = sb.fsb_offset(inode >> shift).unwrap() + (inode & ((1u64 << shift) - 1)) * u64::from(sb.inode_size);
+        image.seek(SeekFrom::Start(offset)).unwrap();
+        let mut old = vec![0; usize::from(sb.inode_size)]; image.read_exact(&mut old).unwrap();
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[4..8].copy_from_slice(&1u32.to_le_bytes());
+        format[16..24].copy_from_slice(&inode.to_le_bytes());
+        format[40..48].copy_from_slice(&(offset / 512).to_le_bytes());
+        format[48..52].copy_from_slice(&1u32.to_le_bytes());
+        let mut core = vec![0; 176];
+        core[..2].copy_from_slice(&0x494eu16.to_le_bytes());
+        core[2..4].copy_from_slice(&0o100644u16.to_le_bytes());
+        core[4] = 3; core[5] = 2;
+        core[8..12].copy_from_slice(&1234u32.to_le_bytes());
+        core[16..20].copy_from_slice(&1u32.to_le_bytes());
+        core[32..40].copy_from_slice(&0x123456789u64.to_le_bytes());
+        core[120..128].copy_from_slice(&8u64.to_le_bytes());
+        core[152..160].copy_from_slice(&inode.to_le_bytes());
+        core[160..176].copy_from_slice(&sb.uuid);
+        let item = LogItem { regions: vec![format, core] };
+        let result = prepare_inode_update(&sb, &item, &old, (1u64 << 32) | 7).unwrap();
+        assert_eq!(&result[2..4], &0o100644u16.to_be_bytes());
+        assert_eq!(&result[8..12], &1234u32.to_be_bytes());
+        assert_eq!(&result[32..40], &0x123456789u64.to_be_bytes());
+        assert_eq!(&result[96..100], &old[96..100]);
+        assert_eq!(&result[112..120], &((1u64 << 32) | 7).to_be_bytes());
+        crate::checksum(&result, 100).unwrap();
+        assert_eq!(prepare_inode_update(&sb, &item, &result, (1u64 << 32) | 6).unwrap(), result);
+        let invalid_lsn = (1u64 << 32) | u64::from(sb.log_blocks * (sb.block_size / 512));
+        assert_eq!(prepare_inode_update(&sb, &item, &old, invalid_lsn), Err(Error::Corrupt));
+        let mut unlinked_core = item.regions[1].clone();
+        unlinked_core[16..20].fill(0);
+        let unlinked = LogItem { regions: vec![item.regions[0].clone(), unlinked_core] };
+        assert_eq!(prepare_inode_update(&sb, &unlinked, &old, (1u64 << 32) | 8), Err(Error::Unsupported));
+        let mut corrupt = result;
+        corrupt[8] ^= 1;
+        assert_eq!(prepare_inode_update(&sb, &item, &corrupt, (1u64 << 32) | 8), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn refuses_an_inode_replay_without_valid_item_and_destination() {
+        extern crate std;
+        use std::io::Read;
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/xfs/clean.xfs");
+        let mut image = std::fs::File::open(path).unwrap();
+        let mut bytes = vec![0; 512];
+        image.read_exact(&mut bytes).unwrap();
+        let sb = crate::Superblock::decode(&bytes, crate::MountMode::ReadOnly).unwrap();
+        let item = LogItem { regions: vec![] };
+        assert_eq!(prepare_inode_update(&sb, &item, &bytes, 1 << 32), Err(Error::Corrupt));
     }
 
     #[test]
