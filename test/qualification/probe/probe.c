@@ -1762,6 +1762,22 @@ static void run_xfs_read_case(const char *run_id, const char *nonce, const char 
     emit_final(run_id, nonce, manifest_hash, payload_hash, obs.ok, SETUP_SUBTESTS + 6, SETUP_ASSERTIONS + 6);
 }
 
+static void run_xfs_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    char encoded[32];
+    size_t count = read_file_base64(ADAPTER_MOUNT_POINT "/dirty-marker", encoded, sizeof(encoded));
+    bool marker_ok = count == 10 && strcmp(encoded, "ZGlydHkteGZzCg==") == 0;
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "replayed-marker", "bytes", encoded, marker_ok);
+    sync();
+    int unmounted = umount(ADAPTER_MOUNT_POINT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, marker_ok && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
 static void run_xfs_policy_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     setup_storage_volume(&setup);
@@ -3150,6 +3166,8 @@ int main(void) {
         run_nft_effect(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "xfs.recover-marker") == 0) {
+        run_xfs_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.read-", 9) == 0) {
         run_xfs_read_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.", 4) == 0) {
