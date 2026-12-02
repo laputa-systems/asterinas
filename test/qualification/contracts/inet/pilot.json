@@ -1,0 +1,1263 @@
+{
+  "cases": [
+    {
+      "id": "inet.tcp-half-close",
+      "contract_revision": "lc33-inet-r1",
+      "area": "inet",
+      "item": "LC-33",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "inet-pilot-r1",
+        "upstream": "asterinas-qualification-inet-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_INET": "y",
+          "CONFIG_LOOPBACK": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_NET": "y",
+          "CONFIG_NETDEVICES": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "TCP loopback: connect, send ping, shut down the client write half, observe server EOF, reply pong, shut down the server write half, and observe client EOF.",
+      "expected_subtests": [
+        {
+          "id": "connect-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "connect-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-send",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-send-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-shutdown-write",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-shutdown-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-read-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-byte-0",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 112,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-byte-1",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 105,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-byte-2",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 110,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-byte-3",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 103,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-eof",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-eof-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-reply",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-reply-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-shutdown-write",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-shutdown-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-reply",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-reply-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-byte-0",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 112,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-byte-1",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 111,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-byte-2",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 110,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-byte-3",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 103,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-eof",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-eof-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 262144,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n0-inet --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "inet.tcp-reset",
+      "contract_revision": "lc33-inet-r1",
+      "area": "inet",
+      "item": "LC-33",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "inet-pilot-r1",
+        "upstream": "asterinas-qualification-inet-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_INET": "y",
+          "CONFIG_LOOPBACK": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_NET": "y",
+          "CONFIG_NETDEVICES": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "TCP loopback: establish a local pair, close the accepted endpoint abortively with SO_LINGER={1,0}, and observe ECONNRESET on the peer read.",
+      "expected_subtests": [
+        {
+          "id": "connect-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "connect-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "linger-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "linger-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-close",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "server-close-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "client-read-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 104,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 262144,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n0-inet --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "inet.tcp-backpressure",
+      "contract_revision": "lc33-inet-r1",
+      "area": "inet",
+      "item": "LC-33",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "inet-pilot-r1",
+        "upstream": "asterinas-qualification-inet-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_INET": "y",
+          "CONFIG_LOOPBACK": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_NET": "y",
+          "CONFIG_NETDEVICES": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "TCP loopback: request a 4096-byte SO_SNDBUF, stop reading the peer, send bounded nonblocking chunks until EAGAIN, drain the accepted data, and verify a later byte is delivered.",
+      "expected_subtests": [
+        {
+          "id": "connect-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "connect-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "set-sndbuf-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "set-sndbuf-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "get-sndbuf-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "get-sndbuf-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "sndbuf-bytes",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 8192,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "blocked-send-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "blocked-send-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 11,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "backpressure-observed",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "accepted-bytes-positive",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "drained-matches-sent",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-send",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-send-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-read",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-read-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recovery-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 120,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 262144,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n0-inet --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "inet.udp-trunc",
+      "contract_revision": "lc33-inet-r1",
+      "area": "inet",
+      "item": "LC-33",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "inet-pilot-r1",
+        "upstream": "asterinas-qualification-inet-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_INET": "y",
+          "CONFIG_LOOPBACK": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_NET": "y",
+          "CONFIG_NETDEVICES": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "UDP loopback: send a 10-byte datagram, receive into a four-byte buffer with MSG_TRUNC, and check the full datagram length, truncation flag, and retained prefix.",
+      "expected_subtests": [
+        {
+          "id": "send-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 10,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recv-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 10,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recv-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "truncated-flag",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "byte-0",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 97,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "byte-1",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 98,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "byte-2",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 99,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "byte-3",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 100,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 262144,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n0-inet --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "inet.udp-error-queue",
+      "contract_revision": "lc33-inet-r1",
+      "area": "inet",
+      "item": "LC-33",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "inet-pilot-r1",
+        "upstream": "asterinas-qualification-inet-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_INET": "y",
+          "CONFIG_LOOPBACK": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_NET": "y",
+          "CONFIG_NETDEVICES": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "UDP loopback: enable IP_RECVERR, send one byte to a recently closed local UDP port, and receive the ordinary ICMP port-unreachable report from the error queue.",
+      "expected_subtests": [
+        {
+          "id": "option-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "option-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "poll-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "poll-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recv-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "recv-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "error-present",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "error-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 111,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "error-origin",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 2,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "error-type",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 3,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "error-code",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 3,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 262144,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n0-inet --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "inet.udp-recvmmsg",
+      "contract_revision": "lc33-inet-r1",
+      "area": "inet",
+      "item": "LC-33",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "inet-pilot-r1",
+        "upstream": "asterinas-qualification-inet-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_INET": "y",
+          "CONFIG_LOOPBACK": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_NET": "y",
+          "CONFIG_NETDEVICES": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "UDP loopback: send two fixed datagrams and receive both in one bounded recvmmsg call, checking message count, lengths, and payload endpoints.",
+      "expected_subtests": [
+        {
+          "id": "send-one",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 5,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-one-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-two",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 5,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "send-two-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "receive-count",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 2,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "receive-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "first-length",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 5,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "second-length",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 5,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "first-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 97,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "first-last-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 97,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "second-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 98,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "second-last-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 111,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 262144,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n0-inet --candidate asterinas",
+      "payload": {}
+    }
+  ]
+}
