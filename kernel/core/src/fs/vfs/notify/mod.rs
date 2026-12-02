@@ -220,7 +220,7 @@ pub(crate) trait FsEventSubscriber: Any + Send + Sync {
     /// Stages a filesystem event and returns its deferred wakeup.
     ///
     /// The first return value indicates that a one-shot subscriber was consumed.
-    /// Otherwise, [`Self::is_oneshot_and_dead`] should be implemented correspondingly.
+    /// A consumed one-shot subscriber must report itself as dead.
     ///
     /// Invariant: This method must not sleep or perform blocking operations. The publisher
     /// may hold a spin lock when calling this method.
@@ -233,11 +233,7 @@ pub(crate) trait FsEventSubscriber: Any + Send + Sync {
     /// Returns the events that this subscriber is interested in.
     fn interesting_events(&self) -> FsEvents;
 
-    /// Returns whether the subscriber is a one-shot subscriber and an event has been
-    /// delivered.
-    ///
-    /// This method should return `true` if and only if a previous call to
-    /// [`Self::queue_event`] has already returned `true`.
+    /// Returns whether the subscriber has been consumed and should be removed.
     fn is_oneshot_and_dead(&self) -> bool {
         false
     }
