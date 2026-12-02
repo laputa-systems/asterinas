@@ -19,8 +19,8 @@ enum FadviseBehavior {
 
 pub(super) fn sys_fadvise64(
     raw_fd: RawFileDesc,
-    offset: usize,
-    len: usize,
+    offset: i64,
+    len: i64,
     advice: i32,
     ctx: &Context,
 ) -> Result<SyscallReturn> {
@@ -30,6 +30,9 @@ pub(super) fn sys_fadvise64(
         && handle.status_flags().contains(StatusFlags::O_PATH)
     {
         return Err(errno!(EBADF, "file is opened with O_PATH"));
+    }
+    if len < 0 {
+        return Err(errno!(EINVAL, "negative advice length"));
     }
     let behavior = FadviseBehavior::try_from(advice)
         .map_err(|_| errno!(EINVAL, "invalid fadvise behavior:"))?;
@@ -54,7 +57,7 @@ pub(super) fn sys_fadvise64(
         }
         FadviseBehavior::Dontneed => {
             if let Ok(handle) = file.as_inode_handle_or_err() {
-                handle.path().inode().advise_dontneed(offset, len);
+                handle.path().inode().advise_dontneed(offset, len as usize);
             }
         }
         FadviseBehavior::Noreuse => {

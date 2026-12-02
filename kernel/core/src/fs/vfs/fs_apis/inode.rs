@@ -441,7 +441,7 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     }
 
     /// Gives the filesystem an opportunity to discard clean cached data.
-    fn advise_dontneed(&self, _offset: usize, _len: usize) {}
+    fn advise_dontneed(&self, _offset: i64, _len: usize) {}
 
     /// Creates a child inode.
     ///
