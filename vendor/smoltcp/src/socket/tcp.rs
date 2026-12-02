@@ -804,7 +804,8 @@ impl<'a> Socket<'a> {
         let next_ack = self.remote_seq_no + self.rx_buffer.len();
 
         let last_win = (self.remote_last_win as usize) << self.remote_win_shift;
-        let last_win_adjusted = last_ack + last_win - next_ack;
+        let last_end = last_ack + last_win;
+        let last_win_adjusted = if last_end > next_ack { last_end - next_ack } else { 0 };
 
         Some(u16::try_from(last_win_adjusted >> self.remote_win_shift).unwrap_or(u16::MAX))
     }
@@ -928,7 +929,7 @@ impl<'a> Socket<'a> {
 
     fn reset(&mut self) {
         let rx_cap_log2 =
-            mem::size_of::<usize>() * 8 - self.rx_buffer.capacity().leading_zeros() as usize;
+            mem::size_of::<usize>() * 8 - self.rx_limit.leading_zeros() as usize;
 
         self.state = State::Closed;
         self.telemetry = TcpTelemetry::default();
@@ -3097,6 +3098,32 @@ mod test {
         let ack = Some(s.remote_seq_no + 1);
         s.record_receive_window(ack, 15, 2);
         assert_eq!(s.receive_window(), 63);
+        s.remote_last_ack = ack;
+        s.remote_last_win = 15;
+        assert_eq!(s.rx_buffer.enqueue_slice(&[1; 61]), 61);
+        assert_eq!(s.last_scaled_window(), Some(0));
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn scaled_window_reserve_keeps_edge_within_storage() {
+        let mut s = socket_established_with_buffer_sizes(64, 64);
+        s.remote_win_shift = 2;
+        s.rx_promised_end = Some(s.remote_seq_no + 64);
+        s.set_recv_buffer(8, vec![0; 67]);
+        for _ in 0..3 {
+            assert_eq!(s.rx_buffer.enqueue_slice(&[1]), 1);
+            let ack = s.remote_seq_no + s.rx_buffer.len();
+            let window = s.scaled_window();
+            let end = ack + ((window as usize) << 2);
+            assert!(end >= s.rx_promised_end.unwrap());
+            assert!(end <= s.remote_seq_no + s.rx_buffer.capacity());
+            s.record_receive_window(Some(ack), window, 2);
+        }
+        assert_eq!(s.rx_buffer.enqueue_slice(&[1]), 1);
+        assert_eq!(s.receive_window(), 63);
+        assert_eq!(s.scaled_window(), 15);
+        assert_eq!(s.rx_promised_end, Some(s.remote_seq_no + 67));
     }
 
     fn socket_with_buffer_sizes(tx_len: usize, rx_len: usize) -> TestSocket {

@@ -62,6 +62,7 @@ pub(crate) mod options;
 const TCP_BUFFER_MAX: u32 = 4 * 1024 * 1024;
 const TCP_SEND_BUFFER_MIN: u32 = 4608;
 const TCP_RECV_BUFFER_MIN: u32 = 2304;
+const TCP_WINDOW_ROUNDING_RESERVE: usize = (1 << 14) - 1;
 mod util;
 
 pub(crate) struct StreamSocket {
@@ -786,10 +787,11 @@ impl Socket for StreamSocket {
             recv_buf @ RecvBuf => {
                 let requested = *recv_buf.get().unwrap();
                 let size = requested.min(TCP_BUFFER_MAX).saturating_mul(2).max(TCP_RECV_BUFFER_MIN);
+                let storage_size = size as usize + TCP_WINDOW_ROUNDING_RESERVE;
                 let mut storage = Vec::new();
-                storage.try_reserve_exact(size as usize)
+                storage.try_reserve_exact(storage_size)
                     .map_err(|_| errno!(ENOMEM, "cannot allocate TCP receive buffer"))?;
-                storage.resize(size as usize, 0);
+                storage.resize(storage_size, 0);
                 let state = self.write_updated_state();
                 self.options.write().socket.set_recv_buf(size);
                 let need_poll = state.set_raw_option(|socket| socket.set_recv_buffer(size as usize, storage));
