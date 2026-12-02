@@ -276,6 +276,77 @@ pub fn decode_buffer_item(item: &LogItem) -> Result<BufferItem<'_>, Error> {
     } })
 }
 
+/// One logged inode and the fork regions accompanying its core.
+#[derive(Debug, Eq, PartialEq)]
+pub struct InodeItem<'a> {
+    pub inode: u64,
+    pub block: u64,
+    pub buffer_bytes: usize,
+    pub offset: usize,
+    pub fields: u32,
+    pub device: u32,
+    pub core: &'a [u8],
+    pub data_fork: Option<LoggedFork<'a>>,
+    pub attribute_fork: Option<LoggedFork<'a>>,
+}
+
+/// A logged inode fork in its recorded format.
+#[derive(Debug, Eq, PartialEq)]
+pub enum LoggedFork<'a> {
+    Local(&'a [u8]),
+    Extents(&'a [u8]),
+    Btree(&'a [u8]),
+}
+
+/// Validates and decodes a v3 inode log item.
+///
+/// # Errors
+/// Returns an error for malformed inode locations, core data, or fork regions.
+pub fn decode_inode_item(item: &LogItem, inode_size: usize) -> Result<InodeItem<'_>, Error> {
+    let format = item.regions.first().ok_or(Error::Corrupt)?;
+    if format.len() != 56 || !(256..=2048).contains(&inode_size) || !inode_size.is_power_of_two() {
+        return Err(Error::Corrupt);
+    }
+    let read16 = |offset| u16::from_le_bytes([format[offset], format[offset + 1]]);
+    let read32 = |offset| u32::from_le_bytes([format[offset], format[offset + 1], format[offset + 2], format[offset + 3]]);
+    let read64 = |offset| u64::from(read32(offset)) | (u64::from(read32(offset + 4)) << 32);
+    if read16(0) != 0x123b || usize::from(read16(2)) != item.regions.len() { return Err(Error::Corrupt); }
+    let fields = read32(4);
+    let data_flags = fields & 0x00e;
+    let attr_flags = fields & 0x1c0;
+    if fields & !0x7ff != 0 || fields & 1 == 0 || data_flags.count_ones() > 1 || attr_flags.count_ones() > 1
+        || fields & 0x200 != 0 && data_flags != 8 || fields & 0x400 != 0 && attr_flags != 0x100 {
+        return Err(Error::Corrupt);
+    }
+    if item.regions.len() != 2 + usize::from(data_flags != 0) + usize::from(attr_flags != 0) { return Err(Error::Corrupt); }
+    let inode = read64(16);
+    let block = read64(40);
+    let buffer_bytes = usize::try_from(read32(48)).map_err(|_| Error::Corrupt)?
+        .checked_mul(BASIC_BLOCK).ok_or(Error::Corrupt)?;
+    let offset = usize::try_from(read32(52)).map_err(|_| Error::Corrupt)?;
+    if inode == 0 || block > i64::MAX as u64 || buffer_bytes == 0 || buffer_bytes > 65536
+        || offset % inode_size != 0 || offset.checked_add(inode_size).is_none_or(|end| end > buffer_bytes)
+        || block.checked_mul(BASIC_BLOCK as u64).and_then(|start| start.checked_add(buffer_bytes as u64)).is_none() {
+        return Err(Error::Corrupt);
+    }
+    let core = item.regions.get(1).ok_or(Error::Corrupt)?;
+    if core.len() != 176 || core[..2] != [0x4e, 0x49] || core[4] != 3 { return Err(Error::Corrupt); }
+    let mut regions = item.regions[2..].iter();
+    let mut fork = |flags: u32, size: usize, local: u32, extents: u32, btree: u32| -> Result<Option<LoggedFork<'_>>, Error> {
+        if flags == 0 { if size != 0 { return Err(Error::Corrupt); } return Ok(None); }
+        let bytes = regions.next().ok_or(Error::Corrupt)?;
+        if size == 0 || bytes.len() != size.next_multiple_of(4) { return Err(Error::Corrupt); }
+        let bytes = &bytes[..size];
+        Ok(Some(if flags == local { LoggedFork::Local(bytes) } else if flags == extents {
+            LoggedFork::Extents(bytes)
+        } else if flags == btree { LoggedFork::Btree(bytes) } else { return Err(Error::Corrupt); }))
+    };
+    let data_fork = fork(data_flags, usize::from(read16(10)), 2, 4, 8)?;
+    let attribute_fork = fork(attr_flags, usize::from(read16(8)), 0x40, 0x80, 0x100)?;
+    Ok(InodeItem { inode, block, buffer_bytes, offset, fields, device: read32(24), core,
+        data_fork, attribute_fork })
+}
+
 /// A complete transaction in commit order.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Transaction {
@@ -500,6 +571,38 @@ mod tests {
         assert_eq!(ensure_completed_intents(&[intent]), Err(Error::Unsupported));
         let duplicate = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42), intent_item(0x1240, 42)] };
         assert_eq!(ensure_completed_intents(&[duplicate]), Err(Error::Corrupt));
+    }
+
+    #[test]
+    fn decodes_inode_item_and_its_padded_data_fork() {
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&3u16.to_le_bytes());
+        format[4..8].copy_from_slice(&3u32.to_le_bytes());
+        format[10..12].copy_from_slice(&5u16.to_le_bytes());
+        format[16..24].copy_from_slice(&128u64.to_le_bytes());
+        format[40..48].copy_from_slice(&42u64.to_le_bytes());
+        format[48..52].copy_from_slice(&8u32.to_le_bytes());
+        format[52..56].copy_from_slice(&512u32.to_le_bytes());
+        let mut core = vec![0; 176];
+        core[..2].copy_from_slice(&0x494eu16.to_le_bytes());
+        core[4] = 3;
+        let item = LogItem { regions: vec![format, core, vec![1, 2, 3, 4, 5, 0, 0, 0]] };
+        let inode = decode_inode_item(&item, 512).unwrap();
+        assert_eq!((inode.inode, inode.block, inode.buffer_bytes, inode.offset), (128, 42, 4096, 512));
+        assert_eq!(inode.data_fork, Some(LoggedFork::Local(&[1, 2, 3, 4, 5])));
+        assert_eq!(inode.attribute_fork, None);
+    }
+
+    #[test]
+    fn rejects_conflicting_inode_fork_formats() {
+        let mut format = vec![0; 56];
+        format[..2].copy_from_slice(&0x123bu16.to_le_bytes());
+        format[2..4].copy_from_slice(&3u16.to_le_bytes());
+        format[4..8].copy_from_slice(&7u32.to_le_bytes());
+        format[48..52].copy_from_slice(&8u32.to_le_bytes());
+        let item = LogItem { regions: vec![format, vec![0; 176], vec![0; 8]] };
+        assert_eq!(decode_inode_item(&item, 512).unwrap_err(), Error::Corrupt);
     }
 
     #[test]
