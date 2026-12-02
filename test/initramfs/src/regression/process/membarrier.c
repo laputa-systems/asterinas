@@ -32,6 +32,32 @@ static int kernel_cpu(void)
 	return (int)cpu;
 }
 
+static void *compare_cpu(void *arg)
+{
+	int expected = *(int *)arg;
+	unsigned int cpu;
+	assert(syscall(SYS_getcpu, &cpu, NULL, NULL) == 0);
+	assert(cpu == (unsigned int)expected);
+	assert(sched_getcpu() == expected);
+	return NULL;
+}
+
+static void test_cpus(const cpu_set_t *available)
+{
+	for (int cpu = 0; cpu < CPU_SETSIZE; cpu++) {
+		if (!CPU_ISSET(cpu, available))
+			continue;
+		cpu_set_t single;
+		CPU_ZERO(&single);
+		CPU_SET(cpu, &single);
+		assert(sched_setaffinity(0, sizeof(single), &single) == 0);
+		pthread_t thread;
+		assert(pthread_create(&thread, NULL, compare_cpu, &cpu) == 0);
+		assert(pthread_join(thread, NULL) == 0);
+	}
+	assert(sched_setaffinity(0, sizeof(*available), available) == 0);
+}
+
 static void require_errno(int command, int flags, int expected)
 {
 	errno = 0;
@@ -169,6 +195,10 @@ int main(int argc, char **argv)
 	       online_cpus, allowed_cpus, affinity_bytes, original_cpu, libc_cpu,
 	       mask0);
 	fflush(stdout);
+	assert(original_cpu >= 0 && original_cpu < CPU_SETSIZE);
+	assert(CPU_ISSET(original_cpu, &available));
+	test_cpus(&available);
+	original_cpu = kernel_cpu();
 	assert(original_cpu >= 0 && original_cpu < CPU_SETSIZE);
 	assert(CPU_ISSET(original_cpu, &available));
 	int remote_cpu = -1;
