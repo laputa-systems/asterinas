@@ -279,9 +279,11 @@ pub fn decode_buffer_item(item: &LogItem) -> Result<BufferItem<'_>, Error> {
 
 /// Prepares a checksummed allocation-group or B-tree buffer update.
 ///
-/// Existing buffers require valid identity and checksum. A zero-filled new B-map
-/// buffer has no prior checksum; its caller must validate owner-tree reachability
-/// and structure after staging. Equal-LSN updates are reapplied in log order.
+/// Existing partial buffers require valid identity and checksum. A complete
+/// attribute image can replace a torn home buffer; the caller must authenticate
+/// the log and validate its owner tree after staging. A zero-filled new B-map
+/// buffer also requires owner-tree reachability and structure validation.
+/// Equal-LSN updates are reapplied in log order.
 ///
 /// # Errors
 /// Returns an error for malformed metadata or an unsupported buffer type.
@@ -304,6 +306,38 @@ pub fn prepare_buffer_update(
     let agno = start / ag_bytes;
     if agno >= u64::from(superblock.ag_count) || (end - 1) / ag_bytes != agno { return Err(Error::Corrupt); }
     let mut output = old.to_vec();
+    if matches!(buffer_type, 15 | 16) {
+        if buffer.bytes != 4096 || buffer.bytes != superblock.block_size as usize
+            || start % u64::from(superblock.block_size) != 0 || chunks.len() != 1 || chunks[0].offset != 0 || chunks[0].data.len() != buffer.bytes {
+            return Err(Error::Unsupported);
+        }
+        output.copy_from_slice(chunks[0].data);
+        let magic = if buffer_type == 15 { 0x3ebe } else { 0x3bee };
+        let owner = be64(&output, 48)?;
+        if crate::be16(&output, 8)? != magic || be64(&output, 16)? != buffer.block
+            || output.get(32..48) != Some(superblock.uuid.as_slice()) || owner == 0 {
+            return Err(Error::Corrupt);
+        }
+        superblock.fsb_offset(owner >> u32::from(superblock.inodes_per_block_log))?;
+        // A complete image is protected by the log record CRC, including every byte
+        // that a torn home write could have left behind.
+        if crate::checksum(old, 12).is_ok() {
+            if crate::be16(old, 8)? != magic || be64(old, 16)? != buffer.block
+                || old.get(32..48) != Some(superblock.uuid.as_slice()) || be64(old, 48)? != owner {
+                return Err(Error::Corrupt);
+            }
+            let old_lsn = be64(old, 24)?;
+            if old_lsn != 0 && old_lsn != u64::MAX {
+                if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+                if old_lsn > lsn { return Ok(old.to_vec()); }
+            }
+        }
+        output[24..32].copy_from_slice(&lsn.to_be_bytes());
+        output[12..16].fill(0);
+        let crc = aster_ext4::crc32c(0, &output);
+        output[12..16].copy_from_slice(&crc.to_le_bytes());
+        return Ok(output);
+    }
     for chunk in chunks { output[chunk.offset..chunk.offset + chunk.data.len()].copy_from_slice(chunk.data); }
     let newly_initialized = old.iter().all(|byte| *byte == 0);
     let magic = if newly_initialized { be32(&output, 0)? } else { be32(old, 0)? };

@@ -88,6 +88,29 @@ impl Superblock {
         Ok(())
     }
 
+    pub(crate) fn validate_replayed_attr_blocks(
+        &self, reader: &impl BlockReader, inode: &Inode, required: &[u64],
+    ) -> Result<(), Error> {
+        if inode.attr_fork.is_empty() || inode.attr_format == 1 { return Err(Error::Corrupt); }
+        let mut fork = inode.clone();
+        fork.format = inode.attr_format;
+        fork.nextents = inode.attr_nextents;
+        fork.data_fork = inode.attr_fork.clone();
+        let map = self.extents(reader, &fork)?;
+        let mut seen = Vec::new();
+        let mut attrs = Vec::new();
+        self.attr_tree(reader, inode, &map, 0, 0, &mut seen, &mut attrs)?;
+        if attrs.iter().any(|attr| attr.flags & 0x80 != 0) { return Err(Error::Unsupported); }
+        for &offset in required {
+            let mut found = false;
+            for &logical in &seen {
+                if self.attr_block(reader, &map, logical)?.0 == offset { found = true; break; }
+            }
+            if !found { return Err(Error::Corrupt); }
+        }
+        Ok(())
+    }
+
     /// Reads byte-preserving XFS extended attributes.
     ///
     /// # Errors
