@@ -37,18 +37,23 @@ impl Vmar {
                 return Err(errno!(ENOMEM, "memory locking limit exceeded"));
             }
             let mut next = range.start;
+            let mut ranges = Vec::new();
             for mapping in inner.vm_mappings.find(&range) {
                 if mapping.map_to_addr() > next {
                     break;
                 }
-                next = mapping.map_end().min(range.end);
+                let end = mapping.map_end().min(range.end);
+                if mapping.can_expand() {
+                    ranges.push(next..end);
+                }
+                next = end;
             }
-            if next > range.start {
+            for range in ranges {
                 inner.split_mapping_at(self, range.start);
-                inner.split_mapping_at(self, next);
-                inner.locked_ranges.insert(range.start..next);
+                inner.split_mapping_at(self, range.end);
+                inner.locked_ranges.insert(range.clone());
                 inner.merge_mapping_at(self, range.start);
-                inner.merge_mapping_at(self, next);
+                inner.merge_mapping_at(self, range.end);
             }
             if next < range.end {
                 return Err(errno!(ENOMEM, "memory locking range is not mapped"));
@@ -88,6 +93,13 @@ impl Vmar {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn populate_locked_for_remap(&self, range: Range<Vaddr>) {
+        // Linux mremap ignores individual page population failures after a successful resize.
+        for addr in (range.start..range.end).step_by(PAGE_SIZE) {
+            let _ = self.populate_locked(addr..addr + PAGE_SIZE);
+        }
     }
 
     pub(crate) fn unlock_memory(&self, range: Range<Vaddr>) -> Result<()> {

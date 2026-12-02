@@ -80,7 +80,7 @@ impl Vmar {
         }
         if locked_growth {
             drop(inner);
-            let _ = self.populate_locked(growth_range);
+            self.populate_locked_for_remap(growth_range);
         }
         Ok(())
     }
@@ -213,7 +213,7 @@ impl Vmar {
                     let range = old_range.end..old_range.start + new_size;
                     drop(rmap);
                     drop(inner);
-                    let _ = self.populate_locked(range);
+                    self.populate_locked_for_remap(range);
                 }
                 return Ok(old_range.start);
             }
@@ -281,7 +281,7 @@ impl Vmar {
         if locked_growth {
             let range = new_range.start + old_size..new_range.start + new_size;
             drop(inner);
-            let _ = self.populate_locked(range);
+            self.populate_locked_for_remap(range);
         }
         Ok(new_range.start)
     }
