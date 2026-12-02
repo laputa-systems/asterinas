@@ -454,9 +454,13 @@ pub struct Socket<'a> {
     rx_buffer: SocketBuffer<'a>,
     rx_limit: usize,
     rx_promised_end: Option<TcpSeqNumber>,
+    #[cfg(feature = "alloc")]
+    rx_replacement: Option<Vec<u8>>,
     rx_fin_received: bool,
     tx_buffer: SocketBuffer<'a>,
     tx_limit: usize,
+    #[cfg(feature = "alloc")]
+    tx_replacement: Option<Vec<u8>>,
     /// Interval after which, if no inbound packets are received, the connection is aborted.
     timeout: Option<Duration>,
     /// Interval at which keep-alive packets will be sent.
@@ -569,9 +573,13 @@ impl<'a> Socket<'a> {
             assembler: Assembler::new(),
             tx_buffer,
             tx_limit,
+            #[cfg(feature = "alloc")]
+            tx_replacement: None,
             rx_buffer,
             rx_limit: rx_capacity,
             rx_promised_end: None,
+            #[cfg(feature = "alloc")]
+            rx_replacement: None,
             rx_fin_received: false,
             timeout: None,
             keep_alive: None,
@@ -943,6 +951,11 @@ impl<'a> Socket<'a> {
         self.tx_buffer.clear();
         self.rx_buffer.clear();
         self.rx_promised_end = None;
+        #[cfg(feature = "alloc")]
+        {
+            self.reclaim_send_buffer();
+            self.reclaim_recv_buffer();
+        }
         self.rx_fin_received = false;
         self.listen_endpoint = IpListenEndpoint::default();
         self.tuple = None;
@@ -1268,12 +1281,32 @@ impl<'a> Socket<'a> {
         assert!(storage.len() <= 1 << 30, "receiving storage cannot exceed 1 GiB");
         if storage.len() > self.rx_buffer.capacity() {
             self.rx_buffer.grow(storage);
+            self.rx_replacement = None;
+        } else if storage.len() >= limit && storage.len() < self.rx_buffer.capacity() {
+            self.rx_replacement = Some(storage);
+        } else {
+            self.rx_replacement = None;
         }
         assert!(limit <= self.rx_buffer.capacity());
         self.rx_limit = limit;
         if matches!(self.state, State::Closed | State::Listen) {
             self.remote_win_shift = receive_window_shift(limit);
         }
+        self.reclaim_recv_buffer();
+    }
+
+    /// Releases excess receive storage when no bytes or advertised window depend on it.
+    #[cfg(feature = "alloc")]
+    pub fn reclaim_recv_buffer(&mut self) {
+        let Some(storage) = self.rx_replacement.as_ref() else { return; };
+        if !self.rx_buffer.is_empty() || !self.assembler.is_empty() {
+            return;
+        }
+        let new_end = self.remote_seq_no + storage.len();
+        if self.rx_promised_end.is_some_and(|end| end > new_end) {
+            return;
+        }
+        self.rx_buffer.replace_empty(self.rx_replacement.take().unwrap());
     }
 
     /// Return the configured transmit-buffer limit.
@@ -1293,9 +1326,24 @@ impl<'a> Socket<'a> {
         assert!(limit <= 1 << 30, "transmit buffer cannot exceed 1 GiB");
         if storage.len() > self.tx_buffer.capacity() {
             self.tx_buffer.grow(storage);
+            self.tx_replacement = None;
+        } else if storage.len() >= limit && storage.len() < self.tx_buffer.capacity() {
+            self.tx_replacement = Some(storage);
+        } else {
+            self.tx_replacement = None;
         }
         assert!(limit <= self.tx_buffer.capacity());
         self.tx_limit = limit;
+        self.reclaim_send_buffer();
+    }
+
+    #[cfg(feature = "alloc")]
+    fn reclaim_send_buffer(&mut self) {
+        if self.tx_buffer.is_empty() {
+            if let Some(storage) = self.tx_replacement.take() {
+                self.tx_buffer.replace_empty(storage);
+            }
+        }
     }
 
     /// Check whether the receive half of the full-duplex connection buffer is open
@@ -2125,6 +2173,8 @@ impl<'a> Socket<'a> {
                 self.tx_buffer.len() - ack_len
             );
             self.tx_buffer.dequeue_allocated(ack_len);
+            #[cfg(feature = "alloc")]
+            self.reclaim_send_buffer();
             self.telemetry.bytes_acked = self.telemetry.bytes_acked.saturating_add(ack_len as u64);
 
             // There's new room available in tx_buffer, wake the waiting task if any.
@@ -3083,6 +3133,9 @@ mod test {
         assert!(s.can_send());
         assert_eq!(s.send_slice(&[2; 4]), Ok(1));
         assert_eq!(s.send_queue(), 4);
+        s.tx_buffer.dequeue_allocated(4);
+        s.reclaim_send_buffer();
+        assert_eq!(s.tx_buffer.capacity(), 4);
     }
 
     #[cfg(feature = "alloc")]
@@ -3139,6 +3192,22 @@ mod test {
         assert_eq!(s.receive_window(), 63);
         assert_eq!(s.scaled_window(), 15);
         assert_eq!(s.rx_promised_end, Some(s.remote_seq_no + 67));
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn receive_storage_shrinks_only_after_promised_data_and_reassembly() {
+        let mut s = socket_established_with_buffer_sizes(64, 64);
+        s.rx_promised_end = Some(s.remote_seq_no + 64);
+        s.set_recv_buffer(8, vec![0; 8]);
+        assert_eq!(s.rx_buffer.capacity(), 64);
+        s.remote_seq_no += 56;
+        s.assembler.add(2, 2).unwrap();
+        s.reclaim_recv_buffer();
+        assert_eq!(s.rx_buffer.capacity(), 64);
+        s.assembler.clear();
+        s.reclaim_recv_buffer();
+        assert_eq!(s.rx_buffer.capacity(), 8);
     }
 
     fn socket_with_buffer_sizes(tx_len: usize, rx_len: usize) -> TestSocket {

@@ -71,6 +71,16 @@ impl<'a, T: 'a> RingBuffer<'a, T> {
         self.read_at = 0;
     }
 
+    #[cfg(feature = "alloc")]
+    pub(crate) fn replace_empty<S>(&mut self, storage: S)
+    where
+        S: Into<ManagedSlice<'a, T>>,
+    {
+        assert!(self.is_empty());
+        self.storage = storage.into();
+        self.read_at = 0;
+    }
+
     /// Clear the ring buffer, and reset every element.
     pub fn reset(&mut self)
     where
