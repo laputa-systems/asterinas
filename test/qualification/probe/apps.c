@@ -44,7 +44,7 @@ static const struct field pthread_fields[] = {
     {"libc", "libc", "name", APPS_TEXT, 0},
     {"workers", "workers", "count", APPS_INTEGER, 8},
     {"iterations", "iterations", "per_worker", APPS_INTEGER, 2000},
-    {"created", NULL, NULL, APPS_INTEGER, 8},
+    {"created", "thread-create", "created", APPS_INTEGER, 8},
     {"ready", "condition-start", "ready", APPS_INTEGER, 8},
     {"joined", "thread-join", "joined", APPS_INTEGER, 8},
     {"counter", "mutex-counter", "total", APPS_INTEGER, 16000},
@@ -139,7 +139,6 @@ static bool parse_result(char *output, const struct app_case *test, apps_emit_fn
     if (!workload_seen || seen != (1u << test->field_count) - 1) return false;
     for (size_t i = 0; i < test->field_count; i++) {
         const struct field *field = &test->fields[i];
-        if (!field->subtest) continue;
         struct apps_observation observation = {
             .name = field->subtest, .assertion = field->assertion, .type = field->type,
             .integer = values[i].integer, .text = values[i].text,
