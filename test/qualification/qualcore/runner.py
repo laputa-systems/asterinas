@@ -348,7 +348,13 @@ def compare_against_reference(case: CaseSpec, reference: dict[str, dict[str, Any
                 continue
             comparison = compare_value(
                 assertion.value_type,
-                reference_values[assertion.assertion_id],
+                (
+                    assertion.expected
+                    if assertion.value_type == "integer"
+                    and assertion.mode == "invariant"
+                    and assertion.expected == {"nonnegative": True}
+                    else reference_values[assertion.assertion_id]
+                ),
                 candidate_values[assertion.assertion_id],
                 assertion.mode,
                 assertion.normalization,
