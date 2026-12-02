@@ -7,6 +7,7 @@
 
 mod fs_apis;
 pub(crate) mod notify;
+pub(crate) mod lock_registry;
 pub mod path;
 pub(crate) mod range_lock;
 

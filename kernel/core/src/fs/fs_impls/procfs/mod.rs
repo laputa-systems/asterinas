@@ -13,6 +13,7 @@ use self::{
     cpuinfo::CpuInfoFileOps,
     diskstats::DiskStatsFileOps,
     loadavg::LoadAvgFileOps,
+    locks::LocksFileOps,
     meminfo::MemInfoFileOps,
     modules::ModulesFileOps,
     mounts::MountsSymOps,
@@ -46,6 +47,7 @@ mod cpuinfo;
 mod diskstats;
 mod filesystems;
 mod loadavg;
+mod locks;
 mod meminfo;
 mod modules;
 mod mounts;
@@ -169,6 +171,7 @@ impl RootDirOps {
             FileSystemsFileOps::new_inode,
         ),
         ("loadavg", InodeType::File, LoadAvgFileOps::new_inode),
+        ("locks", InodeType::File, LocksFileOps::new_inode),
         ("meminfo", InodeType::File, MemInfoFileOps::new_inode),
         ("modules", InodeType::File, ModulesFileOps::new_inode),
         ("mounts", InodeType::SymLink, MountsSymOps::new_inode),
