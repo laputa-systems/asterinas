@@ -21,7 +21,7 @@ use crate::{
         vfs::{
             inode::{FallocMode, Inode},
             inode_ext::InodeExt,
-            notify::{FsEventSubscriber, FsEvents},
+            notify::{EventDispatch, FsEventSubscriber, FsEvents},
             path::Path,
         },
     },
@@ -73,13 +73,10 @@ impl Drop for InotifyFile {
                 continue;
             };
 
-            if inode
+            inode
                 .fs_event_publisher()
                 .unwrap()
-                .remove_subscriber(&(subscriber as _))
-            {
-                inode.fs().fs_event_subscriber_stats().remove_subscriber();
-            }
+                .remove_subscriber(&(subscriber as _));
         }
     }
 }
@@ -146,6 +143,7 @@ impl InotifyFile {
         options: InotifyControls,
     ) -> Result<u32> {
         let mut watch_map = self.watch_map.lock();
+        let _lifecycle = path.inode().extension().open_lifecycle.lock();
 
         // Try to find and update the existing subscriber first.
         let inode_weak = Arc::downgrade(path.inode());
@@ -157,18 +155,25 @@ impl InotifyFile {
 
             // The subscriber is dead because it's a one-shot subscriber or the inode is dead.
             // The watch is considered removed.
-            let Some(subscriber) = entry.subscriber.upgrade() else {
+            let Some(subscriber) = entry.subscriber.upgrade().filter(|subscriber| !subscriber.is_dead.load(Ordering::Relaxed)) else {
                 let wd = *wd;
                 watch_map.remove(&wd);
                 watch_iter = watch_map.iter();
                 continue;
             };
 
-            subscriber.update(interesting, options)?;
-            path.inode()
+            let erased = subscriber.clone() as Arc<dyn FsEventSubscriber>;
+            let updated = path.inode()
                 .fs_event_publisher()
                 .unwrap()
-                .update_subscriber_events();
+                .update_subscriber_events(&erased, || subscriber.update(interesting, options))?;
+
+            if !updated {
+                let wd = *wd;
+                watch_map.remove(&wd);
+                watch_iter = watch_map.iter();
+                continue;
+            }
 
             return Ok(*wd);
         }
@@ -192,7 +197,6 @@ impl InotifyFile {
                 "adding an inotify watch to a deleted inode is not supported yet"
             ));
         }
-        inode.fs().fs_event_subscriber_stats().add_subscriber();
         inode.fs().fs_event_subscriber_stats().register_watched_inode(inode);
 
         let wd = inotify_subscriber.wd();
@@ -212,6 +216,7 @@ impl InotifyFile {
         let Some(entry) = watch_map.remove(&wd) else {
             return Err(errno!(EINVAL, "the inotify watch does not exist"));
         };
+        drop(watch_map);
 
         let (inode, subscriber) = match (entry.inode.upgrade(), entry.subscriber.upgrade()) {
             (Some(inode), Some(subscriber)) => (inode, subscriber),
@@ -220,12 +225,11 @@ impl InotifyFile {
             _ => return Err(errno!(EINVAL, "the inotify watch does not exist")),
         };
 
-        if inode
+        if !inode
             .fs_event_publisher()
             .unwrap()
-            .remove_subscriber(&(subscriber as _))
-        {
-            inode.fs().fs_event_subscriber_stats().remove_subscriber();
+            .remove_subscriber(&(subscriber as _)) {
+            return Err(errno!(EINVAL, "the inotify watch does not exist"));
         }
 
         Ok(())
@@ -236,7 +240,7 @@ impl InotifyFile {
     /// The event will be queued and can be read by users.
     /// If the event can be merged with the last event in the queue, it will be merged.
     /// The event is only queued if it matches one of the subscriber's interesting events.
-    fn receive_event(&self, wd: u32, event: FsEvents, cookie: u32, name: Option<Vec<u8>>) {
+    fn enqueue_event(&self, wd: u32, event: FsEvents, cookie: u32, name: Option<Vec<u8>>) {
         let new_event = InotifyEvent::new(wd, event, cookie, name);
 
         'notify: {
@@ -256,8 +260,6 @@ impl InotifyFile {
                 event_queue.push_back(new_event);
             }
         }
-        // The new event or the merged event makes the file readable.
-        self.pollee.notify(IoEvents::IN);
     }
 
     /// Pops an event from the notification queue.
@@ -518,40 +520,45 @@ impl InotifySubscriber {
 
 impl FsEventSubscriber for InotifySubscriber {
     /// Sends FS events to the inotify file.
-    fn deliver_event(&self, event: FsEvents, cookie: u32, name: Option<Vec<u8>>) -> bool {
+    fn queue_event(&self, event: FsEvents, cookie: u32, name: Option<Vec<u8>>) -> (bool, Option<Arc<dyn EventDispatch>>) {
         let (interesting, options) = self.interesting_and_controls();
 
         if !event.intersects(FsEvents::IN_IGNORED | FsEvents::UNMOUNT) && !is_interesting(interesting, event) {
-            return false;
+            return (false, None);
         }
 
         if event.contains(FsEvents::UNMOUNT) {
-            if let Some(file) = self.inotify_file.upgrade() {
-                file.receive_event(self.wd(), event, cookie, name);
-            }
-            return false;
+            let Some(file) = self.inotify_file.upgrade() else { return (false, None); };
+            file.enqueue_event(self.wd, event, cookie, name);
+            return (false, Some(file));
         }
 
         let (is_dead, is_oneshot) = if options.contains(InotifyControls::ONESHOT) {
             (self.is_dead.swap(true, Ordering::Relaxed), true)
+        } else if event.contains(FsEvents::IN_IGNORED) {
+            (self.is_dead.swap(true, Ordering::Relaxed), false)
         } else {
             (self.is_dead.load(Ordering::Relaxed), false)
         };
         if is_dead {
-            return false;
+            return (false, None);
         }
 
-        let Some(inotify_file) = self.inotify_file.upgrade() else { return false; };
-        let wd = self.wd();
-
-        inotify_file.receive_event(wd, event, cookie, name);
-
-        if !event.contains(FsEvents::IN_IGNORED) && is_oneshot {
-            inotify_file.receive_event(wd, FsEvents::IN_IGNORED, 0, None);
-            self._inode.fs().fs_event_subscriber_stats().remove_subscriber();
+        let remove = is_oneshot && !event.contains(FsEvents::IN_IGNORED);
+        let Some(file) = self.inotify_file.upgrade() else { return (remove, None); };
+        file.enqueue_event(self.wd, event, cookie, name);
+        if remove {
+            file.enqueue_event(self.wd, FsEvents::IN_IGNORED, 0, None);
         }
+        (remove, Some(file))
+    }
 
-        is_oneshot
+    fn on_added(&self) {
+        self._inode.fs().fs_event_subscriber_stats().add_subscriber();
+    }
+
+    fn on_removed(&self) {
+        self._inode.fs().fs_event_subscriber_stats().remove_subscriber();
     }
 
     /// Returns the events that this subscriber is interested in.
@@ -563,6 +570,12 @@ impl FsEventSubscriber for InotifySubscriber {
     /// Returns whether the subscriber is one-shot and dead.
     fn is_oneshot_and_dead(&self) -> bool {
         self.is_dead.load(Ordering::Relaxed)
+    }
+}
+
+impl EventDispatch for InotifyFile {
+    fn flush_events(&self) {
+        self.pollee.notify(IoEvents::IN);
     }
 }
 

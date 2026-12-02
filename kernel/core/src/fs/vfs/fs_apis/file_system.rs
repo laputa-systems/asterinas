@@ -210,21 +210,9 @@ impl FsEventSubscriberStats {
     pub(crate) fn remove_subscriber(&self) {
         let subscribers = self.num_subscribers.fetch_sub(1, Ordering::Release);
         debug_assert!(
-            subscribers >= 0,
+            subscribers > 0,
             "the number of subscribers is negative: {} (removed one)",
             subscribers
-        );
-    }
-
-    pub(crate) fn remove_subscribers(&self, num_subscribers: usize) {
-        let subscribers = self
-            .num_subscribers
-            .fetch_sub(num_subscribers as i64, Ordering::Release);
-        debug_assert!(
-            subscribers >= 0,
-            "the number of subscribers is negative: {} (removed {})",
-            subscribers,
-            num_subscribers
         );
     }
 
