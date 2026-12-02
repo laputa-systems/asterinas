@@ -142,6 +142,7 @@ FN_TEST(received_rights)
 	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
 	memcpy(CMSG_DATA(cmsg), &pipefd[0], sizeof(int));
 	CHECK(sendmsg(sockets[0], &send_header, 0));
+	CHECK(close(pipefd[0]));
 	char received = 0;
 	union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(int))]; } received_control = { 0 };
 	struct mmsghdr message;
@@ -159,9 +160,11 @@ FN_TEST(received_rights)
 		int received_fd;
 		memcpy(&received_fd, CMSG_DATA(cmsg), sizeof(received_fd));
 		TEST_RES(fcntl(received_fd, F_GETFD), (_ret & FD_CLOEXEC) != 0);
+		TEST_RES(write(pipefd[1], "y", 1), _ret == 1);
+		char pipe_byte = 0;
+		TEST_RES(read(received_fd, &pipe_byte, 1), _ret == 1 && pipe_byte == 'y');
 		TEST_SUCC(close(received_fd));
 	}
-	TEST_SUCC(close(pipefd[0]));
 	TEST_SUCC(close(pipefd[1]));
 	TEST_SUCC(close(sockets[0]));
 	TEST_SUCC(close(sockets[1]));
