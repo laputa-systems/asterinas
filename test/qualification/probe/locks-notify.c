@@ -149,7 +149,9 @@ static bool read_exact_bytes(int fd, void *buffer, size_t length) {
 }
 
 static void signal_handler(int signal_number) {
+    int saved_errno = errno;
     (void)signal_number;
+    errno = saved_errno;
 }
 
 int locks_notify_exec_helper(int argc, char **argv) {
@@ -285,7 +287,8 @@ static int proc_lock_count(const struct stat *st, const char *kind, pid_t owner,
         if (sscanf(line, format, &id, type, mode, access, &pid,
                    &device_major, &device_minor, &inode) == 8 &&
             device_major == major(st->st_dev) && device_minor == minor(st->st_dev) &&
-            inode == (unsigned long long)st->st_ino && strcmp(type, kind) == 0 && pid == owner)
+            inode == (unsigned long long)st->st_ino && strcmp(type, kind) == 0 &&
+            strcmp(mode, "ADVISORY") == 0 && strcmp(access, "WRITE") == 0 && pid == owner)
             matches++;
     }
     free(line);
@@ -293,10 +296,10 @@ static int proc_lock_count(const struct stat *st, const char *kind, pid_t owner,
     return matches;
 }
 
-static bool wait_for_lock_waiter(const struct stat *st, const char *kind, pid_t child) {
+static bool wait_for_lock_waiter(const struct stat *st, const char *kind, pid_t owner) {
     struct timespec delay = {.tv_sec = 0, .tv_nsec = WAIT_DELAY_NS};
     for (int attempt = 0; attempt < WAIT_RETRIES; attempt++) {
-        int count = proc_lock_count(st, kind, child, true);
+        int count = proc_lock_count(st, kind, owner, true);
         if (count == 1) return true;
         if (count < 0) return false;
         nanosleep(&delay, NULL);
@@ -354,7 +357,8 @@ static void record_wait_result(const char *root, struct vfs_path_result *result,
     struct lock_wait_result child_setup = {.result = -2, .error_number = EIO, .attempted = 0};
     bool setup_reported = child > 0 && read_exact_bytes(ready[0], &child_setup, sizeof(child_setup));
     bool ready_ok = setup_reported && child_setup.result == 0;
-    bool waiter_seen = ready_ok && wait_for_lock_waiter(&st, style == 0 ? "POSIX" : style == 1 ? "OFDLCK" : "FLOCK", child);
+    bool waiter_seen = ready_ok && wait_for_lock_waiter(&st,
+        style == 0 ? "POSIX" : style == 1 ? "OFDLCK" : "FLOCK", style == 1 ? -1 : child);
     int signal_result = -1, signal_errno = 0;
     bool signal_attempted = child > 0 && waiter_seen;
     if (signal_attempted) {
@@ -451,16 +455,22 @@ static void test_lock_exec(const char *root, struct vfs_path_result *result,
     pid_t child = setup ? fork() : -1;
     if (child == 0) {
         close(notify[0]); close(release[1]);
+        int child_fd = fd;
+        if (style != 0) {
+            child_fd = open(path, O_RDWR);
+            if (child_fd < 0) _exit(2);
+            close(fd);
+        }
         struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
-        int lock_result = style == 0 ? fcntl(fd, F_SETLK, &lock) :
-                          style == 1 ? fcntl(fd, F_OFD_SETLK, &lock) : flock(fd, LOCK_EX);
+        int lock_result = style == 0 ? fcntl(child_fd, F_SETLK, &lock) :
+                          style == 1 ? fcntl(child_fd, F_OFD_SETLK, &lock) : flock(child_fd, LOCK_EX);
         struct lock_wait_result before_exec = {
             .result = lock_result,
             .error_number = lock_result < 0 ? errno : 0,
         };
         if (!write_all_bytes(notify[1], &before_exec, sizeof(before_exec)) || lock_result != 0) _exit(2);
         char fd_text[32], notify_text[32], release_text[32];
-        snprintf(fd_text, sizeof(fd_text), "%d", fd);
+        snprintf(fd_text, sizeof(fd_text), "%d", child_fd);
         snprintf(notify_text, sizeof(notify_text), "%d", notify[1]);
         snprintf(release_text, sizeof(release_text), "%d", release[0]);
         execl("/proc/self/exe", "probe", HELPER_ARG, path, fd_text, notify_text, release_text, (char *)NULL);
