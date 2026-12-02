@@ -23,7 +23,7 @@ This is the single plan for this repository: all current and future work, and th
   - xattr names are converted lossily at `kernel/core/src/syscall/getxattr.rs:95`.
   - Asterinas needs a page-cache residency query for SEEK_DATA over unwritten extents, before XF-06.
   - `aster-xfs` borrows CRC32C from `aster-ext4`; move it into a shared crate.
-- **Next slice:** finish LC-23 compatibility and quiet-host timing on the current candidate. LC-26 has an eight-case lifecycle probe on `integration/lc26-lifecycle` with 40 Linux observations; candidate parity is pending. Continue XF-04 within the recorded replay bounds.
+- **Next slice:** finish LC-23 compatibility and quiet-host timing on the current candidate. The LC-26 baseline at `2cd394502c35` passed seven cases; Asterinas rejected older and zero-extended clone3 argument structures. The kernel now accepts compatible structures from the 64-byte ABI upward and rejects nonzero unknown fields with E2BIG. At `69bfbed8092d` all eight paired cases and 40 observations passed, as did host tests. The final probe also distinguishes a missing child status from a successful exit. LC-27 owns the next process slice. Continue XF-04 within the recorded replay bounds.
 
 ## Charter
 
