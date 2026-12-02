@@ -1249,7 +1249,10 @@ impl<'a> Socket<'a> {
         self.tx_buffer.len() < self.tx_limit && !self.tx_buffer.is_full()
     }
 
-    /// Return the maximum number of bytes inside the recv buffer.
+    /// Return the configured receive-buffer limit.
+    ///
+    /// Previously received bytes and an already advertised window may exceed this limit after a
+    /// decrease.
     #[inline]
     pub fn recv_capacity(&self) -> usize {
         self.rx_limit
@@ -1274,7 +1277,9 @@ impl<'a> Socket<'a> {
         }
     }
 
-    /// Return the maximum number of bytes inside the transmit buffer.
+    /// Return the configured transmit-buffer limit.
+    ///
+    /// Queued bytes can exceed this limit after a decrease.
     #[inline]
     pub fn send_capacity(&self) -> usize {
         self.tx_limit
