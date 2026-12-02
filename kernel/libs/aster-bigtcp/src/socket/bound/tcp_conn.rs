@@ -583,6 +583,7 @@ impl<E: Ext> TcpConnection<E> {
             need_wrap_continuation = false;
         };
 
+        socket.reclaim_recv_buffer();
         let result = NonZeroUsize::new(result).ok_or(IoError::NoProgress)?;
         let poll_at = socket.poll_at(iface.context_mut());
         let need_poll = iface.update_next_poll_at_ms(&self.0, poll_at);
