@@ -33,7 +33,7 @@ pub(super) fn sys_fadvise64(
     );
 
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
-    let _file = get_file_fast!(&mut file_table, raw_fd.try_into()?);
+    let file = get_file_fast!(&mut file_table, raw_fd.try_into()?);
 
     match behavior {
         FadviseBehavior::Normal => {
@@ -49,7 +49,9 @@ pub(super) fn sys_fadvise64(
             warn!("POSIX_FADV_WILLNEED is ignored");
         }
         FadviseBehavior::Dontneed => {
-            warn!("POSIX_FADV_DONTNEED is ignored");
+            if let Ok(handle) = file.as_inode_handle_or_err() {
+                handle.path().inode().advise_dontneed(offset, len);
+            }
         }
         FadviseBehavior::Noreuse => {
             warn!("POSIX_FADV_NOREUSE is ignored");

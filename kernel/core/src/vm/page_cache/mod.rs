@@ -360,6 +360,15 @@ impl PageCache {
         vmo.evict_up_to_date_pages(&range)
     }
 
+    /// Best-effort bounded eviction of clean pages from an unmapped backed cache.
+    ///
+    /// The filesystem must exclude buffered I/O and resize for the duration.
+    pub(crate) fn reclaim_clean_range(&self, range: Range<usize>) {
+        if let Some(vmo) = self.0.as_backed_vmo() {
+            vmo.reclaim_clean_pages(&range);
+        }
+    }
+
     /// Flushes dirty pages and then evicts clean pages in the specified range.
     ///
     /// This is the standard preparation step before issuing direct I/O that must
