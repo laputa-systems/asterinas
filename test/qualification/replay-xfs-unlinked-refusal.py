@@ -5,15 +5,14 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
-import shutil
-import subprocess
 
 from fixtures.xfs_dirty import UNLINKED_IMAGE_SHA256, materialize_unlinked
-from qualcore.adapter import initialize_blklogwrites, validate_blklogwrites
+from qualcore.adapter import validate_blklogwrites
 from qualcore.lock import LockVerification, write_effective_lock
-from qualcore.qemu import AdapterDisk, VmExclusion, qemu_command
+from qualcore.qemu import VmExclusion, run_qemu
 from qualcore.results import ResultContext, ingest_result_stream
 from qualcore.runner import compare_against_contract, load_selection
+from run import run_with_interrupt_policy
 
 
 def sha256(path: Path) -> str:
@@ -21,7 +20,7 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description="Check that XFS refuses a Linux open-unlinked log without writes")
     parser.add_argument("bundle", type=Path, help="passing current xfs-recovery qualification bundle")
     parser.add_argument("output", type=Path, help="new output directory below target/qualification")
@@ -86,36 +85,28 @@ def main() -> None:
                                           selection, hashes, report["backend_identity"])
     with VmExclusion(results_root / "vm.lock"):
         for attempt in (1, 2):
-            run = output / f"attempt-{attempt}"
-            run.mkdir()
-            write_log, config, result_path = run / "writes.log", run / "blkdebug.conf", run / "qual.log"
-            initialize_blklogwrites(write_log)
-            config.write_text("", encoding="utf-8")
             context = ResultContext(f"{output.name}-unlinked-{attempt}", secrets.token_hex(16),
                                     selection.manifest_hash, selection.payload_hash, {case.case_id: case})
-            argv = qemu_command(qemu, inputs["asterinas-kernel"], inputs["initramfs.cpio"], result_path,
-                                context.run_id, context.nonce, context.manifest_hash, context.payload_hash,
-                                case_id=case.case_id, adapter_disk=AdapterDisk(disk, write_log, config,
-                                case.payload["disk_serial"], nvme_atomic=True), isolated_network=True,
-                                kernel_kind="asterinas")
-            (run / "argv.json").write_text(json.dumps(argv, indent=2) + "\n", encoding="utf-8")
-            with (run / "console.log").open("wb") as console, subprocess.Popen(
-                argv, stdin=subprocess.DEVNULL, stdout=console, stderr=subprocess.STDOUT, start_new_session=True,
-            ) as vm:
-                try:
-                    code = vm.wait(timeout=max(case.deadline_seconds, 180))
-                    if code != 0:
-                        raise RuntimeError(f"attempt {attempt}: unexpected QEMU exit {code}")
-                finally:
-                    if vm.poll() is None:
-                        vm.kill()
-                        vm.wait(timeout=5)
-            stream = ingest_result_stream(result_path.read_text(encoding="utf-8"), context)
+            execution = run_qemu(qemu, inputs["asterinas-kernel"], inputs["initramfs.cpio"], output,
+                                 f"attempt-{attempt}", context.run_id, context.nonce, context.manifest_hash,
+                                 context.payload_hash, deadline=max(case.deadline_seconds, 180),
+                                 output_budget=case.budget_bytes, case_id=case.case_id, adapter_image=disk,
+                                 adapter_serial=case.payload["disk_serial"], adapter_nvme_atomic=True,
+                                 isolated_network=True, kernel_kind="asterinas")
+            run = output / f"attempt-{attempt}"
+            (run / "argv.json").write_text(json.dumps(execution.command, indent=2) + "\n", encoding="utf-8")
+            result = execution.result
+            if (result.outcome, result.exit_code, result.teardown_state) != ("exit", 0, "verified-empty"):
+                raise RuntimeError(f"attempt {attempt}: invalid guest outcome {result}")
+            if execution.adapter_disk is None:
+                raise RuntimeError(f"attempt {attempt}: missing adapter disk")
+            disk = execution.adapter_disk.image
+            stream = ingest_result_stream(execution.qual_log.read_text(encoding="utf-8"), context)
             records = stream.records.get(case.case_id, [])
             observed = {record["subtest"]: {item["id"]: item["value"] for item in record["assertions"]}
                         for record in records if record["kind"] == "subtest"}
             failures = stream.rendered() + compare_against_contract(case, observed)
-            failures.extend(validate_blklogwrites(write_log, expect_writes=False))
+            failures.extend(validate_blklogwrites(execution.adapter_disk.write_log, expect_writes=False))
             if sha256(disk) != UNLINKED_IMAGE_SHA256:
                 failures.append("refused image changed")
             if failures or stream.finals.get(case.case_id, {}).get("status") != "pass":
@@ -126,7 +117,8 @@ def main() -> None:
                "attempts": 2, "d5": "Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08."}
     (output / "report.json").write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
     print("PASS: Linux open-unlinked dirty image refused with EINVAL and no block writes")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(run_with_interrupt_policy(main))
