@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "3260f1aaa91b71c494de55c4712731ff6447c07017857f4ad6d89911ec6c892a",
+    "kernel_sha256": "d7ab4304d5109f6fe65ac327a57eea8ac22ed689b8767ebadd0b2954acb9b372",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "acaec727efe6bdb859c83c5292634e8e5adf7277856b81cdc5f8d2076ca72c49",
-    "source_tree_sha256": "a4115be912374918ab002ec76b4785b363fe7ef2f9a37f74180b8c658c03eb69"
+    "rw_kernel_sha256": "5433ff89e0aa653e10a5dd8e2f7f2660c2409433171b27faefc186cb2a28fb97",
+    "source_tree_sha256": "07e70bb8b0c08a90a8bacd3f0a4edaa8ee89f8f3abd790a7a533becab1368a7f"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -108,14 +108,14 @@
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/initramfs.py": "dc2f9dc9319a5a4ce779559e4e05eeee50e283d0a81a431eb9497b97322a9186",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "446fef50694168924d6be81c19fbd06d8207173fcf19d6144901b5fca1a970a6",
+      "test/qualification/qualcore/lock.py": "4a12e2d73ec91f10831f8f34b1e641370d0731278b25d6877961f05d1c05e1fd",
       "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "b51e670478e8f66d37bdcfa5e858e8971668ad7af96bfe98f850c086d79b8f1d",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
       "test/qualification/qualcore/runner.py": "8cdccda8c1153a166b0461abbf291385f3a50e71eed502794f55e21d1d60c9f9",
-      "test/qualification/qualcore/selftest.py": "7f447ef6a3c65b86a5b7d38043a12d47d4c2ea3bc74d55b2e76f5b4b54aa3ec5",
+      "test/qualification/qualcore/selftest.py": "28421360c6077d7114889a91f4ec86c7b0b5e224b61702128ed37912d1c69dec",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
@@ -146,15 +146,26 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "5f47f0b91afa637d3d5bda282b2d86a1e71a97e8401309debd5a2509fb4dada4",
+    "binary_sha256": "958c89aea9c2b7618c92ac526f64a582131bc52c6b206232f01540e5585a6848",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "64f74a2a3d656c764eccb4c5b7e5575d3a38138d1f12d929c16ba679a479d363",
+    "initramfs_sha256": "57502a8aab1708d889a7c5bc710732a60d1ded8eb618229f6635c2eafdd6c2dd",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+    "modules": {
+      "ext4-batch-init.c": "511fbf0f05bd7913120ad378ca1581f6c548e40c43f4167a826f134521532e91",
+      "ext4-batch-smoke.c": "5bf0ade1fbca0f519f4ccd3434ef5da25a03d1e593c20755ad242487c9028471",
+      "lifecycle.c": "17c4c14893f55b5455564821bc77036c50046c6d8dc602800d00e53c0032d08c",
+      "lifecycle.h": "894175ad993270dbbe7d0a16e7b8631b199ea176ad3a9758dcf890309e327945",
+      "lifecycle_failure_test.c": "8539f0428a35ecda1c1cd6d0eb759285f6780a2aa27743e345aac1c7879ae19c",
+      "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
+      "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
+      "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
+      "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f"
+    },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
+    "nix_sha256": "b4b5f8dc71c344c974728c2e03a53d739b191e1fd1ae4751a5d606948fe42d9f",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "0ef602b723eff2ed651d42fabc490fbecc10d2241cd72225ba05393e7bcb16b8"
+    "source_sha256": "dae9a3e0375dfd88e7af15229e51813ae5d92d3b9ca36c16537e06e33e85bc9f"
   },
   "python": {
     "minimum_version": "3.11"
@@ -192,6 +203,186 @@
       "manifest_hash": "48a96fc45bfb51efaac643183b03dee933deaeaacc2d742724aaf57101f4d5f8",
       "normalization_rules": [],
       "payload_hash": "4d373de8967c78c52285ab5ce34dd7526940084aef116de26d4ce4b62e1fe3cc"
+    },
+    "c0-lifecycle": {
+      "case_ids": [
+        "lifecycle.fork-wait",
+        "lifecycle.clone",
+        "lifecycle.exec",
+        "lifecycle.session",
+        "lifecycle.exit-group",
+        "lifecycle.reparent",
+        "lifecycle.pidfd",
+        "lifecycle.clone-pidfd"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.fork-wait",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.clone",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.exec",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.session",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.exit-group",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.reparent",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.pidfd",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc26-lifecycle-r1",
+          "deadline_seconds": 60.0,
+          "id": "lifecycle.clone-pidfd",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "bf93ea761ac127a751e4e557f40949ff619a4f9090e4da45e42a9e5139f30e53",
+      "normalization_rules": [],
+      "payload_hash": "83e3ab260540ede6efd74b1d1778d6ea2d7be5ab7ae3061efed4880b4e21e0df"
+    },
+    "c0-sync": {
+      "case_ids": [
+        "sync.futex-private",
+        "sync.futex-shared",
+        "sync.futex-requeue",
+        "sync.futex-robust",
+        "sync.signals-restart",
+        "sync.poll-modes",
+        "sync.event-signal-timer",
+        "sync.scm-rights"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.futex-private",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.futex-shared",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.futex-requeue",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.futex-robust",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.signals-restart",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.poll-modes",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.event-signal-timer",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc27-sync-r1",
+          "deadline_seconds": 60.0,
+          "id": "sync.scm-rights",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "80d60574441bb39c5ae10fdb02452ed10c4342de33c61a6407d228aa6ae75cc7",
+      "normalization_rules": [],
+      "payload_hash": "02c5e1134ea457fd41aa497e001e5413f23e04e60fe793bcf3f4688c4321111e"
     },
     "corpus-smoke": {
       "case_ids": [
