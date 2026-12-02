@@ -1033,6 +1033,7 @@ mod tests {
         corrupt_next_window: std::cell::Cell<bool>,
         bytes_read: std::cell::Cell<usize>,
         capacity: std::cell::Cell<Option<u64>>,
+        fail_sparse_after_checkpoint: std::cell::Cell<Option<usize>>,
         layout: std::cell::RefCell<Option<JournalLayout>>,
         layout_hits: std::cell::Cell<usize>,
         corrupt_write_offset: std::cell::Cell<Option<u64>>,
@@ -1050,6 +1051,7 @@ mod tests {
                 corrupt_next_window: std::cell::Cell::new(false),
                 bytes_read: std::cell::Cell::new(0),
                 capacity: std::cell::Cell::new(None),
+                fail_sparse_after_checkpoint: std::cell::Cell::new(None),
                 layout: std::cell::RefCell::new(None),
                 layout_hits: std::cell::Cell::new(0),
                 corrupt_write_offset: std::cell::Cell::new(None),
@@ -1083,6 +1085,13 @@ mod tests {
 
     impl BlockReader for ReplayImage {
         fn read_sparse_windows(&self, offset: u64, len: usize, windows: &[Range<usize>]) -> Option<Vec<Vec<u8>>> {
+            if let Some(previous) = self.fail_sparse_after_checkpoint.get() {
+                let checkpoints = self.operations.borrow().iter().filter(|op| matches!(op, Operation::Checkpoint(_))).count();
+                if checkpoints > previous {
+                    self.fail_sparse_after_checkpoint.set(None);
+                    return None;
+                }
+            }
             let capacity = self.capacity.get().unwrap_or(self.bytes.borrow().len() as u64);
             let mut parts = crate::reader::read_sparse_windows(self, offset, len, capacity, windows)?;
             if self.corrupt_next_window.get() && self.operations.borrow().iter().any(|op| matches!(op, Operation::Checkpoint(_))) {
@@ -1551,6 +1560,30 @@ mod tests {
         assert_eq!(publish_internal_transaction(&device, &[], &metadata), Err(ReplayError::Read(ReaderError::Truncated)));
         assert_eq!(device.operations.borrow().len(), operations);
         assert!(device.layout.borrow().is_none());
+    }
+
+    #[test]
+    fn cached_publication_recovers_after_committed_journal_read_fails() {
+        let image = fixture("basic");
+        let source = crate::reader::SliceReader::new(&image);
+        let geometry = geometry_from(&source).unwrap();
+        let inode_offset = inode_offset_from(&source, &geometry, 13).unwrap();
+        let block_offset = inode_offset / geometry.block_size as u64 * geometry.block_size as u64;
+        let mut block = source.read_at(block_offset, geometry.block_size).unwrap();
+        let byte = (inode_offset - block_offset) as usize + 0x64;
+        block[byte] ^= 1;
+        let first = [internal::MetadataBlock { fs_block: block_offset / geometry.block_size as u64, data: &block }];
+        let device = ReplayImage::new(&image, None);
+        publish_internal_transaction(&device, &[], &first).unwrap();
+        let checkpoints = device.operations.borrow().iter().filter(|op| matches!(op, Operation::Checkpoint(_))).count();
+        device.fail_sparse_after_checkpoint.set(Some(checkpoints));
+        block[byte] ^= 2;
+        let second = [internal::MetadataBlock { fs_block: block_offset / geometry.block_size as u64, data: &block }];
+        assert_eq!(publish_internal_transaction(&device, &[], &second), Err(ReplayError::Read(ReaderError::Truncated)));
+        assert!(device.layout.borrow().is_none());
+        let retry = ReplayImage::new(&device.durable.borrow(), None);
+        recover_internal_journal(&retry).unwrap();
+        assert_eq!(retry.durable.borrow()[inode_offset as usize + 0x64], block[byte]);
     }
 
     #[test]
