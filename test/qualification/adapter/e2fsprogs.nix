@@ -3,4 +3,6 @@
 let
   pkgs = import ../../../distro/nixpkgs.nix { };
 in
-pkgs.e2fsprogs
+pkgs.e2fsprogs.overrideAttrs (old: {
+  patches = (old.patches or [ ]) ++ [ ./patches/e2fsprogs-journal-time.patch ];
+})
