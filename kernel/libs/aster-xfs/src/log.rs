@@ -716,6 +716,19 @@ pub fn ensure_completed_intents(transactions: &[Transaction]) -> Result<(), Erro
     Ok(())
 }
 
+pub(crate) fn validate_extent_intent(item: &LogItem) -> Result<(), Error> {
+    let format = item.regions.first().ok_or(Error::Corrupt)?;
+    if item.regions.len() != 1 || format.len() < 16 { return Err(Error::Corrupt); }
+    let kind = u16::from_le_bytes(format[..2].try_into().map_err(|_| Error::Corrupt)?);
+    let regions = u16::from_le_bytes(format[2..4].try_into().map_err(|_| Error::Corrupt)?);
+    let count = u32::from_le_bytes(format[4..8].try_into().map_err(|_| Error::Corrupt)?) as usize;
+    if !matches!(kind, 0x1236 | 0x1237) || regions != 1 || count == 0 { return Err(Error::Corrupt); }
+    let size32 = count.checked_mul(12).and_then(|size| size.checked_add(16)).ok_or(Error::Corrupt)?;
+    let size64 = count.checked_mul(16).and_then(|size| size.checked_add(16)).ok_or(Error::Corrupt)?;
+    if format.len() != size32 && format.len() != size64 { return Err(Error::Corrupt); }
+    Ok(())
+}
+
 /// Reads committed transactions from a validated log in commit order.
 ///
 /// # Errors
@@ -1046,6 +1059,21 @@ mod tests {
         let intent = Transaction { lsn: 1, items: vec![intent_item(0x1240, 42)] };
         let done = Transaction { lsn: 2, items: vec![intent_item(0x1241, 42)] };
         assert_eq!(ensure_completed_intents(&[intent, done]), Ok(()));
+    }
+
+    #[test]
+    fn validates_completed_extent_item_layouts() {
+        for kind in [0x1236, 0x1237] {
+            for extent_size in [12, 16] {
+                let mut item = intent_item(kind, 42);
+                item.regions[0][4..8].copy_from_slice(&1u32.to_le_bytes());
+                item.regions[0].resize(16 + extent_size, 0);
+                assert_eq!(validate_extent_intent(&item), Ok(()));
+                item.regions[0].pop();
+                assert_eq!(validate_extent_intent(&item), Err(Error::Corrupt));
+            }
+        }
+        assert_eq!(validate_extent_intent(&intent_item(0x1236, 42)), Err(Error::Corrupt));
     }
 
     #[test]

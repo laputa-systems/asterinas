@@ -246,7 +246,7 @@ def repository_policy() -> dict[str, str]:
 
 
 def harness_file_paths(repo: Path) -> list[str]:
-    paths = [repo / "test/qualification/run.py"]
+    paths = [repo / "test/qualification/run.py", repo / "test/qualification/replay-xfs-unlinked-refusal.py"]
     paths.extend(sorted((repo / "test/qualification/qualcore").glob("*.py")))
     return [str(path.relative_to(repo)) for path in paths]
 
@@ -417,6 +417,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
         raise LockError("XFS fixture manifest drift")
     dirty_xfs = repo / xfs.FIXTURE_DIR / "dirty-cut.xfs"
     xfs_dirty.ensure(repo / xfs.FIXTURE_DIR / "clean.xfs", dirty_xfs)
+    xfs_dirty.ensure_unlinked(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "unlinked.xfs")
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
@@ -478,7 +479,10 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "xfs_images": {
                 f"xfs-{entry['name']}.xfs": {"path": str(xfs.FIXTURE_DIR / f"{entry['name']}.xfs"), "sha256": entry["sha256"]}
                 for entry in generated_xfs["fixtures"] if entry["name"] in (*xfs.NAMES, *xfs.CORRUPTIONS)
-            } | {"xfs-dirty-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "dirty-cut.xfs"), "sha256": xfs_dirty.IMAGE_SHA256}},
+            } | {
+                "xfs-dirty-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "dirty-cut.xfs"), "sha256": xfs_dirty.IMAGE_SHA256},
+                "xfs-unlinked.xfs": {"path": str(xfs.FIXTURE_DIR / "unlinked.xfs"), "sha256": xfs_dirty.UNLINKED_IMAGE_SHA256},
+            },
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
             "disk_path": str(CACHE_DIR / "adapter-disk.ext2"),
@@ -554,6 +558,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "xfs-policy": _selection_lock(_load_selection(repo, "xfs-policy")),
             "xfs-read": _selection_lock(_load_selection(repo, "xfs-read")),
             "xfs-recovery": _selection_lock(_load_selection(repo, "xfs-recovery")),
+            "xfs-recovery-refusal": _selection_lock(_load_selection(repo, "xfs-recovery-refusal")),
         },
     }
 
@@ -894,6 +899,18 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
             except (OSError, ValueError) as error:
                 failures.append(f"failed to reconstruct XFS dirty image: {error}")
         _check_file_hash(repo, dirty["path"], dirty["sha256"], "XFS dirty image", failures, checked)
+    unlinked = adapter["xfs_images"].get("xfs-unlinked.xfs")
+    if not isinstance(unlinked, dict) or unlinked.get("sha256") != xfs_dirty.UNLINKED_IMAGE_SHA256:
+        failures.append("missing or changed XFS open-unlinked image lock")
+    else:
+        unlinked_path = repo / unlinked["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not unlinked_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_unlinked(clean_path, unlinked_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS open-unlinked image: {error}")
+        _check_file_hash(repo, unlinked["path"], unlinked["sha256"], "XFS open-unlinked image", failures, checked)
     if adapter["serial"] != "qual-lc06-adapter":
         failures.append(f"adapter serial drift: {adapter['serial']!r}")
     else:
@@ -914,7 +931,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels have identical hashes")
 
-    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "xfs-recovery"):
+    for profile_name in ("selfcheck", "lc02-selftest", "adapter", "pilot-ext2", "pilot-fd", "s0-errors", "s0-block", "s0-persistence", "ext4-read", "ext4-policy", "ext4-recovery", "ext4-read-extra", "ext4-journal", "ext4-alloc", "ext4-dir", "ext4-ops", "ext4-orphan", "ext4-xattr", "ext4-durability", "ext4-errors", "effects", "xfs-policy", "xfs-read", "xfs-recovery", "xfs-recovery-refusal"):
         _verify_selection(repo, lock, profile_name, failures, checked)
 
     if failures:
