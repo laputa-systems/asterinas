@@ -75,14 +75,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "5bb4e340733bb5a23e356e6f00b375ef2ad3cabb4fa30d4cee589b012082cee8",
+    "kernel_sha256": "4e256ab4b9a9994c82197965f11f5fbb709351c0cbe71b3da701388786d53661",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "651a404a81a17da71695762a0ba9f55ca58a12cf5838e00927722933bcd82483",
-    "source_tree_sha256": "52598620e51a32b17e11ba7add33d154ad0c64c150c63b7eb07fdd5c5cf1fdd3"
+    "rw_kernel_sha256": "e5e4d6428a6a13c00b048b3373d656271d773f49c868ef139d63ba6d8e33dae3",
+    "source_tree_sha256": "9379ae99ed78021852e547b847f422e93a143a277445de1ac80bacea39ef12bf"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -147,11 +147,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "de6b35d52ac3e69dbe4410e5eb76feb8a149f314d3b0b4fda7724e9675927cfc",
+    "apps_initramfs_sha256": "1cee3e6d7bddd7193ada3d13b7226de5714208d45592b97a66dac873ebf12fd8",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "b731bc6d9eb64054364d9465f460cb70a2a1259b66e926a38ae086c41a374570",
+    "binary_sha256": "49760dd01c7432fe09703be6135ac4df9a7f12a4f98aa7fdac43d8839037daca",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "8f812b5417fded4cb4a76d78e60d4a6110991ea4f4f563b28292764a8e916879",
+    "initramfs_sha256": "c21fd94b67cbd198a030b1c4e36cf7ebb93b9dce583cc4943eb335b8abaa110b",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -163,7 +163,7 @@
       "lifecycle.c": "17c4c14893f55b5455564821bc77036c50046c6d8dc602800d00e53c0032d08c",
       "lifecycle.h": "894175ad993270dbbe7d0a16e7b8631b199ea176ad3a9758dcf890309e327945",
       "lifecycle_failure_test.c": "8539f0428a35ecda1c1cd6d0eb759285f6780a2aa27743e345aac1c7879ae19c",
-      "locks-notify.c": "d509e6cad589ffa37ba55ebeb26f07c1efb2826127d939cb663be21d644033cd",
+      "locks-notify.c": "54faec7b90df135898319682a3faace1cfb4f538ef8ef3da9056e593fee8779f",
       "locks-notify.h": "843eeaa6f49c9fbef73e61a6b31c49cd1b3425644e492747a3935ea059eace22",
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
@@ -592,7 +592,7 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "a25f363e383c918a25d3a855af375bb005495cbacbd47d45550c0fadae49a93d",
+      "manifest_hash": "6c5e9e869a3c784fd171ab8f8815e461e9460fb1044f77fccc648022f6b8e59b",
       "normalization_rules": [],
       "payload_hash": "46065a470584f9973391179938216ce6c6fe4bab15667e4307df7ef1542b1569"
     },
