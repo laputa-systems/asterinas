@@ -7,6 +7,7 @@ import shlex
 import subprocess
 import sys
 import time
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -208,6 +209,25 @@ def assert_backend_snapshot(path: Path, snapshot: RunSnapshot) -> None:
     failures = verify_backend_identity(resolved, snapshot.qemu_sha256, snapshot.qemu_version)
     if failures:
         raise RunFailure("backend identity changed between verification and use: " + "; ".join(failures))
+
+
+def reference_kernel_config(image: Path) -> str:
+    binary = image.read_bytes()
+    if binary[0x202:0x206] != b"HdrS" or len(binary) < 0x250:
+        raise RunFailure("reference kernel has no x86 boot header")
+    setup_bytes = ((binary[0x1F1] or 4) + 1) * 512
+    start = setup_bytes + int.from_bytes(binary[0x248:0x24C], "little")
+    size = int.from_bytes(binary[0x24C:0x250], "little")
+    if not size or start + size > len(binary):
+        raise RunFailure("reference kernel has an invalid compressed payload")
+    try:
+        kernel = zlib.decompress(binary[start:start + size], wbits=31)
+        marker = b"IKCFG_ST\x1f\x8b\x08"
+        config_start = kernel.index(marker) + len(b"IKCFG_ST")
+        config_end = kernel.index(b"IKCFG_ED", config_start)
+        return zlib.decompress(kernel[config_start:config_end], wbits=31).decode("utf-8")
+    except (ValueError, zlib.error) as error:
+        raise RunFailure("cannot read the pinned reference kernel's embedded configuration") from error
 
 
 def required_config_failures(case: CaseSpec, config_text: str) -> list[str]:
@@ -500,7 +520,7 @@ def execute_backend(
         f"{label}/qemu-command.json",
         (json.dumps({"argv": execution.command}, indent=2) + "\n").encode("utf-8"),
     )
-    storage_failures = required_config_failures(case, inputs["linux-config"].read_text(encoding="utf-8")) if backend == "linux" else []
+    storage_failures = required_config_failures(case, reference_kernel_config(inputs["linux-bzImage"])) if backend == "linux" else []
     if adapter_enabled:
         if execution.adapter_disk is None:
             storage_failures.append("adapter disk was not attached")
@@ -1220,7 +1240,7 @@ def run_adapter_controls(repo: Path, profile_name: str) -> int:
                 internal_failures.append("adapter control baseline is not clean")
 
             case = selection.cases[0]
-            original_config = inputs["linux-config"].read_text(encoding="utf-8")
+            original_config = reference_kernel_config(inputs["linux-bzImage"])
             missing_config = original_config.replace("CONFIG_EXT2_FS=y", "# CONFIG_EXT2_FS is not set", 1)
             config_failures = [failure for failure in required_config_failures(case, missing_config) if "CONFIG_EXT2_FS" in failure]
             controls["live-device:missing-reference-configuration"] = {
