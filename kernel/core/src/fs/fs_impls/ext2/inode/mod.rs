@@ -218,7 +218,7 @@ impl Inode {
     }
 
     /// Discards a bounded range of clean regular-file cache pages when idle.
-    pub(super) fn advise_dontneed(&self, offset: usize, len: usize) {
+    pub(super) fn advise_dontneed(&self, offset: i64, len: usize) {
         if self.type_ != InodeType::File {
             return;
         }
@@ -226,17 +226,35 @@ impl Inode {
             return;
         };
         let size = inner.file_size();
-        let start = offset.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
-        let requested_end = if len == 0 {
-            usize::MAX
+        if size == 0 {
+            return;
+        }
+
+        // Match Linux's inclusive end and unsigned page-index arithmetic.
+        // https://github.com/gregkh/linux/blob/v6.18.65/mm/fadvise.c
+        let sum = (offset as u64).wrapping_add(len as u64) as i64;
+        let end_byte = if len == 0 || sum < len as i64 {
+            i64::MAX
         } else {
-            offset.saturating_add(len)
+            sum - 1
         };
-        let end = if requested_end >= size {
-            size.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE
-        } else {
-            requested_end / PAGE_SIZE * PAGE_SIZE
-        };
+        let first_page = (offset.wrapping_add(PAGE_SIZE as i64 - 1)
+            >> PAGE_SIZE.trailing_zeros()) as u64;
+        let mut last_page = (end_byte >> PAGE_SIZE.trailing_zeros()) as u64;
+        if end_byte & (PAGE_SIZE as i64 - 1) != PAGE_SIZE as i64 - 1
+            && end_byte != (size.min(i64::MAX as usize) as i64 - 1)
+        {
+            if last_page == 0 {
+                return;
+            }
+            last_page -= 1;
+        }
+        let page_count = size.div_ceil(PAGE_SIZE) as u64;
+        if last_page < first_page || first_page >= page_count {
+            return;
+        }
+        let start = first_page as usize * PAGE_SIZE;
+        let end = (last_page.min(page_count - 1) as usize + 1).saturating_mul(PAGE_SIZE);
         if let InodePayload::DataBacked { page_cache, .. } = &mut inner.payload {
             page_cache.reclaim_clean_range(start..end);
         }
