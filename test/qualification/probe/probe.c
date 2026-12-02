@@ -44,6 +44,7 @@
 #include "apps.h"
 #include "lifecycle.h"
 #include "sync.h"
+#include "memory.h"
 
 #define SELFCHECK_CASE_ID "core.selfcheck"
 #define ADAPTER_CASE_ID "core.adapter"
@@ -3512,12 +3513,13 @@ struct probe_stream {
     const char *manifest;
     const char *payload;
     bool passed;
+    const char *integer_assertion;
 };
 
 static void emit_probe_observation(void *context, const struct probe_observation *observation) {
     struct probe_stream *stream = context;
     emit_integer_named(stream->run, stream->nonce, stream->manifest, stream->payload,
-                       observation->name, "ok", observation->value, observation->passed);
+                       observation->name, stream->integer_assertion, observation->value, observation->passed);
     stream->passed &= observation->passed;
 }
 
@@ -3666,11 +3668,14 @@ int main(int argc, char **argv) {
         run_ext2_remount_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT2_ENOSPC_CASE_ID) == 0) {
         run_ext2_enospc_case(run_id, nonce, manifest_hash, payload_hash);
-    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id)) {
-        struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true};
+    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id) || memory_is_case(active_case_id)) {
+        struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true, "ok"};
         struct probe_result result;
         if (apps_is_case(active_case_id)) {
             result = apps_run(active_case_id, emit_apps_observation, &stream);
+        } else if (memory_is_case(active_case_id)) {
+            stream.integer_assertion = "value";
+            result = memory_run(active_case_id, emit_probe_observation, &stream);
         } else if (sync_is_case(active_case_id)) {
             result = sync_run(active_case_id, emit_probe_observation, &stream);
         } else {

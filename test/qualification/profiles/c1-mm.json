@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "name": "c1-mm",
+  "inherits": [],
+  "cases": [
+    "memory.anonymous",
+    "memory.file-cow",
+    "memory.mprotect",
+    "memory.fixed-noreplace",
+    "memory.eof-sigbus",
+    "memory.memfd-seals",
+    "memory.mincore",
+    "memory.mlock",
+    "memory.membarrier",
+    "memory.copy-user-efault"
+  ],
+  "excludes": []
+}
