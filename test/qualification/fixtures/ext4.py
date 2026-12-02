@@ -58,7 +58,8 @@ def _sha256(path: Path) -> str:
 
 def _docker(repo: Path, script: str, description: str) -> str:
     completed = subprocess.run(
-        ["docker", "run", "--rm", "-v", f"{repo}:/root/asterinas", "-w", "/root/asterinas",
+        ["docker", "run", "--rm", "-v", f"{repo}:/root/asterinas",
+         "-v", "asterinas-qualification-nix:/nix", "-w", "/root/asterinas",
          DEV_IMAGE, "sh", "-lc", script],
         capture_output=True,
         text=True,
