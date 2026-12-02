@@ -48,7 +48,7 @@ rec {
       in
       lib.optionalString (m != null) ''
         dd if=/dev/zero bs=1M count=${builtins.head m} status=none \
-          | ${pkgsBuildBuild.openssl}/bin/openssl enc -aes-256-ctr -nosalt \
+          | ${pkgsBuildBuild.libressl.bin}/bin/openssl enc -aes-256-ctr -nosalt \
               -K 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff \
               -iv 000102030405060708090a0b0c0d0e0f \
           > $out/pad.bin
