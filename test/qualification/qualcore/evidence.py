@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import EvidenceError
+from .filecopy import copy_file
 from .results import Diagnostic
 from .util import sha256_bytes
 
@@ -128,7 +130,35 @@ class EvidenceBundle:
         return dict(entry)
 
     def register_file(self, name: str, source: Path) -> dict[str, Any]:
-        return self.register_artifact(name, source.read_bytes())
+        self._ensure_mutable()
+        path = _artifact_path(self.root, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        try:
+            copy_file(source, temporary)
+            digest = hashlib.sha256()
+            size = 0
+            with temporary.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                    size += len(chunk)
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+            directory_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except BaseException as primary_error:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                primary_error.add_note(f"temporary artifact cleanup failed: {cleanup_error}")
+            raise
+        entry = {"path": str(path.relative_to(self.root)), "sha256": digest.hexdigest(), "size": size}
+        self.registry[name] = entry
+        self._save_registry()
+        return dict(entry)
 
     def validate_artifacts(self) -> list[Diagnostic]:
         diagnostics: list[Diagnostic] = []

@@ -2,10 +2,10 @@
 
 import base64
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
+from .filecopy import copy_file
 from .evidence import EvidenceBundle
 from .lock import DEV_IMAGE
 from .util import sha256_bytes
@@ -25,7 +25,7 @@ def inspect_ext_image(
         ("debugfs", ["-R", debugfs_command]),
     ):
         clone = inspection / f"{tool}.img"
-        shutil.copyfile(image, clone)
+        copy_file(image, clone)
         command = [
             "docker", "run", "--rm", "-v", f"{repo}:/root/asterinas:ro",
             "-v", "asterinas-qualification-nix:/nix", "-w", "/root/asterinas", DEV_IMAGE,
@@ -58,7 +58,7 @@ def verify_pinned_replay(
     if cut < 1:
         raise ValueError("replay-log requires at least one record in the cut")
     replay = bundle.work_dir / f"{label}-pinned-replay.img"
-    shutil.copyfile(seed, replay)
+    copy_file(seed, replay)
     command = [
         "docker", "run", "--rm", "-v", f"{repo}:/root/asterinas:ro", "-v", f"{replay}:/replay.img",
         "-v", "asterinas-qualification-nix:/nix", "-w", "/root/asterinas", DEV_IMAGE,

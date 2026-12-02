@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
 from .evidence import EvidenceBundle
+from .filecopy import copy_file
 from .lock import DEV_IMAGE
 
 
@@ -14,7 +14,7 @@ def inspect_xfs_image(repo: Path, bundle: EvidenceBundle, label: str, image: Pat
     inspection.mkdir()
     image_hash = bundle.register_file(f"{label}/image.xfs", image)["sha256"]
     clone = inspection / "repair.xfs"
-    shutil.copyfile(image, clone)
+    copy_file(image, clone)
     command = [
         "docker", "run", "--rm", "-v", f"{repo}:/root/asterinas:ro",
         "-v", "asterinas-qualification-nix:/nix", "-w", "/root/asterinas", DEV_IMAGE,
