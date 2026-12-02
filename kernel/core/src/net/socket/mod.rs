@@ -99,6 +99,14 @@ impl SocketCommon {
     pub(crate) fn take_deferred_socket_error(&self) -> Option<Error> {
         self.deferred_error.lock().take()
     }
+
+    fn deferred_error_events(&self) -> IoEvents {
+        if self.deferred_error.lock().is_some() {
+            IoEvents::ERR
+        } else {
+            IoEvents::empty()
+        }
+    }
 }
 
 impl Deref for SocketCommon {

@@ -450,7 +450,7 @@ impl StreamSocket {
 impl Pollable for StreamSocket {
     fn poll(&self, mask: IoEvents, poller: Option<&mut PollHandle>) -> IoEvents {
         self.pollee
-            .poll_with(mask, poller, || self.check_io_events())
+            .poll_with(mask, poller, || self.check_io_events()) | self.common.deferred_error_events()
     }
 }
 

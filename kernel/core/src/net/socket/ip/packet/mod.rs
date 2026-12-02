@@ -269,7 +269,7 @@ impl Pollable for IpPacketSocket {
             if !state.packets.is_empty() { events |= IoEvents::IN; }
             if state.pending_error.is_some() || !state.errors.is_empty() { events |= IoEvents::ERR; }
             events
-        })
+        }) | self.common.deferred_error_events()
     }
 }
 
