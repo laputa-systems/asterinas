@@ -533,6 +533,11 @@ pub struct Socket<'a> {
 
 const DEFAULT_MSS: usize = 536;
 
+fn receive_window_shift(capacity: usize) -> u8 {
+    let bits = mem::size_of::<usize>() * 8 - capacity.leading_zeros() as usize;
+    bits.saturating_sub(16).min(14) as u8
+}
+
 impl<'a> Socket<'a> {
     #[allow(unused_comparisons)] // small usize platforms always pass rx_capacity check
     /// Create a socket using the given buffers.
@@ -552,8 +557,6 @@ impl<'a> Socket<'a> {
         if rx_capacity > (1 << 30) {
             panic!("receiving buffer too large, cannot exceed 1 GiB")
         }
-        let rx_cap_log2 = mem::size_of::<usize>() * 8 - rx_capacity.leading_zeros() as usize;
-
         Socket {
             state: State::Closed,
             telemetry: TcpTelemetry::default(),
@@ -581,7 +584,7 @@ impl<'a> Socket<'a> {
             remote_last_ack: None,
             remote_last_win: 0,
             remote_win_len: 0,
-            remote_win_shift: rx_cap_log2.saturating_sub(16) as u8,
+            remote_win_shift: receive_window_shift(rx_capacity),
             remote_win_scale: None,
             remote_has_sack: false,
             remote_mss: DEFAULT_MSS,
@@ -928,9 +931,6 @@ impl<'a> Socket<'a> {
     }
 
     fn reset(&mut self) {
-        let rx_cap_log2 =
-            mem::size_of::<usize>() * 8 - self.rx_limit.leading_zeros() as usize;
-
         self.state = State::Closed;
         self.telemetry = TcpTelemetry::default();
         self.max_data_seq = None;
@@ -953,7 +953,7 @@ impl<'a> Socket<'a> {
         self.remote_last_win = 0;
         self.remote_win_len = 0;
         self.remote_win_scale = None;
-        self.remote_win_shift = rx_cap_log2.saturating_sub(16) as u8;
+        self.remote_win_shift = receive_window_shift(self.rx_limit);
         self.remote_mss = DEFAULT_MSS;
         self.remote_last_ts = None;
         self.ack_delay_timer = AckDelayTimer::Idle;
@@ -1272,8 +1272,7 @@ impl<'a> Socket<'a> {
         assert!(limit <= self.rx_buffer.capacity());
         self.rx_limit = limit;
         if matches!(self.state, State::Closed | State::Listen) {
-            let bits = mem::size_of::<usize>() * 8 - limit.leading_zeros() as usize;
-            self.remote_win_shift = bits.saturating_sub(16) as u8;
+            self.remote_win_shift = receive_window_shift(limit);
         }
     }
 
@@ -3058,6 +3057,12 @@ mod test {
 
     fn socket() -> TestSocket {
         socket_with_buffer_sizes(64, 64)
+    }
+
+    #[test]
+    fn receive_window_shift_never_exceeds_tcp_limit() {
+        assert_eq!(receive_window_shift(65535), 0);
+        assert_eq!(receive_window_shift(1 << 30), 14);
     }
 
     #[cfg(feature = "alloc")]
