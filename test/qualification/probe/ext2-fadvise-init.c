@@ -9,7 +9,7 @@
 #include <sys/sysmacros.h>
 #include <unistd.h>
 #define main fadvise_smoke_main
-#include "ext2-fadvise-smoke.c"
+#include "../../initramfs/src/regression/fs/ext2/fadvise.c"
 #undef main
 
 int main(void)

@@ -101,7 +101,7 @@ fn invalidation_keeps_redirty() {
 #[ktest]
 fn reclaim_skips_dirty_locked_and_referenced_pages() {
     let backend = MockPageCacheBackend::new(4);
-    let page_cache = base::new_backend_page_cache(&backend, 4);
+    let mut page_cache = base::new_backend_page_cache(&backend, 4);
     let original = vec![0x45; PAGE_SIZE];
     let replacement = vec![0x67; PAGE_SIZE];
     for index in 0..4 {
@@ -143,7 +143,7 @@ fn reclaim_skips_dirty_locked_and_referenced_pages() {
 fn reclaim_scan_is_bounded() {
     const PAGE_COUNT: usize = 65;
     let backend = MockPageCacheBackend::new(PAGE_COUNT);
-    let page_cache = base::new_backend_page_cache(&backend, PAGE_COUNT);
+    let mut page_cache = base::new_backend_page_cache(&backend, PAGE_COUNT);
     let original = vec![0x12; PAGE_SIZE];
     let replacement = vec![0x34; PAGE_SIZE];
     let mut bytes = vec![0; PAGE_SIZE];
@@ -157,4 +157,29 @@ fn reclaim_scan_is_bounded() {
     assert_eq!(bytes, replacement);
     page_cache.read_bytes((PAGE_COUNT - 1) * PAGE_SIZE, &mut bytes).unwrap();
     assert_eq!(bytes, original);
+}
+
+/// VMO consumers and weak references exclude best-effort reclamation.
+#[ktest]
+fn reclaim_requires_exclusive_vmo() {
+    let backend = MockPageCacheBackend::new(1);
+    let mut page_cache = base::new_backend_page_cache(&backend, 1);
+    let original = vec![0x12; PAGE_SIZE];
+    let replacement = vec![0x34; PAGE_SIZE];
+    backend.set_persisted_page_bytes(0, &original);
+    let mut bytes = vec![0; PAGE_SIZE];
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    backend.set_persisted_page_bytes(0, &replacement);
+
+    let vmo = page_cache.as_vmo().clone();
+    page_cache.reclaim_clean_range(0..PAGE_SIZE);
+    drop(vmo);
+    let weak = Arc::downgrade(page_cache.as_vmo());
+    page_cache.reclaim_clean_range(0..PAGE_SIZE);
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    assert_eq!(bytes, original);
+    drop(weak);
+    page_cache.reclaim_clean_range(0..PAGE_SIZE);
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    assert_eq!(bytes, replacement);
 }

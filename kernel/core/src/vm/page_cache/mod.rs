@@ -362,10 +362,14 @@ impl PageCache {
 
     /// Best-effort bounded eviction of clean pages from an unmapped backed cache.
     ///
-    /// The filesystem must exclude buffered I/O and resize for the duration.
-    pub(crate) fn reclaim_clean_range(&self, range: Range<usize>) {
-        if let Some(vmo) = self.0.as_backed_vmo() {
-            vmo.reclaim_clean_pages(&range);
+    /// The filesystem must exclude buffered I/O, VMO cloning, and resize.
+    /// A VMO held by a mapping or another consumer is left untouched.
+    pub(crate) fn reclaim_clean_range(&mut self, range: Range<usize>) {
+        let Some(vmo) = Arc::get_mut(&mut self.0) else {
+            return;
+        };
+        if let Some(backed) = vmo.as_backed_vmo() {
+            backed.reclaim_clean_pages(&range);
         }
     }
 

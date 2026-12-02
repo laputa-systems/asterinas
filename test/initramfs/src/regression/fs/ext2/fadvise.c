@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Run on an ext2 mount: ext2-fadvise-smoke /mountpoint
+// Run without arguments on /ext2, or pass an ext2 mountpoint.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -11,11 +11,12 @@
 
 int main(int argc, char **argv)
 {
-    if (argc != 2) return 2;
+    if (argc > 2) return 2;
+    const char *mountpoint = argc == 2 ? argv[1] : "/ext2";
     long page = sysconf(_SC_PAGESIZE);
     if (page <= 0) return 2;
     char path[1024];
-    if (snprintf(path, sizeof(path), "%s/fadvise-XXXXXX", argv[1]) >= (int)sizeof(path)) return 2;
+    if (snprintf(path, sizeof(path), "%s/fadvise-XXXXXX", mountpoint) >= (int)sizeof(path)) return 2;
     int fd = mkstemp(path);
     if (fd < 0) { perror("mkstemp"); return 2; }
     char *data = NULL;

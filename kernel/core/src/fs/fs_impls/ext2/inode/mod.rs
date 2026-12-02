@@ -222,7 +222,7 @@ impl Inode {
         if self.type_ != InodeType::File {
             return;
         }
-        let Some(inner) = self.inner.try_write() else {
+        let Some(mut inner) = self.inner.try_write() else {
             return;
         };
         let size = inner.file_size();
@@ -237,8 +237,8 @@ impl Inode {
         } else {
             requested_end / PAGE_SIZE * PAGE_SIZE
         };
-        if let Some(cache) = inner.payload.page_cache() {
-            cache.reclaim_clean_range(start..end);
+        if let InodePayload::DataBacked { page_cache, .. } = &mut inner.payload {
+            page_cache.reclaim_clean_range(start..end);
         }
     }
 
