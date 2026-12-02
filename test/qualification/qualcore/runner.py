@@ -3,7 +3,6 @@ import json
 import signal
 import secrets
 import shlex
-import shutil
 import subprocess
 import sys
 import time
@@ -11,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .filecopy import copy_file
 from .accounting import CaseOutcome, RoleResult, reconcile
 from .adapter import validate_blklogwrites
 from .compare import compare_value, verify_comparison_claim
@@ -267,7 +267,7 @@ def copy_run_inputs(
         if not source.is_file():
             raise RunFailure(f"run input is missing: {source}")
         destination = bundle.inputs_dir / name
-        shutil.copyfile(source, destination)
+        copy_file(source, destination)
         copied[name] = destination
     drift = verify_copied_input_hashes(copied, snapshot.expected_hashes)
     if drift:

@@ -1,13 +1,13 @@
 import fcntl
 import os
 import re
-import shutil
 import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .filecopy import copy_file
 from .adapter import initialize_blklogwrites
 from .supervisor import SupervisedResult, Supervisor
 
@@ -214,7 +214,7 @@ def run_qemu(
     adapter_disk = None
     if adapter_image is not None:
         disk_image = vm_dir / "adapter-disk.img"
-        shutil.copyfile(adapter_image, disk_image)
+        copy_file(adapter_image, disk_image)
         write_log = vm_dir / "blklogwrites.log"
         initialize_blklogwrites(write_log)
         blkdebug_config = vm_dir / "blkdebug.conf"
