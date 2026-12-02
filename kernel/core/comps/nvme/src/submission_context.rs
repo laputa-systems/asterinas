@@ -33,11 +33,15 @@ impl<T, const N: usize> SubmissionContexts<T, N> {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, ktest))]
 mod tests {
+    #[cfg(ktest)]
+    use ostd::prelude::ktest;
+
     use super::SubmissionContexts;
 
-    #[test]
+    #[cfg_attr(test, test)]
+    #[cfg_attr(ktest, ktest)]
     fn reused_ring_slots_do_not_reuse_outstanding_cids() {
         let mut contexts = SubmissionContexts::<u8, 4>::default();
         for (tail, value) in [(0, 10), (1, 11), (2, 12)] {
