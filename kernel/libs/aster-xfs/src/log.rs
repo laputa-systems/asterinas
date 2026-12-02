@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use alloc::{vec, vec::Vec};
+use alloc::{collections::BTreeMap, vec, vec::Vec};
 
 use crate::{Error, be32, be64};
 
@@ -8,6 +8,7 @@ const MAGIC: u32 = 0xfeed_babe;
 const BASIC_BLOCK: usize = 512;
 const CYCLE_DATA_BLOCKS: usize = 64;
 const MAX_RECORD_BYTES: usize = 256 * 1024;
+const MAX_RECORD_BLOCKS: usize = MAX_RECORD_BYTES / BASIC_BLOCK + MAX_RECORD_BYTES / 32768;
 
 /// The position and recovery state of an XFS log.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,7 +46,7 @@ pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
                 .unwrap_or(estimate)
         }
     };
-    let mut previous = previous_header(log, head % blocks, 512)?;
+    let mut previous = previous_header(log, head % blocks, MAX_RECORD_BLOCKS)?;
     let header = &log[previous * BASIC_BLOCK..(previous + 1) * BASIC_BLOCK];
     let size = be32(header, 12)? as usize;
     let capacity = be32(header, 320)? as usize;
@@ -56,7 +57,7 @@ pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
     let end = (previous + headers + size.div_ceil(BASIC_BLOCK)) % blocks;
     if end != head % blocks {
         head = previous;
-        previous = previous_header(log, head, 512)?;
+        previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
     } else {
         head %= blocks;
     }
@@ -199,6 +200,117 @@ impl Record {
     }
 }
 
+/// A committed log item and its ordered regions.
+#[derive(Debug, Eq, PartialEq)]
+pub struct LogItem {
+    pub regions: Vec<Vec<u8>>,
+}
+
+/// A complete transaction in commit order.
+#[derive(Debug, Eq, PartialEq)]
+pub struct Transaction {
+    pub lsn: u64,
+    pub items: Vec<LogItem>,
+}
+
+struct PendingTransaction {
+    lsn: u64,
+    regions: Vec<Vec<u8>>,
+    continued: bool,
+}
+
+/// Reads committed transactions from a validated log in commit order.
+///
+/// # Errors
+/// Returns an error for invalid log records or transaction regions.
+pub fn transactions(log: &[u8], uuid: &[u8; 16]) -> Result<Vec<Transaction>, Error> {
+    let state = discover(log, uuid)?;
+    let LogState::NeedsReplay { head, tail } = state else { return Ok(Vec::new()); };
+    let blocks = log.len() / BASIC_BLOCK;
+    let last = decode_record(log, previous_header(log, head, MAX_RECORD_BLOCKS)?, uuid)?;
+    let mut lsn = last.tail_lsn;
+    let mut block = tail;
+    let mut seen = 0usize;
+    let mut records = Vec::new();
+    let mut previous = None;
+    loop {
+        let record = decode_record(log, block, uuid)?;
+        if record.lsn != lsn || previous.is_some_and(|prev| record.previous_block as usize != prev) {
+            return Err(Error::Corrupt);
+        }
+        let offset = block * BASIC_BLOCK;
+        let capacity = be32(log, offset + 320)? as usize;
+        let header_blocks = if be32(log, offset + 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
+        let length = header_blocks.checked_add(record.data.len().div_ceil(BASIC_BLOCK)).ok_or(Error::Corrupt)?;
+        seen = seen.checked_add(length).ok_or(Error::Corrupt)?;
+        if seen > blocks { return Err(Error::Corrupt); }
+        let next = (block + length) % blocks;
+        let cycle = (lsn >> 32) as u32;
+        let mut next_cycle = if block + length >= blocks { cycle.wrapping_add(1) } else { cycle };
+        if next_cycle == MAGIC { next_cycle = next_cycle.wrapping_add(1); }
+        lsn = (u64::from(next_cycle) << 32) | next as u64;
+        previous = Some(block);
+        records.push(record);
+        if next == head { break; }
+        block = next;
+    }
+    assemble_transactions(&records)
+}
+
+fn assemble_transactions(records: &[Record]) -> Result<Vec<Transaction>, Error> {
+    let bytes = records.iter().try_fold(0usize, |sum, record| sum.checked_add(record.data.len()))
+        .ok_or(Error::Corrupt)?;
+    if bytes as u64 > crate::MAX_LOG_BYTES { return Err(Error::Corrupt); }
+    let mut pending = BTreeMap::<u32, PendingTransaction>::new();
+    let mut committed = Vec::new();
+    for record in records {
+        for op in record.operations()? {
+            if op.flags == 1 {
+                if !op.data.is_empty() || pending.contains_key(&op.transaction) { return Err(Error::Corrupt); }
+                pending.insert(op.transaction, PendingTransaction { lsn: record.lsn, regions: Vec::new(), continued: false });
+                continue;
+            }
+            let Some(transaction) = pending.get_mut(&op.transaction) else { continue; };
+            if op.flags == 2 {
+                if !op.data.is_empty() || transaction.continued { return Err(Error::Corrupt); }
+                let transaction = pending.remove(&op.transaction).ok_or(Error::Corrupt)?;
+                committed.push(transaction.finish()?);
+                continue;
+            }
+            let is_continuation = op.flags & 8 != 0;
+            if op.flags & !0x1c != 0 || op.flags & 0x10 != 0 && !is_continuation
+                || is_continuation != transaction.continued { return Err(Error::Corrupt); }
+            if is_continuation {
+                transaction.regions.last_mut().ok_or(Error::Corrupt)?.extend_from_slice(op.data);
+            } else if !op.data.is_empty() {
+                transaction.regions.push(op.data.to_vec());
+            }
+            transaction.continued = op.flags & 4 != 0 && (!op.data.is_empty() || is_continuation);
+        }
+    }
+    Ok(committed)
+}
+
+impl PendingTransaction {
+    fn finish(self) -> Result<Transaction, Error> {
+        let mut regions = self.regions.into_iter();
+        let header = regions.next().ok_or(Error::Corrupt)?;
+        if header.len() != 16 || header[..4] != [0x4e, 0x41, 0x52, 0x54]
+            || u32::from_le_bytes(header[4..8].try_into().map_err(|_| Error::Corrupt)?) != 40 {
+            return Err(Error::Corrupt);
+        }
+        let mut items = Vec::new();
+        while let Some(first) = regions.next() {
+            let count = u16::from_le_bytes(first.get(2..4).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?) as usize;
+            if count == 0 { return Err(Error::Corrupt); }
+            let mut item = LogItem { regions: vec![first] };
+            for _ in 1..count { item.regions.push(regions.next().ok_or(Error::Corrupt)?); }
+            items.push(item);
+        }
+        Ok(Transaction { lsn: self.lsn, items })
+    }
+}
+
 fn circular_bytes(log: &[u8], offset: usize, size: usize) -> Result<Vec<u8>, Error> {
     if offset >= log.len() || size > log.len() { return Err(Error::Corrupt); }
     let first = size.min(log.len() - offset);
@@ -250,6 +362,54 @@ mod tests {
         log
     }
 
+    fn operations_record(operations: &[(u32, u8, &[u8])]) -> Record {
+        let mut data = Vec::new();
+        for (tid, flags, bytes) in operations {
+            data.extend_from_slice(&tid.to_be_bytes());
+            data.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+            data.extend_from_slice(&[0x69, *flags, 0, 0]);
+            data.extend_from_slice(bytes);
+        }
+        Record { lsn: 1 << 32, tail_lsn: 1 << 32, previous_block: 0,
+            operation_count: operations.len() as u32, data }
+    }
+
+    #[test]
+    fn reads_committed_transaction_from_a_log() {
+        let header = [0x4e, 0x41, 0x52, 0x54, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        let operations = operations_record(&[(7, 1, &[]), (7, 0, &header),
+            (7, 0, &[0x3c, 0x12, 1, 0]), (7, 2, &[])]);
+        let mut log = record(512, 1);
+        log[40..44].copy_from_slice(&4u32.to_be_bytes());
+        log[44..48].copy_from_slice(&operations.data[..4]);
+        log[516..512 + operations.data.len()].copy_from_slice(&operations.data[4..]);
+        let crc = record_checksum(&log[..512], &log[512..1024], 328);
+        log[32..36].copy_from_slice(&crc.to_le_bytes());
+        let result = transactions(&log, &[1; 16]).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].items[0].regions, vec![vec![0x3c, 0x12, 1, 0]]);
+    }
+
+    #[test]
+    fn assembles_committed_transaction_across_records() {
+        let header = [0x4e, 0x41, 0x52, 0x54, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        let first = operations_record(&[(7, 1, &[]), (7, 4, &header[..8])]);
+        let second = operations_record(&[(7, 0x0c, &[]), (7, 0x18, &header[8..]), (7, 0, &[0x3c, 0x12, 2, 0]),
+            (7, 4, &[1, 2]), (7, 0x18, &[3, 4]), (7, 2, &[])]);
+        let result = assemble_transactions(&[first, second]).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].items[0].regions, vec![vec![0x3c, 0x12, 2, 0], vec![1, 2, 3, 4]]);
+    }
+
+    #[test]
+    fn ignores_uncommitted_transaction_and_rejects_incomplete_commits() {
+        let header = [0x4e, 0x41, 0x52, 0x54, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        let pending = operations_record(&[(7, 1, &[]), (7, 0, &header), (7, 0, &[0x3c, 0x12, 2, 0])]);
+        assert!(assemble_transactions(&[pending]).unwrap().is_empty());
+        let incomplete = operations_record(&[(7, 1, &[]), (7, 0, &header), (7, 0, &[0x3c, 0x12, 2, 0]), (7, 2, &[])]);
+        assert_eq!(assemble_transactions(&[incomplete]).unwrap_err(), Error::Corrupt);
+    }
+
     #[test]
     fn rejects_operation_payload_crossing_record_boundary() {
         let record = Record { lsn: 1 << 32, tail_lsn: 1 << 32, previous_block: 0,
@@ -284,6 +444,12 @@ mod tests {
         second[16..24].copy_from_slice(&((1u64 << 32) | 2).to_be_bytes());
         log[1024..1536].copy_from_slice(&second[..512]);
         assert_eq!(discover(&log, &[1; 16]).unwrap(), LogState::NeedsReplay { head: 2, tail: 0 });
+    }
+
+    #[test]
+    fn discovers_a_maximum_size_record() {
+        let log = record(MAX_RECORD_BYTES, 8);
+        assert_eq!(discover(&log, &[1; 16]).unwrap(), LogState::NeedsReplay { head: 520, tail: 0 });
     }
 
     #[test]
