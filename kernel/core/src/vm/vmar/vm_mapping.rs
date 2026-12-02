@@ -194,6 +194,13 @@ impl VmMapping {
         self.file.as_ref()
     }
 
+    pub(crate) fn backing_page_resident(&self, addr: Vaddr) -> bool {
+        self.vmo().is_some_and(|mapped| {
+            mapped.offset().checked_add(addr - self.map_to_addr)
+                .is_some_and(|offset| mapped.vmo().is_page_resident(offset))
+        })
+    }
+
     /// Returns a reference to the VMO if this mapping is VMO-backed.
     pub(super) fn vmo(&self) -> Option<&MappedVmo> {
         match &self.mapped_mem {
