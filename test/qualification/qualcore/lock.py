@@ -246,7 +246,7 @@ def repository_policy() -> dict[str, str]:
 
 
 def harness_file_paths(repo: Path) -> list[str]:
-    paths = [repo / "test/qualification/run.py"]
+    paths = [repo / "test/qualification/run.py", repo / "test/qualification/replay-xfs-unlinked-refusal.py"]
     paths.extend(sorted((repo / "test/qualification/qualcore").glob("*.py")))
     return [str(path.relative_to(repo)) for path in paths]
 

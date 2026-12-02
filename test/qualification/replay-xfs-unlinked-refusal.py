@@ -53,6 +53,9 @@ def main() -> None:
         selected["manifest_hash"], selected["payload_hash"], selected["case_ids"],
     ):
         raise RuntimeError("refusal selection differs from the pinned lock")
+    driver_path = "test/qualification/replay-xfs-unlinked-refusal.py"
+    if sha256(Path(__file__)) != lock["harness"]["files"].get(driver_path):
+        raise RuntimeError("refusal driver differs from the pinned lock")
     if lock["adapter"]["xfs_images"]["xfs-unlinked.xfs"]["sha256"] != UNLINKED_IMAGE_SHA256:
         raise RuntimeError("open-unlinked image differs from the pinned lock")
     if sha256(inputs["asterinas-kernel"]) != lock["asterinas_build"]["kernel_sha256"]:
@@ -78,6 +81,7 @@ def main() -> None:
         tuple(prior["checked_inputs"]) + ("Linux open-unlinked image",), prior["repository"], lock)
     hashes = {name: sha256(path) for name, path in inputs.items()}
     hashes["xfs-unlinked.xfs"] = sha256(disk)
+    hashes["refusal-driver"] = sha256(Path(__file__))
     effective_hash = write_effective_lock(output / "effective-inputs.lock.json", verification,
                                           selection, hashes, report["backend_identity"])
     with VmExclusion(results_root / "vm.lock"):
