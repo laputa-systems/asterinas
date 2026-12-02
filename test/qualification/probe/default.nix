@@ -16,7 +16,7 @@ static.stdenv.mkDerivation {
 
   buildPhase = ''
     runHook preBuild
-    "$CC" -O2 -static -Wall -Wextra -Werror -o probe probe.c
+    "$CC" -O2 -static -Wall -Wextra -Werror -pthread -o probe probe.c lifecycle.c
     runHook postBuild
   '';
 

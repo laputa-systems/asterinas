@@ -1150,6 +1150,7 @@ def selftest_main() -> int:
         previous = {
             "probe": {
                 "source_sha256": lock_module._sha256_file(repo / "test/qualification/probe/probe.c"),
+                "modules": lock_module._probe_modules(repo),
                 "nix_sha256": lock_module._sha256_file(repo / "test/qualification/probe/default.nix"),
                 "binary_sha256": lock_module._sha256_file(path),
             },
