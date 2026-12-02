@@ -337,7 +337,12 @@ impl RangeLockList {
         let mut req_lock = lock.clone();
         let list = self.inner.read();
         for existing_lock in list.held.iter() {
-            if lock.conflict_with(existing_lock) {
+            let matches = if lock.type_() == RangeLockType::Unlock {
+                lock.owner() == existing_lock.owner() && lock.overlap_with(existing_lock).is_some()
+            } else {
+                lock.conflict_with(existing_lock)
+            };
+            if matches {
                 req_lock.lock.holder = existing_lock.lock.holder.clone();
                 req_lock.set_type(existing_lock.type_());
                 req_lock.set_range(existing_lock.range());
