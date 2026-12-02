@@ -5,7 +5,6 @@
 use core::ops::Range;
 
 use align_ext::AlignExt;
-use ostd::task::Task;
 
 use super::{
     elf_file::{ElfHeaders, LoadablePhdr},
@@ -18,9 +17,8 @@ use crate::{
     },
     prelude::*,
     process::{
-        posix_thread::AsPosixThread,
         process_vm::{AuxKey, AuxVec},
-        program_loader::open_executable_file,
+        program_loader::{ExecAuxIdentity, open_executable_file},
     },
     time::USER_HZ,
     util::random::getrandom,
@@ -60,6 +58,7 @@ pub(crate) fn load_elf_to_vmar(
     elf_headers: ElfHeaders,
     argv: Vec<CString>,
     envp: Vec<CString>,
+    identity: ExecAuxIdentity,
 ) -> Result<ElfLoadInfo> {
     let ldso = lookup_and_parse_ldso(&elf_headers, &elf_file, path_resolver)?;
 
@@ -81,6 +80,11 @@ pub(crate) fn load_elf_to_vmar(
         aux_vec.set(AuxKey::AT_SYSINFO_EHDR, vdso_text_base as u64);
     }
 
+    aux_vec.set(AuxKey::AT_UID, identity.uid);
+    aux_vec.set(AuxKey::AT_EUID, identity.euid);
+    aux_vec.set(AuxKey::AT_GID, identity.gid);
+    aux_vec.set(AuxKey::AT_EGID, identity.egid);
+    aux_vec.set(AuxKey::AT_SECURE, u64::from(identity.secure));
     vmar.process_vm()
         .map_and_write_init_stack(vmar, argv, envp, aux_vec)?;
     vmar.process_vm().map_and_init_heap(
@@ -149,28 +153,12 @@ fn map_vmos_and_build_aux_vec(
 
     let elf_mapped_info = map_segment_vmos(parsed_elf, vmar, elf_file, ldso_load_info.is_some())?;
 
-    let mut aux_vec = {
+    let aux_vec = {
         let ldso_base = ldso_load_info
             .as_ref()
             .map(|load_info| load_info.range.relocated_start());
         init_aux_vec(parsed_elf, &elf_mapped_info.full_range, ldso_base)?
     };
-
-    // Set AT_SECURE based on setuid/setgid bits and `no_new_privs`.
-    //
-    // FIXME: We should fetch the setuid/setgid bits and `no_new_privs` from
-    // the execve entry and pass them here, rather than re-fetching them here.
-    let mode = elf_file.path().mode()?;
-    let secure = if mode.has_set_uid() || mode.has_set_gid() {
-        let task = Task::current().unwrap();
-        match task.as_posix_thread() {
-            Some(posix_thread) if !posix_thread.credentials().no_new_privs() => 1,
-            _ => 0,
-        }
-    } else {
-        0
-    };
-    aux_vec.set(AuxKey::AT_SECURE, secure);
 
     let entry_point = if let Some(ldso_load_info) = ldso_load_info {
         ldso_load_info.entry_point
