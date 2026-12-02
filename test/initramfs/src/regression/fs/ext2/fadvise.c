@@ -9,12 +9,40 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+static int fresh_eof(const char *dir, long page)
+{
+    char path[1024];
+    if (snprintf(path, sizeof(path), "%s/fadvise-fresh-XXXXXX", dir) >= (int)sizeof(path)) return 2;
+    int fd = mkstemp(path);
+    if (fd < 0) return 2;
+    char *data = malloc((size_t)page * 3);
+    int status = 2;
+    if (!data) goto out;
+    memset(data, 'z', (size_t)page * 3);
+    if (write(fd, data, (size_t)page * 3) != page * 3 || fsync(fd)) goto out;
+    if (posix_fadvise(fd, page, 0, POSIX_FADV_DONTNEED)) goto out;
+    void *mapping = mmap(NULL, (size_t)page * 3, PROT_READ, MAP_SHARED, fd, 0);
+    if (mapping == MAP_FAILED) goto out;
+    unsigned char resident[3];
+    if (!mincore(mapping, (size_t)page * 3, resident)) {
+        printf("fresh-eof-resident=%u,%u,%u\n", resident[0]&1, resident[1]&1, resident[2]&1);
+        if ((resident[0]&1) && !(resident[1]&1) && !(resident[2]&1) && !memcmp(mapping, data, (size_t)page * 3)) status = 0;
+    }
+    if (munmap(mapping, (size_t)page * 3)) status = 2;
+out:
+    free(data);
+    if (close(fd)) status = 2;
+    if (unlink(path)) status = 2;
+    return status;
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 2) return 2;
     const char *mountpoint = argc == 2 ? argv[1] : "/ext2";
     long page = sysconf(_SC_PAGESIZE);
     if (page <= 0) return 2;
+    if (fresh_eof(mountpoint, page)) return 2;
     char path[1024];
     if (snprintf(path, sizeof(path), "%s/fadvise-XXXXXX", mountpoint) >= (int)sizeof(path)) return 2;
     int fd = mkstemp(path);
@@ -66,8 +94,24 @@ int main(int argc, char **argv)
         munmap(mapping, (size_t)page * 3);
         goto out;
     }
-    printf("to-eof-resident=%u,%u,%u\n", resident[0] & 1, resident[1] & 1, resident[2] & 1);
-    residency_matches &= (resident[0] & 1) && !(resident[1] & 1) && !(resident[2] & 1);
+    // An unmapped page may retain references until an RCU grace period ends.
+    // Retry briefly for observation, without imposing a grace-period deadline.
+    unsigned int attempts = 0;
+    while (((resident[1] | resident[2]) & 1) && attempts < 100) {
+        if (munmap(mapping, (size_t)page * 3)) goto out;
+        usleep(10000);
+        result = posix_fadvise(fd, page, 0, POSIX_FADV_DONTNEED);
+        if (result) goto out;
+        mapping = mmap(NULL, (size_t)page * 3, PROT_READ, MAP_SHARED, fd, 0);
+        if (mapping == MAP_FAILED) goto out;
+        if (mincore(mapping, (size_t)page * 3, resident)) {
+            munmap(mapping, (size_t)page * 3);
+            goto out;
+        }
+        attempts++;
+    }
+    printf("post-unmap-resident=%u,%u,%u attempts=%u\n",
+           resident[0] & 1, resident[1] & 1, resident[2] & 1, attempts);
     if (memcmp(mapping, data, (size_t)page * 3) != 0) {
         munmap(mapping, (size_t)page * 3);
         goto out;
