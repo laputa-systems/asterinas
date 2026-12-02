@@ -700,15 +700,14 @@ impl PathResolver {
         self.lookup_inner(fs_path, false)
     }
 
-    /// Resolves an `openat2` path while enforcing its kernel-side lookup constraints.
-    pub(crate) fn lookup_unresolved_openat2(
-        &self,
+    /// Captures the starting directory and lookup constraints for one open request.
+    pub(crate) fn open_lookup<'a>(
+        &'a self,
         dirfd: RawFileDesc,
-        path: &[u8],
+        fs_path: &FsPath<'a>,
         follow_tail_link: bool,
         resolve: OpenResolveFlags,
-    ) -> Result<LookupResult> {
-        let fs_path = FsPath::from_fd_at_bytes(dirfd, path, EmptyPathStr::Reject)?;
+    ) -> Result<impl Fn() -> Result<LookupResult> + 'a> {
         let (base, relative_path) = match fs_path.inner {
             FsPathInner::Absolute(_) if resolve.contains(OpenResolveFlags::BENEATH) => {
                 return Err(errno!(EXDEV, "absolute path escapes the dirfd"));
@@ -734,13 +733,15 @@ impl PathResolver {
         let boundary = resolve
             .intersects(OpenResolveFlags::BENEATH | OpenResolveFlags::IN_ROOT)
             .then(|| base.clone());
-        self.lookup_from_parent_with_constraints(
-            &base,
-            relative_path,
-            follow_tail_link,
-            boundary.as_ref(),
-            resolve,
-        )
+        Ok(move || {
+            self.lookup_from_parent_with_constraints(
+                &base,
+                relative_path,
+                follow_tail_link,
+                boundary.as_ref(),
+                &resolve,
+            )
+        })
     }
 
     fn lookup_inner(&self, fs_path: &FsPath, follow_tail_link: bool) -> Result<LookupResult> {
@@ -794,7 +795,7 @@ impl PathResolver {
             relative_path,
             follow_tail_link,
             None,
-            OpenResolveFlags::empty(),
+            &OpenResolveFlags::empty(),
         )
     }
 
@@ -804,7 +805,7 @@ impl PathResolver {
         relative_path: &[u8],
         follow_tail_link: bool,
         boundary: Option<&Path>,
-        resolve: OpenResolveFlags,
+        resolve: &OpenResolveFlags,
     ) -> Result<LookupResult> {
         debug_assert!(!relative_path.starts_with(b"/"));
 
