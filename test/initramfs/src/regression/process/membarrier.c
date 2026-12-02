@@ -163,9 +163,11 @@ int main(int argc, char **argv)
 	long online_cpus = sysconf(_SC_NPROCESSORS_ONLN);
 	int original_cpu = kernel_cpu();
 	int libc_cpu = sched_getcpu();
+	unsigned long mask0;
+	memcpy(&mask0, &available, sizeof(mask0));
 	printf("membarrier CPU probe: online=%ld allowed=%d affinity_bytes=%ld raw_cpu=%d libc_cpu=%d mask0=%#lx\n",
 	       online_cpus, allowed_cpus, affinity_bytes, original_cpu, libc_cpu,
-	       ((unsigned long *)&available)[0]);
+	       mask0);
 	fflush(stdout);
 	assert(original_cpu >= 0 && original_cpu < CPU_SETSIZE);
 	assert(CPU_ISSET(original_cpu, &available));
