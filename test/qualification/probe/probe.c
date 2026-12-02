@@ -1784,7 +1784,8 @@ static void run_xfs_policy_case(const char *run_id, const char *nonce, const cha
     bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
     bool clean = strcmp(active_case_id, "xfs.clean") == 0;
     int expected_errno = strcmp(active_case_id, "xfs.read-write") == 0 ? EROFS :
-                         strcmp(active_case_id, "xfs.unknown-incompat") == 0 ? EINVAL :
+                         (strcmp(active_case_id, "xfs.unknown-incompat") == 0 ||
+                          strcmp(active_case_id, "xfs.refuse-unlinked") == 0) ? EINVAL :
                          strcmp(active_case_id, "xfs.bad-agf") == 0 ? EIO : EUCLEAN;
     bool mount_ok = clean ? setup.mounted : !setup.mounted && setup.mount_errno == expected_errno;
     struct stat st;

@@ -2,6 +2,13 @@
   "schema": 1,
   "name": "xfs-recovery",
   "inherits": [],
-  "cases": ["xfs.recover-marker"],
-  "excludes": []
+  "cases": [
+    "xfs.recover-marker"
+  ],
+  "excludes": [
+    {
+      "case": "xfs.refuse-unlinked",
+      "reason": "D5: Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08. Run the locked candidate-only refusal check."
+    }
+  ]
 }
