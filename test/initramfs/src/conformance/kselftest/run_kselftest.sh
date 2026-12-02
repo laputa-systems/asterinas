@@ -5,6 +5,18 @@
 echo "=== Kselftest Runner Started ==="
 
 KSELFTEST_DIR=$(dirname "$0")
+REPORT_DIR=
+if [ -n "${CONFORMANCE_REPORT_DIR:-}" ]; then
+    case "$CONFORMANCE_REPORT_DIR" in
+        /*) ;;
+        *) echo "Report directory must be absolute" >&2; exit 2 ;;
+    esac
+    if ! mkdir "$CONFORMANCE_REPORT_DIR"; then
+        echo "Cannot create fresh report directory: $CONFORMANCE_REPORT_DIR" >&2
+        exit 2
+    fi
+    REPORT_DIR=$(cd "$CONFORMANCE_REPORT_DIR" && pwd -P) || exit 2
+fi
 DEFAULT_BLOCKLISTS="$KSELFTEST_DIR/blocklists"
 COMBINED_BLOCKLISTS=$(mktemp)
 RESOLVED_BLOCKLISTS=$(mktemp)
@@ -146,12 +158,24 @@ run_test() {
 
     (
         cd "$test_dir" &&
+        if [ -n "$REPORT_DIR" ]; then
+            timeout "$KSELFTEST_TIMEOUT" "$@" > "$REPORT_DIR/$case_index.tap"
+            status=$?
+            cat "$REPORT_DIR/$case_index.tap" || exit 1
+            exit "$status"
+        fi
         timeout "$KSELFTEST_TIMEOUT" "$@"
     )
 }
 
 # Use a dedicated subdirectory under the selected workdir.
 TEST_WORKDIR="${CONFORMANCE_TEST_WORKDIR:-/tmp}/kselftest"
+if [ -n "$REPORT_DIR" ]; then
+    TEST_WORKDIR_ABS=$(readlink -f "$TEST_WORKDIR") || exit 2
+    case "$REPORT_DIR/" in
+        "$TEST_WORKDIR_ABS/"*) echo "Report directory is inside kselftest work directory" >&2; exit 2 ;;
+    esac
+fi
 rm -rf "$TEST_WORKDIR"
 mkdir -p "$TEST_WORKDIR"
 if [ ! -d "$TEST_WORKDIR" ]; then
@@ -159,6 +183,7 @@ if [ ! -d "$TEST_WORKDIR" ]; then
     exit 1
 fi
 
+case_index=0
 dirs=$(cut -d: -f1 "$AVAILABLE_TESTS" | sort -u)
 for dir in $dirs ; do
     TEST_DIR="$TEST_WORKDIR/$dir"
@@ -173,6 +198,10 @@ for dir in $dirs ; do
         echo "[ PROCESS  ]: $dir:$command"
         bin="$TEST_DIR/$command"
         failure_reason=
+        case_index=$((case_index + 1))
+        if [ -n "$REPORT_DIR" ]; then
+            printf '%s\t%s:%s\n' "$case_index" "$dir" "$command" >> "$REPORT_DIR/index.tsv" || exit 1
+        fi
 
         if [ ! -e "$bin" ]; then
             exit_code=127
