@@ -33,6 +33,9 @@
 #define WAIT_RETRIES 400
 #define WAIT_DELAY_NS 5000000L
 #define OVERFLOW_EVENT_LIMIT 32768U
+#ifndef CLOSE_RANGE_UNSHARE
+#define CLOSE_RANGE_UNSHARE (1U << 1)
+#endif
 
 struct observed_lock {
     pid_t pid;
@@ -175,7 +178,6 @@ int locks_notify_exec_helper(int argc, char **argv) {
         opened.st_dev != named.st_dev || opened.st_ino != named.st_ino ||
         write_byte((int)notify_fd, 'E') != 0)
         return 121;
-    alarm(10);
     char release;
     if (read_byte((int)release_fd, &release) != 0 || release != 'R') return 122;
     return 0;
@@ -447,6 +449,117 @@ static void test_posix_lifetimes(const char *root, struct vfs_path_result *resul
     unlink(path);
 }
 
+static void test_posix_private_unshare(const char *root, struct vfs_path_result *result,
+                                       vfs_path_emit_fn emit, void *context, bool close_range_unshare) {
+    const char *prefix = close_range_unshare ? "posix-close-range-unshare" : "posix-unshare-files";
+    char path[PATH_MAX];
+    if (make_path(path, sizeof(path), root, close_range_unshare ? "posix.close-range" : "posix.unshare") != 0) return;
+    int fd = open(path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
+    int open_errno = fd < 0 ? errno : 0;
+    struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    errno = 0;
+    int lock_result = fd >= 0 ? fcntl(fd, F_SETLK, &lock) : -1;
+    int lock_errno = lock_result < 0 ? (fd >= 0 ? errno : open_errno) : 0;
+    char subtest[64];
+    snprintf(subtest, sizeof(subtest), "%s-acquire", prefix);
+    if (fd >= 0) record_operation(result, emit, context, subtest, lock_result, lock_errno, 0, 0);
+    else record_skipped(result, emit, context, subtest, open_errno);
+
+    errno = 0;
+    long unshare_result = fd < 0 ? -1 : close_range_unshare ?
+        syscall(SYS_close_range, UINT_MAX - 1U, UINT_MAX, CLOSE_RANGE_UNSHARE) : unshare(CLONE_FILES);
+    int unshare_errno = unshare_result < 0 ? (fd >= 0 ? errno : open_errno) : 0;
+    snprintf(subtest, sizeof(subtest), "%s-call", prefix);
+    if (fd >= 0) record_operation(result, emit, context, subtest, unshare_result, unshare_errno, 0, 0);
+    else record_skipped(result, emit, context, subtest, open_errno);
+
+    struct observed_lock observed = {0};
+    bool query_ok = fd >= 0 && unshare_result == 0 && child_query_posix(path, &observed);
+    snprintf(subtest, sizeof(subtest), "%s-lock-observation", prefix);
+    record_check(result, emit, context, subtest, "query-result", query_ok ? observed.result : -1, 0);
+    record_check(result, emit, context, subtest, "query-errno", observed.error_number, 0);
+    record_check(result, emit, context, subtest, "conflict-type", query_ok ? observed.type : -1, F_WRLCK);
+    record_check(result, emit, context, subtest, "owner-is-parent", query_ok && observed.pid == getpid(), 1);
+
+    if (fd >= 0 && lock_result == 0) {
+        lock.l_type = F_UNLCK;
+        (void)fcntl(fd, F_SETLK, &lock);
+        close(fd);
+    }
+    unlink(path);
+}
+
+static void test_posix_ofd_cross_owner(const char *root, struct vfs_path_result *result,
+                                       vfs_path_emit_fn emit, void *context) {
+    char path[PATH_MAX];
+    if (make_path(path, sizeof(path), root, "posix-ofd-mixed") != 0) return;
+    int posix_fd = open(path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
+    int posix_errno = posix_fd < 0 ? errno : 0;
+    int ofd_fd = open(path, O_RDWR | O_CLOEXEC);
+    int ofd_errno = ofd_fd < 0 ? errno : 0;
+    struct flock posix_lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    errno = 0;
+    int posix_result = posix_fd >= 0 ? fcntl(posix_fd, F_SETLK, &posix_lock) : -1;
+    int posix_lock_errno = posix_result < 0 ? (posix_fd >= 0 ? errno : posix_errno) : 0;
+    if (posix_fd >= 0) record_operation(result, emit, context, "mixed-posix-acquire", posix_result, posix_lock_errno, 0, 0);
+    else record_skipped(result, emit, context, "mixed-posix-acquire", posix_errno);
+
+    struct flock query = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    errno = 0;
+    int query_result = ofd_fd >= 0 && posix_result == 0 ? fcntl(ofd_fd, F_OFD_GETLK, &query) : -1;
+    int query_errno = query_result < 0 ? (ofd_fd >= 0 && posix_result == 0 ? errno : ofd_errno ? ofd_errno : EIO) : 0;
+    if (ofd_fd >= 0 && posix_result == 0)
+        record_operation(result, emit, context, "mixed-ofd-queries-posix", query_result, query_errno, 0, 0);
+    else record_skipped(result, emit, context, "mixed-ofd-queries-posix", posix_lock_errno ? posix_lock_errno : ofd_errno);
+    record_check(result, emit, context, "mixed-ofd-posix-conflict", "conflict-type",
+                 query_result == 0 ? query.l_type : -1, F_WRLCK);
+    record_check(result, emit, context, "mixed-ofd-posix-conflict", "owner-is-process",
+                 query_result == 0 && query.l_pid == getpid(), 1);
+
+    posix_lock.l_type = F_UNLCK;
+    errno = 0;
+    int posix_unlock = posix_fd >= 0 && posix_result == 0 ? fcntl(posix_fd, F_SETLK, &posix_lock) : -1;
+    int posix_unlock_errno = posix_unlock < 0 ? errno : 0;
+    if (posix_fd >= 0 && posix_result == 0)
+        record_operation(result, emit, context, "mixed-posix-unlock", posix_unlock, posix_unlock_errno, 0, 0);
+    else record_skipped(result, emit, context, "mixed-posix-unlock", posix_lock_errno ? posix_lock_errno : EIO);
+
+    struct flock ofd_lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    errno = 0;
+    int ofd_result = ofd_fd >= 0 && posix_unlock == 0 ? fcntl(ofd_fd, F_OFD_SETLK, &ofd_lock) : -1;
+    int ofd_lock_errno = ofd_result < 0 ? (ofd_fd >= 0 && posix_unlock == 0 ? errno : EIO) : 0;
+    if (ofd_fd >= 0 && posix_unlock == 0)
+        record_operation(result, emit, context, "mixed-ofd-acquire", ofd_result, ofd_lock_errno, 0, 0);
+    else record_skipped(result, emit, context, "mixed-ofd-acquire", posix_unlock_errno ? posix_unlock_errno : ofd_errno);
+
+    query = (struct flock){.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    errno = 0;
+    query_result = posix_fd >= 0 && ofd_result == 0 ? fcntl(posix_fd, F_GETLK, &query) : -1;
+    query_errno = query_result < 0 ? (posix_fd >= 0 && ofd_result == 0 ? errno : EIO) : 0;
+    if (posix_fd >= 0 && ofd_result == 0)
+        record_operation(result, emit, context, "mixed-posix-queries-ofd", query_result, query_errno, 0, 0);
+    else record_skipped(result, emit, context, "mixed-posix-queries-ofd", ofd_lock_errno ? ofd_lock_errno : posix_errno);
+    record_check(result, emit, context, "mixed-posix-ofd-conflict", "conflict-type",
+                 query_result == 0 ? query.l_type : -1, F_WRLCK);
+    record_check(result, emit, context, "mixed-posix-ofd-conflict", "owner-is-open-description",
+                 query_result == 0 ? query.l_pid : 0, -1);
+
+    query = (struct flock){.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    errno = 0;
+    int self_query = ofd_fd >= 0 && ofd_result == 0 ? fcntl(ofd_fd, F_OFD_GETLK, &query) : -1;
+    int self_query_errno = self_query < 0 ? (ofd_fd >= 0 && ofd_result == 0 ? errno : EIO) : 0;
+    if (ofd_fd >= 0 && ofd_result == 0)
+        record_operation(result, emit, context, "mixed-ofd-self-query", self_query, self_query_errno, 0, 0);
+    else record_skipped(result, emit, context, "mixed-ofd-self-query", ofd_lock_errno ? ofd_lock_errno : ofd_errno);
+    record_check(result, emit, context, "mixed-ofd-self-query", "reports-unlocked", self_query == 0 && query.l_type == F_UNLCK, 1);
+
+    ofd_lock.l_type = F_UNLCK;
+    if (ofd_fd >= 0 && ofd_result == 0) (void)fcntl(ofd_fd, F_OFD_SETLK, &ofd_lock);
+    if (posix_fd >= 0) close(posix_fd);
+    if (ofd_fd >= 0) close(ofd_fd);
+    unlink(path);
+}
+
 static void test_lock_exec(const char *root, struct vfs_path_result *result,
                            vfs_path_emit_fn emit, void *context, int style) {
     const char *prefix = style == 0 ? "posix-exec" : style == 1 ? "ofd-exec" : "flock-exec";
@@ -460,6 +573,7 @@ static void test_lock_exec(const char *root, struct vfs_path_result *result,
     record_check(result, emit, context, subtest, "setup", setup, 1);
     pid_t child = setup ? fork() : -1;
     if (child == 0) {
+        alarm(10);
         close(notify[0]); close(release[1]);
         int child_fd = fd;
         if (style != 0) {
@@ -665,14 +779,38 @@ struct event_summary {
     uint32_t ignored_mask;
     uint32_t rename_from_cookie;
     uint32_t rename_to_cookie;
+    int create_wd;
+    int delete_wd;
+    int moved_from_wd;
+    int moved_to_wd;
+    int delete_self_wd;
+    int unmount_wd;
+    int ignored_wd;
+    int overflow_wd;
+    uint32_t overflow_mask;
+    uint32_t overflow_cookie;
+    uint32_t overflow_len;
+    size_t create_index;
+    size_t delete_index;
+    size_t moved_from_index;
+    size_t moved_to_index;
+    size_t delete_self_index;
+    size_t unmount_index;
+    size_t ignored_index;
+    size_t overflow_index;
+    size_t overflow_count;
+    size_t ordinary_event_count;
     bool rename_from_name;
     bool rename_to_name;
     size_t event_count;
     bool overflow;
     bool malformed;
+    bool overflow_payload_empty;
+    bool overflow_sequence_valid;
 };
 
-static bool consume_inotify_bytes(const unsigned char *bytes, size_t length, struct event_summary *summary) {
+static bool consume_inotify_bytes(const unsigned char *bytes, size_t length, struct event_summary *summary,
+                                  int expected_watch_a, int expected_watch_b) {
     size_t offset = 0;
     while (offset < length) {
         if (length - offset < sizeof(struct inotify_event)) return false;
@@ -681,31 +819,56 @@ static bool consume_inotify_bytes(const unsigned char *bytes, size_t length, str
         size_t record_size = sizeof(event) + event.len;
         if (record_size > length - offset) return false;
         if (event.len != 0 && memchr(bytes + offset + sizeof(event), '\0', event.len) == NULL) return false;
-        if (event.mask & IN_Q_OVERFLOW) summary->overflow = true;
-        if (event.mask & IN_CREATE) summary->create_mask |= event.mask;
-        if (event.mask & IN_DELETE) summary->delete_mask |= event.mask;
+        size_t event_index = summary->event_count;
+        if (event.mask & IN_Q_OVERFLOW) {
+            summary->overflow = true;
+            summary->overflow_count++;
+            if (summary->overflow_count != 1) summary->overflow_sequence_valid = false;
+            summary->overflow_wd = event.wd;
+            summary->overflow_mask = event.mask;
+            summary->overflow_cookie = event.cookie;
+            summary->overflow_len = event.len;
+            summary->overflow_index = event_index;
+            summary->overflow_payload_empty = event.wd == -1 && event.mask == IN_Q_OVERFLOW &&
+                                              event.cookie == 0 && event.len == 0;
+        }
+        else {
+            if (summary->overflow_count != 0) summary->overflow_sequence_valid = false;
+            if (expected_watch_a >= 0 && expected_watch_b >= 0) {
+                int expected_watch = (summary->ordinary_event_count & 1U) == 0 ? expected_watch_a : expected_watch_b;
+                if (event.mask != IN_ATTRIB || event.wd != expected_watch) summary->overflow_sequence_valid = false;
+            }
+            summary->ordinary_event_count++;
+        }
+        if (event.mask & IN_CREATE) { summary->create_mask |= event.mask; summary->create_wd = event.wd; summary->create_index = event_index; }
+        if (event.mask & IN_DELETE) { summary->delete_mask |= event.mask; summary->delete_wd = event.wd; summary->delete_index = event_index; }
         if (event.mask & IN_MOVED_FROM) {
             summary->moved_from_mask |= event.mask;
+            summary->moved_from_wd = event.wd;
+            summary->moved_from_index = event_index;
             summary->rename_from_cookie = event.cookie;
             const char *name = (const char *)(bytes + offset + sizeof(event));
             summary->rename_from_name = event.len != 0 && strcmp(name, "item") == 0;
         }
         if (event.mask & IN_MOVED_TO) {
             summary->moved_to_mask |= event.mask;
+            summary->moved_to_wd = event.wd;
+            summary->moved_to_index = event_index;
             summary->rename_to_cookie = event.cookie;
             const char *name = (const char *)(bytes + offset + sizeof(event));
             summary->rename_to_name = event.len != 0 && strcmp(name, "renamed") == 0;
         }
-        if (event.mask & IN_DELETE_SELF) summary->delete_self_mask |= event.mask;
-        if (event.mask & IN_UNMOUNT) summary->unmount_mask |= event.mask;
-        if (event.mask & IN_IGNORED) summary->ignored_mask |= event.mask;
+        if (event.mask & IN_DELETE_SELF) { summary->delete_self_mask |= event.mask; summary->delete_self_wd = event.wd; summary->delete_self_index = event_index; }
+        if (event.mask & IN_UNMOUNT) { summary->unmount_mask |= event.mask; summary->unmount_wd = event.wd; summary->unmount_index = event_index; }
+        if (event.mask & IN_IGNORED) { summary->ignored_mask |= event.mask; summary->ignored_wd = event.wd; summary->ignored_index = event_index; }
         summary->event_count++;
         offset += record_size;
     }
     return true;
 }
 
-static int drain_inotify(int fd, struct event_summary *summary) {
+static int drain_inotify(int fd, struct event_summary *summary, int expected_watch_a, int expected_watch_b) {
+    if (expected_watch_a >= 0 && expected_watch_b >= 0) summary->overflow_sequence_valid = true;
     unsigned char buffer[65536];
     for (;;) {
         ssize_t count = read(fd, buffer, sizeof(buffer));
@@ -713,7 +876,7 @@ static int drain_inotify(int fd, struct event_summary *summary) {
         if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
         if (count < 0) return -1;
         if (count == 0) return 0;
-        if (!consume_inotify_bytes(buffer, (size_t)count, summary)) {
+        if (!consume_inotify_bytes(buffer, (size_t)count, summary, expected_watch_a, expected_watch_b)) {
             summary->malformed = true;
             return -1;
         }
@@ -772,14 +935,21 @@ static void test_inotify_lifecycle(const char *root, struct vfs_path_result *res
     int unlink_errno = unlink_result < 0 ? errno : 0;
     record_operation(result, emit, context, "inotify-delete", unlink_result, unlink_errno, 0, 0);
     struct event_summary summary = {0};
-    int drain_result = fd >= 0 ? drain_inotify(fd, &summary) : -1;
+    int drain_result = fd >= 0 ? drain_inotify(fd, &summary, -1, -1) : -1;
     if (fd >= 0) record_operation(result, emit, context, "inotify-read-rename-stream", drain_result, drain_result < 0 ? errno : 0, 0, 0);
     else record_skipped(result, emit, context, "inotify-read-rename-stream", init_errno);
     record_check(result, emit, context, "inotify-rename-events", "create", (summary.create_mask & IN_CREATE) != 0, 1);
+    record_check(result, emit, context, "inotify-rename-events", "create-watch-descriptor", summary.create_wd == watch, 1);
     record_check(result, emit, context, "inotify-rename-events", "rename-from", (summary.moved_from_mask & IN_MOVED_FROM) != 0, 1);
+    record_check(result, emit, context, "inotify-rename-events", "rename-from-watch-descriptor", summary.moved_from_wd == watch, 1);
     record_check(result, emit, context, "inotify-rename-events", "rename-to", (summary.moved_to_mask & IN_MOVED_TO) != 0, 1);
+    record_check(result, emit, context, "inotify-rename-events", "rename-to-watch-descriptor", summary.moved_to_wd == watch, 1);
     record_check(result, emit, context, "inotify-rename-events", "matching-cookie",
                  summary.rename_from_cookie != 0 && summary.rename_from_cookie == summary.rename_to_cookie, 1);
+    record_check(result, emit, context, "inotify-rename-events", "rename-order",
+                 summary.create_index < summary.moved_from_index && summary.moved_from_index < summary.moved_to_index &&
+                     summary.moved_to_index < summary.delete_index, 1);
+    record_check(result, emit, context, "inotify-rename-events", "delete-watch-descriptor", summary.delete_wd == watch, 1);
     record_check(result, emit, context, "inotify-rename-events", "rename-from-name", summary.rename_from_name, 1);
     record_check(result, emit, context, "inotify-rename-events", "rename-to-name", summary.rename_to_name, 1);
     record_check(result, emit, context, "inotify-rename-events", "delete", (summary.delete_mask & IN_DELETE) != 0, 1);
@@ -787,10 +957,13 @@ static void test_inotify_lifecycle(const char *root, struct vfs_path_result *res
     int rm_result = watch >= 0 ? inotify_rm_watch(fd, watch) : -1;
     int rm_errno = rm_result < 0 ? errno : 0;
     struct event_summary ignored = {0};
-    int ignored_read = fd >= 0 ? drain_inotify(fd, &ignored) : -1;
+    int ignored_read = fd >= 0 ? drain_inotify(fd, &ignored, -1, -1) : -1;
     if (watch >= 0) record_operation(result, emit, context, "inotify-remove-watch", rm_result, rm_errno, 0, 0);
     else record_skipped(result, emit, context, "inotify-remove-watch", watch_errno ? watch_errno : init_errno);
     record_check(result, emit, context, "inotify-remove-watch", "ignored-event", (ignored.ignored_mask & IN_IGNORED) != 0, 1);
+    record_check(result, emit, context, "inotify-remove-watch", "ignored-watch-descriptor", ignored.ignored_wd == watch, 1);
+    record_check(result, emit, context, "inotify-remove-watch", "single-ordered-event",
+                 ignored.event_count == 1 && ignored.ignored_index == 0 && ignored.ignored_mask == IN_IGNORED, 1);
     if (fd >= 0) record_operation(result, emit, context, "inotify-read-ignored", ignored_read, ignored_read < 0 ? errno : 0, 0, 0);
     else record_skipped(result, emit, context, "inotify-read-ignored", init_errno);
 
@@ -822,13 +995,30 @@ static void test_inotify_unlink(const char *root, struct vfs_path_result *result
     int unlink_result = unlink(path);
     int unlink_errno = unlink_result < 0 ? errno : 0;
     record_operation(result, emit, context, "inotify-unlink", unlink_result, unlink_errno, 0, 0);
-    if (file >= 0) { close(file); file = -1; }
+    struct event_summary before_close = {0};
+    int preclose_read = fd >= 0 ? drain_inotify(fd, &before_close, -1, -1) : -1;
+    if (fd >= 0) record_operation(result, emit, context, "inotify-unlink-preclose-read", preclose_read, preclose_read < 0 ? errno : 0, 0, 0);
+    else record_skipped(result, emit, context, "inotify-unlink-preclose-read", fd_errno ? fd_errno : EBADF);
+    record_check(result, emit, context, "inotify-unlink-preclose-events", "no-delete-self-before-close",
+                 (before_close.delete_self_mask & IN_DELETE_SELF) == 0, 1);
+    record_check(result, emit, context, "inotify-unlink-preclose-events", "no-ignored-before-close",
+                 (before_close.ignored_mask & IN_IGNORED) == 0, 1);
+    int file_close = file >= 0 ? close(file) : -1;
+    int file_close_errno = file_close < 0 ? errno : 0;
+    if (file >= 0) record_operation(result, emit, context, "inotify-unlink-last-file-close", file_close, file_close_errno, 0, 0);
+    else record_skipped(result, emit, context, "inotify-unlink-last-file-close", file_errno ? file_errno : EBADF);
+    file = -1;
     struct event_summary summary = {0};
-    int read_result = fd >= 0 ? drain_inotify(fd, &summary) : -1;
-    if (fd >= 0) record_operation(result, emit, context, "inotify-unlink-read", read_result, read_result < 0 ? errno : 0, 0, 0);
-    else record_skipped(result, emit, context, "inotify-unlink-read", fd_errno ? fd_errno : EBADF);
+    int read_result = fd >= 0 ? drain_inotify(fd, &summary, -1, -1) : -1;
+    if (fd >= 0) record_operation(result, emit, context, "inotify-unlink-postclose-read", read_result, read_result < 0 ? errno : 0, 0, 0);
+    else record_skipped(result, emit, context, "inotify-unlink-postclose-read", fd_errno ? fd_errno : EBADF);
     record_check(result, emit, context, "inotify-unlink-events", "delete-self", (summary.delete_self_mask & IN_DELETE_SELF) != 0, 1);
+    record_check(result, emit, context, "inotify-unlink-events", "delete-self-watch-descriptor", summary.delete_self_wd == watch, 1);
     record_check(result, emit, context, "inotify-unlink-events", "ignored", (summary.ignored_mask & IN_IGNORED) != 0, 1);
+    record_check(result, emit, context, "inotify-unlink-events", "ignored-watch-descriptor", summary.ignored_wd == watch, 1);
+    record_check(result, emit, context, "inotify-unlink-events", "post-close-event-order",
+                 summary.event_count == 2 && summary.delete_self_index == 0 && summary.ignored_index == 1 &&
+                     summary.delete_self_mask == IN_DELETE_SELF && summary.ignored_mask == IN_IGNORED, 1);
     if (fd >= 0) close(fd);
     if (file >= 0) close(file);
     (void)unlink(path);
@@ -876,13 +1066,22 @@ static void test_inotify_overflow(const char *root, struct vfs_path_result *resu
     record_check(result, emit, context, "inotify-overflow-mutations", "completed", completed == operations, 1);
     record_check(result, emit, context, "inotify-overflow-mutations", "errno", mutation_errno, 0);
     struct event_summary summary = {0};
-    int drain_result = fd >= 0 ? drain_inotify(fd, &summary) : -1;
+    int drain_result = fd >= 0 ? drain_inotify(fd, &summary, watch_a, watch_b) : -1;
     if (fd >= 0) record_operation(result, emit, context, "inotify-overflow-drain", drain_result, drain_result < 0 ? errno : 0, 0, 0);
     else record_skipped(result, emit, context, "inotify-overflow-drain", fd_errno ? fd_errno : EBADF);
     record_check(result, emit, context, "inotify-overflow", "queue-overflow-event", summary.overflow, 1);
     record_check(result, emit, context, "inotify-overflow", "well-formed", !summary.malformed, 1);
-    record_check(result, emit, context, "inotify-overflow", "bounded-event-count",
-                 summary.event_count <= (size_t)queue_limit + 1 && summary.event_count > 0, 1);
+    record_check(result, emit, context, "inotify-overflow", "ordinary-event-count-exact",
+                 summary.ordinary_event_count == queue_limit, 1);
+    record_check(result, emit, context, "inotify-overflow", "single-overflow-event", summary.overflow_count, 1);
+    record_check(result, emit, context, "inotify-overflow", "event-count-exact",
+                 summary.event_count == (size_t)queue_limit + 1, 1);
+    record_check(result, emit, context, "inotify-overflow", "overflow-after-ordinary-events",
+                 summary.overflow_index == queue_limit && summary.overflow_sequence_valid, 1);
+    record_check(result, emit, context, "inotify-overflow", "overflow-watch-descriptor", summary.overflow_wd, -1);
+    record_check(result, emit, context, "inotify-overflow", "overflow-mask", summary.overflow_mask, IN_Q_OVERFLOW);
+    record_check(result, emit, context, "inotify-overflow", "overflow-cookie", summary.overflow_cookie, 0);
+    record_check(result, emit, context, "inotify-overflow", "overflow-empty-payload", summary.overflow_payload_empty, 1);
     if (fd >= 0 && watch_a >= 0) (void)inotify_rm_watch(fd, watch_a);
     if (fd >= 0 && watch_b >= 0) (void)inotify_rm_watch(fd, watch_b);
     if (fd >= 0) close(fd);
@@ -935,11 +1134,16 @@ static void test_inotify_unmount(const char *root, struct vfs_path_result *resul
     if (mount_result == 0) record_operation(result, emit, context, "inotify-unmount", unmount_result, unmount_errno, 0, 0);
     else record_skipped(result, emit, context, "inotify-unmount", mount_errno);
     struct event_summary summary = {0};
-    int read_result = fd >= 0 ? drain_inotify(fd, &summary) : -1;
+    int read_result = fd >= 0 ? drain_inotify(fd, &summary, -1, -1) : -1;
     if (fd >= 0) record_operation(result, emit, context, "inotify-unmount-read", read_result, read_result < 0 ? errno : 0, 0, 0);
     else record_skipped(result, emit, context, "inotify-unmount-read", fd_errno ? fd_errno : EBADF);
     record_check(result, emit, context, "inotify-unmount-events", "unmount", (summary.unmount_mask & IN_UNMOUNT) != 0, 1);
+    record_check(result, emit, context, "inotify-unmount-events", "unmount-watch-descriptor", summary.unmount_wd == watch, 1);
     record_check(result, emit, context, "inotify-unmount-events", "ignored", (summary.ignored_mask & IN_IGNORED) != 0, 1);
+    record_check(result, emit, context, "inotify-unmount-events", "ignored-watch-descriptor", summary.ignored_wd == watch, 1);
+    record_check(result, emit, context, "inotify-unmount-events", "unmount-before-ignored",
+                 summary.event_count == 2 && summary.unmount_index == 0 && summary.ignored_index == 1 &&
+                     summary.unmount_mask == IN_UNMOUNT && summary.ignored_mask == IN_IGNORED, 1);
     if (mount_result == 0 && unmount_result < 0) (void)umount2(target, MNT_DETACH);
     int close_fd = fd >= 0 ? close(fd) : -1;
     if (fd >= 0) record_operation(result, emit, context, "inotify-unmount-close", close_fd, close_fd < 0 ? errno : 0, 0, 0);
@@ -970,6 +1174,9 @@ struct vfs_path_result locks_notify_run(const char *mount_root, vfs_path_emit_fn
     if (mkdtemp(scratch) == NULL) return result;
     result.error = VFS_PATH_OK;
     test_posix_lifetimes(scratch, &result, emit, context);
+    test_posix_private_unshare(scratch, &result, emit, context, false);
+    test_posix_private_unshare(scratch, &result, emit, context, true);
+    test_posix_ofd_cross_owner(scratch, &result, emit, context);
     test_lock_exec(scratch, &result, emit, context, 0);
     test_lock_exec(scratch, &result, emit, context, 1);
     test_lock_exec(scratch, &result, emit, context, 2);
