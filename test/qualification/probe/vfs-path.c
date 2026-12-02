@@ -42,6 +42,12 @@ struct linux_dirent64 {
     char name[];
 };
 
+struct byte_span {
+    const unsigned char *data;
+    size_t length;
+    size_t capacity;
+};
+
 static void record(struct vfs_path_result *result, vfs_path_emit_fn emit, void *context,
                    const char *subtest, const char *assertion, long value, int error_number,
                    bool passed) {
@@ -159,17 +165,18 @@ static bool dirent_name_is(const char *entry_name, size_t available, const char 
     return end != NULL && (size_t)(end - entry_name) == expected && memcmp(entry_name, name, expected) == 0;
 }
 
-static bool parse_dirents(const void *buffer, size_t length, bool *saw_target, bool *saw_alias) {
+static bool parse_dirents(struct byte_span input, bool *saw_target, bool *saw_alias) {
     const size_t fixed_header = offsetof(struct linux_dirent64, name);
-    const unsigned char *bytes = buffer;
+    if (input.length > input.capacity || (input.length != 0 && input.data == NULL)) return false;
+    const unsigned char *bytes = input.data;
     size_t offset = 0;
-    while (offset < length) {
-        if (length - offset < fixed_header + 1) return false;
+    while (offset < input.length) {
+        if (input.length - offset < fixed_header + 1) return false;
         unsigned short record_length;
         memcpy(&record_length, bytes + offset + offsetof(struct linux_dirent64, record_length),
                sizeof(record_length));
         if (record_length < fixed_header + 1 || (record_length % sizeof(uint64_t)) != 0 ||
-            record_length > length - offset)
+            record_length > input.length - offset)
             return false;
         const char *name = (const char *)(bytes + offset + fixed_header);
         size_t name_capacity = record_length - fixed_header;
@@ -182,7 +189,8 @@ static bool parse_dirents(const void *buffer, size_t length, bool *saw_target, b
 }
 
 static void parser_fixture_results(bool *truncated_rejected, bool *crossing_rejected,
-                                  bool *unterminated_rejected, bool *valid_accepted) {
+                                  bool *unterminated_rejected, bool *valid_accepted,
+                                  bool *capacity_rejected) {
     const size_t fixed_header = offsetof(struct linux_dirent64, name);
     unsigned char truncated[offsetof(struct linux_dirent64, name)];
     unsigned char crossing[24] = {0};
@@ -198,10 +206,15 @@ static void parser_fixture_results(bool *truncated_rejected, bool *crossing_reje
     valid[fixed_header] = '\0';
 
     bool target = false, alias = false;
-    *truncated_rejected = !parse_dirents(truncated, sizeof(truncated), &target, &alias);
-    *crossing_rejected = !parse_dirents(crossing, sizeof(crossing), &target, &alias);
-    *unterminated_rejected = !parse_dirents(unterminated, sizeof(unterminated), &target, &alias);
-    *valid_accepted = parse_dirents(valid, sizeof(valid), &target, &alias);
+    *truncated_rejected = !parse_dirents((struct byte_span){truncated, sizeof(truncated), sizeof(truncated)},
+                                        &target, &alias);
+    *crossing_rejected = !parse_dirents((struct byte_span){crossing, sizeof(crossing), sizeof(crossing)},
+                                       &target, &alias);
+    *unterminated_rejected = !parse_dirents((struct byte_span){unterminated, sizeof(unterminated), sizeof(unterminated)},
+                                           &target, &alias);
+    *valid_accepted = parse_dirents((struct byte_span){valid, sizeof(valid), sizeof(valid)}, &target, &alias);
+    *capacity_rejected = !parse_dirents((struct byte_span){valid, sizeof(valid), sizeof(valid) - 1},
+                                       &target, &alias);
 }
 
 struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emit, void *context) {
@@ -224,8 +237,9 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
 
     bool errno_preserved = emitter_preserves_errno();
     record(&result, emit, context, "emitter-errno", "preserved", errno_preserved, 0, errno_preserved);
-    bool truncated_rejected, crossing_rejected, unterminated_rejected, valid_accepted;
-    parser_fixture_results(&truncated_rejected, &crossing_rejected, &unterminated_rejected, &valid_accepted);
+    bool truncated_rejected, crossing_rejected, unterminated_rejected, valid_accepted, capacity_rejected;
+    parser_fixture_results(&truncated_rejected, &crossing_rejected, &unterminated_rejected,
+                           &valid_accepted, &capacity_rejected);
     record(&result, emit, context, "getdents-parser-bounds", "truncated-rejected", truncated_rejected, 0,
            truncated_rejected);
     record(&result, emit, context, "getdents-parser-bounds", "crossing-rejected", crossing_rejected, 0,
@@ -234,6 +248,8 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
            unterminated_rejected);
     record(&result, emit, context, "getdents-parser-bounds", "valid-accepted", valid_accepted, 0,
            valid_accepted);
+    record(&result, emit, context, "getdents-parser-bounds", "capacity-rejected", capacity_rejected, 0,
+           capacity_rejected);
 
     struct open_how how = {.flags = O_RDONLY | O_CLOEXEC, .resolve = RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS};
     int fd = (int)syscall(SYS_openat2, rootfd, "target", &how, sizeof(how));
@@ -354,7 +370,10 @@ struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emi
     do {
         dir_result = syscall(SYS_getdents64, scanfd, dir_buffer, sizeof(dir_buffer));
         if (dir_result < 0) { dir_error = errno; break; }
-        if (!parse_dirents(dir_buffer, (size_t)dir_result, &saw_target, &saw_alias)) {
+        if ((unsigned long)dir_result > sizeof(dir_buffer) ||
+            !parse_dirents((struct byte_span){(const unsigned char *)dir_buffer,
+                                             (size_t)dir_result, sizeof(dir_buffer)},
+                           &saw_target, &saw_alias)) {
             dir_error = EIO;
             dir_result = -1;
             break;
