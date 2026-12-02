@@ -420,7 +420,7 @@ pub fn decode_inode_item(item: &LogItem, inode_size: usize) -> Result<InodeItem<
 /// Prepares a v3 inode update without writing to the filesystem.
 ///
 /// # Errors
-/// Returns an error for malformed metadata, btree or owner updates, or unlinked inodes.
+/// Returns an error for malformed metadata, owner updates, or unlinked inodes.
 pub fn prepare_inode_update(
     superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
 ) -> Result<Vec<u8>, Error> {
@@ -440,8 +440,7 @@ pub fn prepare_inode_update(
     let core = inode.core;
     if u64::from_le_bytes(core[152..160].try_into().map_err(|_| Error::Corrupt)?) != inode.inode
         || core.get(160..176) != Some(superblock.uuid.as_slice()) { return Err(Error::Corrupt); }
-    if inode.fields & 0x600 != 0 || matches!(inode.data_fork, Some(LoggedFork::Btree(_)))
-        || matches!(inode.attribute_fork, Some(LoggedFork::Btree(_))) { return Err(Error::Unsupported); }
+    if inode.fields & 0x600 != 0 { return Err(Error::Unsupported); }
     let old_lsn = be64(old, 112)?;
     if old_lsn != 0 && old_lsn != u64::MAX {
         if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
@@ -484,18 +483,35 @@ pub fn prepare_inode_update(
         if 180 > fork_end { return Err(Error::Corrupt); }
         output[176..180].copy_from_slice(&inode.device.to_be_bytes());
     }
-    if inode.data_fork.is_some() {
-        let region = &item.regions[index];
-        let end = 176usize.checked_add(region.len()).ok_or(Error::Corrupt)?;
-        if end > fork_end { return Err(Error::Corrupt); }
-        output[176..end].copy_from_slice(region);
+    if let Some(fork) = inode.data_fork {
+        match fork {
+            LoggedFork::Btree(root) => {
+                if output[5] != 3 { return Err(Error::Corrupt); }
+                replay_inode_btree(superblock, inode.inode, root, &mut output[176..fork_end])?;
+            }
+            _ => {
+                let region = &item.regions[index];
+                let end = 176usize.checked_add(region.len()).ok_or(Error::Corrupt)?;
+                if end > fork_end { return Err(Error::Corrupt); }
+                output[176..end].copy_from_slice(region);
+            }
+        }
         index += 1;
     }
-    if inode.attribute_fork.is_some() {
-        let region = &item.regions[index];
-        let end = fork_end.checked_add(region.len()).ok_or(Error::Corrupt)?;
-        if output[82] == 0 || end > inode_size { return Err(Error::Corrupt); }
-        output[fork_end..end].copy_from_slice(region);
+    if let Some(fork) = inode.attribute_fork {
+        if output[82] == 0 { return Err(Error::Corrupt); }
+        match fork {
+            LoggedFork::Btree(root) => {
+                if output[83] != 3 { return Err(Error::Corrupt); }
+                replay_inode_btree(superblock, inode.inode, root, &mut output[fork_end..])?;
+            }
+            _ => {
+                let region = &item.regions[index];
+                let end = fork_end.checked_add(region.len()).ok_or(Error::Corrupt)?;
+                if end > inode_size { return Err(Error::Corrupt); }
+                output[fork_end..end].copy_from_slice(region);
+            }
+        }
     }
     output[100..104].fill(0);
     let crc = aster_ext4::crc32c(0, &output);
@@ -509,6 +525,34 @@ pub fn prepare_inode_update(
     if be32(&output, 16)? == 0 { return Err(Error::Unsupported); }
     superblock.read_inode(&InodeReader { offset: expected, bytes: &output }, inode.inode)?;
     Ok(output)
+}
+
+fn replay_inode_btree(superblock: &crate::Superblock, inode: u64, root: &[u8], fork: &mut [u8]) -> Result<(), Error> {
+    const HEADER: usize = 72;
+    if root.len() < HEADER || (root.len() - HEADER) % 16 != 0 || fork.len() < 4
+        || be32(root, 0)? != 0x424d4133 || be64(root, 8)? != u64::MAX
+        || be64(root, 16)? != u64::MAX || be64(root, 24)? != u64::MAX
+        || root.get(40..56) != Some(superblock.uuid.as_slice()) || be64(root, 56)? != inode {
+        return Err(Error::Corrupt);
+    }
+    let level = crate::be16(root, 4)?;
+    let count = usize::from(crate::be16(root, 6)?);
+    let source_max = (root.len() - HEADER) / 16;
+    let target_max = (fork.len() - 4) / 16;
+    if level == 0 || level > 9 || count == 0 || count > source_max || count > target_max { return Err(Error::Corrupt); }
+    let pointers = HEADER + source_max * 8;
+    let target_pointers = 4 + target_max * 8;
+    let mut prior = None;
+    for index in 0..count {
+        let key = be64(root, HEADER + index * 8)?;
+        if prior.is_some_and(|previous| key <= previous) { return Err(Error::Corrupt); }
+        prior = Some(key);
+        superblock.fsb_offset(be64(root, pointers + index * 8)?)?;
+    }
+    fork[..4].copy_from_slice(&root[4..8]);
+    fork[4..4 + count * 8].copy_from_slice(&root[HEADER..HEADER + count * 8]);
+    fork[target_pointers..target_pointers + count * 8].copy_from_slice(&root[pointers..pointers + count * 8]);
+    Ok(())
 }
 
 /// A complete transaction in commit order.
@@ -1168,6 +1212,27 @@ mod tests {
         assert_eq!((inode.inode, inode.block, inode.buffer_bytes, inode.offset), (128, 42, 4096, 512));
         assert_eq!(inode.data_fork, Some(LoggedFork::Local(&[1, 2, 3, 4, 5])));
         assert_eq!(inode.attribute_fork, None);
+    }
+
+    #[test]
+    fn converts_and_validates_logged_inode_btree_roots() {
+        let sb = clean_superblock();
+        let mut root = vec![0; 88];
+        root[..4].copy_from_slice(&0x424d4133u32.to_be_bytes());
+        root[4..6].copy_from_slice(&1u16.to_be_bytes());
+        root[6..8].copy_from_slice(&1u16.to_be_bytes());
+        root[8..32].fill(0xff);
+        root[40..56].copy_from_slice(&sb.uuid);
+        root[56..64].copy_from_slice(&128u64.to_be_bytes());
+        root[72..80].copy_from_slice(&7u64.to_be_bytes());
+        root[80..88].copy_from_slice(&1u64.to_be_bytes());
+        let mut fork = vec![0; 180];
+        assert_eq!(replay_inode_btree(&sb, 128, &root, &mut fork), Ok(()));
+        assert_eq!(be64(&fork, 4).unwrap(), 7);
+        assert_eq!(be64(&fork, 4 + ((fork.len() - 4) / 16) * 8).unwrap(), 1);
+        assert_eq!(replay_inode_btree(&sb, 129, &root, &mut fork), Err(Error::Corrupt));
+        root[6..8].copy_from_slice(&2u16.to_be_bytes());
+        assert_eq!(replay_inode_btree(&sb, 128, &root, &mut fork), Err(Error::Corrupt));
     }
 
     #[test]

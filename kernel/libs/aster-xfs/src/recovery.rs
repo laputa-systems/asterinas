@@ -110,7 +110,7 @@ impl<R: BlockReader> Staged<'_, R> {
 /// Prepares recovery home writes from an exclusively held, unchanged device.
 ///
 /// The plan does not write or clear the log. It supports allocation-group and
-/// short-btree buffers, inode initialization, and non-btree inode updates.
+/// short-btree buffers, inode initialization, and inode updates without owner changes.
 /// Deferred intents other than completed extent frees, inode-buffer items,
 /// and plans over 128 MiB are not yet supported. Callers must keep the device quiescent while using the plan.
 ///
@@ -406,6 +406,42 @@ mod tests {
         let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
         assert_eq!(staged.stage(offset, &[1; 512]), Err(Error::Corrupt));
         assert!(staged.writes.is_empty());
+    }
+
+    #[test]
+    #[ignore = "requires Linux-produced fragmented dirty and recovered XFS images"]
+    fn prepares_linux_inode_btree_updates_matching_linux_recovery() {
+        let image = Image(Mutex::new(File::open(std::env::var("XFS_EXTFREE_FIXTURE").unwrap()).unwrap()));
+        let mut linux = File::open(std::env::var("XFS_EXTFREE_RECOVERED").unwrap()).unwrap();
+        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
+        let raw = image.read_at(offset, size as usize).unwrap();
+        let transactions = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
+        let dispositions = log::buffer_cancellations(&transactions, &superblock).unwrap();
+        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut offsets = BTreeSet::new();
+        let mut btree_roots = 0;
+        for (tx, row) in transactions.iter().zip(dispositions) {
+            for (item, disposition) in tx.items.iter().zip(row) {
+                if disposition != ReplayDisposition::Apply || item.regions[0][..2] != 0x123bu16.to_le_bytes() { continue; }
+                let inode = log::decode_inode_item(item, usize::from(superblock.inode_size)).unwrap();
+                if matches!(inode.data_fork, Some(log::LoggedFork::Btree(_))) { btree_roots += 1; }
+                let offset = inode.block * 512 + inode.offset as u64;
+                let old = staged.read_at(offset, usize::from(superblock.inode_size)).unwrap();
+                let update = log::prepare_inode_update(&superblock, item, &old, tx.lsn).unwrap();
+                staged.stage(offset, &update).unwrap();
+                offsets.insert(offset);
+            }
+        }
+        assert!(btree_roots > 0);
+        for offset in offsets {
+            let actual = staged.read_at(offset, usize::from(superblock.inode_size)).unwrap();
+            linux.seek(SeekFrom::Start(offset)).unwrap();
+            let mut expected = vec![0; actual.len()];
+            linux.read_exact(&mut expected).unwrap();
+            assert_eq!(actual, expected, "inode at offset {offset}");
+        }
     }
 
     #[test]
