@@ -373,10 +373,10 @@ static const struct definition *find_case(const char *id) {
 
 bool lifecycle_is_case(const char *case_id) { return find_case(case_id) != NULL; }
 
-struct lifecycle_result lifecycle_run(const char *case_id, const char *self_path, lifecycle_emit_fn emit, void *context) {
-    struct lifecycle_result run = {0, LIFECYCLE_OK};
+struct probe_result lifecycle_run(const char *case_id, const char *self_path, probe_emit_fn emit, void *context) {
+    struct probe_result run = {0, PROBE_OK};
     const struct definition *test = find_case(case_id);
-    if (!test) { run.error = LIFECYCLE_UNKNOWN_CASE; return run; }
+    if (!test) { run.error = PROBE_UNKNOWN_CASE; return run; }
     struct outcome result = {0};
     bool no_children = false;
     bool cleanup_observed = false;
@@ -386,7 +386,7 @@ struct lifecycle_result lifecycle_run(const char *case_id, const char *self_path
         if (pipe(tracked) != 0) {
             close(fds[0]);
             close(fds[1]);
-            run.error = LIFECYCLE_SETUP_FAILED;
+            run.error = PROBE_SETUP_FAILED;
             goto emit_results;
         }
         worker = fork();
@@ -414,7 +414,7 @@ struct lifecycle_result lifecycle_run(const char *case_id, const char *self_path
             }
             if (!received) memset(&result, 0, sizeof(result));
             if (!received || !reaped || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-                run.error = LIFECYCLE_WORKER_FAILED;
+                run.error = PROBE_WORKER_FAILED;
             }
             int flags = fcntl(tracked[0], F_GETFL);
             if (flags >= 0 && fcntl(tracked[0], F_SETFL, flags | O_NONBLOCK) == 0) {
@@ -435,14 +435,14 @@ struct lifecycle_result lifecycle_run(const char *case_id, const char *self_path
                     if (live[i] > 1) kill(live[i], SIGKILL);
                 }
             } else {
-                run.error = LIFECYCLE_SETUP_FAILED;
+                run.error = PROBE_SETUP_FAILED;
             }
         }
-        if (worker < 0) run.error = LIFECYCLE_SETUP_FAILED;
+        if (worker < 0) run.error = PROBE_SETUP_FAILED;
         close(tracked[0]);
         close(fds[0]);
     } else {
-        run.error = LIFECYCLE_SETUP_FAILED;
+        run.error = PROBE_SETUP_FAILED;
     }
     if (getpid() == 1) {
         int status;
@@ -464,15 +464,15 @@ struct lifecycle_result lifecycle_run(const char *case_id, const char *self_path
 emit_results:
     for (size_t i = 0; i < test->count; i++) {
         if (!(result.observed & (1u << i))) continue;
-        struct lifecycle_observation observation = {test->names[i], result.value[i], result.value[i] == 1};
+        struct probe_observation observation = {test->names[i], result.value[i], result.value[i] == 1};
         emit(context, &observation);
         run.emitted++;
     }
     if (cleanup_observed) {
-        struct lifecycle_observation cleanup = {"children-reaped", no_children, no_children};
+        struct probe_observation cleanup = {"children-reaped", no_children, no_children};
         emit(context, &cleanup);
         run.emitted++;
     }
-    if (run.error == LIFECYCLE_OK && run.emitted != test->count + 1) run.error = LIFECYCLE_INCOMPLETE;
+    if (run.error == PROBE_OK && run.emitted != test->count + 1) run.error = PROBE_INCOMPLETE;
     return run;
 }

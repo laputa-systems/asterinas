@@ -146,7 +146,9 @@ FN_TEST(kill_thread)
 
 	struct signalfd_siginfo fdsi;
 	TEST_RES(read(sfd, &fdsi, sizeof(fdsi)),
-		 _ret == sizeof(fdsi) && fdsi.ssi_signo == SIGUSR1);
+		 _ret == sizeof(fdsi) && fdsi.ssi_signo == SIGUSR1 &&
+			 fdsi.ssi_code == SI_TKILL && fdsi.ssi_pid == (unsigned int)pid &&
+			 fdsi.ssi_uid == getuid());
 }
 END_TEST()
 

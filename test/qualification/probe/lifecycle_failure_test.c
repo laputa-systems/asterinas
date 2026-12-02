@@ -50,7 +50,7 @@ int __wrap_waitid(idtype_t type, id_t id, siginfo_t *info, int options) {
     _exit(101);
 }
 
-static void collect(void *context, const struct lifecycle_observation *observation) {
+static void collect(void *context, const struct probe_observation *observation) {
     (void)context;
     emitted++;
     if (mode == 6 && !strcmp(observation->name, "clone-exit")) missing_child_status++;
@@ -63,8 +63,8 @@ int main(void) {
     owner = getpid();
     for (mode = 1; mode <= 6; mode++) {
         emitted = unobserved_emitted = pidfd_ready = 0;
-        struct lifecycle_result result = lifecycle_run(mode == 5 ? "lifecycle.pidfd" : "lifecycle.clone", "/init", collect, NULL);
-        enum lifecycle_error expected = mode == 1 ? LIFECYCLE_SETUP_FAILED : mode >= 5 ? LIFECYCLE_INCOMPLETE : LIFECYCLE_WORKER_FAILED;
+        struct probe_result result = lifecycle_run(mode == 5 ? "lifecycle.pidfd" : "lifecycle.clone", "/init", collect, NULL);
+        enum probe_error expected = mode == 1 ? PROBE_SETUP_FAILED : mode >= 5 ? PROBE_INCOMPLETE : PROBE_WORKER_FAILED;
         if (result.error != expected || result.emitted != (size_t)emitted || unobserved_emitted || missing_child_status || (mode == 5 && !pidfd_ready)) {
             fprintf(stderr, "mode %d: error=%d expected=%d emitted=%d unobserved=%d ready=%d\n", mode, result.error, expected, emitted, unobserved_emitted, pidfd_ready);
             return 1;

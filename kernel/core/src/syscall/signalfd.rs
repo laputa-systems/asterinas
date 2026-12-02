@@ -28,7 +28,9 @@ use crate::{
         posix_thread::{AsPosixThread, PosixThread},
         signal::{
             HandlePendingSignal, PollHandle, Pollable, Poller,
-            constants::{SIGCHLD, SIGKILL, SIGSTOP},
+            constants::{
+                CLD_CONTINUED, CLD_EXITED, SI_QUEUE, SI_TKILL, SI_USER, SIGCHLD, SIGKILL, SIGSTOP,
+            },
             sig_mask::{AtomicSigMask, SigMask},
             signals::Signal,
         },
@@ -309,12 +311,16 @@ trait ToSignalfdSiginfo {
 impl ToSignalfdSiginfo for Box<dyn Signal> {
     fn to_signalfd_siginfo(&self) -> SignalfdSiginfo {
         let siginfo = self.to_info();
-        let (pid, uid, status) = if siginfo.si_signo == SIGCHLD.as_u8() as i32 {
-            let (pid, uid) = siginfo.pid_uid();
-            (pid, u32::from(uid), siginfo.status())
-        } else {
-            (0, 0, 0)
-        };
+        let is_child_status = siginfo.si_signo == SIGCHLD.as_u8() as i32
+            && (CLD_EXITED..=CLD_CONTINUED).contains(&siginfo.si_code);
+        let (pid, uid) =
+            if is_child_status || matches!(siginfo.si_code, SI_USER | SI_TKILL | SI_QUEUE) {
+                let (pid, uid) = siginfo.pid_uid();
+                (pid, u32::from(uid))
+            } else {
+                (0, 0)
+            };
+        let status = if is_child_status { siginfo.status() } else { 0 };
         SignalfdSiginfo {
             ssi_signo: siginfo.si_signo as _,
             ssi_errno: siginfo.si_errno,
