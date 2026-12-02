@@ -1024,7 +1024,7 @@ impl<'a> BackedVmo<'a> {
                     continue;
                 };
                 // The cache and this local handle are the only known references.
-                let removed = if locked.state().is_up_to_date()
+                if locked.state().is_up_to_date()
                     && !locked.is_writing_back()
                     && locked.reference_count() == 2
                 {
@@ -1033,11 +1033,8 @@ impl<'a> BackedVmo<'a> {
                         .remove()
                         .expect("page disappeared under the array lock");
                     debug_assert_eq!(removed.paddr(), locked.paddr());
-                    Some(removed)
-                } else {
-                    None
-                };
-                (locked, removed)
+                }
+                locked
             };
             // Unlock and release the frames after dropping the array spinlock.
             drop(removed);
