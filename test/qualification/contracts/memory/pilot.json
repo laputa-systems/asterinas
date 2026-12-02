@@ -1,0 +1,773 @@
+{
+  "cases": [
+    {
+      "id": "memory.anonymous",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Anonymous private mapping is writable and retains a byte written by the caller.",
+      "expected_subtests": [
+        {
+          "id": "map-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 90,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.file-cow",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "A parent dirties a MAP_PRIVATE page before fork; the child writes shared and private mappings, and the parent verifies the shared write arrived while its private byte stayed unchanged.",
+      "expected_subtests": [
+        {
+          "id": "private-before",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 112,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "shared-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 115,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "private-after",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 112,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.mprotect",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "An anonymous page transitions RW to R and back to RW; reads and writes observe the expected bytes.",
+      "expected_subtests": [
+        {
+          "id": "read-protect",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "read-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 49,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-protect",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 66,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.fixed-noreplace",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "MAP_FIXED_NOREPLACE over an occupied address fails with EEXIST and preserves the original byte.",
+      "expected_subtests": [
+        {
+          "id": "result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 17,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "original-byte",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 102,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.eof-sigbus",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "A child faults by reading the page immediately beyond a one-page file mapping and is terminated by SIGBUS.",
+      "expected_subtests": [
+        {
+          "id": "signal",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 7,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.memfd-seals",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "A sealable memfd rejects writes and growth after write/grow/shrink seals, then rejects new seals after F_SEAL_SEAL.",
+      "expected_subtests": [
+        {
+          "id": "add-seals",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "write-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "resize-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "resize-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "seal-mask",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 14,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "seal-seal",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "after-seal-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "after-seal-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.mincore",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "A touched anonymous page is reported resident by mincore.",
+      "expected_subtests": [
+        {
+          "id": "result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "resident",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.mlock",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Lock and unlock one anonymous page without changing process limits.",
+      "expected_subtests": [
+        {
+          "id": "lock",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unlock",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "memory.membarrier",
+      "contract_revision": "lc28-memory-r1",
+      "area": "memory",
+      "item": "LC-28",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "memory-pilot-r1",
+        "upstream": "asterinas-qualification-memory-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Query the required private expedited capability bits, register private expedited membarrier, and issue the registered barrier.",
+      "expected_subtests": [
+        {
+          "id": "query-capability-mask",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 24,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "register",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "barrier",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c1-mm --candidate asterinas",
+      "payload": {}
+    }
+  ]
+}
