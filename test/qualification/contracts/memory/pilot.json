@@ -761,7 +761,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "A touched anonymous page is reported resident by mincore.",
+      "procedure": "Touch an anonymous page, call mincore, and retain its raw result and errno. Emit resident-attempted only when the syscall succeeds; on failure preserve the syscall evidence without inventing a residency byte.",
       "expected_subtests": [
         {
           "id": "result",
@@ -770,6 +770,28 @@
               "id": "value",
               "type": "integer",
               "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "resident-attempted",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
               "mode": "exact"
             }
           ]
@@ -833,10 +855,32 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Lock and unlock one anonymous page without changing process limits.",
+      "procedure": "In a bounded child, set RLIMIT_MEMLOCK to one page, drop root to uid 1000, lock one page, repeat an overlapping lock on that same page, and observe the Linux-reference failure errno when locking a second page. Unlock the first page, verify locking the second page then succeeds, and unlock it. Results and errno values are separate observations.",
       "expected_subtests": [
         {
-          "id": "lock",
+          "id": "child-reaped",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "child-exited",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "child-exit-code",
           "assertions": [
             {
               "id": "value",
@@ -847,7 +891,183 @@
           ]
         },
         {
-          "id": "unlock",
+          "id": "child-signal",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "effective-uid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1000,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "lock-limit",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4096,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "first-lock-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "first-lock-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "overlap-lock-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "overlap-lock-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "second-lock-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "second-lock-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 11,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unlock-first-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unlock-first-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "relock-second-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "relock-second-errno",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unlock-second-result",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unlock-second-errno",
           "assertions": [
             {
               "id": "value",
@@ -905,7 +1125,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Query membarrier and retain the intersection of the returned capability mask with PRIVATE_EXPEDITED and REGISTER_PRIVATE_EXPEDITED (24), plus the syscall errno. If either capability is absent or query fails, the case is incomplete. Otherwise register private expedited membarrier and issue the registered barrier, retaining each raw result and errno.",
+      "procedure": "Query membarrier and retain the intersection of the returned capability mask with PRIVATE_EXPEDITED and REGISTER_PRIVATE_EXPEDITED (24), plus errno. Explicitly report whether registration and barrier calls were attempted. Missing capability or registration prevents later syscalls and emits not-attempted flags without fabricated syscall results.",
       "expected_subtests": [
         {
           "id": "query-required-bits-present",
@@ -930,6 +1150,17 @@
           ]
         },
         {
+          "id": "registration-attempted",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
           "id": "register-result",
           "assertions": [
             {
@@ -947,6 +1178,17 @@
               "id": "value",
               "type": "integer",
               "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "barrier-attempted",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
               "mode": "exact"
             }
           ]
