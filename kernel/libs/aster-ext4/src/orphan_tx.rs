@@ -418,8 +418,6 @@ fn create_in_transaction(tx: &mut Transaction<'_>, parent: u32, name: &[u8], kin
     Ok((number, updated, tail))
 }
 
-// The snapshot exists only while the batch owns exclusive access. Its bytes are
-// the canonical output of dir_edit::add, never an unvalidated disk image.
 struct DirectorySnapshot {
     parent: u32,
     data: Vec<u8>,
@@ -429,7 +427,6 @@ struct DirectorySnapshot {
 
 impl DirectorySnapshot {
     fn new(parent: u32, data: Vec<u8>, block_size: usize) -> Option<Self> {
-        // Bound both stored bytes and the number/size of names derived from them.
         if data.len() > 128 * 1024 || block_size == 0 { return None; }
         let entries = dir_edit::parse(&data).ok()?;
         let names = entries.into_iter().map(|entry| entry.name).collect();
@@ -445,8 +442,6 @@ impl DirectorySnapshot {
         Some(Self { parent, data, names, tail: tail? })
     }
 
-    // Only use slack in the final live record, within the same block. All other
-    // layouts use the original builder, preserving compaction and growth behavior.
     fn append(&self, ino: u32, name: &[u8], file_type: u8, block_size: usize) -> Option<Result<(Vec<u8>, Option<usize>), Error>> {
         if self.names.contains(name) { return Some(Err(Error::NameExists)); }
         if name.len() > 255 { return None; }
