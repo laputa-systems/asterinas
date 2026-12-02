@@ -96,3 +96,90 @@ fn invalidation_keeps_redirty() {
     assert_eq!(backend.write_count(0), 2);
     assert_eq!(backend.persisted_page_bytes(0), latest_pattern);
 }
+
+/// Reclaim drops only idle clean pages and permits a later backend reload.
+#[ktest]
+fn reclaim_skips_dirty_locked_and_referenced_pages() {
+    let backend = MockPageCacheBackend::new(4);
+    let mut page_cache = base::new_backend_page_cache(&backend, 4);
+    let original = vec![0x45; PAGE_SIZE];
+    let replacement = vec![0x67; PAGE_SIZE];
+    for index in 0..4 {
+        backend.set_persisted_page_bytes(index, &original);
+        let mut bytes = vec![0; PAGE_SIZE];
+        page_cache.read_bytes(index * PAGE_SIZE, &mut bytes).unwrap();
+        assert_eq!(bytes, original);
+    }
+    let vmo = page_cache.as_vmo();
+    let (referenced, _) = vmo.try_commit_page(PAGE_SIZE, VmoMapMode::SharedRead).unwrap();
+    let (locked_page, _) = vmo.try_commit_page(2 * PAGE_SIZE, VmoMapMode::SharedRead).unwrap();
+    let locked = locked_page.lock_guard();
+    page_cache.write_bytes(3 * PAGE_SIZE, &replacement).unwrap();
+
+    page_cache.reclaim_clean_range(0..4 * PAGE_SIZE);
+    for index in 0..4 {
+        backend.set_persisted_page_bytes(index, &replacement);
+    }
+    let mut bytes = vec![0; PAGE_SIZE];
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    assert_eq!(bytes, replacement);
+    assert_eq!(backend.read_count(0), 2);
+    page_cache.read_bytes(PAGE_SIZE, &mut bytes).unwrap();
+    assert_eq!(bytes, original);
+    assert_eq!(backend.read_count(1), 1);
+    drop(locked);
+    drop(locked_page);
+    page_cache.read_bytes(2 * PAGE_SIZE, &mut bytes).unwrap();
+    assert_eq!(bytes, original);
+    assert_eq!(backend.read_count(2), 1);
+    page_cache.read_bytes(3 * PAGE_SIZE, &mut bytes).unwrap();
+    assert_eq!(bytes, replacement);
+    assert_eq!(backend.read_count(3), 1);
+    drop(referenced);
+}
+
+/// One request examines at most its first 64 page indices.
+#[ktest]
+fn reclaim_scan_is_bounded() {
+    const PAGE_COUNT: usize = 65;
+    let backend = MockPageCacheBackend::new(PAGE_COUNT);
+    let mut page_cache = base::new_backend_page_cache(&backend, PAGE_COUNT);
+    let original = vec![0x12; PAGE_SIZE];
+    let replacement = vec![0x34; PAGE_SIZE];
+    let mut bytes = vec![0; PAGE_SIZE];
+    for index in [0, PAGE_COUNT - 1] {
+        backend.set_persisted_page_bytes(index, &original);
+        page_cache.read_bytes(index * PAGE_SIZE, &mut bytes).unwrap();
+        backend.set_persisted_page_bytes(index, &replacement);
+    }
+    page_cache.reclaim_clean_range(0..PAGE_COUNT * PAGE_SIZE);
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    assert_eq!(bytes, replacement);
+    page_cache.read_bytes((PAGE_COUNT - 1) * PAGE_SIZE, &mut bytes).unwrap();
+    assert_eq!(bytes, original);
+}
+
+/// VMO consumers and weak references exclude best-effort reclamation.
+#[ktest]
+fn reclaim_requires_exclusive_vmo() {
+    let backend = MockPageCacheBackend::new(1);
+    let mut page_cache = base::new_backend_page_cache(&backend, 1);
+    let original = vec![0x12; PAGE_SIZE];
+    let replacement = vec![0x34; PAGE_SIZE];
+    backend.set_persisted_page_bytes(0, &original);
+    let mut bytes = vec![0; PAGE_SIZE];
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    backend.set_persisted_page_bytes(0, &replacement);
+
+    let vmo = page_cache.as_vmo().clone();
+    page_cache.reclaim_clean_range(0..PAGE_SIZE);
+    drop(vmo);
+    let weak = Arc::downgrade(page_cache.as_vmo());
+    page_cache.reclaim_clean_range(0..PAGE_SIZE);
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    assert_eq!(bytes, original);
+    drop(weak);
+    page_cache.reclaim_clean_range(0..PAGE_SIZE);
+    page_cache.read_bytes(0, &mut bytes).unwrap();
+    assert_eq!(bytes, replacement);
+}

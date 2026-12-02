@@ -2,7 +2,7 @@
 
 use super::SyscallReturn;
 use crate::{
-    fs::file::file_table::{RawFileDesc, get_file_fast},
+    fs::file::{StatusFlags, file_table::{RawFileDesc, get_file_fast}},
     prelude::*,
 };
 
@@ -24,6 +24,13 @@ pub(super) fn sys_fadvise64(
     advice: i32,
     ctx: &Context,
 ) -> Result<SyscallReturn> {
+    let mut file_table = ctx.thread_local.borrow_file_table_mut();
+    let file = get_file_fast!(&mut file_table, raw_fd.try_into()?);
+    if let Ok(handle) = file.as_inode_handle_or_err()
+        && handle.status_flags().contains(StatusFlags::O_PATH)
+    {
+        return Err(errno!(EBADF, "file is opened with O_PATH"));
+    }
     let behavior = FadviseBehavior::try_from(advice)
         .map_err(|_| errno!(EINVAL, "invalid fadvise behavior:"))?;
 
@@ -31,9 +38,6 @@ pub(super) fn sys_fadvise64(
         "raw_fd={}, offset={}, len={}, behavior={:?}",
         raw_fd, offset, len, behavior
     );
-
-    let mut file_table = ctx.thread_local.borrow_file_table_mut();
-    let _file = get_file_fast!(&mut file_table, raw_fd.try_into()?);
 
     match behavior {
         FadviseBehavior::Normal => {
@@ -49,7 +53,9 @@ pub(super) fn sys_fadvise64(
             warn!("POSIX_FADV_WILLNEED is ignored");
         }
         FadviseBehavior::Dontneed => {
-            warn!("POSIX_FADV_DONTNEED is ignored");
+            if let Ok(handle) = file.as_inode_handle_or_err() {
+                handle.path().inode().advise_dontneed(offset, len);
+            }
         }
         FadviseBehavior::Noreuse => {
             warn!("POSIX_FADV_NOREUSE is ignored");

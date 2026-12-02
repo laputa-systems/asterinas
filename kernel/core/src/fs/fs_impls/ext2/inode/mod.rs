@@ -217,6 +217,31 @@ impl Inode {
         self.pipe.as_ref()
     }
 
+    /// Discards a bounded range of clean regular-file cache pages when idle.
+    pub(super) fn advise_dontneed(&self, offset: usize, len: usize) {
+        if self.type_ != InodeType::File {
+            return;
+        }
+        let Some(mut inner) = self.inner.try_write() else {
+            return;
+        };
+        let size = inner.file_size();
+        let start = offset.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
+        let requested_end = if len == 0 {
+            usize::MAX
+        } else {
+            offset.saturating_add(len)
+        };
+        let end = if requested_end >= size {
+            size.saturating_add(PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE
+        } else {
+            requested_end / PAGE_SIZE * PAGE_SIZE
+        };
+        if let InodePayload::DataBacked { page_cache, .. } = &mut inner.payload {
+            page_cache.reclaim_clean_range(start..end);
+        }
+    }
+
     /// Returns a clone of the data page cache for this inode if it has one.
     pub(super) fn page_cache(&self) -> Option<Arc<Vmo>> {
         self.inner.read().page_cache_clone()
