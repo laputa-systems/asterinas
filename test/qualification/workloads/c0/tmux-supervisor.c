@@ -237,6 +237,51 @@ static int run_command(char *const arguments[], char *output, size_t output_size
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : ECHILD;
 }
 
+static int parse_positive_pid(const char *text, pid_t *pid_out)
+{
+    errno = 0;
+    char *end = NULL;
+    long parsed = strtol(text, &end, 10);
+    if (errno != 0 || end == text || parsed <= 1 || parsed > INT_MAX) {
+        return ECHILD;
+    }
+    while (*end == '\n' || *end == '\r' || *end == ' ' || *end == '\t') {
+        end++;
+    }
+    if (*end != '\0') {
+        return ECHILD;
+    }
+    *pid_out = (pid_t)parsed;
+    return 0;
+}
+
+static int get_server_pid(const char *socket, pid_t *pid_out)
+{
+    char pid_text[32] = {0};
+    char *display_server_pid[] = {(char *)C0_TMUX_PATH, "-S", (char *)socket,
+                                  "display-message", "-p", "#{pid}", NULL};
+    int error = run_command(display_server_pid, pid_text, sizeof(pid_text));
+    if (error != 0) {
+        return error;
+    }
+    return parse_positive_pid(pid_text, pid_out);
+}
+
+static int get_exit_empty(const char *socket, char *value, size_t value_size)
+{
+    char *show_option[] = {(char *)C0_TMUX_PATH, "-S", (char *)socket,
+                           "show-options", "-s", "-v", "exit-empty", NULL};
+    int error = run_command(show_option, value, value_size);
+    if (error != 0) {
+        return error;
+    }
+    size_t length = strlen(value);
+    while (length > 0 && (value[length - 1] == '\n' || value[length - 1] == '\r')) {
+        value[--length] = '\0';
+    }
+    return strcmp(value, "off") == 0 ? 0 : EINVAL;
+}
+
 static int write_config(const char *path)
 {
     int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
@@ -574,24 +619,15 @@ static int run_session(const char *self, const char *directory, const char *sock
     if (error != 0) {
         return error;
     }
-    char *end = NULL;
-    long parsed_pid = strtol(pid_text, &end, 10);
-    if (end == pid_text || parsed_pid <= 1 || parsed_pid > INT_MAX) {
-        return ECHILD;
-    }
-    char server_pid_text[32] = {0};
-    char *display_server_pid[] = {(char *)C0_TMUX_PATH, "-S", (char *)socket,
-                                  "display-message", "-p", "-t", target, "#{pid}", NULL};
-    error = run_command(display_server_pid, server_pid_text, sizeof(server_pid_text));
+    pid_t pane_pid;
+    error = parse_positive_pid(pid_text, &pane_pid);
     if (error != 0) {
         return error;
     }
-    end = NULL;
-    long parsed_server_pid = strtol(server_pid_text, &end, 10);
-    if (end == server_pid_text || parsed_server_pid <= 1 || parsed_server_pid > INT_MAX) {
-        return ECHILD;
+    error = get_server_pid(socket, server_pid_out);
+    if (error != 0) {
+        return error;
     }
-    *server_pid_out = (pid_t)parsed_server_pid;
     error = wait_for_text(marker, "READY", 5000);
     if (error != 0) {
         return error;
@@ -605,7 +641,7 @@ static int run_session(const char *self, const char *directory, const char *sock
     if (error != 0) {
         return error;
     }
-    error = wait_for_process_exit((pid_t)parsed_pid, 5000);
+    error = wait_for_process_exit(pane_pid, 5000);
     if (error != 0) {
         return error;
     }
@@ -695,18 +731,43 @@ int main(int argc, char **argv)
         failure_error = error;
         goto cleanup;
     }
+    server_may_exist = 1;
+    char *start_server[] = {(char *)C0_TMUX_PATH, "-S", socket, "-f", config, "start-server", NULL};
+    error = run_command(start_server, NULL, 0);
+    if (error != 0) {
+        failure_stage = "server-start";
+        failure_error = error;
+        goto cleanup;
+    }
+    error = get_server_pid(socket, &server_pid);
+    if (error != 0) {
+        failure_stage = "server-pid";
+        failure_error = error;
+        goto cleanup;
+    }
+    baseline_server_pid = server_pid;
+    char exit_empty[16] = {0};
+    error = get_exit_empty(socket, exit_empty, sizeof(exit_empty));
+    if (error != 0) {
+        failure_stage = "exit-empty";
+        failure_error = error;
+        goto cleanup;
+    }
+    error = wait_for_stable_server_fd_count(baseline_server_pid, -1, &server_fd_baseline);
+    if (error != 0) {
+        failure_stage = "server-fd-baseline";
+        failure_error = error;
+        goto cleanup;
+    }
     for (unsigned i = 0; i < SESSIONS; i++) {
         if (requested_signal != 0) {
             failure_stage = "interrupted";
             failure_error = EINTR;
             goto cleanup;
         }
-        server_may_exist = 1;
         pid_t session_server_pid = 0;
         error = run_session(self, directory, socket, config, i, &session_server_pid);
-        if (session_server_pid > 1
-            && (server_pid == 0
-                || (baseline_server_pid > 1 && session_server_pid != baseline_server_pid))) {
+        if (session_server_pid > 1 && session_server_pid != baseline_server_pid) {
             server_pid = session_server_pid;
         }
         if (error != 0) {
@@ -714,32 +775,16 @@ int main(int argc, char **argv)
             failure_error = error;
             goto cleanup;
         }
-        if (i == 0) {
-            baseline_server_pid = session_server_pid;
-            if (server_pid != session_server_pid) {
-                failure_stage = "server-start";
-                failure_error = ECHILD;
-                goto cleanup;
-            }
-            error = wait_for_stable_server_fd_count(baseline_server_pid, -1, &server_fd_baseline);
-            if (error != 0) {
-                failure_stage = "server-fd-baseline";
-                failure_error = error;
-                goto cleanup;
-            }
-            server_fd_after = server_fd_baseline;
-        } else {
-            if (session_server_pid != baseline_server_pid) {
-                failure_stage = "server-restarted";
-                failure_error = ECHILD;
-                goto cleanup;
-            }
-            error = wait_for_stable_server_fd_count(baseline_server_pid, server_fd_baseline, &server_fd_after);
-            if (error != 0) {
-                failure_stage = "server-fd-cleanup";
-                failure_error = error;
-                goto cleanup;
-            }
+        if (session_server_pid != baseline_server_pid) {
+            failure_stage = "server-restarted";
+            failure_error = ECHILD;
+            goto cleanup;
+        }
+        error = wait_for_stable_server_fd_count(baseline_server_pid, server_fd_baseline, &server_fd_after);
+        if (error != 0) {
+            failure_stage = "server-fd-cleanup";
+            failure_error = error;
+            goto cleanup;
         }
         server_fd_delta = server_fd_after - server_fd_baseline;
         if (server_fd_delta != 0) {
@@ -787,18 +832,30 @@ int main(int argc, char **argv)
 cleanup:
     ;
     int server_cleaned = !server_may_exist;
+    int cleanup_error = 0;
     if (server_may_exist) {
+        if (server_pid <= 1) {
+            int pid_error = get_server_pid(socket, &server_pid);
+            if (pid_error != 0) {
+                cleanup_error = pid_error;
+            }
+        }
         char *kill_server[] = {(char *)C0_TMUX_PATH, "-S", socket, "kill-server", NULL};
         int kill_error = run_command(kill_server, NULL, 0);
         int exit_error = server_pid > 1 ? wait_for_process_exit(server_pid, 5000) : ECHILD;
         if (exit_error == 0) {
             server_cleaned = 1;
-        } else if (failure_error == 0) {
-            failure_stage = "server-cleanup";
-            failure_error = kill_error != 0 ? kill_error : exit_error;
+            server_may_exist = 0;
+        } else {
+            if (cleanup_error == 0) {
+                cleanup_error = kill_error != 0 ? kill_error : exit_error;
+            }
+            if (failure_error == 0) {
+                failure_stage = "server-cleanup";
+                failure_error = cleanup_error;
+            }
         }
     }
-    int cleanup_error = 0;
     if (socket[0] != '\0' && server_cleaned) {
         cleanup_error = remove_stale_socket(socket);
         if (cleanup_error == 0) {
