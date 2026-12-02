@@ -5,7 +5,23 @@
 LTP_DIR=$(dirname "$0")
 TEST_TMP_DIR=${CONFORMANCE_TEST_WORKDIR:-/tmp}
 KIRK_TMP_DIR=${KIRK_TMP_DIR:-/tmp}
-JSON_REPORT=$TEST_TMP_DIR/result.json
+REPORT_DIR=
+if [ -n "${CONFORMANCE_REPORT_DIR:-}" ]; then
+    case "$CONFORMANCE_REPORT_DIR" in
+        /*) ;;
+        *) echo "Report directory must be absolute" >&2; exit 2 ;;
+    esac
+    if ! mkdir "$CONFORMANCE_REPORT_DIR"; then
+        echo "Cannot create fresh report directory: $CONFORMANCE_REPORT_DIR" >&2
+        exit 2
+    fi
+    REPORT_DIR=$(cd "$CONFORMANCE_REPORT_DIR" && pwd -P) || exit 2
+fi
+if [ -n "$REPORT_DIR" ]; then
+    JSON_REPORT=$REPORT_DIR/result.json
+else
+    JSON_REPORT=$TEST_TMP_DIR/result.json
+fi
 RESULT=0
 
 # Some test cases require a block device. Select the dedicated LTP device by default.

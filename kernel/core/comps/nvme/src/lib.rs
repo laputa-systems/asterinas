@@ -33,6 +33,7 @@ mod nvme_queue;
 mod nvme_regs;
 mod nvme_spec;
 mod prp;
+mod submission_context;
 mod transport;
 
 static NVME_BLOCK_MAJOR_ID: Once<MajorIdOwner> = Once::new();

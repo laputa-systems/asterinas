@@ -350,6 +350,24 @@ def selftest_main() -> int:
 
     evaluate("gtest-all-skipped", all_skipped)
 
+    def missing_gtest() -> tuple[bool, str]:
+        report = parse_gtest_report(
+            b'<testsuites tests="2"><testsuite name="Clock" tests="2">'
+            b'<testcase name="Forward" status="run"/></testsuite></testsuites>'
+        )
+        return bool(report.diagnostics), ", ".join(report.diagnostics) or "missing gtest counted"
+
+    def failed_gtest_json() -> tuple[bool, str]:
+        report = parse_gtest_report(
+            b'{"tests":1,"failures":1,"testsuites":[{"name":"Clock","tests":1,"failures":1,'
+            b'"testsuite":[{"name":"Forward","status":"RUN","result":"COMPLETED",'
+            b'"failures":[{"failure":"clock went backwards"}]}]}]}'
+        )
+        return report.failures == 1 and not report.diagnostics, f"observed {report.failures} failures"
+
+    evaluate("gtest-missing-case", missing_gtest)
+    evaluate("gtest-json-assertion-failure", failed_gtest_json)
+
     evaluate(
         "unknown-case",
         lambda: ingestion_control(
