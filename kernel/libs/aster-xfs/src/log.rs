@@ -123,6 +123,7 @@ pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record
         || header.get(304..320) != Some(uuid.as_slice()) {
         return Err(Error::Corrupt);
     }
+    if be32(&header, 300)? != 1 { return Err(Error::Unsupported); }
     let cycle = be32(&header, 4)?;
     let lsn = be64(&header, 16)?;
     let tail_lsn = be64(&header, 24)?;
@@ -292,6 +293,15 @@ mod tests {
         assert_eq!(decoded.data.len(), 65 * 512);
         assert_eq!(&decoded.data[..4], &7u32.to_be_bytes());
         assert_eq!(&decoded.data[64 * 512..64 * 512 + 4], &71u32.to_be_bytes());
+    }
+
+    #[test]
+    fn rejects_log_records_with_incompatible_item_byte_order() {
+        let mut log = record(512, 1);
+        log[300..304].copy_from_slice(&2u32.to_be_bytes());
+        let crc = record_checksum(&log[..512], &log[512..1024], 328);
+        log[32..36].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Unsupported);
     }
 
     #[test]
