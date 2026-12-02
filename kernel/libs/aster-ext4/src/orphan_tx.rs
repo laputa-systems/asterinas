@@ -587,6 +587,19 @@ impl PendingCreates {
         }
     }
 
+    /// Returns whether the current validated directory snapshot proves a name absent.
+    ///
+    /// A false result also covers a present name or an unavailable snapshot; callers
+    /// must perform an ordinary lookup in either case. The caller must hold the same
+    /// serialization and exclusive device ownership required for staged creates.
+    ///
+    /// # Errors
+    /// Returns an error when the batch has been poisoned by an I/O failure.
+    pub fn name_is_absent(&self, parent: u32, name: &[u8]) -> Result<bool, Error> {
+        if self.failed { return Err(Error::Publication); }
+        Ok(self.directory.as_ref().is_some_and(|directory| directory.parent == parent && !directory.names.contains(name)))
+    }
+
     /// Returns whether no creates are awaiting publication.
     pub fn is_empty(&self) -> bool { self.blocks.is_empty() }
 
@@ -1030,6 +1043,54 @@ mod tests {
         fn write_recovered_superblock(&self, data: &[u8; 1024]) -> Option<()> {
             self.write_at(SUPER_BLOCK_OFFSET as u64, data)
         }
+    }
+
+    #[test]
+    fn staged_absence_tracks_parent_publication_and_conflicting_mutation() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/qualification/inputs/ext4/basic.ext4");
+        let device = TestDevice { bytes: RefCell::new(std::fs::read(path).unwrap()), reads: Cell::new(0), fail_write: Cell::new(false), fail_read: Cell::new(false), short_read: Cell::new(false) };
+        let mut pending = PendingCreates::new(&device).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(false));
+        let first = pending.create(&device, 2, b"first", 0o644).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(false));
+        assert_eq!(pending.name_is_absent(2, b"missing"), Ok(true));
+        struct OverlayView<'a> { device: &'a TestDevice, pending: &'a PendingCreates }
+        impl BlockReader for OverlayView<'_> {
+            fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+                let mut data = self.device.read_at(offset, len)?;
+                self.pending.overlay(offset, &mut data)?;
+                Some(data)
+            }
+        }
+        let geometry = geometry_from(&device).unwrap();
+        let view = OverlayView { device: &device, pending: &pending };
+        device.reads.set(0);
+        let root = read_inode_from(&view, &geometry, 2).unwrap();
+        let inode_reads = device.reads.get();
+        assert_eq!(pending.name_is_absent(2, b"missing"), Ok(true));
+        assert_eq!(device.reads.get(), inode_reads);
+        assert!(crate::reader::lookup_from(&view, &geometry, &root, b"missing").is_none());
+        assert!(device.reads.get() > inode_reads);
+        assert_eq!(crate::reader::lookup_from(&view, &geometry, &root, b"first"), Some(first));
+        assert_eq!(pending.name_is_absent(3, b"missing"), Ok(false));
+        assert_eq!(pending.create(&device, 2, b"first", 0o644), Err(StageError::Create(Error::NameExists)));
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(false));
+        pending.publish(&device).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"missing"), Ok(false));
+        rename_move(&device, 2, b"first", 2, b"moved", first).unwrap();
+        let child = create(&device, 2, b"child", NewInode::Directory(0o755)).unwrap();
+        pending.create(&device, child, b"inside", 0o644).unwrap();
+        assert_eq!(pending.name_is_absent(2, b"moved"), Ok(false));
+        assert_eq!(pending.name_is_absent(child, b"inside"), Ok(false));
+        assert_eq!(pending.name_is_absent(child, b"missing"), Ok(true));
+        pending.create(&device, 2, b"new-root", 0o644).unwrap();
+        assert_eq!(pending.name_is_absent(child, b"missing"), Ok(false));
+        assert_eq!(pending.name_is_absent(2, b"moved"), Ok(false));
+        assert_eq!(pending.name_is_absent(2, b"first"), Ok(true));
+        device.fail_write.set(true);
+        assert_eq!(pending.publish(&device), Err(Error::Publication));
+        assert_eq!(pending.name_is_absent(2, b"first"), Err(Error::Publication));
     }
 
     #[test]
