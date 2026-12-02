@@ -3,13 +3,13 @@
   "cases": [
     {
       "id": "vfs.locks-notify",
-      "contract_revision": "lc30-locks-notify-r1",
+      "contract_revision": "lc30-locks-notify-r2",
       "area": "vfs",
       "item": "LC-30",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "lc30-locks-notify-r1",
+        "revision": "lc30-locks-notify-r2",
         "upstream": "asterinas-qualification-locks-notify"
       },
       "membership": "required",
@@ -38,7 +38,7 @@
           "CONFIG_TMPFS": "y"
         }
       },
-      "procedure": "On the pinned ext2 adapter, use a private guest-owned scratch directory to check POSIX, open-file-description, and flock lock ownership across fork, dup, close, exec and a blocked-waiter interruption. Parse /proc/locks to verify holder and waiter ownership before interrupting. Exercise inotify init flags, paired rename cookies, unlink and watch removal, and unmount events from a fresh tmpfs superblock mounted in a private namespace. Read max_queued_events from procfs, generate at most that queue limit plus 64 attribute events alternating between two watched files, and require the documented IN_Q_OVERFLOW record. Capture results and errno at each operation; report dependent skips and clean all children, descriptors, files, watches, mounts and the private scratch directory.",
+      "procedure": "On the pinned ext2 adapter, use a private guest-owned scratch directory to check POSIX, open-file-description, and flock lock ownership across fork, dup, close, exec and a blocked-waiter interruption. Parse /proc/locks to verify holder and waiter ownership before interrupting. Exercise inotify init flags, paired rename cookies, unlink and watch removal, and unmount events from a fresh tmpfs superblock mounted in a private namespace. Read max_queued_events from procfs, generate at most that queue limit plus 64 attribute events alternating between two watched files, and require the documented IN_Q_OVERFLOW record. Capture results and errno at each operation; report dependent skips and clean all children, descriptors, files, watches, mounts and the private scratch directory. Also verify that POSIX locks remain visible to an independent process after unshare(CLONE_FILES) and close_range(CLOSE_RANGE_UNSHARE) on an already private table, and that POSIX and OFD locks conflict across owners while an OFD owner sees F_UNLCK for its own lock query. Inotify checks exact watch descriptors and event ordering, separates unlink events before and after closing the watched inode, and requires the queue-limit count of ordinary alternating-watch events followed by exactly one exact IN_Q_OVERFLOW record.",
       "expected_subtests": [
         {
           "id": "setup-disk-identity",
@@ -220,6 +220,334 @@
               "id": "child-errno",
               "type": "errno",
               "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-unshare-files-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-unshare-files-call",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-unshare-files-lock-observation",
+          "assertions": [
+            {
+              "id": "query-result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "query-errno",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-parent",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-range-unshare-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-range-unshare-call",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-range-unshare-lock-observation",
+          "assertions": [
+            {
+              "id": "query-result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "query-errno",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-parent",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-queries-posix",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-posix-conflict",
+          "assertions": [
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-process",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-unlock",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-queries-ofd",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-ofd-conflict",
+          "assertions": [
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-open-description",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-self-query",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "reports-unlocked",
+              "type": "integer",
+              "expected": 1,
               "mode": "exact"
             }
           ]
@@ -1304,7 +1632,19 @@
               "mode": "exact"
             },
             {
+              "id": "create-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
               "id": "rename-from",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-from-watch-descriptor",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
@@ -1316,19 +1656,25 @@
               "mode": "exact"
             },
             {
+              "id": "rename-to-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
               "id": "matching-cookie",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
             },
             {
-              "id": "delete",
+              "id": "rename-order",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
             },
             {
-              "id": "well-formed",
+              "id": "delete-watch-descriptor",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
@@ -1341,6 +1687,18 @@
             },
             {
               "id": "rename-to-name",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "delete",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "well-formed",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
@@ -1370,6 +1728,18 @@
             },
             {
               "id": "ignored-event",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "single-ordered-event",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
@@ -1537,6 +1907,92 @@
           ]
         },
         {
+          "id": "inotify-unlink-preclose-read",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-preclose-events",
+          "assertions": [
+            {
+              "id": "no-delete-self-before-close",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "no-ignored-before-close",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-last-file-close",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-postclose-read",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
           "id": "inotify-unlink-read",
           "assertions": [
             {
@@ -1569,7 +2025,25 @@
               "mode": "exact"
             },
             {
+              "id": "delete-self-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
               "id": "ignored",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "post-close-event-order",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
@@ -1778,7 +2252,49 @@
               "mode": "exact"
             },
             {
-              "id": "bounded-event-count",
+              "id": "ordinary-event-count-exact",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "single-overflow-event",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "event-count-exact",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-after-ordinary-events",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-watch-descriptor",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-mask",
+              "type": "integer",
+              "expected": 16384,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-cookie",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-empty-payload",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
@@ -2086,7 +2602,25 @@
               "mode": "exact"
             },
             {
+              "id": "unmount-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
               "id": "ignored",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-before-ignored",
               "type": "integer",
               "expected": 1,
               "mode": "exact"
