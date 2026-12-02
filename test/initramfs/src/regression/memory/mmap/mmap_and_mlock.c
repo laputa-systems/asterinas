@@ -118,3 +118,34 @@ FN_TEST(partial_mapping_remap)
 	TEST_SUCC(munmap(addr + 2 * PAGE_SIZE, 2 * PAGE_SIZE));
 }
 END_TEST()
+
+FN_TEST(remap_inaccessible_locked_memory)
+{
+	char *addr = CHECK_WITH(mmap(NULL, 2 * PAGE_SIZE, PROT_NONE,
+				     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0),
+			       _ret != MAP_FAILED);
+	CHECK(munmap(addr + PAGE_SIZE, PAGE_SIZE));
+	TEST_ERRNO(mlock(addr, PAGE_SIZE), ENOMEM);
+	TEST_RES(locked_kb(), _ret == 4);
+	TEST_RES(mremap(addr, PAGE_SIZE, 2 * PAGE_SIZE, 0), _ret == addr);
+	TEST_RES(locked_kb(), _ret == 8);
+	TEST_SUCC(munmap(addr, 2 * PAGE_SIZE));
+	TEST_RES(locked_kb(), _ret == 0);
+}
+END_TEST()
+
+FN_TEST(fixed_remap_lock_limit)
+{
+	char *addr = CHECK_WITH(mmap(NULL, 4 * PAGE_SIZE, PROT_READ | PROT_WRITE,
+				     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0),
+			       _ret != MAP_FAILED);
+	CHECK(mlock(addr, PAGE_SIZE));
+	CHECK(mlock(addr + 2 * PAGE_SIZE, PAGE_SIZE));
+	TEST_ERRNO(mremap(addr, PAGE_SIZE, 2 * PAGE_SIZE,
+			  MREMAP_MAYMOVE | MREMAP_FIXED, addr + 2 * PAGE_SIZE),
+		   EAGAIN);
+	TEST_RES(locked_kb(), _ret == 8);
+	TEST_SUCC(munmap(addr, 4 * PAGE_SIZE));
+	TEST_RES(locked_kb(), _ret == 0);
+}
+END_TEST()
