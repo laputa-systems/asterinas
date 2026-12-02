@@ -1,4 +1,5 @@
 import base64
+import binascii
 import json
 import signal
 import secrets
@@ -909,6 +910,48 @@ def _first_assertion_record(parsed: list[tuple[list[str], dict[str, Any]]], subt
     return None
 
 
+def _typed_assertion_target(
+    parsed: list[tuple[list[str], dict[str, Any]]], selection: Selection, value_type: str,
+) -> tuple[CaseSpec, str, str, dict[str, Any]] | None:
+    """Find a live assertion whose selected contract declares the requested type."""
+    records = {
+        (record.get("case_id"), record.get("subtest")): record
+        for _, record in parsed
+        if record.get("kind") == "subtest"
+    }
+    for case in selection.cases:
+        for subtest in case.expected_subtests:
+            record = records.get((case.case_id, subtest.subtest_id))
+            if record is None:
+                continue
+            actual = {
+                item.get("id"): item
+                for item in record.get("assertions", [])
+                if isinstance(item, dict) and isinstance(item.get("id"), str) and "value" in item
+            }
+            for assertion in subtest.assertions:
+                if assertion.value_type == value_type and assertion.assertion_id in actual:
+                    return case, subtest.subtest_id, assertion.assertion_id, actual[assertion.assertion_id]
+    return None
+
+
+def _mutated_typed_value(value_type: str, value: Any) -> Any:
+    if value_type in {"errno", "integer"} and isinstance(value, int) and not isinstance(value, bool):
+        return value + 1
+    if value_type == "bytes" and isinstance(value, str):
+        try:
+            decoded = bytearray(base64.b64decode(value, validate=True))
+        except (ValueError, binascii.Error):
+            return "__CONTROL_WRONG__"
+        if decoded:
+            decoded[0] ^= 1
+            return base64.b64encode(decoded).decode("ascii")
+        return base64.b64encode(b"\x01").decode("ascii")
+    if value_type == "permission" and isinstance(value, str):
+        return "deny" if value == "allow" else "allow"
+    return "__CONTROL_WRONG__"
+
+
 def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[str, dict[str, Any]]:
     controls: dict[str, dict[str, Any]] = {}
 
@@ -949,20 +992,30 @@ def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[st
 
     ingestion_control("real-stale-log", "stale-log", stale_final)
 
-    case = selection.cases[0]
-    for name, subtest in (
-        ("real-wrong-errno", "errno-on-failure"),
-        ("real-wrong-bytes", "read-fixed-input"),
-        ("real-wrong-permission", "dev-null-write"),
+    for name, value_type in (
+        ("real-wrong-errno", "errno"),
+        ("real-wrong-bytes", "bytes"),
+        ("real-wrong-permission", "permission"),
     ):
-        def wrong_value(parsed, subtest=subtest):
-            record = _first_assertion_record(parsed, subtest)
-            if record is not None:
-                current = record["assertions"][0]["value"]
-                if isinstance(current, bool) or isinstance(current, int):
-                    record["assertions"][0]["value"] = -999999 if current != -999999 else 999999
-                else:
-                    record["assertions"][0]["value"] = "__CONTROL_WRONG__"
+        parsed = parse_qual_stream(base.stream_text)
+        target = _typed_assertion_target(parsed, selection, value_type)
+        if target is None:
+            # The selected live contracts may not contain this type. The canonical
+            # H1 comparator control is exercised by the separately bound selftest.
+            continue
+        case, target_subtest, target_assertion, _ = target
+
+        def wrong_value(records, case_id=case.case_id, subtest=target_subtest,
+                        assertion_id=target_assertion, value_type=value_type):
+            record = next((record for _, record in records
+                           if record.get("kind") == "subtest" and record.get("case_id") == case_id
+                           and record.get("subtest") == subtest), None)
+            if record is None:
+                return
+            assertion = next((item for item in record.get("assertions", [])
+                              if isinstance(item, dict) and item.get("id") == assertion_id), None)
+            if assertion is not None:
+                assertion["value"] = _mutated_typed_value(value_type, assertion.get("value"))
 
         mutated = mutate_stream(base.stream_text, wrong_value)
         context = ResultContext(
@@ -970,7 +1023,7 @@ def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[st
             nonce=base.nonce,
             manifest_hash=selection.manifest_hash,
             payload_hash=selection.payload_hash,
-            cases={case.case_id: case},
+            cases=selection.case_map,
             max_age_seconds=300,
             now=time.time(),
         )
@@ -984,6 +1037,40 @@ def real_stream_controls(base: BackendEvidence, selection: Selection) -> dict[st
         pair_failures = compare_against_reference(case, reference_observed, observed)
         failures = contract_failures + pair_failures
         controls[name] = {
+            "detected": bool(contract_failures) and bool(pair_failures) and not ingestion.diagnostics,
+            "detail": "; ".join([*failures, *[f"diagnostic: {item}" for item in ingestion.diagnostics]]) if failures or ingestion.diagnostics else "mutation was not rejected",
+        }
+
+    epoll_case = selection.case_map.get("fd.epoll")
+    if epoll_case is not None:
+        def wrong_readiness(records):
+            record = next((record for _, record in records
+                           if record.get("kind") == "subtest" and record.get("case_id") == "fd.epoll"
+                           and record.get("subtest") == "wait-after"), None)
+            if record is None:
+                return
+            assertion = next((item for item in record.get("assertions", [])
+                              if isinstance(item, dict) and item.get("id") == "result"), None)
+            if assertion is not None:
+                assertion["value"] = 0
+
+        mutated = mutate_stream(base.stream_text, wrong_readiness)
+        context = ResultContext(
+            run_id=base.stream_run_id,
+            nonce=base.nonce,
+            manifest_hash=selection.manifest_hash,
+            payload_hash=selection.payload_hash,
+            cases=selection.case_map,
+            max_age_seconds=300,
+            now=time.time(),
+        )
+        ingestion = ingest_result_stream(mutated, context)
+        observed = _observed_values(ingestion, epoll_case.case_id)
+        contract_failures = compare_against_contract(epoll_case, observed)
+        reference_observed = _observed_values(ingest_result_stream(base.stream_text, context), epoll_case.case_id)
+        pair_failures = compare_against_reference(epoll_case, reference_observed, observed)
+        failures = contract_failures + pair_failures
+        controls["real-epoll-readiness"] = {
             "detected": bool(contract_failures) and bool(pair_failures) and not ingestion.diagnostics,
             "detail": "; ".join([*failures, *[f"diagnostic: {item}" for item in ingestion.diagnostics]]) if failures or ingestion.diagnostics else "mutation was not rejected",
         }
