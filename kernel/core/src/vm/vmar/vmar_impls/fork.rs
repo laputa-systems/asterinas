@@ -20,6 +20,9 @@ impl Vmar {
         let heap_guard = vmar.process_vm.heap().lock();
 
         let new_vmar = VmarHandle::new(ProcessVm::fork_from(&vmar.process_vm, &heap_guard));
+        if vmar.private_expedited_registered() {
+            new_vmar.finish_private_expedited_registration();
+        }
 
         {
             let inner = vmar.inner.read();

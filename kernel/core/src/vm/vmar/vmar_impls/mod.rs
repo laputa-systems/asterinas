@@ -14,7 +14,7 @@ mod unmap;
 use core::{
     array,
     ops::Range,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicU8, AtomicUsize, Ordering},
 };
 
 use align_ext::AlignExt;
@@ -38,6 +38,10 @@ use crate::{
 #[cfg(target_arch = "x86_64")]
 const MAP_32BIT_HIGH_LIMIT: Vaddr = 0x8000_0000;
 
+const MEMBARRIER_UNREGISTERED: u8 = 0;
+const MEMBARRIER_REGISTERING: u8 = 1;
+const MEMBARRIER_READY: u8 = 2;
+
 /// The VMAR (used to be Virtual Memory Address Region, but now an orphan
 /// initialism).
 ///
@@ -53,6 +57,7 @@ pub(crate) struct Vmar {
     process_vm: ProcessVm,
     /// The number of handles that this `Vmar` has (see [`super::VmarHandle`])
     num_handles: AtomicUsize,
+    membarrier_private_expedited: AtomicU8,
     /// Weak self reference
     weak_self: Weak<Self>,
 }
@@ -78,8 +83,25 @@ impl Vmar {
             rss_counters,
             process_vm,
             num_handles: AtomicUsize::new(1),
+            membarrier_private_expedited: AtomicU8::new(MEMBARRIER_UNREGISTERED),
             weak_self: weak_self.clone(),
         })
+    }
+
+    pub(crate) fn begin_private_expedited_registration(&self) -> bool {
+        self.membarrier_private_expedited.compare_exchange(MEMBARRIER_UNREGISTERED, MEMBARRIER_REGISTERING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    }
+
+    pub(crate) fn finish_private_expedited_registration(&self) {
+        self.membarrier_private_expedited.store(MEMBARRIER_READY, Ordering::SeqCst);
+    }
+
+    pub(crate) fn private_expedited_registered(&self) -> bool {
+        self.membarrier_private_expedited.load(Ordering::SeqCst) == MEMBARRIER_READY
+    }
+
+    pub(crate) fn private_expedited_needs_switch_barrier(&self) -> bool {
+        self.membarrier_private_expedited.load(Ordering::SeqCst) != MEMBARRIER_UNREGISTERED
     }
 
     /// Returns mapped and resident memory statistics in bytes and pages.

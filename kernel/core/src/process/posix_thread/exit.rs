@@ -172,6 +172,9 @@ fn exit_internal(
     drop_after!(posix_thread.ns_proxy().lock().take());
 
     // Drop fields in `ThreadLocal`.
+    if thread_local.vmar().borrow().as_ref().is_some_and(|vmar| vmar.private_expedited_needs_switch_barrier()) {
+        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+    }
     drop_after!(thread_local.vmar().borrow_mut().take());
     drop_after!(thread_local.remove_file_table());
     drop_after!(thread_local.remove_fs());
