@@ -128,31 +128,6 @@ FN_TEST(clock_settime_sets_the_realtime_clock)
 }
 END_TEST()
 
-FN_TEST(a_frequency_correction_changes_the_rate_with_the_requested_sign)
-{
-	static const long scaled[] = { 200L << 16, -200L << 16 };
-
-	for (int index = 0; index < 2; index++) {
-		struct timex tx = { .modes = 0 };
-		long long real = now_ns(CLOCK_REALTIME);
-		long long raw = now_ns(CLOCK_MONOTONIC_RAW);
-		long long drift;
-
-		TEST_SUCC(set_frequency(scaled[index]));
-		TEST_SUCC(adjtimex(&tx));
-		TEST_RES(tx.freq, _ret == scaled[index]);
-
-		usleep(2000000);
-		drift = (now_ns(CLOCK_REALTIME) - real) -
-			(now_ns(CLOCK_MONOTONIC_RAW) - raw);
-		TEST_RES(drift,
-			 index == 0 ? (_ret > 200000LL && _ret < 700000LL) :
-				      (_ret < -200000LL && _ret > -700000LL));
-	}
-	TEST_SUCC(set_frequency(0));
-}
-END_TEST()
-
 struct raw_bracket {
 	long long raw_before;
 	long long clock;
@@ -168,6 +143,46 @@ static struct raw_bracket bracket(clockid_t clock)
 	sample.raw_after = now_ns(CLOCK_MONOTONIC_RAW);
 	return sample;
 }
+
+static struct raw_bracket sample_realtime(void)
+{
+	struct raw_bracket best = bracket(CLOCK_REALTIME);
+
+	for (int i = 1; i < 16; i++) {
+		struct raw_bracket sample = bracket(CLOCK_REALTIME);
+
+		if (sample.raw_after - sample.raw_before <
+		    best.raw_after - best.raw_before)
+			best = sample;
+	}
+	return best;
+}
+
+FN_TEST(a_frequency_correction_changes_the_rate_with_the_requested_sign)
+{
+	static const long scaled[] = { 200L << 16, -(200L << 16) };
+
+	for (int index = 0; index < 2; index++) {
+		struct timex tx = { .modes = 0 };
+		struct raw_bracket start, end;
+		long long elapsed, least, most;
+
+		TEST_SUCC(set_frequency(scaled[index]));
+		TEST_SUCC(adjtimex(&tx));
+		TEST_RES(tx.freq, _ret == scaled[index]);
+
+		start = sample_realtime();
+		usleep(2000000);
+		end = sample_realtime();
+		elapsed = end.clock - start.clock;
+		least = elapsed - (end.raw_after - start.raw_before);
+		most = elapsed - (end.raw_before - start.raw_after);
+		TEST_RES(least, _ret > (index == 0 ? 200000LL : -700000LL));
+		TEST_RES(most, _ret < (index == 0 ? 700000LL : -200000LL));
+	}
+	TEST_SUCC(set_frequency(0));
+}
+END_TEST()
 
 static int slew_may_lie_within(struct raw_bracket start, struct raw_bracket end,
 			       long long low, long long high)
