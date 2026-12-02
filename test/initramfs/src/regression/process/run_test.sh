@@ -84,6 +84,7 @@ fi
 ./group_session
 ./job_control
 ./initial_namespaces
+./membarrier
 ./pidfd
 ./pidfd_getfd
 ./proc_status_peak

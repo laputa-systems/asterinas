@@ -30,6 +30,12 @@ static void require_errno(int command, int flags, int expected)
 	assert(mb(command, flags) == -1 && errno == expected);
 }
 
+static int clone_vm_register(void *unused)
+{
+	(void)unused;
+	return mb(MB_REGISTER_PRIVATE_EXPEDITED, 0) != 0;
+}
+
 static int clone_vm_child(void *unused)
 {
 	(void)unused;
@@ -81,14 +87,19 @@ int main(int argc, char **argv)
 	require_errno(0, 1, EINVAL);
 	require_errno(1 << 29, 0, EINVAL);
 	require_errno(MB_PRIVATE_EXPEDITED, 0, EPERM);
+	void *stack = mmap(NULL, 1024 * 1024, PROT_READ | PROT_WRITE,
+			   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	assert(stack != MAP_FAILED);
+	pid_t child = clone(clone_vm_register, (char *)stack + 1024 * 1024,
+			    CLONE_VM | SIGCHLD, NULL);
+	assert(child > 0);
+	wait_success(child);
+	assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
 	assert(mb(MB_REGISTER_PRIVATE_EXPEDITED, 0) == 0);
 	assert(mb(MB_REGISTER_PRIVATE_EXPEDITED, 0) == 0);
 	assert(mb(MB_PRIVATE_EXPEDITED, 0) == 0);
 
-	void *stack = mmap(NULL, 1024 * 1024, PROT_READ | PROT_WRITE,
-			   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	assert(stack != MAP_FAILED);
-	pid_t child = clone(clone_vm_child, (char *)stack + 1024 * 1024,
+	child = clone(clone_vm_child, (char *)stack + 1024 * 1024,
 			    CLONE_VM | SIGCHLD, NULL);
 	assert(child > 0);
 	wait_success(child);
