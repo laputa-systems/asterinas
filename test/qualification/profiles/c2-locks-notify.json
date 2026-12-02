@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "c2-locks-notify",
+  "inherits": [],
+  "cases": ["vfs.locks-notify"],
+  "excludes": []
+}

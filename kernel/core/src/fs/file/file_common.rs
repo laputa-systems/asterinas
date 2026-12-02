@@ -30,6 +30,7 @@ pub(crate) struct FileCommon {
 impl FileCommon {
     /// Creates common state for a file description.
     pub(crate) fn new(path: Path, access_mode: AccessMode, status_flags: StatusFlags) -> Self {
+        notify::register_open_description(path.inode());
         Self {
             path,
             access_mode,
@@ -108,6 +109,7 @@ impl FileCommon {
 impl Drop for FileCommon {
     fn drop(&mut self) {
         notify::on_close(self);
+        notify::close_description(self.path.inode());
     }
 }
 

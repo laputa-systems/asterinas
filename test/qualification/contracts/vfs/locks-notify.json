@@ -1,0 +1,2770 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "vfs.locks-notify",
+      "contract_revision": "lc30-locks-notify-r2",
+      "area": "vfs",
+      "item": "LC-30",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "lc30-locks-notify-r2",
+        "upstream": "asterinas-qualification-locks-notify"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT2_FS": "y",
+          "CONFIG_INOTIFY_USER": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_PROC_FS": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y",
+          "CONFIG_TMPFS": "y"
+        }
+      },
+      "procedure": "On the pinned ext2 adapter, use a private guest-owned scratch directory to check POSIX, open-file-description, and flock lock ownership across fork, dup, close, exec and a blocked-waiter interruption. Parse /proc/locks to verify holder and waiter ownership before interrupting. Exercise inotify init flags, paired rename cookies, unlink and watch removal, and unmount events from a fresh tmpfs superblock mounted in a private namespace. Read max_queued_events from procfs, generate at most that queue limit plus 64 attribute events alternating between two watched files, and require the documented IN_Q_OVERFLOW record. Capture results and errno at each operation; report dependent skips and clean all children, descriptors, files, watches, mounts and the private scratch directory. Also verify that POSIX locks remain visible to an independent process after unshare(CLONE_FILES) and close_range(CLOSE_RANGE_UNSHARE) on an already private table, and that POSIX and OFD locks conflict across owners while an OFD owner sees F_UNLCK for its own lock query. Inotify checks exact watch descriptors and event ordering, separates unlink events before and after closing the watched inode, and requires the queue-limit count of ordinary alternating-watch events followed by exactly one exact IN_Q_OVERFLOW record.",
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "ext2",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-dup",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-fork",
+          "assertions": [
+            {
+              "id": "query-result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-parent",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "query-errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-duplicate",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-release",
+          "assertions": [
+            {
+              "id": "child-acquires",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "child-result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "child-errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-unshare-files-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-unshare-files-call",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-unshare-files-lock-observation",
+          "assertions": [
+            {
+              "id": "query-result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "query-errno",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-parent",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-range-unshare-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-range-unshare-call",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-close-range-unshare-lock-observation",
+          "assertions": [
+            {
+              "id": "query-result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "query-errno",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-parent",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-queries-posix",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-posix-conflict",
+          "assertions": [
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-process",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-unlock",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-queries-ofd",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-posix-ofd-conflict",
+          "assertions": [
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-open-description",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mixed-ofd-self-query",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "reports-unlocked",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-exec-setup",
+          "assertions": [
+            {
+              "id": "setup",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-exec-lock-before",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-exec-ready",
+          "assertions": [
+            {
+              "id": "post-exec-ready",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-exec-lock-after",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-exec-lock-persists",
+          "assertions": [
+            {
+              "id": "lock-persists",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-exec-child-exit",
+          "assertions": [
+            {
+              "id": "child-exited",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-exec-setup",
+          "assertions": [
+            {
+              "id": "setup",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-exec-lock-before",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-exec-ready",
+          "assertions": [
+            {
+              "id": "post-exec-ready",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-exec-lock-after",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-exec-lock-persists",
+          "assertions": [
+            {
+              "id": "lock-persists",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-exec-child-exit",
+          "assertions": [
+            {
+              "id": "child-exited",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-exec-setup",
+          "assertions": [
+            {
+              "id": "setup",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-exec-lock-before",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-exec-ready",
+          "assertions": [
+            {
+              "id": "post-exec-ready",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-exec-lock-after",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 11,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-exec-lock-persists",
+          "assertions": [
+            {
+              "id": "lock-persists",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-exec-child-exit",
+          "assertions": [
+            {
+              "id": "child-exited",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-dup",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-conflict",
+          "assertions": [
+            {
+              "id": "query-result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "query-errno",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "conflict-type",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "owner-is-open-description",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "query-attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-close-one-reference",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "lock-remains",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-close-last-reference",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "lock-released",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-fork-lock",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-fork-close",
+          "assertions": [
+            {
+              "id": "child-closed-inherited-fd",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "parent-reference-keeps-lock",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-dup",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-acquire",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-conflict",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 11,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-close-duplicate",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-close-one-reference",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 11,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-close-last-reference",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-close-released",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-fork-lock",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-fork-close",
+          "assertions": [
+            {
+              "id": "child-closed-inherited-fd",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "parent-reference-keeps-lock",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-wait-interrupted",
+          "assertions": [
+            {
+              "id": "setup",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "waiter-observed",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 4,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "waiter-interrupted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "holder-remains",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "posix-wait-signal",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-wait-interrupted",
+          "assertions": [
+            {
+              "id": "setup",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "waiter-observed",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 4,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "waiter-interrupted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "holder-remains",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ofd-wait-signal",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-wait-interrupted",
+          "assertions": [
+            {
+              "id": "setup",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "waiter-observed",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 4,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "waiter-interrupted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "holder-remains",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "flock-wait-signal",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-directory",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-init1",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-init1-flags",
+          "assertions": [
+            {
+              "id": "close-on-exec",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "nonblocking",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-add-directory-watch",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-create",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-rename",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-delete",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-read-rename-stream",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-rename-events",
+          "assertions": [
+            {
+              "id": "create",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "create-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-from",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-from-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-to",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-to-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "matching-cookie",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-order",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "delete-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-from-name",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "rename-to-name",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "delete",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "well-formed",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-remove-watch",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-event",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "single-ordered-event",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-read-ignored",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-close",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-closed-fd",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 9,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-init",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-watch",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink",
+          "assertions": [
+            {
+              "id": "watch-created",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-preclose-read",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-preclose-events",
+          "assertions": [
+            {
+              "id": "no-delete-self-before-close",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "no-ignored-before-close",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-last-file-close",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-read",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unlink-events",
+          "assertions": [
+            {
+              "id": "delete-self",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "delete-self-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "post-close-event-order",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-directory",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-init",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-watch-a",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-watch-b",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-limit",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "valid",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-setup",
+          "assertions": [
+            {
+              "id": "watches-created",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-mutations",
+          "assertions": [
+            {
+              "id": "completed",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-drain",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow",
+          "assertions": [
+            {
+              "id": "queue-overflow-event",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "well-formed",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ordinary-event-count-exact",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "single-overflow-event",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "event-count-exact",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-after-ordinary-events",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-watch-descriptor",
+              "type": "integer",
+              "expected": -1,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-mask",
+              "type": "integer",
+              "expected": 16384,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-cookie",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "overflow-empty-payload",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-cleanup-a",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-cleanup-b",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-overflow-cleanup-directory",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-setup",
+          "assertions": [
+            {
+              "id": "directories-created",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-mount-namespace-save",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-mount-namespace",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-mount-private",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-tmpfs-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-init",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-add-watch",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": {
+                "nonnegative": true
+              },
+              "mode": "invariant"
+            },
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-watch",
+          "assertions": [
+            {
+              "id": "watch-created",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-read",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-events",
+          "assertions": [
+            {
+              "id": "unmount",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-mask",
+              "type": "integer",
+              "expected": 1073750016,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-cookie",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-length",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-watch-descriptor",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            },
+            {
+              "id": "ignored-mask",
+              "type": "integer",
+              "expected": 32768,
+              "mode": "exact"
+            },
+            {
+              "id": "unmount-before-ignored",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-close",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-mount-namespace-restore",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-mount-namespace-fd-close",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "inotify-unmount-cleanup-target",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "scratch-cleanup",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": 0,
+              "mode": "exact"
+            },
+            {
+              "id": "attempted",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 90,
+      "budget_bytes": 1048576,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile c2-locks-notify --candidate asterinas",
+      "payload": {
+        "adapter": true,
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext2",
+        "mount_point": "/mnt/qualification",
+        "scratch_root": "/mnt/qualification"
+      }
+    }
+  ]
+}
