@@ -70,7 +70,7 @@ pub trait BlockReader {
 }
 
 /// A validated XFS v5 superblock.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Superblock {
     block_size: u32,
     sector_size: u16,

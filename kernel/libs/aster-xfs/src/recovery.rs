@@ -130,8 +130,49 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
         }
     }
     validate_recovery_state(superblock, &staged)?;
+    stage_counters(superblock, &mut staged)?;
     superblock.read_root(&staged)?;
     Ok(PreparedReplay { writes: staged.writes })
+}
+
+fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'_, R>) -> Result<(), Error> {
+    let sector_size = usize::from(superblock.sector_size);
+    let mut raw = staged.read_at(0, sector_size).ok_or(Error::Io)?;
+    if &Superblock::decode(&raw, crate::MountMode::ReadOnly)? != superblock { return Err(Error::Corrupt); }
+    let mut inodes = 0u64;
+    let mut free_inodes = 0u64;
+    let mut free_blocks = 0u64;
+    let per_block = u64::from(superblock.block_size / u32::from(superblock.inode_size));
+    for agno in 0..superblock.ag_count {
+        let first = u64::from(agno) * u64::from(superblock.ag_blocks);
+        let blocks = (superblock.data_blocks - first).min(u64::from(superblock.ag_blocks));
+        let base = first.checked_mul(u64::from(superblock.block_size)).ok_or(Error::Corrupt)?;
+        let sector = u64::from(superblock.sector_size);
+        let agf = staged.read_at(base + sector, sector_size).ok_or(Error::Io)?;
+        let agi = staged.read_at(base + 2 * sector, sector_size).ok_or(Error::Io)?;
+        let agfl = staged.read_at(base + 3 * sector, sector_size).ok_or(Error::Io)?;
+        superblock.validate_ag(agno, &agf, &agi, &agfl)?;
+        let count = u64::from(be32(&agi, 16)?);
+        let free = u64::from(be32(&agi, 28)?);
+        let available = u64::from(be32(&agf, 48)?) + u64::from(be32(&agf, 52)?) + u64::from(be32(&agf, 60)?);
+        if free > count || count > blocks.checked_mul(per_block).ok_or(Error::Corrupt)? || available > blocks {
+            return Err(Error::Corrupt);
+        }
+        inodes = inodes.checked_add(count).ok_or(Error::Corrupt)?;
+        free_inodes = free_inodes.checked_add(free).ok_or(Error::Corrupt)?;
+        free_blocks = free_blocks.checked_add(available).ok_or(Error::Corrupt)?;
+    }
+    if inodes == superblock.inode_count && free_inodes == superblock.free_inodes && free_blocks == superblock.free_blocks {
+        return Ok(());
+    }
+    raw[128..136].copy_from_slice(&inodes.to_be_bytes());
+    raw[136..144].copy_from_slice(&free_inodes.to_be_bytes());
+    raw[144..152].copy_from_slice(&free_blocks.to_be_bytes());
+    raw[224..228].fill(0);
+    let crc = aster_ext4::crc32c(0, &raw);
+    raw[224..228].copy_from_slice(&crc.to_le_bytes());
+    Superblock::decode(&raw, crate::MountMode::ReadOnly)?;
+    staged.stage(0, &raw)
 }
 
 /// Validates recovery's deferred-cleanup conditions against the staged filesystem.
@@ -278,6 +319,26 @@ mod tests {
     }
 
     #[test]
+    fn rebuilds_superblock_counters_from_staged_allocation_groups() {
+        let (superblock, image) = clean_image();
+        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let offset = u64::from(superblock.sector_size) * 2;
+        let mut agi = staged.read_at(offset, usize::from(superblock.sector_size)).unwrap();
+        let free = be32(&agi, 28).unwrap();
+        agi[28..32].copy_from_slice(&(free - 1).to_be_bytes());
+        agi[312..316].fill(0);
+        let crc = aster_ext4::crc32c(0, &agi);
+        agi[312..316].copy_from_slice(&crc.to_le_bytes());
+        staged.stage(offset, &agi).unwrap();
+        stage_counters(&superblock, &mut staged).unwrap();
+        let raw = staged.read_at(0, usize::from(superblock.sector_size)).unwrap();
+        let result = Superblock::decode(&raw, crate::MountMode::ReadOnly).unwrap();
+        assert_eq!(result.free_inodes(), superblock.free_inodes() - 1);
+        assert_eq!(result.free_blocks(), superblock.free_blocks());
+        assert_eq!(result.inode_count(), superblock.inode_count());
+    }
+
+    #[test]
     fn refuses_to_stage_writes_into_the_log() {
         let (superblock, image) = clean_image();
         let offset = superblock.fsb_offset(superblock.log_start).unwrap();
@@ -297,6 +358,11 @@ mod tests {
         assert!(!plan.writes.is_empty());
         let mut linux = File::open(recovered).unwrap();
         for (offset, bytes) in plan.writes() {
+            if offset == 0 {
+                let rebuilt = Superblock::decode(bytes, crate::MountMode::ReadOnly).unwrap();
+                assert_eq!((rebuilt.inode_count(), rebuilt.free_inodes(), rebuilt.free_blocks()), (64, 55, 65496));
+                continue;
+            }
             linux.seek(SeekFrom::Start(offset)).unwrap();
             let mut expected = vec![0; bytes.len()];
             linux.read_exact(&mut expected).unwrap();
