@@ -2,6 +2,7 @@
 
 //! This module defines functions related to spawning the init process.
 
+use aster_rights::ReadWriteOp;
 use ostd::{arch::cpu::context::UserContext, cpu::CpuSet, task::Task, user::UserContextApi};
 
 use super::{Process, Session};
@@ -16,7 +17,7 @@ use crate::{
         ShebangScriptPath, UndetectedExecutable, UserNamespace,
         namespace::pid_ns::pid_ns_graph_lock,
         posix_thread::{PosixThreadBuilder, allocate_posix_tid, derive_thread_name},
-        program_loader::ProgramToLoad,
+        program_loader::{ExecAuxIdentity, ProgramToLoad},
         rlimit::new_resource_limits_for_init,
         signal::sig_disposition::SigDispositions,
     },
@@ -138,7 +139,12 @@ fn create_init_task(
         let program_to_load =
             ProgramToLoad::from_executable(executable, &path_resolver, argv, envp)?;
         let vmar = process.lock_vmar();
-        let elf_load_info = program_to_load.load_to_vmar(vmar.unwrap(), &path_resolver)?;
+        let identity = ExecAuxIdentity::new(
+            &credentials.dup().restrict::<ReadWriteOp>(),
+            UserNamespace::get_init_singleton(),
+            true,
+        );
+        let elf_load_info = program_to_load.load_to_vmar(vmar.unwrap(), &path_resolver, identity)?;
 
         (elf_load_info, executable_abs_path)
     };

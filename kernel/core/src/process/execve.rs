@@ -23,7 +23,7 @@ use crate::{
             sigkill_other_threads,
         },
         process_vm::{MAX_LEN_STRING_ARG, MAX_NR_STRING_ARGS, ProcessVm},
-        program_loader::{ProgramToLoad, UndetectedExecutable, elf::ElfLoadInfo},
+        program_loader::{ExecAuxIdentity, ProgramToLoad, UndetectedExecutable, elf::ElfLoadInfo},
         signal::{
             HandlePendingSignal, PauseReason, SigStack,
             constants::{SIGCHLD, SIGKILL},
@@ -80,7 +80,12 @@ pub(crate) fn do_execve(
             && credentials.euid() == credentials.ruid()
             && credentials.egid() == credentials.rgid(),
     );
-    let elf_load_info = program_to_load.load_to_vmar(&new_vmar, &path_resolver)?;
+    let prepared = Credentials::<ReadWriteOp>::new_from(&credentials);
+    prepared.apply_exec_cred(exec_cred)?;
+    let user_ns = ctx.thread_local.borrow_user_ns();
+    let identity = ExecAuxIdentity::new(&prepared, &user_ns, exec_cred.is_secure());
+    drop(user_ns);
+    let elf_load_info = program_to_load.load_to_vmar(&new_vmar, &path_resolver, identity)?;
 
     // Ensure no other thread is concurrently performing exit_group or execve.
     // If such an operation is in progress, return EAGAIN.
@@ -109,6 +114,7 @@ pub(crate) fn do_execve(
         new_vmar,
         &elf_load_info,
         exec_cred,
+        prepared,
     );
 
     if res.is_ok() {
@@ -230,6 +236,7 @@ fn do_execve_no_return(
     new_vmar: VmarHandle,
     elf_load_info: &ElfLoadInfo,
     exec_cred: ExecCred,
+    prepared: Credentials<ReadWriteOp>,
 ) -> Result<()> {
     let Context {
         process,
@@ -250,8 +257,9 @@ fn do_execve_no_return(
     let (vmar_guard, old_vmar) = activate_vmar(ctx, new_vmar);
     let credentials = ctx.credentials_mut();
     let previous = credentials.identity();
-    let prepared = Credentials::<ReadWriteOp>::new_from(&credentials);
-    apply_exec_cred(process, &prepared, exec_cred)?;
+    if exec_cred.will_change_ids() {
+        process.clear_parent_death_signal();
+    }
     if previous.requires_dumpability_reset(prepared.identity()) {
         vmar_guard.unwrap().process_vm().set_dumpable(false);
         process.clear_parent_death_signal();
@@ -407,20 +415,6 @@ fn set_cpu_context(
     // Set the new user-space stack pointer.
     user_context.set_stack_pointer(elf_load_info.user_stack_top as _);
     debug!("user stack top: 0x{:x}", elf_load_info.user_stack_top);
-}
-
-/// Applies prepared credentials.
-fn apply_exec_cred(
-    process: &Process,
-    credentials: &Credentials<ReadWriteOp>,
-    exec_cred: ExecCred,
-) -> Result<()> {
-    if exec_cred.will_change_ids() {
-        process.clear_parent_death_signal();
-    }
-    credentials.apply_exec_cred(exec_cred)?;
-
-    Ok(())
 }
 
 fn reset_vfork_child(process: &Process) {

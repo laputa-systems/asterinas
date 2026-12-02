@@ -16,7 +16,11 @@ use crate::{
             ListedEntry, ProcDir, ProcDirOps, ProcFile, ProcFileOps, ProcSym, ProcSymOps,
             ReaddirEntry, keyed_readdir_entries, visit_readdir_entries,
         },
-        vfs::inode::{Inode, RevalidationPolicy, SymbolicLink},
+        vfs::{
+            inode::{Inode, RevalidationPolicy, SymbolicLink},
+            inode_ext::InodeExt,
+            range_lock::{OFFSET_MAX, RangeLockType},
+        },
     },
     prelude::*,
     process::posix_thread::AsPosixThread,
@@ -307,16 +311,42 @@ impl ProcFileOps for FileInfoOps {
         };
         let posix_thread = thread.as_posix_thread().unwrap();
 
-        let info = if let Some(file_table) = posix_thread.file_table().lock().as_ref()
-            && let Ok(entry) = file_table.read().get_entry(self.file_desc)
-        {
-            entry.file().clone().dump_proc_fdinfo(entry.flags())
+        let (info, file, owner) = if let Some(file_table) = posix_thread.file_table().lock().as_ref() {
+            let table = file_table.read();
+            let entry = table.get_entry(self.file_desc).map_err(|_| errno!(ENOENT, "the file does not exist"))?;
+            let file = entry.file().clone();
+            (file.clone().dump_proc_fdinfo(entry.flags()), file, table.as_range_lock_owner())
         } else {
             return Err(errno!(ENOENT, "the file does not exist"));
         };
 
         let mut printer = VmPrinter::new_skip(writer, offset);
         write!(printer, "{}", info)?;
+        if let Ok(handle) = file.as_inode_handle_or_err() {
+            let inode = handle.path().inode();
+            if let Some(context) = inode.fs_lock_context() {
+                let viewer = current!();
+                let locks = context.range_lock_list().snapshot_for_handle(viewer.active_pid_ns(), owner, &file);
+                if !locks.is_empty() {
+                    let metadata = inode.metadata()?;
+                    let device = metadata.container_dev_id;
+                    for (index, (pid, type_, start, end)) in locks.iter().enumerate() {
+                        let mode = match type_ {
+                            RangeLockType::ReadLock => "READ",
+                            RangeLockType::WriteLock => "WRITE",
+                            RangeLockType::Unlock => continue,
+                        };
+                        write!(printer, "lock:\t{}: POSIX  ADVISORY  {} {} {:02x}:{:02x}:{} {} ",
+                            index + 1, mode, pid, device.major().get(), device.minor().get(), metadata.ino, start)?;
+                        if *end == OFFSET_MAX {
+                            writeln!(printer, "EOF")?;
+                        } else {
+                            writeln!(printer, "{}", end - 1)?;
+                        }
+                    }
+                }
+            }
+        }
 
         Ok(printer.bytes_written())
     }
