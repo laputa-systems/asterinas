@@ -206,6 +206,76 @@ pub struct LogItem {
     pub regions: Vec<Vec<u8>>,
 }
 
+/// A logged buffer identified in 512-byte disk blocks.
+#[derive(Debug, Eq, PartialEq)]
+pub struct BufferItem<'a> {
+    pub block: u64,
+    pub bytes: usize,
+    pub action: BufferAction<'a>,
+}
+
+/// A buffer cancellation or the regions to apply to an existing buffer.
+#[derive(Debug, Eq, PartialEq)]
+pub enum BufferAction<'a> {
+    Cancel,
+    Update { inode_buffer: bool, buffer_type: u8, chunks: Vec<BufferChunk<'a>> },
+}
+
+/// One logged byte range within a buffer.
+#[derive(Debug, Eq, PartialEq)]
+pub struct BufferChunk<'a> {
+    pub offset: usize,
+    pub data: &'a [u8],
+}
+
+/// Validates and decodes a buffer log item without modifying the filesystem.
+///
+/// # Errors
+/// Returns an error when the bitmap, regions, or buffer address are invalid.
+pub fn decode_buffer_item(item: &LogItem) -> Result<BufferItem<'_>, Error> {
+    let format = item.regions.first().ok_or(Error::Corrupt)?;
+    let read16 = |offset| -> Result<u16, Error> {
+        Ok(u16::from_le_bytes(format.get(offset..offset + 2).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?))
+    };
+    let read32 = |offset| -> Result<u32, Error> {
+        Ok(u32::from_le_bytes(format.get(offset..offset + 4).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?))
+    };
+    if read16(0)? != 0x123c || usize::from(read16(2)?) != item.regions.len() { return Err(Error::Corrupt); }
+    let flags = read16(4)?;
+    if flags & 0x07fc != 0 { return Err(Error::Unsupported); }
+    let bytes = usize::from(read16(6)?) * BASIC_BLOCK;
+    if bytes == 0 || bytes > 65536 { return Err(Error::Corrupt); }
+    let block = u64::from_le_bytes(format.get(8..16).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
+    if block > i64::MAX as u64 || block.checked_mul(BASIC_BLOCK as u64)
+        .and_then(|offset| offset.checked_add(bytes as u64)).is_none() { return Err(Error::Corrupt); }
+    let words = read32(16)? as usize;
+    if words > (bytes / 128).div_ceil(32) || format.len() < 20 + words * 4 { return Err(Error::Corrupt); }
+    if flags & 2 != 0 {
+        if flags & 1 != 0 || item.regions.len() != 1 { return Err(Error::Corrupt); }
+        return Ok(BufferItem { block, bytes, action: BufferAction::Cancel });
+    }
+    let mut chunks = Vec::new();
+    let mut regions = item.regions[1..].iter();
+    let mut bit = 0usize;
+    let max_bits = bytes / 128;
+    while bit < words * 32 {
+        let set = |bit: usize| -> Result<bool, Error> { Ok(read32(20 + bit / 32 * 4)? & (1 << (bit % 32)) != 0) };
+        if !set(bit)? { bit += 1; continue; }
+        if bit >= max_bits { return Err(Error::Corrupt); }
+        let data = regions.next().ok_or(Error::Corrupt)?;
+        if data.is_empty() || data.len() % 128 != 0 { return Err(Error::Corrupt); }
+        let count = data.len() / 128;
+        if bit.checked_add(count).is_none_or(|end| end > max_bits || end > words * 32) { return Err(Error::Corrupt); }
+        for index in bit..bit + count { if !set(index)? { return Err(Error::Corrupt); } }
+        chunks.push(BufferChunk { offset: bit * 128, data });
+        bit += count;
+    }
+    if chunks.is_empty() || regions.next().is_some() { return Err(Error::Corrupt); }
+    Ok(BufferItem { block, bytes, action: BufferAction::Update {
+        inode_buffer: flags & 1 != 0, buffer_type: (flags >> 11) as u8, chunks,
+    } })
+}
+
 /// A complete transaction in commit order.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Transaction {
@@ -372,6 +442,40 @@ mod tests {
         }
         Record { lsn: 1 << 32, tail_lsn: 1 << 32, previous_block: 0,
             operation_count: operations.len() as u32, data }
+    }
+
+    #[test]
+    fn decodes_buffer_dirty_chunks_and_cancellation() {
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&3u16.to_le_bytes());
+        format[6..8].copy_from_slice(&8u16.to_le_bytes());
+        format[8..16].copy_from_slice(&42u64.to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&5u32.to_le_bytes());
+        let item = LogItem { regions: vec![format.clone(), vec![1; 128], vec![2; 128]] };
+        let buffer = decode_buffer_item(&item).unwrap();
+        assert_eq!(buffer.block, 42);
+        assert_eq!(buffer.bytes, 4096);
+        let BufferAction::Update { chunks, .. } = buffer.action else { panic!("expected update"); };
+        assert_eq!(chunks.iter().map(|chunk| chunk.offset).collect::<Vec<_>>(), vec![0, 256]);
+        format[2..4].copy_from_slice(&1u16.to_le_bytes());
+        format[4..6].copy_from_slice(&2u16.to_le_bytes());
+        let cancel_item = LogItem { regions: vec![format] };
+        let cancelled = decode_buffer_item(&cancel_item).unwrap();
+        assert_eq!(cancelled.action, BufferAction::Cancel);
+    }
+
+    #[test]
+    fn rejects_buffer_chunks_outside_the_logged_buffer() {
+        let mut format = vec![0; 24];
+        format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[6..8].copy_from_slice(&1u16.to_le_bytes());
+        format[16..20].copy_from_slice(&1u32.to_le_bytes());
+        format[20..24].copy_from_slice(&16u32.to_le_bytes());
+        let item = LogItem { regions: vec![format, vec![1; 128]] };
+        assert_eq!(decode_buffer_item(&item).unwrap_err(), Error::Corrupt);
     }
 
     #[test]
