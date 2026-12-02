@@ -55,11 +55,21 @@ fn create_init_process(
     envp: Vec<CString>,
 ) -> Result<Arc<Process>> {
     let fs = ThreadFsInfo::new(path_resolver);
+    let (program_to_load, executable_abs_path) = {
+        let path_resolver = fs.resolver().read();
+        let executable_abs_path = path_resolver.make_abs_path(&executable_path).into_string();
+        let shebang_script_path =
+            ShebangScriptPath::Accessible(CString::new(executable_abs_path.clone()).unwrap());
+        let executable = UndetectedExecutable::open(executable_path, shebang_script_path)?;
+        let program_to_load =
+            ProgramToLoad::from_executable(executable, &path_resolver, argv, envp)?;
+        (program_to_load, executable_abs_path)
+    };
 
     let root_pid_ns = PidNamespace::get_init_singleton().clone();
     let pid_chain = PidChain::one(root_pid_ns.clone(), 1);
     let kernel_tid = allocate_posix_tid();
-    let vmar = VmarHandle::new(ProcessVm::new(executable_path.clone()));
+    let vmar = VmarHandle::new(ProcessVm::new(program_to_load.elf_path().clone()));
     let resource_limits = new_resource_limits_for_init();
     let oom_score_adj = 0;
     let sig_dispositions = Arc::new(Mutex::new(SigDispositions::default()));
@@ -82,9 +92,8 @@ fn create_init_process(
         &init_proc,
         fs,
         vmar,
-        executable_path,
-        argv,
-        envp,
+        program_to_load,
+        executable_abs_path,
     )?;
     init_proc.tasks().lock().insert(init_task).unwrap();
     root_pid_ns.set_child_reaper(&init_proc);
@@ -116,37 +125,26 @@ fn set_bootstrap_session_and_group(process: &Arc<Process>) {
 }
 
 /// Creates the init task from the given executable path.
-#[expect(clippy::too_many_arguments)]
 fn create_init_task(
     kernel_tid: KernelTid,
     pid_chain: PidChain,
     process: &Arc<Process>,
     fs: ThreadFsInfo,
     vmar: VmarHandle,
-    executable_path: Path,
-    argv: Vec<CString>,
-    envp: Vec<CString>,
+    program_to_load: ProgramToLoad,
+    executable_abs_path: String,
 ) -> Result<Arc<Task>> {
     let credentials = Credentials::new_root();
 
-    let (elf_load_info, executable_abs_path) = {
+    let elf_load_info = {
         let path_resolver = fs.resolver().read();
-        let executable_abs_path = path_resolver.make_abs_path(&executable_path).into_string();
-        let shebang_script_path =
-            ShebangScriptPath::Accessible(CString::new(executable_abs_path.clone()).unwrap());
-
-        let executable = UndetectedExecutable::open(executable_path.clone(), shebang_script_path)?;
-        let program_to_load =
-            ProgramToLoad::from_executable(executable, &path_resolver, argv, envp)?;
         let vmar = process.lock_vmar();
         let identity = ExecAuxIdentity::new(
             &credentials.dup().restrict::<ReadWriteOp>(),
             UserNamespace::get_init_singleton(),
             true,
         );
-        let elf_load_info = program_to_load.load_to_vmar(vmar.unwrap(), &path_resolver, identity)?;
-
-        (elf_load_info, executable_abs_path)
+        program_to_load.load_to_vmar(vmar.unwrap(), &path_resolver, identity)?
     };
 
     let mut user_ctx = UserContext::default();
