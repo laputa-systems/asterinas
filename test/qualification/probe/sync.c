@@ -383,12 +383,12 @@ static const struct sync_case *find_case(const char *id) {
 
 bool sync_is_case(const char *case_id) { return find_case(case_id) != NULL; }
 
-struct sync_result sync_run(const char *case_id, sync_emit_fn emit, void *context) {
-    struct sync_result result = {0, SYNC_OK};
+struct probe_result sync_run(const char *case_id, probe_emit_fn emit, void *context) {
+    struct probe_result result = {0, PROBE_OK};
     const struct sync_case *test = find_case(case_id);
-    if (!test) { result.error = SYNC_UNKNOWN_CASE; return result; }
+    if (!test) { result.error = PROBE_UNKNOWN_CASE; return result; }
     int descriptors[2];
-    if (pipe(descriptors)) { result.error = SYNC_SETUP_FAILED; return result; }
+    if (pipe(descriptors)) { result.error = PROBE_SETUP_FAILED; return result; }
     pid_t worker = fork();
     if (!worker) {
         close(descriptors[0]);
@@ -399,7 +399,7 @@ struct sync_result sync_run(const char *case_id, sync_emit_fn emit, void *contex
         _exit(written == sizeof(observations) ? 0 : 100);
     }
     close(descriptors[1]);
-    if (worker < 0) { close(descriptors[0]); result.error = SYNC_SETUP_FAILED; return result; }
+    if (worker < 0) { close(descriptors[0]); result.error = PROBE_SETUP_FAILED; return result; }
     (void)setpgid(worker, worker);
     struct outcome observations = {0};
     struct pollfd ready = { .fd = descriptors[0], .events = POLLIN };
@@ -418,14 +418,14 @@ struct sync_result sync_run(const char *case_id, sync_emit_fn emit, void *contex
     if (worker_status.si_pid != worker || worker_status.si_code != CLD_EXITED || worker_status.si_status != 0) {
         kill(-worker, SIGKILL);
         kill(worker, SIGKILL);
-        result.error = SYNC_WORKER_FAILED;
+        result.error = PROBE_WORKER_FAILED;
     }
     int status = reap(worker);
-    if (status != 1 || received != sizeof(observations)) result.error = SYNC_WORKER_FAILED;
+    if (status != 1 || received != sizeof(observations)) result.error = PROBE_WORKER_FAILED;
     if (received != sizeof(observations)) memset(&observations, 0, sizeof(observations));
     for (size_t i = 0; i < test->count; i++) {
         if (!(observations.observed & (1u << i))) continue;
-        struct sync_observation observation = {test->names[i], observations.value[i], observations.value[i] == 1};
+        struct probe_observation observation = {test->names[i], observations.value[i], observations.value[i] == 1};
         emit(context, &observation);
         result.emitted++;
     }
@@ -443,10 +443,10 @@ struct sync_result sync_run(const char *case_id, sync_emit_fn emit, void *contex
         }
     }
     if (cleanup_observed) {
-        struct sync_observation cleanup = {"children-reaped", children_reaped, children_reaped};
+        struct probe_observation cleanup = {"children-reaped", children_reaped, children_reaped};
         emit(context, &cleanup);
         result.emitted++;
     }
-    if (result.error == SYNC_OK && result.emitted != test->count + 1) result.error = SYNC_INCOMPLETE;
+    if (result.error == PROBE_OK && result.emitted != test->count + 1) result.error = PROBE_INCOMPLETE;
     return result;
 }

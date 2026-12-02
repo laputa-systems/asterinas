@@ -29,7 +29,7 @@ ssize_t __wrap_write(int fd, const void *data, size_t size) {
     if (mode == 5 && getpid() != owner) _exit(77);
     return result;
 }
-static void collect(void *context, const struct sync_observation *observation) {
+static void collect(void *context, const struct probe_observation *observation) {
     (void)context;
     if (!observation->passed) _exit(2);
     emitted++;
@@ -38,8 +38,8 @@ int main(void) {
     owner = getpid();
     for (mode = 1; mode <= 5; mode++) {
         emitted = 0;
-        struct sync_result result = sync_run("sync.futex-private", collect, NULL);
-        enum sync_error expected = mode == 1 ? SYNC_SETUP_FAILED : SYNC_WORKER_FAILED;
+        struct probe_result result = sync_run("sync.futex-private", collect, NULL);
+        enum probe_error expected = mode == 1 ? PROBE_SETUP_FAILED : PROBE_WORKER_FAILED;
         int expected_emitted = mode == 5 ? 4 : 0;
         if (result.error != expected || result.emitted != (size_t)expected_emitted || emitted != expected_emitted) {
             fprintf(stderr,"mode %d error=%d expected=%d emitted=%d expected=%d\n",mode,result.error,expected,emitted,expected_emitted);
