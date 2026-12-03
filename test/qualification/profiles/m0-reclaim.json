@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "name": "m0-reclaim",
+  "inherits": [],
+  "cases": [
+    "memory.ext2-clean-page-pressure"
+  ],
+  "excludes": []
+}

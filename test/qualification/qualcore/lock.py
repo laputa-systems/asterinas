@@ -26,6 +26,7 @@ LOCKED_PROFILES = (
     "c0-sync",
     "c0-apps",
     "c1-mm",
+    "m0-reclaim",
     "n0-inet",
     "s0-errors",
     "s0-block",

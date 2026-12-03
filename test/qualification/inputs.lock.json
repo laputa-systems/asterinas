@@ -82,7 +82,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "03857def9813b8bab0ca78718c9f59f63f08b6b2b395810e9a70be5e68fc674c",
-    "source_tree_sha256": "65e94153c6bf54182366caf687d1f1d75f192c322e62ce678843474a16ef79e9"
+    "source_tree_sha256": "8394f91967652977d3e41814e0c6230cd99b1aeffe638549976e77b21ebcd0cd"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -110,7 +110,7 @@
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
       "test/qualification/qualcore/initramfs.py": "50f32a4d01ba8d2b82c9bc6b3b6785aa4dc78d303fab20b4fc7e03f8eafe7494",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "a728788d4b0639090c1c8811c9167827e60047d6d519f7a4032cb64a19177ee3",
+      "test/qualification/qualcore/lock.py": "b53fa776d433110405502f46bbb3a6da3dd498194dc0471616456029bc427288",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
@@ -148,11 +148,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "670ea46793976859e10b7dd5d02a01cceee29f84e810e2534dbee20276278ac4",
+    "apps_initramfs_sha256": "58e25e90a92c03d86b90f34032b114e2a585c4e3548607c526a49e2c59085685",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "d49d6f7bca093e66e2efa05bdf01425068a43714c9bf955371350a38f27bbcb0",
+    "binary_sha256": "7a2dc50178dbc56410249c0ca74cb4139b601de10410e5c15a9ecfa7188f1738",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "e95e9958efc0cbee24e2ec146025236b3afc23b4e81548d68d9694f868074a62",
+    "initramfs_sha256": "b5f3ac6f5b4b15759adaa459782cc2e3f2330ade4d7ac2bc2bb15acb19539047",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -171,6 +171,8 @@
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
+      "reclaim.c": "cbcc5dd1ab2dfaffd5a8d5fb509ebf85cdae2c7badcd3061c74505505d335b3c",
+      "reclaim.h": "d8e76ed42ecca9016d7cba6b929862e258f12e02e0e451ede6796233e8b0e25f",
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
       "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f",
@@ -178,9 +180,9 @@
       "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"
     },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "3389f2f4511a472ae69380ad4065cba6e3e517e88b3ef7244906e0986c36e113",
+    "nix_sha256": "a0864405ccf715b979c44a47a2c4e0de8124b5dac58233f3ecc152fe177b643c",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "b8a9583e7f236da922d06d3f607668272907979cae38856c3e5515e3327adf8c"
+    "source_sha256": "cca0348a0ce7b020339e2c212d065b70251779f08ebcaebf6065d9b1e65a7d7b"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1755,6 +1757,27 @@
       "manifest_hash": "8529ad6255879c361500d639e7bedc267a7269b1bf396497d94eca14b7062d2f",
       "normalization_rules": [],
       "payload_hash": "a01a47e21f1b301059808cb9b5864d2de9f9ed1439a97432526b9a2721982a1a"
+    },
+    "m0-reclaim": {
+      "case_ids": [
+        "memory.ext2-clean-page-pressure"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc31-reclaim-pressure-r1",
+          "deadline_seconds": 90.0,
+          "id": "memory.ext2-clean-page-pressure",
+          "validators": [
+            "reference-contract",
+            "blklogwrites-log"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "9e5951799d45f67a0571dfa32411c675427b6fa85c7c339eab1058299b9624ea",
+      "normalization_rules": [],
+      "payload_hash": "f0ccc2ca8331d228745ee956df43ee54ea05d558c25996e33e0599e271d6733c"
     },
     "n0-inet": {
       "case_ids": [
