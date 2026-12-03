@@ -66,5 +66,9 @@ stdenvNoCC.mkDerivation {
 
     # The links keep the compiled suite alive during GC
     ln -s ${xfstests}/lib/xfstests/* $out/xfstests/
+    # The cross-built check script retains the build platform's Bash interpreter.
+    sed '1c#!${pkgs.bash}/bin/bash' ${xfstests}/lib/xfstests/check > $out/xfstests/check.guest
+    chmod +x $out/xfstests/check.guest
+    mv -T $out/xfstests/check.guest $out/xfstests/check
   '';
 }
