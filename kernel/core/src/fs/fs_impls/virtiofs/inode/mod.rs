@@ -339,8 +339,7 @@ impl Inode for VirtioFsInode {
             .read()
             .page_cache
             .as_ref()
-            .map(PageCache::as_vmo)
-            .cloned()
+            .map(PageCache::clone_vmo)
     }
 
     fn open(

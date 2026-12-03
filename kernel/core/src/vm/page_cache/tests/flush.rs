@@ -23,7 +23,7 @@ fn preserves_redirty() {
     let backend = MockPageCacheBackend::new(1);
     backend.set_completion(IoKind::Write, IoCompletion::Deferred);
     let page_cache = base::new_locked_backend_page_cache(&backend, 1);
-    let vmo = page_cache.read().as_vmo().clone();
+    let vmo = page_cache.read().clone_vmo();
     let first_pattern = vec![0x11; PAGE_SIZE];
     let latest_pattern = vec![0x33; PAGE_SIZE];
     page_cache.write().write_bytes(0, &first_pattern).unwrap();
@@ -85,7 +85,7 @@ fn serializes_flushes() {
     let backend = MockPageCacheBackend::new(1);
     backend.set_completion(IoKind::Write, IoCompletion::Deferred);
     let page_cache = base::new_locked_backend_page_cache(&backend, 1);
-    let vmo = page_cache.read().as_vmo().clone();
+    let vmo = page_cache.read().clone_vmo();
     let first_dirty_pattern = vec![0x11; PAGE_SIZE];
     let latest_dirty_pattern = vec![0x33; PAGE_SIZE];
 
@@ -163,7 +163,7 @@ fn rechecks_after_lock() {
     let pattern = vec![0xb9; PAGE_SIZE];
     page_cache.write_bytes(0, &pattern).unwrap();
     let (page, _) = page_cache
-        .as_vmo()
+        .clone_vmo()
         .try_commit_page(0, VmoMapMode::SharedRead)
         .unwrap();
 
@@ -419,7 +419,7 @@ mod drains_previous_on_error {
         let pattern = vec![0xa7; PAGE_SIZE];
         page_cache.write_bytes(2 * PAGE_SIZE, &pattern).unwrap();
         let (old_page, _) = page_cache
-            .as_vmo()
+            .clone_vmo()
             .try_commit_page(2 * PAGE_SIZE, VmoMapMode::SharedRead)
             .unwrap();
         let first_result = Arc::new(Mutex::new(None::<Result<()>>));
@@ -507,7 +507,7 @@ mod drains_previous_on_error {
 /// Checks that a page whose write was not submitted is dirty, unlocked, and not being written back.
 fn assert_rolled_back(page_cache: &PageCache, page_idx: usize) {
     let (page, _) = page_cache
-        .as_vmo()
+        .clone_vmo()
         .try_commit_page(page_idx * PAGE_SIZE, VmoMapMode::SharedRead)
         .unwrap();
     let locked_page = page

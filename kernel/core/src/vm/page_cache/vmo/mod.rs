@@ -27,12 +27,15 @@ use ostd::{
     mm::{HasPaddr, io::util::HasVmReaderWriter},
     task::disable_preempt,
 };
-use xarray::{Cursor, LockedXArray, XArray};
+use xarray::{Cursor, CursorMut, LockedXArray, XArray};
 
 use crate::{
     prelude::*,
     vm::{
-        page_cache::{CachePage, CachePageExt, PageCacheBackend, PageKind, PageRun, cache_page::PageState},
+        page_cache::{
+            CachePage, CachePageExt, LockedCachePage, PageCacheBackend, PageKind, PageRun,
+            cache_page::PageState,
+        },
         vmar::Rmap,
     },
 };
@@ -557,6 +560,62 @@ impl Vmo {
     fn has_backend(&self) -> bool {
         self.backend.is_some()
     }
+
+    /// Drops idle clean pages in at most the first 64 indices of the byte range.
+    pub(super) fn reclaim_clean_pages(&mut self, range: Range<usize>) {
+        const MAX_SCAN_PAGES: usize = 64;
+        if !self.has_backend() || !self.rmap.get_mut().is_empty() || range.start >= range.end {
+            return;
+        }
+
+        let first = range.start / PAGE_SIZE;
+        let end =
+            (range.end.min(self.size()) / PAGE_SIZE).min(first.saturating_add(MAX_SCAN_PAGES));
+        for index in first..end {
+            let locked_page = {
+                let mut pages = self.pages.lock();
+                Self::reclaim_page(&mut pages.cursor_mut(index as u64))
+            };
+            drop(locked_page);
+        }
+    }
+
+    /// Examines up to `budget` resident pages from `next_index`, wrapping after the last page.
+    pub(super) fn reclaim_resident_pages(&mut self, next_index: &mut u64, budget: usize) {
+        if !self.has_backend() || !self.rmap.get_mut().is_empty() {
+            return;
+        }
+
+        for _ in 0..budget {
+            let locked_page = {
+                let mut pages = self.pages.lock();
+                let mut cursor = pages.cursor_mut(*next_index);
+                if cursor.load().is_none() && cursor.next_present().is_none() {
+                    *next_index = 0;
+                    return;
+                }
+                *next_index = cursor.index() + 1;
+                Self::reclaim_page(&mut cursor)
+            };
+            drop(locked_page);
+        }
+    }
+
+    fn reclaim_page<M>(cursor: &mut CursorMut<'_, CachePage, M>) -> Option<LockedCachePage> {
+        let page = cursor.load()?.clone();
+        let locked = page.try_lock()?;
+        if locked.state().is_up_to_date()
+            && !locked.is_writing_back()
+            && locked.reference_count() == 2
+        {
+            locked.set_evicted();
+            let removed = cursor
+                .remove()
+                .expect("page disappeared under the array lock");
+            debug_assert_eq!(removed.paddr(), locked.paddr());
+        }
+        Some(locked)
+    }
 }
 
 // Implement the read/write methods for `Vmo`.
@@ -997,46 +1056,6 @@ impl<'a> BackedVmo<'a> {
         }
 
         submission_result.and(completion_result)
-    }
-
-    /// Drops a bounded number of unreferenced clean pages without waiting for I/O.
-    /// The caller must exclude buffered I/O and resize using the filesystem lock.
-    pub(super) fn reclaim_clean_pages(&self, range: &Range<usize>) {
-        const MAX_SCAN_PAGES: usize = 64;
-        let Some(rmap) = self.rmap.try_lock() else {
-            return;
-        };
-        if !rmap.is_empty() || range.start >= range.end || range.start >= self.size() {
-            return;
-        }
-
-        let first = range.start / PAGE_SIZE;
-        let end =
-            (range.end.min(self.size()) / PAGE_SIZE).min(first.saturating_add(MAX_SCAN_PAGES));
-        for index in first..end {
-            let removed = {
-                let mut pages = self.pages.lock();
-                let mut cursor = pages.cursor_mut(index as u64);
-                let Some(page) = cursor.load().map(|page| page.clone()) else {
-                    continue;
-                };
-                let Some(locked) = page.try_lock() else {
-                    continue;
-                };
-                if locked.state().is_up_to_date()
-                    && !locked.is_writing_back()
-                    && locked.reference_count() == 2
-                {
-                    locked.set_evicted();
-                    let removed = cursor
-                        .remove()
-                        .expect("page disappeared under the array lock");
-                    debug_assert_eq!(removed.paddr(), locked.paddr());
-                }
-                locked
-            };
-            drop(removed);
-        }
     }
 
     /// Removes up-to-date (clean) pages in the specified byte range from the page cache.
