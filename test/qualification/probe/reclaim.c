@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -20,14 +21,17 @@ enum {
     KIB = 1024,
     MIB = KIB * KIB,
     PAGE_BYTES = 4 * KIB,
-    FILE_BYTES = 12 * MIB,
+    FILE_BYTES = 32 * MIB,
     FILE_PAGES = FILE_BYTES / PAGE_BYTES,
+    PRESSURE_FILE_BYTES = 128 * MIB,
     BATCH_BYTES = 256 * KIB,
-    FAST_BATCHES = 64,
-    MAX_BATCHES = 1024 * MIB / BATCH_BYTES,
+    FAST_BATCHES = 16,
+    MAX_BATCHES = 96 * MIB / BATCH_BYTES,
     LOW_FREE_KIB = 32 * KIB,
     FREE_RESERVE_KIB = 6 * KIB,
+    CACHE_READ_RESERVE_KIB = 2 * KIB,
     MIN_EVICTED_PAGES = 16,
+    MIN_RECOVERED_KIB = 2 * BATCH_BYTES / KIB,
     WORKER_REPLY_MS = 2500,
     SUPERVISOR_SECONDS = 35,
 };
@@ -70,16 +74,16 @@ static bool check_file(int fd) {
     return true;
 }
 
-static int resident_file_pages(int fd) {
-    void *mapping = mmap(NULL, FILE_BYTES, PROT_READ, MAP_SHARED, fd, 0);
+static int resident_file_pages(int fd, off_t offset, size_t length) {
+    void *mapping = mmap(NULL, length, PROT_READ, MAP_SHARED, fd, offset);
     if (mapping == MAP_FAILED) return -1;
 
     unsigned char residency[FILE_PAGES];
-    int result = mincore(mapping, FILE_BYTES, residency);
-    if (munmap(mapping, FILE_BYTES) != 0 || result != 0) return -1;
+    int result = mincore(mapping, length, residency);
+    if (munmap(mapping, length) != 0 || result != 0) return -1;
 
     int resident = 0;
-    for (size_t page = 0; page < FILE_PAGES; page++) resident += residency[page] & 1;
+    for (size_t page = 0; page < length / PAGE_BYTES; page++) resident += residency[page] & 1;
     return resident;
 }
 
@@ -176,47 +180,79 @@ static bool reap_worker(pid_t child) {
 
 struct pressure_outcome {
     long initial_free_kib;
-    long free_before_probe_kib;
+    long lowest_free_kib;
+    long recovered_free_kib;
     int batches;
+    size_t pressure_bytes;
     int resident_under_pressure;
+    bool refilled_recovered_capacity;
     bool worker_reaped_successfully;
 };
 
-static void drive_pressure(int fd, int control, struct pressure_outcome *outcome) {
+static bool grow_anonymous_pressure(int control, struct pressure_outcome *outcome) {
+    while (outcome->batches < MAX_BATCHES) {
+        long free_kib = free_memory_kib();
+        if (free_kib < 0) return false;
+        long available_batches = (free_kib - LOW_FREE_KIB - FREE_RESERVE_KIB) / (BATCH_BYTES / KIB);
+        if (available_batches < 1) break;
+        int batches = FAST_BATCHES;
+        if (batches > available_batches) batches = (int)available_batches;
+        if (batches > MAX_BATCHES - outcome->batches) batches = MAX_BATCHES - outcome->batches;
+        if (!grow_pressure(control, (unsigned char)batches)) return false;
+        outcome->batches += batches;
+    }
+    return outcome->batches > 0;
+}
+
+static bool refill_recovered_capacity(int pressure_fd, unsigned char *buffer) {
+    const off_t offset = PRESSURE_FILE_BYTES - BATCH_BYTES;
+    if (resident_file_pages(pressure_fd, offset, BATCH_BYTES) != 0) return false;
+    if (lseek(pressure_fd, offset, SEEK_SET) != offset ||
+        !transfer_data(pressure_fd, buffer, BATCH_BYTES, false)) return false;
+    return resident_file_pages(pressure_fd, offset, BATCH_BYTES) == BATCH_BYTES / PAGE_BYTES;
+}
+
+static void drive_pressure(int victim_fd, int pressure_fd, int control, struct pressure_outcome *outcome) {
+    if (!grow_anonymous_pressure(control, outcome)) return;
+
     struct timespec start;
     if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) return;
 
-    for (;;) {
+    unsigned char buffer[BATCH_BYTES];
+    while (outcome->pressure_bytes < PRESSURE_FILE_BYTES - MIB) {
         struct timespec now;
         if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 ||
             now.tv_sec - start.tv_sec >= SUPERVISOR_SECONDS) return;
 
         long free_kib = free_memory_kib();
+        if (free_kib < CACHE_READ_RESERVE_KIB + BATCH_BYTES / KIB) return;
+        if (!transfer_data(pressure_fd, buffer, sizeof(buffer), false)) return;
+        outcome->pressure_bytes += sizeof(buffer);
+        free_kib = free_memory_kib();
         if (free_kib < 0) return;
         if (free_kib <= LOW_FREE_KIB) {
-            usleep(30000);
-            outcome->free_before_probe_kib = free_kib;
-            outcome->resident_under_pressure = resident_file_pages(fd);
-            if (outcome->resident_under_pressure < 0 ||
-                FILE_PAGES - outcome->resident_under_pressure >= MIN_EVICTED_PAGES) return;
+            if (outcome->lowest_free_kib == 0 || free_kib < outcome->lowest_free_kib) {
+                outcome->lowest_free_kib = free_kib;
+            }
+            usleep(10000);
+            outcome->resident_under_pressure = resident_file_pages(victim_fd, 0, FILE_BYTES);
+            if (outcome->resident_under_pressure < 0) return;
             free_kib = free_memory_kib();
             if (free_kib < 0) return;
         }
-
-        long available_batches = (free_kib - FREE_RESERVE_KIB) / (BATCH_BYTES / KIB);
-        if (available_batches < 1 || outcome->batches == MAX_BATCHES) return;
-        int batches = free_kib >= 2 * LOW_FREE_KIB ? FAST_BATCHES : 1;
-        if (batches > available_batches) batches = (int)available_batches;
-        if (batches > MAX_BATCHES - outcome->batches) batches = MAX_BATCHES - outcome->batches;
-        if (!grow_pressure(control, (unsigned char)batches)) return;
-        outcome->batches += batches;
+        if (outcome->lowest_free_kib == 0 || outcome->resident_under_pressure < 0 ||
+            FILE_PAGES - outcome->resident_under_pressure < MIN_EVICTED_PAGES ||
+            free_kib < CACHE_READ_RESERVE_KIB + BATCH_BYTES / KIB ||
+            free_kib - outcome->lowest_free_kib < MIN_RECOVERED_KIB) continue;
+        outcome->recovered_free_kib = free_kib - outcome->lowest_free_kib;
+        outcome->refilled_recovered_capacity = refill_recovered_capacity(pressure_fd, buffer);
+        return;
     }
 }
 
-static struct pressure_outcome run_pressure(int fd) {
+static struct pressure_outcome run_pressure(int victim_fd, int pressure_fd) {
     struct pressure_outcome outcome = {
         .initial_free_kib = free_memory_kib(),
-        .free_before_probe_kib = -1,
         .resident_under_pressure = -1,
     };
     if (outcome.initial_free_kib < 2 * LOW_FREE_KIB) return outcome;
@@ -234,12 +270,13 @@ static struct pressure_outcome run_pressure(int fd) {
     pid_t child = fork();
     if (child == 0) {
         close(control[0]);
-        close(fd);
+        close(victim_fd);
+        close(pressure_fd);
         _exit(pressure_worker(control[1]));
     }
     close(control[1]);
     if (child > 0) {
-        drive_pressure(fd, control[0], &outcome);
+        drive_pressure(victim_fd, pressure_fd, control[0], &outcome);
         bool stop_sent = send_byte(control[0], 0);
         close(control[0]);
         outcome.worker_reaped_successfully = reap_worker(child) && stop_sent;
@@ -266,36 +303,52 @@ bool reclaim_is_case(const char *case_id) {
 
 struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit, void *context) {
     char path[512];
+    char pressure_path[512];
     int path_length = snprintf(path, sizeof(path), "%s/reclaim-pressure-XXXXXX", mount_root);
+    int pressure_path_length = snprintf(pressure_path, sizeof(pressure_path), "%s/pressure.bin", mount_root);
     if (path_length < 0 || (size_t)path_length >= sizeof(path) ||
+        pressure_path_length < 0 || (size_t)pressure_path_length >= sizeof(pressure_path) ||
         sysconf(_SC_PAGESIZE) != PAGE_BYTES) {
         return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
     }
+    int pressure_fd = open(pressure_path, O_RDONLY | O_CLOEXEC);
+    if (pressure_fd < 0) return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
+    struct stat status;
+    if (fstat(pressure_fd, &status) != 0 || status.st_size != PRESSURE_FILE_BYTES) {
+        close(pressure_fd);
+        return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
+    }
     int fd = mkstemp(path);
-    if (fd < 0) return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
+    if (fd < 0) {
+        close(pressure_fd);
+        return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
+    }
 
-    int warm_pages = seed_cache(fd) ? resident_file_pages(fd) : -1;
+    int warm_pages = seed_cache(fd) ? resident_file_pages(fd, 0, FILE_BYTES) : -1;
     bool cache_warmed = warm_pages == FILE_PAGES;
     struct pressure_outcome outcome = { .resident_under_pressure = -1 };
-    if (cache_warmed) outcome = run_pressure(fd);
+    if (cache_warmed) outcome = run_pressure(fd, pressure_fd);
 
-    bool pressure_reached = outcome.batches > 0 && outcome.free_before_probe_kib > 0;
+    bool pressure_reached = outcome.batches > 0 && outcome.pressure_bytes > 0 && outcome.lowest_free_kib > 0;
     bool clean_pages_evicted = pressure_reached && outcome.resident_under_pressure >= 0 &&
                                warm_pages - outcome.resident_under_pressure >= MIN_EVICTED_PAGES;
     bool file_preserved = outcome.worker_reaped_successfully && check_file(fd);
-    bool cleaned_up = close(fd) == 0;
+    bool cleaned_up = close(pressure_fd) == 0;
+    cleaned_up = close(fd) == 0 && cleaned_up;
     cleaned_up = unlink(path) == 0 && cleaned_up;
     fprintf(stderr,
             "reclaim-pressure: warm-pages=%d resident-under-pressure=%d touched-mib=%d "
-            "initial-free-kib=%ld free-before-probe-kib=%ld\n",
+            "pressure-file-mib=%zu initial-free-kib=%ld lowest-free-kib=%ld recovered-free-kib=%ld\n",
             warm_pages, outcome.resident_under_pressure, outcome.batches * BATCH_BYTES / MIB,
-            outcome.initial_free_kib, outcome.free_before_probe_kib);
+            outcome.pressure_bytes / MIB, outcome.initial_free_kib, outcome.lowest_free_kib,
+            outcome.recovered_free_kib);
 
     observe_check(emit, context, "clean-cache-warmed", cache_warmed);
     observe_check(emit, context, "bounded-pressure-reached", pressure_reached);
     observe_check(emit, context, "clean-pages-evicted", clean_pages_evicted);
+    observe_check(emit, context, "recovered-capacity-refilled", outcome.refilled_recovered_capacity);
     observe_check(emit, context, "pressure-worker-reaped", outcome.worker_reaped_successfully);
     observe_check(emit, context, "file-bytes-preserved", file_preserved);
     observe_check(emit, context, "file-cleaned-up", cleaned_up);
-    return (struct vfs_path_result){6, VFS_PATH_OK};
+    return (struct vfs_path_result){7, VFS_PATH_OK};
 }
