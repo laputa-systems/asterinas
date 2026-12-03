@@ -9,8 +9,6 @@ edition = "2024"
 component = {path="../../../component"}
 first-init = {path="first-init"}
 second-init = {path="second-init"}
-simple_logger = "4.0.0"
-log = "0.4"
 
 [workspace]
 members = [

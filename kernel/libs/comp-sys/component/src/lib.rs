@@ -52,10 +52,17 @@ pub enum ComponentInitError {
 pub struct ComponentRegistry {
     stage: InitStage,
     function: &'static (dyn Fn() -> Result<(), ComponentInitError> + Sync),
-    path: &'static str,
+    location: RegistryLocation,
+}
+
+#[derive(Debug)]
+enum RegistryLocation {
+    ManifestDir(&'static str),
+    SourceFile(&'static str),
 }
 
 impl ComponentRegistry {
+    /// Creates a manual registration from the component's source file path.
     pub const fn new(
         stage: InitStage,
         function: &'static (dyn Fn() -> Result<(), ComponentInitError> + Sync),
@@ -64,7 +71,21 @@ impl ComponentRegistry {
         Self {
             stage,
             function,
-            path,
+            location: RegistryLocation::SourceFile(path),
+        }
+    }
+
+    /// Creates a macro-generated registration from Cargo's manifest directory.
+    #[doc(hidden)]
+    pub const fn for_manifest_dir(
+        stage: InitStage,
+        function: &'static (dyn Fn() -> Result<(), ComponentInitError> + Sync),
+        directory: &'static str,
+    ) -> Self {
+        Self {
+            stage,
+            function,
+            location: RegistryLocation::ManifestDir(directory),
         }
     }
 }
@@ -75,7 +96,7 @@ impl Debug for ComponentRegistry {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ComponentRegistry")
             .field("stage", &self.stage)
-            .field("path", &self.path)
+            .field("location", &self.location)
             .finish()
     }
 }
@@ -164,7 +185,7 @@ fn parse_input(components: Vec<ComponentInfo>) -> BTreeMap<String, ComponentInfo
     out
 }
 
-/// Match the ComponentInfo with ComponentRegistry. The key is the relative path of one component
+/// Matches each registration to the directory containing its Cargo manifest.
 fn match_and_call(
     stage: InitStage,
     mut components: BTreeMap<String, ComponentInfo>,
@@ -175,12 +196,12 @@ fn match_and_call(
             continue;
         }
 
-        let component_path = registry_component_path(registry.path).unwrap_or_else(|| {
-            panic!(
-                "The path of {} cannot recognized by component system",
-                registry.path
-            )
-        });
+        let component_path = match registry.location {
+            RegistryLocation::ManifestDir(path) => path.replace('\\', "/"),
+            RegistryLocation::SourceFile(path) => registry_component_path(path).unwrap_or_else(|| {
+                panic!("The path of {path} cannot be recognized by the component system")
+            }),
+        };
 
         let mut info = components
             .remove(&component_path)

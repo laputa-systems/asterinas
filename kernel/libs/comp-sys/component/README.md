@@ -72,7 +72,17 @@ fn main(){
   if a workspace crate that depends on `component`
   is missing from that table.
 
-- `parse_metadata!` generates component path and priority information
-  from Cargo metadata.
-  Only functions submitted with `#[init_component]` are invoked,
-  and only in the stage declared by each function.
+- `parse_metadata!` reads each component's manifest directory and priority
+  from Cargo metadata. `#[init_component]` matches that directory using
+  Cargo's `CARGO_MANIFEST_DIR`, which is independent of compiler source path
+  remapping. Manual submissions with `ComponentRegistry::new` still accept a
+  source file path. Each initializer runs only in its declared stage.
+
+To test dependency order and stage selection with remapped source paths,
+run this from the repository root:
+
+```sh
+cd kernel/libs/comp-sys/component/tests/init-order
+RUSTFLAGS="--remap-path-prefix=$PWD=/proc/self/cwd --remap-path-prefix=first-init=/proc/self/cwd --remap-path-prefix=second-init=/proc/self/cwd --remap-path-prefix=tests=/proc/self/cwd/tests" \
+    cargo test --workspace
+```
