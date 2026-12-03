@@ -84,7 +84,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "a8d04ed996d30302d61d389a8230610d23487c14feed51103b4d6cb29d6bb63d",
-    "source_tree_sha256": "c682ac0d94d83b8d027e5fa5514e58b4b23a73b665d559ec2df27b03a3f39346"
+    "source_tree_sha256": "927624f41762f974756182587cbdac0a8ad6ef19135ffc529f67bfc09302f5f2"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -151,11 +151,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "35a694f70fa0d526ec9a012ff3accc05872421caf7be1c83dfb8d9680900165e",
+    "apps_initramfs_sha256": "baaa537286782d0b130bcc3cc5dc47812b21f420a8dae870c5fb003cff9ded63",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "22d35d588c5ef396edd834061654544138d9bb2609b5b0fbd969e94f627bf7a9",
+    "binary_sha256": "69f4444e21b7b792a566edc79ff6a194b43e1db6bbe96a8d907ba1be0eaea800",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "f9b4892064a7947577fdef146a9bce27b78c0e1dfc6c57cd62e8ee37c4b9568c",
+    "initramfs_sha256": "9b628c3ff6556406f4d445ed512c715bbd26bdc0f27caa30521b81b7e469e247",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -180,7 +180,7 @@
       "locks-notify.h": "843eeaa6f49c9fbef73e61a6b31c49cd1b3425644e492747a3935ea059eace22",
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
-      "netconfig.c": "1e8f2a62c3e280b79e9fda6ab0989c144523e1eb9197b5d8ae5fad494a44216a",
+      "netconfig.c": "a33eb7bd02082ab33a84115cdcce412d83257127323944c13d2c146244769381",
       "netconfig.h": "ef227de54d8e7c09467e163c1c8a6134d6c1359612a7863053e9999e29aec184",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
       "reclaim.c": "697a61e003fca97c1b2e02826cbaedd714b744ea8b3cf126515b7448bc617bd9",
@@ -2058,7 +2058,7 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "lc35-neighbor-replacement-r2",
+          "contract_revision": "lc35-neighbor-flags-r3",
           "deadline_seconds": 60.0,
           "id": "netconfig.neighbors",
           "validators": [
@@ -2085,7 +2085,7 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "0e74b0745adbd98a5d8a40b8e21ff164d4ee19112c4201aa5e096cee34b71584",
+      "manifest_hash": "6875c2972a4c62b482198ba514197267ac9ba7ea11157bc2111d597602a1158a",
       "normalization_rules": [],
       "payload_hash": "3cbb257a9cba91b2e157afcf39e41d758cd8b06dacb634a57dfa1d361269644f"
     },

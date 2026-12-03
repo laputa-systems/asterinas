@@ -30,7 +30,7 @@ struct request {
 };
 struct netconfig_case {
     const char *id;
-    const char *names[8];
+    const char *names[15];
     void (*run)(long *);
 };
 
@@ -377,6 +377,29 @@ static void neighbor_case(long *values) {
     entry.mac = NULL;
     values[6] = change_neighbor(fd, RTM_DELNEIGH, 0, &entry) == 0;
     values[7] = neighbor_dump_matches(fd, &entry);
+    if (!values[6] || !values[7]) goto cleanup;
+    entry.mac = initial_mac;
+    int missing = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_REPLACE, &entry);
+    entry.mac = NULL;
+    values[8] = missing == -ENOENT && neighbor_dump_matches(fd, &entry);
+    entry.mac = initial_mac;
+    values[9] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE, &entry) == 0 &&
+                neighbor_dump_matches(fd, &entry);
+    entry.mac = replacement_mac;
+    int create_existing = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE, &entry);
+    entry.mac = initial_mac;
+    values[10] = create_existing == 0 && neighbor_dump_matches(fd, &entry);
+    entry.mac = NULL;
+    values[11] = change_neighbor(fd, RTM_DELNEIGH, 0, &entry) == 0 && neighbor_dump_matches(fd, &entry);
+    if (!values[11]) goto cleanup;
+    entry.mac = initial_mac;
+    values[12] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_REPLACE, &entry) == 0 &&
+                 neighbor_dump_matches(fd, &entry);
+    entry.mac = replacement_mac;
+    values[13] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_REPLACE, &entry) == 0 &&
+                 neighbor_dump_matches(fd, &entry);
+    entry.mac = NULL;
+    values[14] = change_neighbor(fd, RTM_DELNEIGH, 0, &entry) == 0 && neighbor_dump_matches(fd, &entry);
 cleanup:
     if (fd >= 0) close(fd);
 }
@@ -471,7 +494,9 @@ static const struct netconfig_case cases[] = {
     {"netconfig.dual-stack", {"disable-v6only", "ipv4-send", "ipv6-receive", "mapped-peer"}, dual_stack},
     {"netconfig.addresses", {"ipv4-add-ack", "ipv4-notification", "ipv4-dump", "ipv6-add-ack", "ipv6-notification", "ipv6-dump-lifetimes", "delete-acks"}, address_case},
     {"netconfig.routes", {"add-ack", "route-dump", "delete-ack", "route-absent"}, route_case},
-    {"netconfig.neighbors", {"add-ack", "neighbor-dump", "exclusive-conflict", "original-mac-preserved", "replace-ack", "replacement-dump", "delete-ack", "neighbor-absent"}, neighbor_case},
+    {"netconfig.neighbors", {"add-ack", "neighbor-dump", "exclusive-conflict", "original-mac-preserved", "replace-ack", "replacement-dump", "delete-ack", "neighbor-absent",
+                            "change-missing", "create-missing", "create-preserves-existing", "delete-created",
+                            "upsert-missing", "upsert-existing", "delete-upserted"}, neighbor_case},
     {"netconfig.discovery", {"interface-up", "autoconfigured-address", "router-advertised-default", "restore-interface"}, discovery_case},
     {"netconfig.mtu", {"set-mtu", "read-mtu", "restore-mtu", "read-restored-mtu"}, mtu_case},
 };
@@ -488,9 +513,9 @@ struct probe_result netconfig_run(const char *case_id, probe_emit_fn emit, void 
     struct probe_result result = {0, PROBE_OK};
     const struct netconfig_case *test = find_case(case_id);
     if (!test) { result.error = PROBE_UNKNOWN_CASE; return result; }
-    long values[8] = {0};
+    long values[sizeof(test->names) / sizeof(test->names[0])] = {0};
     test->run(values);
-    for (size_t i = 0; i < 8 && test->names[i]; i++) {
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]) && test->names[i]; i++) {
         struct probe_observation observation = {.name = test->names[i], .value = values[i], .passed = values[i] == 1};
         emit(context, &observation);
         result.emitted++;
