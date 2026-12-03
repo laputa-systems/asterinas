@@ -5,6 +5,7 @@
 #include <linux/if_addr.h>
 #include <poll.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #include <sys/time.h>
 
@@ -12,6 +13,10 @@
 
 static uint32_t sequence;
 static struct rtnl_reply reply;
+static int cleanup_fd = -1;
+static unsigned cleanup_index;
+static struct in6_addr cleanup_addresses[3];
+static int cleanup_needed[3];
 
 static int change(int fd, int type, unsigned index, const struct in6_addr *address, uint32_t preferred, uint32_t valid)
 {
@@ -29,6 +34,26 @@ static int change(int fd, int type, unsigned index, const struct in6_addr *addre
     sequence++;
     if (rtnl_send(fd, type, flags, sequence, payload, length) || rtnl_receive(fd, &reply, sequence) || !reply.saw_error) return -9999;
     return reply.error;
+}
+
+static void cleanup(void)
+{
+    if (cleanup_fd < 0) return;
+    for (size_t i = 0; i < 3; i++)
+        if (cleanup_needed[i]) change(cleanup_fd, RTM_DELADDR, cleanup_index, &cleanup_addresses[i], 0, 0);
+    close(cleanup_fd);
+}
+
+static int cannot_bind(const struct in6_addr *address)
+{
+    int fd = socket(AF_INET6, SOCK_DGRAM, 0);
+    if (fd < 0) return 0;
+    struct sockaddr_in6 target = {.sin6_family = AF_INET6, .sin6_addr = *address};
+    errno = 0;
+    int result = bind(fd, (struct sockaddr *)&target, sizeof(target));
+    int error = errno;
+    close(fd);
+    return result == -1 && error == EADDRNOTAVAIL;
 }
 
 static int present(int fd, unsigned index, const struct in6_addr *wanted)
@@ -95,8 +120,12 @@ int main(void)
     CHECK(inet_pton(AF_INET6, "fd37:35::4", &address) == 1);
     CHECK(inet_pton(AF_INET6, "fd37:35::5", &expiring) == 1);
     CHECK(inet_pton(AF_INET6, "fe80::1234", &scoped) == 1);
+    cleanup_fd = fd; cleanup_index = index;
+    cleanup_addresses[0] = address; cleanup_addresses[1] = scoped; cleanup_addresses[2] = expiring;
+    CHECK(atexit(cleanup) == 0);
     CHECK(change(fd, RTM_NEWADDR, index, &expiring, 3, 2) == -EINVAL);
     CHECK(change(fd, RTM_NEWADDR, index, &address, 120, 240) == 0);
+    cleanup_needed[0] = 1;
     CHECK(event(observer, RTM_NEWADDR, index, &address));
     CHECK(route_event(routes, RTM_NEWROUTE, &address));
     CHECK(change(fd, RTM_NEWADDR, index, &address, 120, 240) == -EEXIST);
@@ -115,10 +144,13 @@ int main(void)
     char byte = 0; CHECK(recv(receiver, &byte, 1, MSG_DONTWAIT) == 1 && byte == 'a');
     CHECK(close(sender) == 0 && close(receiver) == 0);
     CHECK(change(fd, RTM_DELADDR, index, &address, 0, 0) == 0);
+    cleanup_needed[0] = 0;
+    CHECK(cannot_bind(&address));
     CHECK(event(observer, RTM_DELADDR, index, &address));
     CHECK(route_event(routes, RTM_DELROUTE, &address));
     CHECK(present(fd, index, &address) == 0);
     CHECK(change(fd, RTM_NEWADDR, index, &scoped, 120, 240) == 0);
+    cleanup_needed[1] = 1;
     CHECK(event(observer, RTM_NEWADDR, index, &scoped));
     receiver = socket(AF_INET6, SOCK_DGRAM, 0); sender = socket(AF_INET6, SOCK_DGRAM, 0);
     CHECK(receiver >= 0 && sender >= 0);
@@ -133,15 +165,47 @@ int main(void)
     length = sizeof(peer); CHECK(recvfrom(receiver, &byte, 1, MSG_DONTWAIT, (struct sockaddr *)&peer, &length) == 1 && byte == 's' && peer.sin6_scope_id == index);
     CHECK(close(sender) == 0 && close(receiver) == 0);
     CHECK(change(fd, RTM_DELADDR, index, &scoped, 0, 0) == 0);
+    cleanup_needed[1] = 0;
     CHECK(event(observer, RTM_DELADDR, index, &scoped));
     CHECK(change(fd, RTM_NEWADDR, index, &expiring, 1, 2) == 0);
+    cleanup_needed[2] = 1;
     CHECK(event(observer, RTM_NEWADDR, index, &expiring));
     CHECK(present(fd, index, &expiring) == 1);
     int deprecated = 0;
     for (int attempt = 0; attempt < 60; attempt++) {
         int found = present(fd, index, &expiring); CHECK(found >= 0);
-        if (found == 2) deprecated = 1;
-        if (!found) { CHECK(deprecated); CHECK(close(routes) == 0 && close(observer) == 0 && close(fd) == 0); return 0; }
+        if (found == 2 && !deprecated) {
+            deprecated = 1;
+            int source = socket(AF_INET6, SOCK_DGRAM, 0); CHECK(source >= 0);
+            struct sockaddr_in6 destination = {.sin6_family = AF_INET6, .sin6_addr = expiring, .sin6_port = htons(7)};
+            CHECK(connect(source, (struct sockaddr *)&destination, sizeof(destination)) == 0);
+            struct sockaddr_in6 local = {0}; length = sizeof(local);
+            CHECK(getsockname(source, (struct sockaddr *)&local, &length) == 0 && !memcmp(&local.sin6_addr, &expiring, sizeof(expiring)));
+            CHECK(close(source) == 0);
+        }
+        if (!found) {
+            cleanup_needed[2] = 0;
+            CHECK(deprecated && cannot_bind(&expiring));
+            int source = socket(AF_INET6, SOCK_DGRAM, 0); CHECK(source >= 0);
+            struct sockaddr_in6 destination = {.sin6_family = AF_INET6, .sin6_addr = expiring, .sin6_port = htons(7)};
+            errno = 0;
+            int connected = connect(source, (struct sockaddr *)&destination, sizeof(destination));
+            int connect_error = errno;
+            if (connected == 0) {
+                struct sockaddr_in6 local = {0}; length = sizeof(local);
+                CHECK(getsockname(source, (struct sockaddr *)&local, &length) == 0 && memcmp(&local.sin6_addr, &expiring, sizeof(expiring)));
+                char selected[INET6_ADDRSTRLEN];
+                CHECK(inet_ntop(AF_INET6, &local.sin6_addr, selected, sizeof(selected)) != NULL);
+                fprintf(stderr, "IPV6_EXPIRED_CONNECT result=%d errno=%d source=%s\n", connected, connect_error, selected);
+            } else {
+                fprintf(stderr, "IPV6_EXPIRED_CONNECT result=%d errno=%d source=none\n", connected, connect_error);
+                CHECK(connect_error == ENETUNREACH);
+            }
+            CHECK(close(source) == 0);
+            CHECK(close(routes) == 0 && close(observer) == 0 && close(fd) == 0);
+            cleanup_fd = -1;
+            return 0;
+        }
         struct timespec delay = {.tv_nsec = 100000000}; nanosleep(&delay, NULL);
     }
     fprintf(stderr, "IPv6 address did not expire\n");
