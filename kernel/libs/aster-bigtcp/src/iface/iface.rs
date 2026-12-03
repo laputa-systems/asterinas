@@ -8,8 +8,8 @@ use smoltcp::{
 };
 
 use super::{
-    BindPortConfig, Carrier, LinkCounters, BoundTcpPort, InterfaceFlags, InterfaceName, InterfaceType,
-    LinkTap, IpTap,
+    BindPortConfig, BoundTcpPort, Carrier, InterfaceFlags, InterfaceName, InterfaceType, IpTap,
+    LinkCounters, LinkTap,
 };
 use crate::{
     errors::{AddressTableFull, BindError, InvalidMtu, LinkSendError, RouteTableFull, SetIpv6CidrsError},
@@ -27,7 +27,10 @@ pub struct PathMtu {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PathMtuRoute {
     Default,
-    Table { table: u32, gateway: Option<Ipv4Address> },
+    Table {
+        table: u32,
+        gateway: Option<Ipv4Address>,
+    },
 }
 
 /// A network interface.
@@ -36,6 +39,23 @@ pub enum PathMtuRoute {
 /// computer to a network. Network interfaces can be physical components like Ethernet ports or
 /// wireless adapters. They can also be virtual interfaces created by software, such as virtual
 /// private network (VPN) connections.
+/// The state of a resolved IPv4 neighbor returned by an interface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborState {
+    Reachable,
+    Permanent,
+}
+
+impl core::fmt::Display for Ipv4NeighborState {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Reachable => formatter.write_str("reachable"),
+            Self::Permanent => formatter.write_str("permanent"),
+        }
+    }
+}
+
 pub trait Iface<E>: internal::IfaceInternal<E> + Send + Sync {
     /// Returns the Ethernet address, if the interface uses Ethernet framing.
     fn ethernet_addr(&self) -> Option<EthernetAddress>;
@@ -48,6 +68,21 @@ pub trait Iface<E>: internal::IfaceInternal<E> + Send + Sync {
 
     /// Forgets the link-layer addresses learned from neighbors.
     fn flush_neighbors(&self);
+
+    /// Adds a static IPv4 neighbor on an Ethernet interface.
+    fn add_ipv4_neighbor(&self, _address: Ipv4Address, _ether: EthernetAddress) -> bool {
+        false
+    }
+
+    /// Removes an IPv4 neighbor and returns its resolved link-layer address.
+    fn remove_ipv4_neighbor(&self, _address: Ipv4Address) -> Option<EthernetAddress> {
+        None
+    }
+
+    /// Returns resolved IPv4 neighbors configured or learned on this interface.
+    fn ipv4_neighbors(&self) -> Vec<(Ipv4Address, EthernetAddress, Ipv4NeighborState)> {
+        Vec::new()
+    }
 
     /// Sends a link-layer frame that starts with an Ethernet header.
     ///
@@ -129,11 +164,20 @@ impl<E: Ext> dyn Iface<E> {
     }
 
     /// Registers an observer of locally delivered IP packets.
-    pub fn add_ip_tap(&self, tap: Arc<dyn IpTap>) { self.common().add_ip_tap(tap); }
+    pub fn add_ip_tap(&self, tap: Arc<dyn IpTap>) {
+        self.common().add_ip_tap(tap);
+    }
     /// Unregisters an IP packet observer.
-    pub fn remove_ip_tap(&self, tap: &Arc<dyn IpTap>) { self.common().remove_ip_tap(tap); }
+    pub fn remove_ip_tap(&self, tap: &Arc<dyn IpTap>) {
+        self.common().remove_ip_tap(tap);
+    }
     /// Enqueues a complete IPv4 packet for routed transmission using the given path MTU.
-    pub fn send_ipv4_packet(&self, packet: &[u8], mtu: usize, next_hop: crate::socket::IpNextHop) -> Result<(), LinkSendError> {
+    pub fn send_ipv4_packet(
+        &self,
+        packet: &[u8],
+        mtu: usize,
+        next_hop: crate::socket::IpNextHop,
+    ) -> Result<(), LinkSendError> {
         self.common().send_ipv4_packet(packet, mtu, next_hop)
     }
 
@@ -214,7 +258,9 @@ impl<E: Ext> dyn Iface<E> {
     }
 
     /// Clears learned path MTUs after a routing policy change.
-    pub fn clear_path_mtu(&self) { self.common().clear_path_mtu(); }
+    pub fn clear_path_mtu(&self) {
+        self.common().clear_path_mtu();
+    }
 
     /// Returns the cached IPv4 path MTU, bounded by the interface MTU.
     pub fn path_mtu(&self, destination: smoltcp::wire::IpAddress) -> PathMtu {
@@ -222,8 +268,13 @@ impl<E: Ext> dyn Iface<E> {
     }
 
     /// Returns the cached path MTU for the selected route.
-    pub fn path_mtu_for_route(&self, destination: smoltcp::wire::IpAddress, route: PathMtuRoute) -> PathMtu {
-        self.common().path_mtu_for_route(destination, route, self.mtu())
+    pub fn path_mtu_for_route(
+        &self,
+        destination: smoltcp::wire::IpAddress,
+        route: PathMtuRoute,
+    ) -> PathMtu {
+        self.common()
+            .path_mtu_for_route(destination, route, self.mtu())
     }
 
     /// Returns routes currently installed in the interface.

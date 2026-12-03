@@ -9,7 +9,7 @@
 //! Reference: <https://elixir.bootlin.com/linux/v6.12/source/net/core/neighbour.c>.
 
 use alloc::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     vec::Vec,
 };
 
@@ -59,6 +59,7 @@ pub(super) enum Due<P> {
 pub(super) struct Neighbors<P> {
     resolved: BTreeMap<Ipv4Address, EthernetAddress>,
     unresolved: BTreeMap<Ipv4Address, Unresolved<P>>,
+    permanent: BTreeSet<Ipv4Address>,
 }
 
 impl<P> Neighbors<P> {
@@ -66,6 +67,7 @@ impl<P> Neighbors<P> {
         Self {
             resolved: BTreeMap::new(),
             unresolved: BTreeMap::new(),
+            permanent: BTreeSet::new(),
         }
     }
 
@@ -77,18 +79,27 @@ impl<P> Neighbors<P> {
     /// Queues a packet of `len` bytes for an unresolved neighbor.
     ///
     /// When the queue would exceed its limit, the oldest packets are dropped.
-    pub(super) fn queue(&mut self, address: Ipv4Address, packet: P, len: usize, now_ms: i64) -> Queued {
+    pub(super) fn queue(
+        &mut self,
+        address: Ipv4Address,
+        packet: P,
+        len: usize,
+        now_ms: i64,
+    ) -> Queued {
         let known = self.unresolved.contains_key(&address);
         if !known && self.unresolved.len() >= MAX_UNRESOLVED {
             return Queued::Dropped;
         }
 
-        let entry = self.unresolved.entry(address).or_insert_with(|| Unresolved {
-            queue: VecDeque::new(),
-            queued_bytes: 0,
-            probes_sent: 1,
-            next_probe_ms: now_ms + PROBE_INTERVAL_MS,
-        });
+        let entry = self
+            .unresolved
+            .entry(address)
+            .or_insert_with(|| Unresolved {
+                queue: VecDeque::new(),
+                queued_bytes: 0,
+                probes_sent: 1,
+                next_probe_ms: now_ms + PROBE_INTERVAL_MS,
+            });
         while entry.queued_bytes + len > QUEUE_LIMIT_BYTES
             && let Some((_, dropped_len)) = entry.queue.pop_front()
         {
@@ -97,16 +108,45 @@ impl<P> Neighbors<P> {
         entry.queue.push_back((packet, len));
         entry.queued_bytes += len;
 
-        if known { Queued::Waiting } else { Queued::ProbeNow }
+        if known {
+            Queued::Waiting
+        } else {
+            Queued::ProbeNow
+        }
     }
 
     /// Records the link-layer address of a neighbor and returns the packets that waited for it.
     pub(super) fn learn(&mut self, address: Ipv4Address, ether: EthernetAddress) -> Vec<P> {
+        if self.permanent.contains(&address) {
+            return Vec::new();
+        }
         self.resolved.insert(address, ether);
         match self.unresolved.remove(&address) {
             Some(entry) => entry.queue.into_iter().map(|(packet, _)| packet).collect(),
             None => Vec::new(),
         }
+    }
+
+    /// Installs a manually configured neighbor and releases packets waiting for it.
+    pub(super) fn add_permanent(&mut self, address: Ipv4Address, ether: EthernetAddress) -> Vec<P> {
+        let waiting = self.learn(address, ether);
+        self.permanent.insert(address);
+        waiting
+    }
+
+    /// Removes a neighbor and any packets waiting for address resolution.
+    pub(super) fn remove(&mut self, address: Ipv4Address) -> Option<EthernetAddress> {
+        let resolved = self.resolved.remove(&address);
+        self.unresolved.remove(&address);
+        self.permanent.remove(&address);
+        resolved
+    }
+
+    pub(super) fn entries(&self) -> Vec<(Ipv4Address, EthernetAddress, bool)> {
+        self.resolved
+            .iter()
+            .map(|(address, ether)| (*address, *ether, self.permanent.contains(address)))
+            .collect()
     }
 
     /// Returns the next request to send or failure to report at `now_ms`, if any.
@@ -141,6 +181,7 @@ impl<P> Neighbors<P> {
     pub(super) fn clear(&mut self) {
         self.resolved.clear();
         self.unresolved.clear();
+        self.permanent.clear();
     }
 }
 
@@ -203,7 +244,10 @@ mod test {
         assert_eq!(neighbors.next_deadline_ms(), Some(7_000));
         assert_eq!(neighbors.due(7_000), Some(Due::Probe(SERVER)));
         assert_eq!(neighbors.due(7_999), None);
-        assert_eq!(neighbors.due(8_000), Some(Due::Failed(SERVER, [7, 8].into())));
+        assert_eq!(
+            neighbors.due(8_000),
+            Some(Due::Failed(SERVER, [7, 8].into()))
+        );
         assert_eq!(neighbors.next_deadline_ms(), None);
         assert_eq!(neighbors.resolved(SERVER), None);
 
@@ -226,7 +270,10 @@ mod test {
         let mut neighbors = Neighbors::new();
         neighbors.queue(SERVER, 1u32, 100, 0);
         assert_eq!(neighbors.queue(OTHER, 2, 100, 500), Queued::ProbeNow);
-        assert_eq!(neighbors.learn(OTHER, EthernetAddress([2, 0, 0, 0, 0, 2])), [2]);
+        assert_eq!(
+            neighbors.learn(OTHER, EthernetAddress([2, 0, 0, 0, 0, 2])),
+            [2]
+        );
         assert_eq!(neighbors.next_deadline_ms(), Some(1_000));
 
         neighbors.clear();
@@ -244,7 +291,13 @@ mod test {
             assert_eq!(neighbors.queue(address, 0u32, 1, 0), Queued::ProbeNow);
         }
 
-        assert_eq!(neighbors.queue(Ipv4Address::new(10, 9, 9, 9), 1, 1, 0), Queued::Dropped);
-        assert_eq!(neighbors.queue(Ipv4Address::new(10, 0, 0, 1), 1, 1, 0), Queued::Waiting);
+        assert_eq!(
+            neighbors.queue(Ipv4Address::new(10, 9, 9, 9), 1, 1, 0),
+            Queued::Dropped
+        );
+        assert_eq!(
+            neighbors.queue(Ipv4Address::new(10, 0, 0, 1), 1, 1, 0),
+            Queued::Waiting
+        );
     }
 }

@@ -34,12 +34,13 @@
 pub(super) mod addr;
 mod legacy;
 pub(super) mod link;
+pub(super) mod neigh;
 pub(super) mod route;
 pub(super) mod rule;
 
-use addr::AddrSegment;
-use addr::CIfaddrMsg;
+use addr::{AddrSegment, CIfaddrMsg};
 use link::{CIfinfoMsg, LinkSegment};
+use neigh::{NdMsg, NeighSegment};
 use route::{CRtMsg, RouteSegment};
 use rule::{CFibRuleHdr, RuleSegment};
 
@@ -65,6 +66,9 @@ pub(crate) enum RtnlSegment {
     NewRule(RuleSegment),
     GetRule(RuleSegment),
     DelRule(RuleSegment),
+    NewNeigh(NeighSegment),
+    GetNeigh(NeighSegment),
+    DelNeigh(NeighSegment),
     Done(DoneSegment),
     Error(ErrorSegment),
 }
@@ -81,9 +85,12 @@ impl ProtocolSegment for RtnlSegment {
             RtnlSegment::NewRoute(route_segment)
             | RtnlSegment::GetRoute(route_segment)
             | RtnlSegment::DelRoute(route_segment) => route_segment.header(),
-            RtnlSegment::NewRule(rule_segment) | RtnlSegment::GetRule(rule_segment) | RtnlSegment::DelRule(rule_segment) => {
-                rule_segment.header()
-            }
+            RtnlSegment::NewRule(rule_segment)
+            | RtnlSegment::GetRule(rule_segment)
+            | RtnlSegment::DelRule(rule_segment) => rule_segment.header(),
+            RtnlSegment::NewNeigh(segment)
+            | RtnlSegment::GetNeigh(segment)
+            | RtnlSegment::DelNeigh(segment) => segment.header(),
             RtnlSegment::Done(done_segment) => done_segment.header(),
             RtnlSegment::Error(error_segment) => error_segment.header(),
         }
@@ -100,9 +107,12 @@ impl ProtocolSegment for RtnlSegment {
             RtnlSegment::NewRoute(route_segment)
             | RtnlSegment::GetRoute(route_segment)
             | RtnlSegment::DelRoute(route_segment) => route_segment.header_mut(),
-            RtnlSegment::NewRule(rule_segment) | RtnlSegment::GetRule(rule_segment) | RtnlSegment::DelRule(rule_segment) => {
-                rule_segment.header_mut()
-            }
+            RtnlSegment::NewRule(rule_segment)
+            | RtnlSegment::GetRule(rule_segment)
+            | RtnlSegment::DelRule(rule_segment) => rule_segment.header_mut(),
+            RtnlSegment::NewNeigh(segment)
+            | RtnlSegment::GetNeigh(segment)
+            | RtnlSegment::DelNeigh(segment) => segment.header_mut(),
             RtnlSegment::Done(done_segment) => done_segment.header_mut(),
             RtnlSegment::Error(error_segment) => error_segment.header_mut(),
         }
@@ -123,10 +133,10 @@ impl ProtocolSegment for RtnlSegment {
             Ok(CSegmentType::NEWADDR | CSegmentType::DELADDR) => size_of::<CIfaddrMsg>(),
             Ok(CSegmentType::NEWROUTE | CSegmentType::DELROUTE) => size_of::<CRtMsg>(),
             Ok(CSegmentType::NEWRULE | CSegmentType::DELRULE) => size_of::<CFibRuleHdr>(),
+            Ok(CSegmentType::NEWNEIGH | CSegmentType::DELNEIGH) => size_of::<NdMsg>(),
             _ => 0,
         };
-        let body_too_small =
-            (header.len as usize) < size_of::<CMsgSegHdr>() + required_body_len;
+        let body_too_small = (header.len as usize) < size_of::<CMsgSegHdr>() + required_body_len;
 
         let segment = match CSegmentType::try_from(header.type_) {
             _ if body_too_small => {
@@ -135,7 +145,8 @@ impl ProtocolSegment for RtnlSegment {
                 ContinueRead::SkippedInvalid(errno!(EINVAL, "the message body is too small"))
             }
             Ok(CSegmentType::NEWLINK) => {
-                LinkSegment::read_change_from(&header, reader, strict_check)?.map(RtnlSegment::NewLink)
+                LinkSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::NewLink)
             }
             Ok(CSegmentType::GETLINK) => {
                 LinkSegment::read_from(&header, reader, strict_check)?.map(RtnlSegment::GetLink)
@@ -144,28 +155,46 @@ impl ProtocolSegment for RtnlSegment {
                 AddrSegment::read_from(&header, reader, strict_check)?.map(RtnlSegment::GetAddr)
             }
             Ok(CSegmentType::NEWADDR) => {
-                AddrSegment::read_change_from(&header, reader, strict_check)?.map(RtnlSegment::NewAddr)
+                AddrSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::NewAddr)
             }
             Ok(CSegmentType::DELADDR) => {
-                AddrSegment::read_change_from(&header, reader, strict_check)?.map(RtnlSegment::DelAddr)
+                AddrSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::DelAddr)
             }
             Ok(CSegmentType::GETROUTE) => {
                 RouteSegment::read_from(&header, reader, strict_check)?.map(RtnlSegment::GetRoute)
             }
             Ok(CSegmentType::NEWROUTE) => {
-                RouteSegment::read_change_from(&header, reader, strict_check)?.map(RtnlSegment::NewRoute)
+                RouteSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::NewRoute)
             }
             Ok(CSegmentType::DELROUTE) => {
-                RouteSegment::read_change_from(&header, reader, strict_check)?.map(RtnlSegment::DelRoute)
+                RouteSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::DelRoute)
             }
             Ok(CSegmentType::GETRULE) => {
-                RuleSegment::read_from_ignoring_attrs(&header, reader, strict_check)?.map(RtnlSegment::GetRule)
+                RuleSegment::read_from_ignoring_attrs(&header, reader, strict_check)?
+                    .map(RtnlSegment::GetRule)
             }
             Ok(CSegmentType::NEWRULE) => {
-                RuleSegment::read_change_from(&header, reader, strict_check)?.map(RtnlSegment::NewRule)
+                RuleSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::NewRule)
             }
             Ok(CSegmentType::DELRULE) => {
-                RuleSegment::read_change_from(&header, reader, strict_check)?.map(RtnlSegment::DelRule)
+                RuleSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::DelRule)
+            }
+            Ok(CSegmentType::GETNEIGH) => {
+                NeighSegment::read_from(&header, reader, strict_check)?.map(RtnlSegment::GetNeigh)
+            }
+            Ok(CSegmentType::NEWNEIGH) => {
+                NeighSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::NewNeigh)
+            }
+            Ok(CSegmentType::DELNEIGH) => {
+                NeighSegment::read_change_from(&header, reader, strict_check)?
+                    .map(RtnlSegment::DelNeigh)
             }
             _ => {
                 let payload_len = header.calc_payload_len_with_padding(reader)?;
@@ -189,13 +218,19 @@ impl ProtocolSegment for RtnlSegment {
             RtnlSegment::NewRoute(route_segment) | RtnlSegment::DelRoute(route_segment) => {
                 route_segment.write_to(writer)?
             }
-            RtnlSegment::NewRule(rule_segment) | RtnlSegment::DelRule(rule_segment) => rule_segment.write_to(writer)?,
+            RtnlSegment::NewRule(rule_segment) | RtnlSegment::DelRule(rule_segment) => {
+                rule_segment.write_to(writer)?
+            }
+            RtnlSegment::NewNeigh(segment) | RtnlSegment::DelNeigh(segment) => {
+                segment.write_to(writer)?
+            }
             RtnlSegment::Done(done_segment) => done_segment.write_to(writer)?,
             RtnlSegment::Error(error_segment) => error_segment.write_to(writer)?,
             RtnlSegment::GetAddr(_)
             | RtnlSegment::GetLink(_)
             | RtnlSegment::GetRoute(_)
-            | RtnlSegment::GetRule(_) => {
+            | RtnlSegment::GetRule(_)
+            | RtnlSegment::GetNeigh(_) => {
                 unreachable!("kernel should not write get requests to user space");
             }
         }

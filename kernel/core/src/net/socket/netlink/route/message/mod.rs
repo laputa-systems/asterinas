@@ -14,6 +14,7 @@ pub(super) use attr::{
     AddrAttrClass, LinkAttrClass,
     addr::{AddrAttr, AddrCacheInfo, AddrProtocol, INFINITE_LIFETIME},
     link::{CLinkStats64, LinkAttr, OperState, RtExtFilter},
+    neigh::NeighAttr,
     route::RouteAttr,
     rule::RuleAttr,
 };
@@ -21,6 +22,7 @@ pub(super) use segment::{
     RtnlSegment,
     addr::{AddrMessageFlags, AddrSegment, CIfaddrMsg, RtScope},
     link::{CIfinfoMsg, LinkSegment},
+    neigh::{NdMsg, NeighSegment},
     route::{CRtMsg, RouteSegment},
     rule::{CFibRuleHdr, RuleSegment},
 };

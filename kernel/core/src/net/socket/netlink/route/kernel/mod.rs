@@ -17,6 +17,7 @@ use crate::{
 
 mod addr;
 mod link;
+mod neigh;
 pub(in crate::net) mod notify;
 mod route;
 mod rule;
@@ -44,6 +45,13 @@ impl NetlinkRouteKernelSocket {
         let request_header = request.header();
 
         let response_segments = match request {
+            RtnlSegment::NewNeigh(request_segment) => {
+                neigh::do_new_neigh(request_segment).map(|()| acknowledgement(request_header))
+            }
+            RtnlSegment::DelNeigh(request_segment) => {
+                neigh::do_del_neigh(request_segment).map(|()| acknowledgement(request_header))
+            }
+            RtnlSegment::GetNeigh(request_segment) => neigh::do_get_neigh(request_segment),
             RtnlSegment::NewLink(request_segment) => {
                 link::do_new_link(request_segment).map(|()| acknowledgement(request_header))
             }
@@ -59,18 +67,14 @@ impl NetlinkRouteKernelSocket {
             RtnlSegment::DelAddr(request_segment) => {
                 addr::do_del_addr(request_segment).map(|()| acknowledgement(request_header))
             }
-            RtnlSegment::GetRoute(request_segment) => {
-                route::do_get_route(request_segment)
-            }
+            RtnlSegment::GetRoute(request_segment) => route::do_get_route(request_segment),
             RtnlSegment::NewRoute(request_segment) => {
                 route::do_new_route(request_segment).map(|()| acknowledgement(request_header))
             }
             RtnlSegment::DelRoute(request_segment) => {
                 route::do_del_route(request_segment).map(|()| acknowledgement(request_header))
             }
-            RtnlSegment::GetRule(request_segment) => {
-                rule::do_get_rule(request_segment)
-            }
+            RtnlSegment::GetRule(request_segment) => rule::do_get_rule(request_segment),
             RtnlSegment::NewRule(request_segment) => {
                 rule::do_new_rule(request_segment).map(|()| acknowledgement(request_header))
             }
@@ -108,7 +112,8 @@ impl NetlinkRouteKernelSocket {
             Vec::new()
         };
 
-        let ack_segments = if matches!(request, RtnlSegment::GetLink(_)) && done_segments.is_empty() {
+        let ack_segments = if matches!(request, RtnlSegment::GetLink(_)) && done_segments.is_empty()
+        {
             acknowledgement(request_header)
         } else {
             Vec::new()

@@ -2,7 +2,9 @@
 
 //! Notifications that route netlink delivers to the link, IPv4 address and IPv4 route groups.
 
-use aster_bigtcp::iface::InterfaceFlags;
+use core::net::Ipv4Addr;
+
+use aster_bigtcp::{iface::InterfaceFlags, wire::EthernetAddress};
 
 use super::{
     addr::{ipv4_to_addr, ipv6_to_addr},
@@ -17,11 +19,12 @@ use crate::{
         socket::netlink::{
             GroupIdSet,
             message::{CMsgSegHdr, CSegmentType, NewRequestFlags},
-            route::message::{RtnlMessage, RtnlSegment},
+            route::message::{NdMsg, NeighAttr, NeighSegment, RtnlMessage, RtnlSegment},
             table::{NetlinkRouteProtocol, SupportedNetlinkProtocol},
         },
     },
     prelude::*,
+    util::net::CSocketAddrFamily,
 };
 
 /// The group of link notifications (`RTMGRP_LINK`).
@@ -33,6 +36,7 @@ const IPV4_ROUTE_GROUP: u32 = 0x40;
 const IPV6_ADDRESS_GROUP: u32 = 0x100;
 const IPV6_ROUTE_GROUP: u32 = 0x400;
 const IPV4_RULE_GROUP: u32 = 0x80;
+const NEIGHBOR_GROUP: u32 = 0x4;
 
 /// The request that caused a change, whose sequence number and port a notification about an
 /// address or a user route echoes. A change that no request caused has neither.
@@ -67,8 +71,12 @@ pub(in crate::net) enum NetworkEvent {
         address: InterfaceAddress,
         origin: RequestOrigin,
     },
-    Ipv6AddressAdded { address: InterfaceIpv6Address },
-    Ipv6AddressRemoved { address: InterfaceIpv6Address },
+    Ipv6AddressAdded {
+        address: InterfaceIpv6Address,
+    },
+    Ipv6AddressRemoved {
+        address: InterfaceIpv6Address,
+    },
     RouteAdded {
         route: RouteRecord,
         origin: RequestOrigin,
@@ -77,8 +85,26 @@ pub(in crate::net) enum NetworkEvent {
         route: RouteRecord,
         origin: RequestOrigin,
     },
-    RuleAdded { rule: RuleRecord, origin: RequestOrigin },
-    RuleRemoved { rule: RuleRecord, origin: RequestOrigin },
+    RuleAdded {
+        rule: RuleRecord,
+        origin: RequestOrigin,
+    },
+    RuleRemoved {
+        rule: RuleRecord,
+        origin: RequestOrigin,
+    },
+    NeighborAdded {
+        iface: Arc<Iface>,
+        address: Ipv4Addr,
+        mac: EthernetAddress,
+        origin: RequestOrigin,
+    },
+    NeighborRemoved {
+        iface: Arc<Iface>,
+        address: Ipv4Addr,
+        mac: EthernetAddress,
+        origin: RequestOrigin,
+    },
 }
 
 /// Delivers the events in order to the sockets that joined the groups they belong to.
@@ -140,18 +166,31 @@ fn dispatch_network_events(
                 IPV4_ADDRESS_GROUP,
             ),
             NetworkEvent::Ipv6AddressAdded { address } => (
-                RtnlSegment::NewAddr(ipv6_to_addr(&notification_header(RequestOrigin::KERNEL), CSegmentType::NEWADDR, address)),
+                RtnlSegment::NewAddr(ipv6_to_addr(
+                    &notification_header(RequestOrigin::KERNEL),
+                    CSegmentType::NEWADDR,
+                    address,
+                )),
                 IPV6_ADDRESS_GROUP,
             ),
             NetworkEvent::Ipv6AddressRemoved { address } => (
-                RtnlSegment::DelAddr(ipv6_to_addr(&notification_header(RequestOrigin::KERNEL), CSegmentType::DELADDR, address)),
+                RtnlSegment::DelAddr(ipv6_to_addr(
+                    &notification_header(RequestOrigin::KERNEL),
+                    CSegmentType::DELADDR,
+                    address,
+                )),
                 IPV6_ADDRESS_GROUP,
             ),
             NetworkEvent::RouteAdded { route, origin } => {
                 let mut segment =
                     record_to_route(&notification_header(*origin), CSegmentType::NEWROUTE, route);
-                segment.header_mut().flags = (NewRequestFlags::CREATE | NewRequestFlags::EXCL).bits();
-                let group = if matches!(route.destination, core::net::IpAddr::V6(_)) { IPV6_ROUTE_GROUP } else { IPV4_ROUTE_GROUP };
+                segment.header_mut().flags =
+                    (NewRequestFlags::CREATE | NewRequestFlags::EXCL).bits();
+                let group = if matches!(route.destination, core::net::IpAddr::V6(_)) {
+                    IPV6_ROUTE_GROUP
+                } else {
+                    IPV4_ROUTE_GROUP
+                };
                 (RtnlSegment::NewRoute(segment), group)
             }
             NetworkEvent::RouteRemoved { route, origin } => (
@@ -160,15 +199,45 @@ fn dispatch_network_events(
                     CSegmentType::DELROUTE,
                     route,
                 )),
-                if matches!(route.destination, core::net::IpAddr::V6(_)) { IPV6_ROUTE_GROUP } else { IPV4_ROUTE_GROUP },
+                if matches!(route.destination, core::net::IpAddr::V6(_)) {
+                    IPV6_ROUTE_GROUP
+                } else {
+                    IPV4_ROUTE_GROUP
+                },
             ),
             NetworkEvent::RuleAdded { rule, origin } => (
-                RtnlSegment::NewRule(record_to_rule(&notification_header(*origin), CSegmentType::NEWRULE, rule)),
+                RtnlSegment::NewRule(record_to_rule(
+                    &notification_header(*origin),
+                    CSegmentType::NEWRULE,
+                    rule,
+                )),
                 IPV4_RULE_GROUP,
             ),
             NetworkEvent::RuleRemoved { rule, origin } => (
-                RtnlSegment::DelRule(record_to_rule(&notification_header(*origin), CSegmentType::DELRULE, rule)),
+                RtnlSegment::DelRule(record_to_rule(
+                    &notification_header(*origin),
+                    CSegmentType::DELRULE,
+                    rule,
+                )),
                 IPV4_RULE_GROUP,
+            ),
+            NetworkEvent::NeighborAdded {
+                iface,
+                address,
+                mac,
+                origin,
+            } => (
+                neighbor_segment(CSegmentType::NEWNEIGH, iface, *address, *mac, *origin),
+                NEIGHBOR_GROUP,
+            ),
+            NetworkEvent::NeighborRemoved {
+                iface,
+                address,
+                mac,
+                origin,
+            } => (
+                neighbor_segment(CSegmentType::DELNEIGH, iface, *address, *mac, *origin),
+                NEIGHBOR_GROUP,
             ),
         };
 
@@ -185,5 +254,37 @@ fn notification_header(origin: RequestOrigin) -> CMsgSegHdr {
         flags: 0,
         seq: origin.seq,
         pid: origin.pid,
+    }
+}
+
+fn neighbor_segment(
+    type_: CSegmentType,
+    iface: &Arc<Iface>,
+    address: Ipv4Addr,
+    mac: EthernetAddress,
+    origin: RequestOrigin,
+) -> RtnlSegment {
+    let mut header = notification_header(origin);
+    header.type_ = type_ as u16;
+    if type_ == CSegmentType::NEWNEIGH {
+        header.flags = (NewRequestFlags::CREATE | NewRequestFlags::EXCL).bits();
+    }
+    let segment = NeighSegment::new(
+        header,
+        NdMsg {
+            family: CSocketAddrFamily::AF_INET as u8,
+            _pad1: 0,
+            _pad2: 0,
+            ifindex: iface.index() as i32,
+            state: 0x80,
+            flags: 0,
+            type_: 0,
+        },
+        vec![NeighAttr::Dst(address), NeighAttr::Lladdr(mac.0)],
+    );
+    if type_ == CSegmentType::NEWNEIGH {
+        RtnlSegment::NewNeigh(segment)
+    } else {
+        RtnlSegment::DelNeigh(segment)
     }
 }
