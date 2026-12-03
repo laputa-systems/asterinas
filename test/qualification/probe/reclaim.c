@@ -106,28 +106,49 @@ static unsigned char page_tag(size_t offset) {
     return (unsigned char)((offset / PAGE_BYTES) % 251 + 1);
 }
 
-static int pressure_worker(int control) {
-    const size_t length = (size_t)MAX_BATCHES * BATCH_BYTES;
-    void *memory = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (memory == MAP_FAILED) return 1;
+struct pressure_mapping {
+    volatile unsigned char *pages;
+    size_t length;
+};
 
-    volatile unsigned char *pages = memory;
-    size_t touched = 0;
+static int pressure_worker(int control) {
+    struct pressure_mapping mappings[MAX_BATCHES];
+    size_t mapping_count = 0;
+    int total_batches = 0;
+    bool passed = false;
     for (;;) {
         unsigned char batches;
-        if (read(control, &batches, sizeof(batches)) != sizeof(batches)) return 1;
-        if (batches == 0) break;
-        size_t count = (size_t)batches * BATCH_BYTES;
-        if (count > length - touched) return 1;
-        size_t next = touched + count;
-        for (; touched < next; touched += PAGE_BYTES) pages[touched] = page_tag(touched);
-        if (!send_byte(control, batches)) return 1;
+        if (read(control, &batches, sizeof(batches)) != sizeof(batches)) break;
+        if (batches == 0) {
+            passed = true;
+            break;
+        }
+        if (batches > MAX_BATCHES - total_batches) break;
+        size_t length = (size_t)batches * BATCH_BYTES;
+        void *memory = mmap(NULL, length, PROT_READ | PROT_WRITE,
+                            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (memory == MAP_FAILED) {
+            fprintf(stderr, "reclaim-pressure: worker mmap of %zu bytes failed: %s\n",
+                    length, strerror(errno));
+            break;
+        }
+        volatile unsigned char *pages = memory;
+        mappings[mapping_count++] = (struct pressure_mapping){pages, length};
+        total_batches += batches;
+        for (size_t offset = 0; offset < length; offset += PAGE_BYTES) {
+            pages[offset] = page_tag(offset);
+        }
+        if (!send_byte(control, batches)) break;
     }
 
-    for (size_t offset = 0; offset < touched; offset += PAGE_BYTES) {
-        if (pages[offset] != page_tag(offset)) return 1;
+    for (size_t i = 0; i < mapping_count; i++) {
+        struct pressure_mapping mapping = mappings[i];
+        for (size_t offset = 0; passed && offset < mapping.length; offset += PAGE_BYTES) {
+            passed = mapping.pages[offset] == page_tag(offset);
+        }
+        if (munmap((void *)mapping.pages, mapping.length) != 0) passed = false;
     }
-    return munmap(memory, length) != 0;
+    return !passed;
 }
 
 static bool grow_pressure(int control, unsigned char batches) {
