@@ -150,6 +150,14 @@ int main(int argc, char **argv)
     CHECK(dump_mtu(fd, index) == original_mtu);
     mtu = 0;
     CHECK(ioctl_mtu(SIOCGIFMTU, &mtu) == 0 && mtu == original_mtu);
+    mtu = 1400;
+    CHECK(ioctl_mtu(SIOCSIFMTU, &mtu) == 0);
+    CHECK(notified_mtu(observer, index, 1400));
+    mtu = 0;
+    CHECK(ioctl_mtu(SIOCGIFMTU, &mtu) == 0 && mtu == 1400);
+    CHECK(set_link(fd, index, original_mtu) == 0);
+    CHECK(notified_mtu(observer, index, original_mtu));
+    CHECK(dump_mtu(fd, index) == original_mtu);
     restore_needed = 0;
     if (restore_flags) {
         CHECK(flags_ioctl(SIOCSIFFLAGS, &original_flags) == 0);
