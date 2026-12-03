@@ -308,3 +308,60 @@ pub(super) fn verify_redo_leaf(
     }
     Ok(())
 }
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+
+    use super::{CompletedUnmaps, Error, Mapping, RootLeaf, apply_unmap};
+
+    const OWNER: u64 = 136;
+    const ORIGINAL: Mapping = Mapping {
+        start: 100,
+        end: 200,
+        owner: OWNER,
+        file_block: 32,
+        flags: 0,
+    };
+
+    fn subtract(start: u64, end: u64, file_block: u64) -> CompletedUnmaps {
+        let mut expected = vec![ORIGINAL];
+        let touched = apply_unmap(&mut expected, OWNER, start, end, file_block).unwrap();
+        CompletedUnmaps {
+            agno: 0,
+            root: 5,
+            touched: vec![touched],
+            expected,
+            freed: vec![(start, end)],
+        }
+    }
+
+    #[test]
+    fn unmap_preserves_prefix_suffix_and_middle_fragments_with_exact_offsets() {
+        let prefix = subtract(100, 120, 32);
+        assert_eq!(prefix.expected, [Mapping { start: 120, end: 200, file_block: 52, ..ORIGINAL }]);
+
+        let suffix = subtract(180, 200, 112);
+        assert_eq!(suffix.expected, [Mapping { start: 100, end: 180, file_block: 32, ..ORIGINAL }]);
+
+        let middle = subtract(130, 170, 62);
+        assert_eq!(middle.expected, [
+            Mapping { start: 100, end: 130, file_block: 32, ..ORIGINAL },
+            Mapping { start: 170, end: 200, file_block: 102, ..ORIGINAL },
+        ]);
+    }
+
+    #[test]
+    fn unmap_verification_rejects_a_wrong_surviving_fragment_offset() {
+        let lsn = (1 << 32) | 8;
+        let mut records = vec![
+            Mapping { start: 100, end: 130, file_block: 32, ..ORIGINAL },
+            Mapping { start: 170, end: 200, file_block: 102, ..ORIGINAL },
+        ];
+        let correct = RootLeaf { root: 5, lsn, records: records.clone() };
+        assert_eq!(subtract(130, 170, 62).verify_leaf(correct, lsn), Ok(()));
+
+        records[1].file_block += 1;
+        let wrong = RootLeaf { root: 5, lsn, records };
+        assert_eq!(subtract(130, 170, 62).verify_leaf(wrong, lsn), Err(Error::Unsupported));
+    }
+}
