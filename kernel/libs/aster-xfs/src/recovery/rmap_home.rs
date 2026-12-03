@@ -281,6 +281,7 @@ pub fn recover_rmap_unmaps(device: &mut impl RmapRecoveryDevice) -> Result<(), E
     };
     drop(transactions);
     let mut redo = prepare_rmap_replay(device, &superblock, log_offset, &raw)?;
+    drop(raw);
     if redo.history != History::CompletedUnmaps {
         return Err(Error::Unsupported);
     }
@@ -295,7 +296,8 @@ pub fn recover_rmap_unmaps(device: &mut impl RmapRecoveryDevice) -> Result<(), E
         if !device.supports_atomic_sector(offset) {
             return Err(Error::Unsupported);
         }
-        other_writes.push(SectorWrite { offset, bytes: bytes.try_into().map_err(|_| Error::Corrupt)? });
+        let sector = <&[u8; SECTOR_SIZE]>::try_from(bytes).map_err(|_| Error::Corrupt)?;
+        other_writes.push((offset, sector));
     }
     let (checkpoint_offset, checkpoint) = redo.replay.checkpoint().ok_or(Error::Unsupported)?;
     if !device.supports_atomic_checkpoint(checkpoint_offset) {
@@ -317,8 +319,8 @@ pub fn recover_rmap_unmaps(device: &mut impl RmapRecoveryDevice) -> Result<(), E
     }
     device.flush()?;
     home.publish(device)?;
-    for sector in other_writes {
-        device.write_atomic_sector(sector.offset, &sector.bytes)?;
+    for (offset, sector) in other_writes {
+        device.write_atomic_sector(offset, sector)?;
     }
     device.flush()?;
     device.write_atomic_checkpoint(checkpoint_offset, checkpoint)?;
