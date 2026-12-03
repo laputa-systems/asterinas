@@ -216,6 +216,7 @@ pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
         events.extend(route_added_events(changes.added));
     }
     let wake = enqueue_network_events(events);
+    super::router_solicit::link_changed(iface, up);
     drop(addresses);
     wake();
 }
