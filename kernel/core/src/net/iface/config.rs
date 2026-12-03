@@ -201,15 +201,15 @@ pub(in crate::net) fn primary_ipv4_address(iface: &Arc<Iface>) -> Option<Ipv4Add
 /// return. Taking an interface down flushes its routes without reporting them.
 pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
     loop {
-        if up {
+        if up && !iface.flags().contains(InterfaceFlags::UP) {
             super::router_solicit::wait_quiescent(iface);
         }
         let addresses = IPV4_ADDRESSES.get().unwrap().lock();
-        if up && super::router_solicit::has_in_flight(iface) {
+        let was_up = iface.flags().contains(InterfaceFlags::UP);
+        if up && !was_up && super::router_solicit::has_in_flight(iface) {
             drop(addresses);
             continue;
         }
-        let was_up = iface.flags().contains(InterfaceFlags::UP);
         iface.set_administratively_up(up);
         let changes = sync(iface, &addresses);
         if was_up == up {
