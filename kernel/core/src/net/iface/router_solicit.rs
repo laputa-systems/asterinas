@@ -24,8 +24,64 @@ struct PendingSolicitation {
     in_flight: bool,
 }
 
+struct SolicitationQueue {
+    entries: Vec<PendingSolicitation>,
+}
+
+impl SolicitationQueue {
+    fn new() -> Self {
+        Self { entries: Vec::new() }
+    }
+
+    fn has_in_flight(&self, ifindex: u32) -> bool {
+        self.entries.iter().any(|entry| entry.ifindex == ifindex && entry.in_flight)
+    }
+
+    fn link_changed(&mut self, ifindex: u32, up: bool, now: Duration) -> bool {
+        if up && self.has_in_flight(ifindex) {
+            return false;
+        }
+        for entry in self.entries.iter_mut().filter(|entry| entry.ifindex == ifindex) {
+            entry.remaining = 0;
+        }
+        self.entries.retain(|entry| entry.remaining != 0 || entry.in_flight);
+        if up {
+            self.entries.push(PendingSolicitation {
+                ifindex,
+                remaining: SOLICITATION_COUNT,
+                next: now,
+                generation: Arc::new(()),
+                in_flight: false,
+            });
+        }
+        true
+    }
+
+    fn take_due(&mut self, now: Duration) -> Vec<(u32, Arc<()>)> {
+        let mut due = Vec::new();
+        for entry in self.entries.iter_mut().filter(|entry| !entry.in_flight && entry.next <= now) {
+            due.push((entry.ifindex, entry.generation.clone()));
+            entry.remaining -= 1;
+            entry.in_flight = true;
+        }
+        due
+    }
+
+    fn complete(&mut self, generation: &Arc<()>, now: Duration) {
+        if let Some(entry) = self.entries.iter_mut().find(|entry| Arc::ptr_eq(&entry.generation, generation)) {
+            entry.in_flight = false;
+            entry.next = now + SOLICITATION_INTERVAL;
+        }
+        self.entries.retain(|entry| entry.remaining != 0 || entry.in_flight);
+    }
+
+    fn deadline(&self) -> Option<Duration> {
+        self.entries.iter().filter(|entry| !entry.in_flight).map(|entry| entry.next).min()
+    }
+}
+
 struct SolicitationState {
-    pending: Mutex<Vec<PendingSolicitation>>,
+    pending: Mutex<SolicitationQueue>,
     waiters: WaitQueue,
     timer: Arc<Timer>,
     work: Arc<WorkItem>,
@@ -35,7 +91,7 @@ static STATE: Once<SolicitationState> = Once::new();
 
 pub(super) fn init() {
     STATE.call_once(|| SolicitationState {
-        pending: Mutex::new(Vec::new()),
+        pending: Mutex::new(SolicitationQueue::new()),
         waiters: WaitQueue::new(),
         timer: MonotonicClock::timer_manager().create_timer(|_: TimerGuard<'_>| {
             submit_work_item(STATE.get().unwrap().work.clone(), WorkPriority::Normal);
@@ -48,8 +104,7 @@ pub(super) fn has_in_flight(iface: &Arc<Iface>) -> bool {
     if iface.type_() != InterfaceType::ETHER {
         return false;
     }
-    STATE.get().unwrap().pending.lock().iter()
-        .any(|entry| entry.ifindex == iface.index() && entry.in_flight)
+    STATE.get().unwrap().pending.lock().has_in_flight(iface.index())
 }
 
 pub(super) fn wait_quiescent(iface: &Arc<Iface>) {
@@ -65,25 +120,13 @@ pub(super) fn link_changed(iface: &Arc<Iface>, up: bool) {
     }
     let state = STATE.get().unwrap();
     let mut pending = state.pending.lock();
-    for entry in pending.iter_mut().filter(|entry| entry.ifindex == iface.index()) {
-        entry.remaining = 0;
-    }
-    pending.retain(|entry| entry.remaining != 0 || entry.in_flight);
-    if up {
-        debug_assert!(!pending.iter().any(|entry| entry.ifindex == iface.index()));
-        pending.push(PendingSolicitation {
-            ifindex: iface.index(),
-            remaining: SOLICITATION_COUNT,
-            next: aster_time::read_monotonic_time(),
-            generation: Arc::new(()),
-            in_flight: false,
-        });
-    }
+    let changed = pending.link_changed(iface.index(), up, aster_time::read_monotonic_time());
+    debug_assert!(changed);
     schedule(state, &pending);
 }
 
-fn schedule(state: &SolicitationState, pending: &[PendingSolicitation]) {
-    let deadline = pending.iter().filter(|entry| !entry.in_flight).map(|entry| entry.next).min();
+fn schedule(state: &SolicitationState, pending: &SolicitationQueue) {
+    let deadline = pending.deadline();
     let mut timer = state.timer.lock();
     if let Some(deadline) = deadline {
         timer.set_timeout(Timeout::When(deadline));
@@ -97,23 +140,14 @@ fn send_due() {
     let now = aster_time::read_monotonic_time();
     let due = {
         let mut pending = state.pending.lock();
-        let mut due = Vec::new();
-        for entry in pending.iter_mut().filter(|entry| !entry.in_flight && entry.next <= now) {
-            due.push((entry.ifindex, entry.generation.clone()));
-            entry.remaining -= 1;
-            entry.in_flight = true;
-        }
+        let due = pending.take_due(now);
         schedule(state, &pending);
         due
     };
     for (ifindex, generation) in due {
         send_one(ifindex);
         let mut pending = state.pending.lock();
-        if let Some(entry) = pending.iter_mut().find(|entry| Arc::ptr_eq(&entry.generation, &generation)) {
-            entry.in_flight = false;
-            entry.next = aster_time::read_monotonic_time() + SOLICITATION_INTERVAL;
-        }
-        pending.retain(|entry| entry.remaining != 0 || entry.in_flight);
+        pending.complete(&generation, aster_time::read_monotonic_time());
         schedule(state, &pending);
         drop(pending);
         state.waiters.wake_all();
@@ -169,4 +203,45 @@ fn solicitation_checksum(frame: &[u8; 62]) -> u16 {
         sum = (sum & 0xffff) + (sum >> 16);
     }
     !(sum as u16)
+}
+
+#[cfg(ktest)]
+mod tests {
+    use core::time::Duration;
+
+    use ostd::prelude::ktest;
+
+    use super::{SOLICITATION_INTERVAL, SolicitationQueue};
+
+    #[ktest]
+    fn down_up_waits_for_checked_out_send_and_rearms_after_completion() {
+        let mut pending = SolicitationQueue::new();
+        let start = Duration::from_secs(10);
+        assert!(pending.link_changed(7, true, start));
+        let due = pending.take_due(start);
+        assert_eq!(due.len(), 1);
+        let old_generation = due[0].1.clone();
+        assert!(pending.has_in_flight(7));
+        assert_eq!(pending.deadline(), None);
+        assert!(pending.take_due(start + SOLICITATION_INTERVAL).is_empty());
+
+        assert!(pending.link_changed(7, false, start));
+        assert!(pending.has_in_flight(7));
+        assert!(!pending.link_changed(7, true, start));
+        pending.complete(&due[0].1, start + Duration::from_secs(9));
+        assert!(!pending.has_in_flight(7));
+        assert_eq!(pending.deadline(), None);
+
+        let next = start + Duration::from_secs(10);
+        assert!(pending.link_changed(7, true, next));
+        pending.complete(&old_generation, next);
+        assert_eq!(pending.deadline(), Some(next));
+        let due = pending.take_due(next);
+        assert_eq!(due.len(), 1);
+        let finished = next + Duration::from_secs(3);
+        pending.complete(&due[0].1, finished);
+        assert_eq!(pending.deadline(), Some(finished + SOLICITATION_INTERVAL));
+        assert!(pending.take_due(finished + SOLICITATION_INTERVAL - Duration::from_millis(1)).is_empty());
+        assert_eq!(pending.take_due(finished + SOLICITATION_INTERVAL).len(), 1);
+    }
 }
