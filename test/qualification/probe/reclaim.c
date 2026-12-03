@@ -6,7 +6,6 @@
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -25,6 +24,7 @@ enum {
     FILE_PAGES = FILE_BYTES / PAGE_BYTES,
     PRESSURE_FILE_BYTES = 128 * MIB,
     BATCH_BYTES = 256 * KIB,
+    BATCH_PAGES = BATCH_BYTES / PAGE_BYTES,
     FAST_BATCHES = 16,
     MAX_BATCHES = 96 * MIB / BATCH_BYTES,
     LOW_FREE_KIB = 32 * KIB,
@@ -36,10 +36,10 @@ enum {
     SUPERVISOR_SECONDS = 35,
 };
 
-static bool transfer_data(int fd, void *buffer, size_t length, bool writing) {
+static bool read_all(int fd, void *buffer, size_t length) {
     char *cursor = buffer;
     while (length != 0) {
-        ssize_t amount = writing ? write(fd, cursor, length) : read(fd, cursor, length);
+        ssize_t amount = read(fd, cursor, length);
         if (amount < 0 && errno == EINTR) continue;
         if (amount <= 0) return false;
         cursor += amount;
@@ -53,27 +53,16 @@ static void fill_page(unsigned char *buffer, size_t page) {
     memcpy(buffer, &page, sizeof(page));
 }
 
-static bool seed_cache(int fd) {
-    unsigned char buffer[PAGE_BYTES];
-    for (size_t page = 0; page < FILE_PAGES; page++) {
-        fill_page(buffer, page);
-        if (!transfer_data(fd, buffer, sizeof(buffer), true)) return false;
-        if ((page + 1) % (FILE_PAGES / 4) == 0) {
-            fprintf(stderr, "reclaim-pressure: victim written %zu MiB\n", (page + 1) * PAGE_BYTES / MIB);
-        }
-    }
-    fputs("reclaim-pressure: syncing victim\n", stderr);
-    return fsync(fd) == 0;
-}
-
 static bool check_file(int fd) {
     unsigned char expected[PAGE_BYTES];
-    unsigned char actual[PAGE_BYTES];
+    unsigned char actual[BATCH_BYTES];
     if (lseek(fd, 0, SEEK_SET) != 0) return false;
-    for (size_t page = 0; page < FILE_PAGES; page++) {
-        fill_page(expected, page);
-        if (!transfer_data(fd, actual, sizeof(actual), false) ||
-            memcmp(expected, actual, sizeof(actual)) != 0) return false;
+    for (size_t start_page = 0; start_page < FILE_PAGES; start_page += BATCH_PAGES) {
+        if (!read_all(fd, actual, sizeof(actual))) return false;
+        for (size_t page = 0; page < BATCH_PAGES; page++) {
+            fill_page(expected, start_page + page);
+            if (memcmp(expected, actual + page * PAGE_BYTES, PAGE_BYTES) != 0) return false;
+        }
     }
     return true;
 }
@@ -212,8 +201,8 @@ static bool refill_recovered_capacity(int pressure_fd, unsigned char *buffer) {
     const off_t offset = PRESSURE_FILE_BYTES - BATCH_BYTES;
     if (resident_file_pages(pressure_fd, offset, BATCH_BYTES) != 0) return false;
     if (lseek(pressure_fd, offset, SEEK_SET) != offset ||
-        !transfer_data(pressure_fd, buffer, BATCH_BYTES, false)) return false;
-    return resident_file_pages(pressure_fd, offset, BATCH_BYTES) == BATCH_BYTES / PAGE_BYTES;
+        !read_all(pressure_fd, buffer, BATCH_BYTES)) return false;
+    return resident_file_pages(pressure_fd, offset, BATCH_BYTES) == BATCH_PAGES;
 }
 
 static void drive_pressure(int victim_fd, int pressure_fd, int control, struct pressure_outcome *outcome) {
@@ -232,7 +221,7 @@ static void drive_pressure(int victim_fd, int pressure_fd, int control, struct p
 
         long free_kib = free_memory_kib();
         if (free_kib < CACHE_READ_RESERVE_KIB + BATCH_BYTES / KIB) return;
-        if (!transfer_data(pressure_fd, buffer, sizeof(buffer), false)) return;
+        if (!read_all(pressure_fd, buffer, sizeof(buffer))) return;
         outcome->pressure_bytes += sizeof(buffer);
         free_kib = free_memory_kib();
         if (free_kib < 0) return;
@@ -314,7 +303,7 @@ bool reclaim_is_case(const char *case_id) {
 struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit, void *context) {
     char path[512];
     char pressure_path[512];
-    int path_length = snprintf(path, sizeof(path), "%s/reclaim-pressure-XXXXXX", mount_root);
+    int path_length = snprintf(path, sizeof(path), "%s/victim.bin", mount_root);
     int pressure_path_length = snprintf(pressure_path, sizeof(pressure_path), "%s/pressure.bin", mount_root);
     if (path_length < 0 || (size_t)path_length >= sizeof(path) ||
         pressure_path_length < 0 || (size_t)pressure_path_length >= sizeof(pressure_path) ||
@@ -328,16 +317,15 @@ struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit
         close(pressure_fd);
         return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
     }
-    int fd = mkstemp(path);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
         close(pressure_fd);
         return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
     }
 
-    fputs("reclaim-pressure: writing victim\n", stderr);
-    bool seeded = seed_cache(fd);
-    fprintf(stderr, "reclaim-pressure: victim sync completed=%d\n", seeded);
-    int warm_pages = seeded ? resident_file_pages(fd, 0, FILE_BYTES) : -1;
+    fputs("reclaim-pressure: warming and checking victim\n", stderr);
+    bool victim_bytes_valid = fstat(fd, &status) == 0 && status.st_size == FILE_BYTES && check_file(fd);
+    int warm_pages = victim_bytes_valid ? resident_file_pages(fd, 0, FILE_BYTES) : -1;
     fprintf(stderr, "reclaim-pressure: initially resident victim pages=%d\n", warm_pages);
     bool cache_warmed = warm_pages == FILE_PAGES;
     struct pressure_outcome outcome = { .resident_under_pressure = -1 };
@@ -347,6 +335,7 @@ struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit
     bool clean_pages_evicted = pressure_reached && outcome.resident_under_pressure >= 0 &&
                                warm_pages - outcome.resident_under_pressure >= MIN_EVICTED_PAGES;
     fprintf(stderr, "reclaim-pressure: worker reaped successfully=%d\n", outcome.worker_reaped_successfully);
+    if (outcome.worker_reaped_successfully) fputs("reclaim-pressure: checking victim after pressure\n", stderr);
     bool file_preserved = outcome.worker_reaped_successfully && check_file(fd);
     bool cleaned_up = close(pressure_fd) == 0;
     cleaned_up = close(fd) == 0 && cleaned_up;
