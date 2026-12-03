@@ -176,6 +176,7 @@ def build_adapter_fixtures(repo: Path) -> None:
         "rm -f target/qualification/inputs/cache/adapter-disk.ext2.tmp; truncate -s 16M target/qualification/inputs/cache/adapter-disk.ext2.tmp; "
         "\"$result/bin/mkfs.ext2\" -q -F -b 4096 -I 128 -d \"$staging/good\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-disk.ext2.tmp; "
         "mv target/qualification/inputs/cache/adapter-disk.ext2.tmp target/qualification/inputs/cache/adapter-disk.ext2; "
+        "sh test/qualification/fixtures/ext2/pressure.sh \"$result/bin\" target/qualification/inputs/cache/adapter-pressure.ext2; "
         "truncate -s 16M \"$staging/adapter-disk.ext4\"; "
         "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 128 -O ^64bit,^metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 \"$staging/adapter-disk.ext4\" >/dev/null 2>&1; "
         "\"$result/bin/e2fsck\" -fn \"$staging/adapter-disk.ext4\"; "
@@ -599,6 +600,8 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             },
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
+            "pressure_disk_path": str(CACHE_DIR / "adapter-pressure.ext2"),
+            "pressure_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-pressure.ext2"),
             "disk_path": str(CACHE_DIR / "adapter-disk.ext2"),
             "disk_sha256": _sha256_file(adapter_disk),
             "ext4_disk_path": str(CACHE_DIR / "adapter-disk.ext4"),
@@ -764,6 +767,8 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("adapter", "serial"),
         ("adapter", "disk_path"),
         ("adapter", "disk_sha256"),
+        ("adapter", "pressure_disk_path"),
+        ("adapter", "pressure_disk_sha256"),
         ("adapter", "ext4_disk_path"),
         ("adapter", "ext4_disk_sha256"),
         ("adapter", "bad_root_disk_path"),
@@ -935,6 +940,7 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
         build_adapter_fixtures(repo)
     for path_key, hash_key, label in (
         ("disk_path", "disk_sha256", "adapter disk"),
+        ("pressure_disk_path", "pressure_disk_sha256", "ext2 pressure disk"),
         ("ext4_disk_path", "ext4_disk_sha256", "adapter ext4 disk"),
         ("bad_root_disk_path", "bad_root_disk_sha256", "adapter ext4 disk with invalid root"),
         ("checksummed_disk_path", "checksummed_disk_sha256", "adapter checksummed ext4 disk"),

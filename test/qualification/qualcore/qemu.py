@@ -128,11 +128,14 @@ def qemu_command(
             f"node-name=adapter-disk,driver=blkdebug,image=adapter-logged,config={config}{read_only}",
             *disk_devices,
         )
+    machine_args = list(QEMU_ACCEL_ARGS)
+    if case_id == "memory.ext2-clean-page-pressure":
+        machine_args[machine_args.index("-m") + 1] = "256"
     return tuple(
         str(item)
         for item in (
             qemu_path,
-            *QEMU_ACCEL_ARGS,
+            *machine_args,
             "-display",
             "none",
             "-monitor",
