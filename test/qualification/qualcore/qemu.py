@@ -136,9 +136,14 @@ def qemu_command(
         disk_args += (
             "-blockdev", f"node-name=suite-scratch-file,driver=file,filename={scratch_disk.resolve()}",
             "-blockdev", "node-name=suite-scratch,driver=raw,file=suite-scratch-file",
-            "-device", "nvme,id=suite-scratch-controller,serial=vxfsscratch",
-            "-device", "nvme-ns,bus=suite-scratch-controller,nsid=1,drive=suite-scratch,atomic.nawun=1,atomic.nawupf=1",
         )
+        if adapter_disk is not None and adapter_disk.nvme_atomic:
+            disk_args += (
+                "-device", "nvme,id=suite-scratch-controller,serial=vxfsscratch",
+                "-device", "nvme-ns,bus=suite-scratch-controller,nsid=1,drive=suite-scratch,atomic.nawun=1,atomic.nawupf=1",
+            )
+        else:
+            disk_args += ("-device", "virtio-blk-pci,drive=suite-scratch,serial=vxfsscratch,disable-legacy=on")
     machine_args = list(QEMU_ACCEL_ARGS)
     if case_id.startswith("ext4.suite-"):
         machine_args[machine_args.index("-m") + 1] = "2048"

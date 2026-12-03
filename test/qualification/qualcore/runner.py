@@ -72,6 +72,7 @@ class RunSnapshot:
     case_ids: tuple[str, ...]
     expected_hashes: dict[str, str]
     initramfs_path: Path
+    suite_archive_path: Path | None = None
 
     @property
     def backend_identity(self) -> dict[str, str]:
@@ -112,10 +113,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         raise RunFailure(f"profile has no verified selection: {selection.profile_name}")
     needs_apps = any(case.payload.get("workload_artifact") for case in selection.cases)
     initramfs_key = "apps_initramfs" if needs_apps else "initramfs"
-    if any(case.payload.get("native_suite") for case in selection.cases):
-        if needs_apps:
-            raise RunFailure("profile combines incompatible guest workload archives")
-        initramfs_key = "suites_initramfs"
+    needs_suites = any(case.payload.get("native_suite") for case in selection.cases)
     expected_hashes = {
         "linux-bzImage": document["linux"]["bzimage_sha256"],
         "linux-config": document["linux"]["config_sha256"],
@@ -138,6 +136,8 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         "adapter-wrong-filesystem.img": document["adapter"]["wrong_filesystem_sha256"],
     }
     expected_hashes.update({name: image["sha256"] for name, image in document["adapter"]["xfs_images"].items()})
+    if needs_suites:
+        expected_hashes["ext4-suites.cpio"] = document["probe"]["suites_initramfs_sha256"]
     snapshot = RunSnapshot(
         policy_hash=verification.lock_hash,
         qemu_path=Path(qemu["path"]),
@@ -149,6 +149,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         case_ids=tuple(policy_selection["case_ids"]),
         expected_hashes=expected_hashes,
         initramfs_path=Path(document["probe"][f"{initramfs_key}_path"]),
+        suite_archive_path=Path(document["probe"]["suites_initramfs_path"]) if needs_suites else None,
     )
     assert_selection_snapshot(selection, snapshot)
     assert_backend_snapshot(snapshot.qemu_path, snapshot)
@@ -270,6 +271,8 @@ def copy_run_inputs(
         "probe-input.txt": repo / "test/qualification/probe/input.txt",
         "inputs.lock.json": repo / LOCK_PATH,
     }
+    if snapshot.suite_archive_path is not None:
+        sources["ext4-suites.cpio"] = repo / snapshot.suite_archive_path
     if include_adapter:
         sources.update(
             {
@@ -455,7 +458,8 @@ def execute_backend(
             if case.payload.get("features") == "ext4_rw_experimental"
             else "asterinas-kernel"
         )
-    used_inputs = {name: inputs[name] for name in (kernel_name, "initramfs.cpio", "linux-config", "inputs.lock.json")}
+    archive_name = "ext4-suites.cpio" if case.payload.get("native_suite") else "initramfs.cpio"
+    used_inputs = {name: inputs[name] for name in (kernel_name, archive_name, "linux-config", "inputs.lock.json")}
     adapter_image = None
     if adapter_enabled and control != "missing-device":
         image_name = case.payload.get("disk_image", "adapter-disk.ext2")
@@ -523,7 +527,7 @@ def execute_backend(
         execution = run_qemu(
             qemu_path=snapshot.qemu_resolved_path,
             kernel=inputs[kernel_name],
-            initramfs=inputs["initramfs.cpio"],
+            initramfs=inputs[archive_name],
             work_dir=bundle.work_dir,
             label=label,
             run_id=stream_run_id,
