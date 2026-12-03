@@ -9,7 +9,7 @@ use core::{
 use smoltcp::iface::Route;
 
 use crate::{
-    errors::{AddressTableFull, RouteTableFull},
+    errors::{AddressTableFull, RouteTableFull, SetIpv6CidrsError},
     ext::Ext,
     socket::{NeedIfacePoll, TcpConnectionBg},
 };
@@ -38,6 +38,7 @@ pub(crate) struct PollableIface<E: Ext> {
     /// `smoltcp` keeps its own copy, but exposes only the first IPv4 address while it is
     /// borrowed for polling.
     ipv4_cidrs: Vec<smoltcp::wire::Ipv4Cidr>,
+    ipv6_cidrs: Vec<smoltcp::wire::Ipv6Cidr>,
 }
 
 impl<E: Ext> PollableIface<E> {
@@ -50,12 +51,17 @@ impl<E: Ext> PollableIface<E> {
                 smoltcp::wire::IpCidr::Ipv6(_) => None,
             })
             .collect();
+        let ipv6_cidrs = interface.ip_addrs().iter().filter_map(|cidr| match cidr {
+            smoltcp::wire::IpCidr::Ipv6(cidr) => Some(*cidr),
+            _ => None,
+        }).collect();
         Self {
             interface,
             pending_conns: PendingConnSet::new(),
             pending_fragments: VecDeque::new(),
             reassembly: Ipv4Reassembly::new(),
             ipv4_cidrs,
+            ipv6_cidrs,
         }
     }
 
@@ -70,6 +76,7 @@ impl<E: Ext> PollableIface<E> {
             pending_fragments: &mut self.pending_fragments,
             reassembly: &mut self.reassembly,
             ipv4_cidrs: &self.ipv4_cidrs,
+            ipv6_cidrs: &self.ipv6_cidrs,
         }
     }
 
@@ -139,13 +146,29 @@ impl<E: Ext> PollableIface<E> {
     }
 
     pub(super) fn ipv6_cidr(&self) -> Option<smoltcp::wire::Ipv6Cidr> {
-        self.interface.ip_addrs().iter().find_map(|cidr| {
-            if let smoltcp::wire::IpCidr::Ipv6(ipv6_cidr) = cidr {
-                Some(*ipv6_cidr)
-            } else {
-                None
+        self.ipv6_cidrs.first().copied()
+    }
+
+    pub(super) fn ipv6_cidrs(&self) -> Vec<smoltcp::wire::Ipv6Cidr> {
+        self.ipv6_cidrs.clone()
+    }
+
+    pub(super) fn set_ipv6_cidrs(&mut self, cidrs: &[smoltcp::wire::Ipv6Cidr]) -> Result<(), SetIpv6CidrsError> {
+        let available = smoltcp::config::IFACE_MAX_ADDR_COUNT - self.ipv4_cidrs.len();
+        if cidrs.len() > available {
+            return Err(SetIpv6CidrsError::TableFull);
+        }
+        if cidrs.iter().any(|cidr| cidr.address().is_multicast()) {
+            return Err(SetIpv6CidrsError::MulticastAddress);
+        }
+        self.interface.update_ip_addrs(|addresses| {
+            addresses.retain(|cidr| !matches!(cidr, smoltcp::wire::IpCidr::Ipv6(_)));
+            for cidr in cidrs {
+                addresses.push(smoltcp::wire::IpCidr::Ipv6(*cidr)).expect("the address table capacity was checked");
             }
-        })
+        });
+        self.ipv6_cidrs = cidrs.to_vec();
+        Ok(())
     }
 
     pub(super) fn routes(&mut self) -> Vec<Route> {
@@ -218,6 +241,7 @@ pub(crate) struct PollableIfaceMut<'a, E: Ext> {
     pending_fragments: &'a mut VecDeque<TxPacketWithDst>,
     reassembly: &'a mut Ipv4Reassembly,
     ipv4_cidrs: &'a [smoltcp::wire::Ipv4Cidr],
+    ipv6_cidrs: &'a [smoltcp::wire::Ipv6Cidr],
 }
 
 // FIXME: We provide `new()` and `inner_mut()` as `pub(crate)` methods because it's necessary to
@@ -230,6 +254,7 @@ impl<'a, E: Ext> PollableIfaceMut<'a, E> {
         pending_fragments: &'a mut VecDeque<TxPacketWithDst>,
         reassembly: &'a mut Ipv4Reassembly,
         ipv4_cidrs: &'a [smoltcp::wire::Ipv4Cidr],
+        ipv6_cidrs: &'a [smoltcp::wire::Ipv6Cidr],
     ) -> Self {
         Self {
             context,
@@ -237,6 +262,7 @@ impl<'a, E: Ext> PollableIfaceMut<'a, E> {
             pending_fragments,
             reassembly,
             ipv4_cidrs,
+            ipv6_cidrs,
         }
     }
 
@@ -248,8 +274,9 @@ impl<'a, E: Ext> PollableIfaceMut<'a, E> {
         &mut VecDeque<TxPacketWithDst>,
         &mut Ipv4Reassembly,
         &'a [smoltcp::wire::Ipv4Cidr],
+        &'a [smoltcp::wire::Ipv6Cidr],
     ) {
-        (self.context, self.pending_conns, self.pending_fragments, self.reassembly, self.ipv4_cidrs)
+        (self.context, self.pending_conns, self.pending_fragments, self.reassembly, self.ipv4_cidrs, self.ipv6_cidrs)
     }
 
     /// Returns the IPv4 addresses of the interface, primary first.
@@ -293,7 +320,7 @@ impl<E: Ext> PollableIfaceMut<'_, E> {
 
         match dst_addr {
             IpAddress::Ipv4(dst_addr) => is_unicast_local_v4(self.ipv4_cidrs, dst_addr),
-            IpAddress::Ipv6(dst_addr) => self.context.ipv6_addr().is_some_and(|addr| addr == dst_addr),
+            IpAddress::Ipv6(dst_addr) => self.ipv6_cidrs.iter().any(|cidr| cidr.address() == dst_addr),
         }
     }
 

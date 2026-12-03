@@ -9,11 +9,16 @@
 //! Reference: <https://elixir.bootlin.com/linux/v6.12/source/net/core/neighbour.c>.
 
 use alloc::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     vec::Vec,
 };
 
 use smoltcp::wire::{EthernetAddress, Ipv4Address};
+
+use crate::iface::{
+    Ipv4NeighborAddError, Ipv4NeighborAddMode, Ipv4NeighborAddOutcome, Ipv4NeighborRemoval,
+    Ipv4NeighborState,
+};
 
 /// The number of address resolution requests sent before a neighbor counts as unreachable
 /// (`mcast_solicit`).
@@ -59,6 +64,7 @@ pub(super) enum Due<P> {
 pub(super) struct Neighbors<P> {
     resolved: BTreeMap<Ipv4Address, EthernetAddress>,
     unresolved: BTreeMap<Ipv4Address, Unresolved<P>>,
+    permanent: BTreeSet<Ipv4Address>,
 }
 
 impl<P> Neighbors<P> {
@@ -66,6 +72,7 @@ impl<P> Neighbors<P> {
         Self {
             resolved: BTreeMap::new(),
             unresolved: BTreeMap::new(),
+            permanent: BTreeSet::new(),
         }
     }
 
@@ -77,18 +84,27 @@ impl<P> Neighbors<P> {
     /// Queues a packet of `len` bytes for an unresolved neighbor.
     ///
     /// When the queue would exceed its limit, the oldest packets are dropped.
-    pub(super) fn queue(&mut self, address: Ipv4Address, packet: P, len: usize, now_ms: i64) -> Queued {
+    pub(super) fn queue(
+        &mut self,
+        address: Ipv4Address,
+        packet: P,
+        len: usize,
+        now_ms: i64,
+    ) -> Queued {
         let known = self.unresolved.contains_key(&address);
         if !known && self.unresolved.len() >= MAX_UNRESOLVED {
             return Queued::Dropped;
         }
 
-        let entry = self.unresolved.entry(address).or_insert_with(|| Unresolved {
-            queue: VecDeque::new(),
-            queued_bytes: 0,
-            probes_sent: 1,
-            next_probe_ms: now_ms + PROBE_INTERVAL_MS,
-        });
+        let entry = self
+            .unresolved
+            .entry(address)
+            .or_insert_with(|| Unresolved {
+                queue: VecDeque::new(),
+                queued_bytes: 0,
+                probes_sent: 1,
+                next_probe_ms: now_ms + PROBE_INTERVAL_MS,
+            });
         while entry.queued_bytes + len > QUEUE_LIMIT_BYTES
             && let Some((_, dropped_len)) = entry.queue.pop_front()
         {
@@ -97,16 +113,76 @@ impl<P> Neighbors<P> {
         entry.queue.push_back((packet, len));
         entry.queued_bytes += len;
 
-        if known { Queued::Waiting } else { Queued::ProbeNow }
+        if known {
+            Queued::Waiting
+        } else {
+            Queued::ProbeNow
+        }
     }
 
     /// Records the link-layer address of a neighbor and returns the packets that waited for it.
     pub(super) fn learn(&mut self, address: Ipv4Address, ether: EthernetAddress) -> Vec<P> {
+        if self.permanent.contains(&address) {
+            return Vec::new();
+        }
         self.resolved.insert(address, ether);
         match self.unresolved.remove(&address) {
             Some(entry) => entry.queue.into_iter().map(|(packet, _)| packet).collect(),
             None => Vec::new(),
         }
+    }
+
+    /// Installs a manually configured neighbor and releases packets waiting for it.
+    pub(super) fn add_permanent(
+        &mut self,
+        address: Ipv4Address,
+        ether: EthernetAddress,
+        mode: Ipv4NeighborAddMode,
+    ) -> Result<(Ipv4NeighborAddOutcome, Vec<P>), Ipv4NeighborAddError> {
+        let exists = self.resolved.contains_key(&address) || self.unresolved.contains_key(&address);
+        if mode == Ipv4NeighborAddMode::Exclusive && exists {
+            return Err(Ipv4NeighborAddError::AlreadyExists);
+        }
+        if mode == Ipv4NeighborAddMode::CreateIfAbsent && exists {
+            return Ok((Ipv4NeighborAddOutcome::Unchanged, Vec::new()));
+        }
+        if mode == Ipv4NeighborAddMode::ChangeExisting && !exists {
+            return Err(Ipv4NeighborAddError::NotFound);
+        }
+        self.resolved.insert(address, ether);
+        let waiting = self
+            .unresolved
+            .remove(&address)
+            .map(|entry| entry.queue.into_iter().map(|(packet, _)| packet).collect())
+            .unwrap_or_default();
+        self.permanent.insert(address);
+        Ok((Ipv4NeighborAddOutcome::Changed, waiting))
+    }
+
+    /// Removes a neighbor and any packets waiting for address resolution.
+    pub(super) fn remove(&mut self, address: Ipv4Address) -> Option<Ipv4NeighborRemoval> {
+        let resolved = self.resolved.remove(&address);
+        let unresolved = self.unresolved.remove(&address);
+        let permanent = self.permanent.remove(&address);
+        match (resolved, unresolved) {
+            (Some(ether), _) => Some(Ipv4NeighborRemoval::Resolved {
+                ether,
+                state: if permanent {
+                    Ipv4NeighborState::Permanent
+                } else {
+                    Ipv4NeighborState::Reachable
+                },
+            }),
+            (None, Some(_)) => Some(Ipv4NeighborRemoval::Unresolved),
+            (None, None) => None,
+        }
+    }
+
+    pub(super) fn entries(&self) -> Vec<(Ipv4Address, EthernetAddress, bool)> {
+        self.resolved
+            .iter()
+            .map(|(address, ether)| (*address, *ether, self.permanent.contains(address)))
+            .collect()
     }
 
     /// Returns the next request to send or failure to report at `now_ms`, if any.
@@ -141,11 +217,14 @@ impl<P> Neighbors<P> {
     pub(super) fn clear(&mut self) {
         self.resolved.clear();
         self.unresolved.clear();
+        self.permanent.clear();
     }
 }
 
 #[cfg(ktest)]
 mod test {
+    use alloc::vec;
+
     use ostd::prelude::ktest;
 
     use super::*;
@@ -203,7 +282,10 @@ mod test {
         assert_eq!(neighbors.next_deadline_ms(), Some(7_000));
         assert_eq!(neighbors.due(7_000), Some(Due::Probe(SERVER)));
         assert_eq!(neighbors.due(7_999), None);
-        assert_eq!(neighbors.due(8_000), Some(Due::Failed(SERVER, [7, 8].into())));
+        assert_eq!(
+            neighbors.due(8_000),
+            Some(Due::Failed(SERVER, [7, 8].into()))
+        );
         assert_eq!(neighbors.next_deadline_ms(), None);
         assert_eq!(neighbors.resolved(SERVER), None);
 
@@ -226,7 +308,10 @@ mod test {
         let mut neighbors = Neighbors::new();
         neighbors.queue(SERVER, 1u32, 100, 0);
         assert_eq!(neighbors.queue(OTHER, 2, 100, 500), Queued::ProbeNow);
-        assert_eq!(neighbors.learn(OTHER, EthernetAddress([2, 0, 0, 0, 0, 2])), [2]);
+        assert_eq!(
+            neighbors.learn(OTHER, EthernetAddress([2, 0, 0, 0, 0, 2])),
+            [2]
+        );
         assert_eq!(neighbors.next_deadline_ms(), Some(1_000));
 
         neighbors.clear();
@@ -237,6 +322,78 @@ mod test {
     }
 
     #[ktest]
+    fn static_neighbor_create_replace_and_delete_update_the_transmit_cache() {
+        let mut neighbors = Neighbors::new();
+        let replacement = EthernetAddress([2, 0, 0, 0, 0, 2]);
+        assert_eq!(
+            neighbors.add_permanent(SERVER, replacement, Ipv4NeighborAddMode::ChangeExisting),
+            Err(Ipv4NeighborAddError::NotFound)
+        );
+        assert_eq!(neighbors.resolved(SERVER), None);
+        assert_eq!(
+            neighbors.add_permanent(SERVER, SERVER_ETHER, Ipv4NeighborAddMode::Exclusive),
+            Ok((Ipv4NeighborAddOutcome::Changed, Vec::<u32>::new()))
+        );
+        assert_eq!(neighbors.resolved(SERVER), Some(SERVER_ETHER));
+        assert_eq!(
+            neighbors.add_permanent(SERVER, replacement, Ipv4NeighborAddMode::CreateIfAbsent),
+            Ok((Ipv4NeighborAddOutcome::Unchanged, Vec::<u32>::new()))
+        );
+        assert_eq!(neighbors.resolved(SERVER), Some(SERVER_ETHER));
+        assert_eq!(
+            neighbors.add_permanent(SERVER, replacement, Ipv4NeighborAddMode::Exclusive),
+            Err(Ipv4NeighborAddError::AlreadyExists)
+        );
+        assert_eq!(neighbors.resolved(SERVER), Some(SERVER_ETHER));
+        assert_eq!(
+            neighbors.add_permanent(SERVER, replacement, Ipv4NeighborAddMode::CreateOrReplace),
+            Ok((Ipv4NeighborAddOutcome::Changed, Vec::<u32>::new()))
+        );
+        assert_eq!(neighbors.resolved(SERVER), Some(replacement));
+        assert_eq!(
+            neighbors.add_permanent(SERVER, SERVER_ETHER, Ipv4NeighborAddMode::ChangeExisting),
+            Ok((Ipv4NeighborAddOutcome::Changed, Vec::<u32>::new()))
+        );
+        assert_eq!(neighbors.resolved(SERVER), Some(SERVER_ETHER));
+        assert_eq!(neighbors.entries(), [(SERVER, SERVER_ETHER, true)]);
+        assert_eq!(
+            neighbors.remove(SERVER),
+            Some(Ipv4NeighborRemoval::Resolved {
+                ether: SERVER_ETHER,
+                state: Ipv4NeighborState::Permanent,
+            })
+        );
+        assert_eq!(neighbors.resolved(SERVER), None);
+        assert_eq!(neighbors.remove(SERVER), None);
+    }
+
+    #[ktest]
+    fn static_neighbor_creation_releases_pending_packets_and_deletes_unresolved_state() {
+        let mut neighbors = Neighbors::new();
+        assert_eq!(neighbors.queue(SERVER, 1u32, 10, 0), Queued::ProbeNow);
+        assert_eq!(
+            neighbors.add_permanent(SERVER, SERVER_ETHER, Ipv4NeighborAddMode::CreateIfAbsent),
+            Ok((Ipv4NeighborAddOutcome::Unchanged, Vec::<u32>::new()))
+        );
+        assert_eq!(neighbors.resolved(SERVER), None);
+        assert_eq!(neighbors.next_deadline_ms(), Some(1_000));
+        assert_eq!(
+            neighbors.add_permanent(SERVER, SERVER_ETHER, Ipv4NeighborAddMode::Exclusive),
+            Err(Ipv4NeighborAddError::AlreadyExists)
+        );
+        assert_eq!(
+            neighbors.add_permanent(SERVER, SERVER_ETHER, Ipv4NeighborAddMode::CreateOrReplace),
+            Ok((Ipv4NeighborAddOutcome::Changed, vec![1]))
+        );
+        assert_eq!(neighbors.resolved(SERVER), Some(SERVER_ETHER));
+
+        assert_eq!(neighbors.queue(OTHER, 2u32, 10, 0), Queued::ProbeNow);
+        assert_eq!(neighbors.remove(OTHER), Some(Ipv4NeighborRemoval::Unresolved));
+        assert_eq!(neighbors.next_deadline_ms(), None);
+        assert_eq!(neighbors.remove(OTHER), None);
+    }
+
+    #[ktest]
     fn the_number_of_unresolved_neighbors_is_bounded() {
         let mut neighbors = Neighbors::new();
         for index in 0..MAX_UNRESOLVED {
@@ -244,7 +401,13 @@ mod test {
             assert_eq!(neighbors.queue(address, 0u32, 1, 0), Queued::ProbeNow);
         }
 
-        assert_eq!(neighbors.queue(Ipv4Address::new(10, 9, 9, 9), 1, 1, 0), Queued::Dropped);
-        assert_eq!(neighbors.queue(Ipv4Address::new(10, 0, 0, 1), 1, 1, 0), Queued::Waiting);
+        assert_eq!(
+            neighbors.queue(Ipv4Address::new(10, 9, 9, 9), 1, 1, 0),
+            Queued::Dropped
+        );
+        assert_eq!(
+            neighbors.queue(Ipv4Address::new(10, 0, 0, 1), 1, 1, 0),
+            Queued::Waiting
+        );
     }
 }

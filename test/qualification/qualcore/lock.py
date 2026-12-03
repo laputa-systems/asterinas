@@ -29,6 +29,7 @@ LOCKED_PROFILES = (
     "m0-reclaim",
     "n0-inet",
     "n0-unix",
+    "n1-config",
     "n1-time",
     "d0-diag",
     "d0-tty",

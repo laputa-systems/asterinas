@@ -63,14 +63,14 @@ pub(super) fn sys_socket(
         (CSocketAddrFamily::AF_INET, SockType::SOCK_RAW) => {
             IpPacketSocket::create_raw(is_nonblocking, protocol)? as Arc<dyn FileLike>
         }
-        (CSocketAddrFamily::AF_INET, SockType::SOCK_DGRAM) => {
+        (CSocketAddrFamily::AF_INET | CSocketAddrFamily::AF_INET6, SockType::SOCK_DGRAM) => {
             let protocol = Protocol::try_from(protocol)?;
             debug!("protocol = {:?}", protocol);
             match protocol {
                 Protocol::IPPROTO_IP | Protocol::IPPROTO_UDP => {
-                    DatagramSocket::new(is_nonblocking) as Arc<dyn FileLike>
+                    DatagramSocket::new(is_nonblocking, if domain == CSocketAddrFamily::AF_INET { IpAddressFamily::IPv4 } else { IpAddressFamily::IPv6 }) as Arc<dyn FileLike>
                 }
-                Protocol::IPPROTO_ICMP => {
+                Protocol::IPPROTO_ICMP if domain == CSocketAddrFamily::AF_INET => {
                     IpPacketSocket::create_ping(is_nonblocking)? as Arc<dyn FileLike>
                 }
                 _ => return Err(errno!(EAFNOSUPPORT, "unsupported protocol")),

@@ -26,9 +26,42 @@ pub enum LinkSendError {
     NoMemory,
 }
 
+/// An error returned when a requested MTU is unsupported by an interface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidMtu;
+
+impl core::fmt::Display for InvalidMtu {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("the MTU is unsupported by the interface")
+    }
+}
+
+impl core::error::Error for InvalidMtu {}
+
 /// An error returned when an interface cannot hold the requested IPv4 addresses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AddressTableFull;
+
+/// An error returned when replacing an interface's IPv6 addresses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum SetIpv6CidrsError {
+    /// A requested address is multicast.
+    MulticastAddress,
+    /// The combined IPv4 and IPv6 addresses exceed the interface table capacity.
+    TableFull,
+}
+
+impl core::fmt::Display for SetIpv6CidrsError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::MulticastAddress => "an interface IPv6 address cannot be multicast",
+            Self::TableFull => "the interface address table is full",
+        })
+    }
+}
+
+impl core::error::Error for SetIpv6CidrsError {}
 
 /// An error returned when an interface cannot hold the requested IPv4 gateway routes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

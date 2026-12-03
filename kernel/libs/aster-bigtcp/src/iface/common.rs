@@ -7,7 +7,7 @@ use alloc::{
 };
 use core::{
     ops::Deref,
-    sync::atomic::{AtomicBool, AtomicU32, Ordering},
+    sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
 };
 
 use aster_softirq::BottomHalfDisabled;
@@ -34,7 +34,7 @@ use super::{
 };
 use crate::{
     device::{AnyNetworkDevice, WithDevice},
-    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull},
+    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull, SetIpv6CidrsError},
     ext::Ext,
     iface::ScheduleNextPoll,
     packet::{FreshTxPacket, LinkLayer, NetworkLayer, RxPacket, TxPacket},
@@ -44,7 +44,8 @@ use crate::{
 
 pub struct IfaceCommon<E: Ext> {
     index: u32,
-    ip_mtu: usize,
+    ip_mtu: AtomicUsize,
+    max_ip_mtu: usize,
     name: InterfaceName,
     type_: InterfaceType,
     flags: AtomicU32,
@@ -80,6 +81,10 @@ pub(super) enum PhyProcessResult {
 }
 
 pub(super) trait PollPhy {
+    fn mtu(&self, device: &dyn AnyNetworkDevice) -> usize {
+        device.mtu()
+    }
+
     fn is_loopback(&self) -> bool { false }
 
     /// Returns the link-layer header length that the frame counters add to each frame.
@@ -189,7 +194,8 @@ impl<E: Ext> IfaceCommon<E> {
 
         Self {
             index,
-            ip_mtu,
+            ip_mtu: AtomicUsize::new(ip_mtu),
+            max_ip_mtu: ip_mtu,
             name,
             type_,
             flags: AtomicU32::new(flags.bits()),
@@ -206,7 +212,24 @@ impl<E: Ext> IfaceCommon<E> {
     }
 
     pub(super) fn cached_ip_mtu(&self, destination: IpAddress, route: super::PathMtuRoute) -> super::PathMtu {
-        self.network.path_mtu_for_route(self.index, destination, route, self.ip_mtu)
+        self.network.path_mtu_for_route(self.index, destination, route, self.ip_mtu())
+    }
+
+    pub(super) fn ip_mtu(&self) -> usize {
+        self.ip_mtu.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn max_ip_mtu(&self) -> usize {
+        self.max_ip_mtu
+    }
+
+    pub(super) fn set_ip_mtu(&self, mtu: usize) {
+        let mut interface = self.interface();
+        let context = interface.context_mut();
+        let header_len = context.caps.max_transmission_unit - context.ip_mtu();
+        context.caps.max_transmission_unit = mtu + header_len;
+        self.ip_mtu.store(mtu, Ordering::Relaxed);
+        self.network.clear_path_mtu(self.index);
     }
 
     pub(super) fn index(&self) -> u32 {
@@ -307,6 +330,16 @@ impl<E: Ext> IfaceCommon<E> {
 
     pub(super) fn ipv6_cidr(&self) -> Option<Ipv6Cidr> {
         self.interface.lock().ipv6_cidr()
+    }
+
+    pub(super) fn ipv6_cidrs(&self) -> Vec<Ipv6Cidr> {
+        self.interface.lock().ipv6_cidrs()
+    }
+
+    pub(super) fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), SetIpv6CidrsError> {
+        self.interface.lock().set_ipv6_cidrs(cidrs)?;
+        self.network.clear_ipv6_path_mtu(self.index);
+        Ok(())
     }
 
     pub(super) fn add_ip_tap(&self, tap: Arc<dyn IpTap>) { self.ip_taps.add(tap); }

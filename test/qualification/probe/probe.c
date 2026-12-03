@@ -49,6 +49,7 @@
 #include "identity.h"
 #include "tty.h"
 #include "inet.h"
+#include "netconfig.h"
 #include "reclaim.h"
 #include "dirty-writeback.h"
 #include "unix.h"
@@ -3952,6 +3953,7 @@ int main(int argc, char **argv) {
                apps_is_case(active_case_id) || memory_is_case(active_case_id) ||
                inet_is_case(active_case_id) || clocks_is_case(active_case_id) ||
                diag_is_case(active_case_id) || unix_is_case(active_case_id) ||
+               netconfig_is_case(active_case_id) ||
                strcmp(active_case_id, IDENTITY_CASE_ID) == 0 || tty_is_case(active_case_id)) {
         struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true, "ok"};
         struct probe_result result;
@@ -3974,6 +3976,9 @@ int main(int argc, char **argv) {
         } else if (unix_is_case(active_case_id)) {
             stream.integer_assertion = "value";
             result = unix_run(active_case_id, emit_probe_observation, &stream);
+        } else if (netconfig_is_case(active_case_id)) {
+            stream.integer_assertion = "value";
+            result = netconfig_run(active_case_id, emit_probe_observation, &stream);
         } else if (inet_is_case(active_case_id)) {
             stream.integer_assertion = "value";
             result = inet_run(active_case_id, emit_probe_observation, &stream);

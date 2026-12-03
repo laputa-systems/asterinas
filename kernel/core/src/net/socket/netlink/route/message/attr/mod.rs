@@ -4,6 +4,7 @@
 
 pub(super) mod addr;
 pub(super) mod link;
+pub(super) mod neigh;
 pub(super) mod route;
 pub(super) mod rule;
 

@@ -110,6 +110,9 @@ pub(in crate::net::socket::netlink) enum CSegmentType {
     NEWROUTE = 24,
     DELROUTE = 25,
     GETROUTE = 26,
+    NEWNEIGH = 28,
+    DELNEIGH = 29,
+    GETNEIGH = 30,
 
     NEWRULE = 32,
     DELRULE = 33,

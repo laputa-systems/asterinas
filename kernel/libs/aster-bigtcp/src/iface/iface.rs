@@ -8,11 +8,11 @@ use smoltcp::{
 };
 
 use super::{
-    BindPortConfig, Carrier, LinkCounters, BoundTcpPort, InterfaceFlags, InterfaceName, InterfaceType,
-    LinkTap, IpTap,
+    BindPortConfig, BoundTcpPort, Carrier, InterfaceFlags, InterfaceName, InterfaceType, IpTap,
+    LinkCounters, LinkTap,
 };
 use crate::{
-    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull},
+    errors::{AddressTableFull, BindError, InvalidMtu, LinkSendError, RouteTableFull, SetIpv6CidrsError},
     ext::Ext,
 };
 
@@ -27,7 +27,91 @@ pub struct PathMtu {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PathMtuRoute {
     Default,
-    Table { table: u32, gateway: Option<Ipv4Address> },
+    Table {
+        table: u32,
+        gateway: Option<Ipv4Address>,
+    },
+}
+
+/// The state of a resolved IPv4 neighbor returned by an interface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborState {
+    Reachable,
+    Permanent,
+}
+
+impl core::fmt::Display for Ipv4NeighborState {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Reachable => formatter.write_str("reachable"),
+            Self::Permanent => formatter.write_str("permanent"),
+        }
+    }
+}
+
+/// Controls how adding a neighbor handles an existing cache entry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborAddMode {
+    /// Fails if the address already has a resolved or unresolved cache entry.
+    Exclusive,
+    /// Creates an absent entry and leaves an existing entry unchanged.
+    CreateIfAbsent,
+    /// Changes an existing entry and fails when the address is absent.
+    ChangeExisting,
+    /// Creates the entry when absent and replaces it when present.
+    CreateOrReplace,
+}
+
+/// Whether adding a neighbor changed the cache.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborAddOutcome {
+    /// The cache now contains the requested mapping.
+    Changed,
+    /// The request succeeded without changing an existing mapping.
+    Unchanged,
+}
+
+/// A neighbor could not be added to an interface's cache.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborAddError {
+    /// An exclusive add found an existing cache entry.
+    AlreadyExists,
+    /// A change requested an address that is absent from the cache.
+    NotFound,
+    /// The link-layer address is not a valid unicast Ethernet address.
+    InvalidLinkAddress,
+    /// The interface does not support static IPv4 neighbors.
+    UnsupportedInterface,
+}
+
+impl core::fmt::Display for Ipv4NeighborAddError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::AlreadyExists => formatter.write_str("the neighbor already exists"),
+            Self::NotFound => formatter.write_str("the neighbor does not exist"),
+            Self::InvalidLinkAddress => formatter.write_str("the link-layer address is invalid"),
+            Self::UnsupportedInterface => {
+                formatter.write_str("the interface does not support IPv4 neighbors")
+            }
+        }
+    }
+}
+
+impl core::error::Error for Ipv4NeighborAddError {}
+
+/// The cache entry removed from an interface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborRemoval {
+    Resolved {
+        ether: EthernetAddress,
+        state: Ipv4NeighborState,
+    },
+    Unresolved,
 }
 
 /// A network interface.
@@ -35,7 +119,7 @@ pub enum PathMtuRoute {
 /// A network interface (abbreviated as iface) is a hardware or software component that connects a
 /// computer to a network. Network interfaces can be physical components like Ethernet ports or
 /// wireless adapters. They can also be virtual interfaces created by software, such as virtual
-/// private network (VPN) connections.
+/// private networks.
 pub trait Iface<E>: internal::IfaceInternal<E> + Send + Sync {
     /// Returns the Ethernet address, if the interface uses Ethernet framing.
     fn ethernet_addr(&self) -> Option<EthernetAddress>;
@@ -48,6 +132,35 @@ pub trait Iface<E>: internal::IfaceInternal<E> + Send + Sync {
 
     /// Forgets the link-layer addresses learned from neighbors.
     fn flush_neighbors(&self);
+
+    /// Adds a static IPv4 neighbor on an Ethernet interface.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Ipv4NeighborAddError::AlreadyExists`] for an exclusive add when the address is
+    /// already present, [`Ipv4NeighborAddError::NotFound`] for a change when the address is
+    /// absent, [`Ipv4NeighborAddError::InvalidLinkAddress`] for a non-unicast Ethernet address, or
+    /// [`Ipv4NeighborAddError::UnsupportedInterface`] when the interface cannot store IPv4
+    /// neighbors. A create-if-absent request returns [`Ipv4NeighborAddOutcome::Unchanged`] when the
+    /// address is already present.
+    fn add_ipv4_neighbor(
+        &self,
+        _address: Ipv4Address,
+        _ether: EthernetAddress,
+        _mode: Ipv4NeighborAddMode,
+    ) -> Result<Ipv4NeighborAddOutcome, Ipv4NeighborAddError> {
+        Err(Ipv4NeighborAddError::UnsupportedInterface)
+    }
+
+    /// Removes a resolved or unresolved IPv4 neighbor from the cache.
+    fn remove_ipv4_neighbor(&self, _address: Ipv4Address) -> Option<Ipv4NeighborRemoval> {
+        None
+    }
+
+    /// Returns resolved IPv4 neighbors configured or learned on this interface.
+    fn ipv4_neighbors(&self) -> Vec<(Ipv4Address, EthernetAddress, Ipv4NeighborState)> {
+        Vec::new()
+    }
 
     /// Sends a link-layer frame that starts with an Ethernet header.
     ///
@@ -75,6 +188,25 @@ impl<E: Ext> dyn Iface<E> {
     ) -> Result<BoundTcpPort<E>, BindError> {
         let common = self.common();
         common.bind_tcp(self.clone(), config)
+    }
+
+    /// Returns whether the MTU fits within the Ethernet device limits.
+    pub fn supports_mtu(&self, mtu: usize) -> bool {
+        const ETHERNET_MIN_MTU: usize = 68;
+        self.type_() == InterfaceType::ETHER && (ETHERNET_MIN_MTU..=self.common().max_ip_mtu()).contains(&mtu)
+    }
+
+    /// Changes the IP MTU if it fits within the Ethernet device limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InvalidMtu` when the interface cannot use the requested value.
+    pub fn set_mtu(&self, mtu: usize) -> Result<(), InvalidMtu> {
+        if !self.supports_mtu(mtu) {
+            return Err(InvalidMtu);
+        }
+        self.common().set_ip_mtu(mtu);
+        Ok(())
     }
 
     /// Returns the interface index.
@@ -110,11 +242,20 @@ impl<E: Ext> dyn Iface<E> {
     }
 
     /// Registers an observer of locally delivered IP packets.
-    pub fn add_ip_tap(&self, tap: Arc<dyn IpTap>) { self.common().add_ip_tap(tap); }
+    pub fn add_ip_tap(&self, tap: Arc<dyn IpTap>) {
+        self.common().add_ip_tap(tap);
+    }
     /// Unregisters an IP packet observer.
-    pub fn remove_ip_tap(&self, tap: &Arc<dyn IpTap>) { self.common().remove_ip_tap(tap); }
+    pub fn remove_ip_tap(&self, tap: &Arc<dyn IpTap>) {
+        self.common().remove_ip_tap(tap);
+    }
     /// Enqueues a complete IPv4 packet for routed transmission using the given path MTU.
-    pub fn send_ipv4_packet(&self, packet: &[u8], mtu: usize, next_hop: crate::socket::IpNextHop) -> Result<(), LinkSendError> {
+    pub fn send_ipv4_packet(
+        &self,
+        packet: &[u8],
+        mtu: usize,
+        next_hop: crate::socket::IpNextHop,
+    ) -> Result<(), LinkSendError> {
         self.common().send_ipv4_packet(packet, mtu, next_hop)
     }
 
@@ -139,9 +280,6 @@ impl<E: Ext> dyn Iface<E> {
             self.flush_neighbors();
         }
     }
-
-    // FIXME: Linux and smoltcp allow multiple IP CIDRs per interface, while the
-    // address-related APIs below only account for the first CIDR of each family.
 
     /// Gets the IPv4 CIDR of the iface, if any.
     pub fn ipv4_cidr(&self) -> Option<Ipv4Cidr> {
@@ -175,6 +313,21 @@ impl<E: Ext> dyn Iface<E> {
         self.common().ipv6_cidr()
     }
 
+    /// Gets all IPv6 CIDRs assigned to the interface.
+    pub fn ipv6_cidrs(&self) -> Vec<Ipv6Cidr> {
+        self.common().ipv6_cidrs()
+    }
+
+    /// Replaces the IPv6 CIDRs assigned to the interface.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if an address is multicast or the combined IPv4 and IPv6 address
+    /// list exceeds the table capacity. In either case, the assigned addresses are unchanged.
+    pub fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), SetIpv6CidrsError> {
+        self.common().set_ipv6_cidrs(cidrs)
+    }
+
     /// Gets the IPv4 broadcast address of the iface, if any.
     ///
     /// IPv6 does not define broadcast addresses and uses multicast instead.
@@ -183,7 +336,9 @@ impl<E: Ext> dyn Iface<E> {
     }
 
     /// Clears learned path MTUs after a routing policy change.
-    pub fn clear_path_mtu(&self) { self.common().clear_path_mtu(); }
+    pub fn clear_path_mtu(&self) {
+        self.common().clear_path_mtu();
+    }
 
     /// Returns the cached IPv4 path MTU, bounded by the interface MTU.
     pub fn path_mtu(&self, destination: smoltcp::wire::IpAddress) -> PathMtu {
@@ -191,8 +346,13 @@ impl<E: Ext> dyn Iface<E> {
     }
 
     /// Returns the cached path MTU for the selected route.
-    pub fn path_mtu_for_route(&self, destination: smoltcp::wire::IpAddress, route: PathMtuRoute) -> PathMtu {
-        self.common().path_mtu_for_route(destination, route, self.mtu())
+    pub fn path_mtu_for_route(
+        &self,
+        destination: smoltcp::wire::IpAddress,
+        route: PathMtuRoute,
+    ) -> PathMtu {
+        self.common()
+            .path_mtu_for_route(destination, route, self.mtu())
     }
 
     /// Returns routes currently installed in the interface.

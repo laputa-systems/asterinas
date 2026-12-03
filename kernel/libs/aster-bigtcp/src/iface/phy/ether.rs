@@ -10,9 +10,8 @@ use ostd::{
 use smoltcp::{
     iface::{Config, Context},
     wire::{
-        self, ArpOperation, ArpRepr, EthernetAddress, EthernetProtocol, EthernetRepr, IpAddress,
-        IPV4_HEADER_LEN, IPV4_MIN_MTU,
-        Ipv4Address, Ipv4AddressExt, Ipv4Cidr,
+        self, ArpOperation, ArpRepr, EthernetAddress, EthernetProtocol, EthernetRepr,
+        IPV4_HEADER_LEN, IPV4_MIN_MTU, IpAddress, Ipv4Address, Ipv4AddressExt, Ipv4Cidr,
     },
 };
 
@@ -27,8 +26,8 @@ use crate::{
             link_packet_from_bytes,
         },
         iface::internal::IfaceInternal,
-        time::get_network_timestamp,
         phy::neighbors::{Due, Neighbors, Queued},
+        time::get_network_timestamp,
         wire::{arp, ether, icmp},
     },
     packet::{FreshTxPacket, LinkLayer, RxPacket, TransportLayer, TxPacket},
@@ -59,7 +58,14 @@ impl<D: WithDevice, E: Ext> EtherIface<D, E> {
             new_interface(config, device.capabilities(), now)
         });
 
-        let common = IfaceCommon::new(name, InterfaceType::ETHER, flags, interface, sched_poll, network);
+        let common = IfaceCommon::new(
+            name,
+            InterfaceType::ETHER,
+            flags,
+            interface,
+            sched_poll,
+            network,
+        );
 
         Arc::new(Self {
             driver,
@@ -87,12 +93,71 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
     }
 
     fn mtu(&self) -> usize {
-        self.driver.with(|device| device.mtu())
+        self.common.ip_mtu()
     }
 
     fn flush_neighbors(&self) {
         self.neighbors.lock().clear();
         self.released.lock().clear();
+    }
+
+    fn add_ipv4_neighbor(
+        &self,
+        address: Ipv4Address,
+        ether: EthernetAddress,
+        mode: crate::iface::Ipv4NeighborAddMode,
+    ) -> Result<crate::iface::Ipv4NeighborAddOutcome, crate::iface::Ipv4NeighborAddError> {
+        if !ether.is_unicast() {
+            return Err(crate::iface::Ipv4NeighborAddError::InvalidLinkAddress);
+        }
+        let (outcome, waiting) = self
+            .neighbors
+            .lock()
+            .add_permanent(address, ether, mode)?;
+        let mut released = self.released.lock();
+        for packet in waiting {
+            released.push_back(ether::emit(
+                packet.packet,
+                &EthernetRepr {
+                    src_addr: self.ether_addr,
+                    dst_addr: ether,
+                    ethertype: EthernetProtocol::Ipv4,
+                },
+            ));
+        }
+        Ok(outcome)
+    }
+
+    fn remove_ipv4_neighbor(
+        &self,
+        address: Ipv4Address,
+    ) -> Option<crate::iface::Ipv4NeighborRemoval> {
+        self.neighbors.lock().remove(address)
+    }
+
+    fn ipv4_neighbors(
+        &self,
+    ) -> Vec<(
+        Ipv4Address,
+        EthernetAddress,
+        crate::iface::Ipv4NeighborState,
+    )> {
+        self.neighbors
+            .lock()
+            .entries()
+            .into_iter()
+            .map(|(address, ether, permanent)| {
+                (
+                    address,
+                    ether,
+                    if permanent {
+                        crate::iface::Ipv4NeighborState::Permanent
+                    } else {
+                        crate::iface::Ipv4NeighborState::Reachable
+                    },
+                )
+            })
+            .collect()
     }
 
     fn send_link_frame(
@@ -106,7 +171,7 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
         if frame.len() < HEADER_LEN {
             return Err(LinkSendError::TooShort);
         }
-        if frame.len() > self.driver.with(|device| device.mtu()) + HEADER_LEN {
+        if frame.len() > self.common.ip_mtu() + HEADER_LEN {
             return Err(LinkSendError::TooLong);
         }
 
@@ -125,6 +190,10 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
 }
 
 impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
+    fn mtu(&self, _device: &dyn AnyNetworkDevice) -> usize {
+        self.common.ip_mtu()
+    }
+
     fn process(
         &self,
         packet: RxPacket<LinkLayer>,
@@ -229,9 +298,17 @@ impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
                     for packet in &packets {
                         if let Some((reporter, destination)) = &packet.failure {
                             let mut bytes = vec![0; packet.packet.len()];
-                            packet.packet.reader().read(&mut VmWriter::from(bytes.as_mut_slice()));
+                            packet
+                                .packet
+                                .reader()
+                                .read(&mut VmWriter::from(bytes.as_mut_slice()));
                             if let Some((offender, payload)) = queued_udp_payload(&bytes) {
-                                reporter.report(*destination, offender.into(), payload.to_vec(), icmp::reply_tos(bytes[1]));
+                                reporter.report(
+                                    *destination,
+                                    offender.into(),
+                                    payload.to_vec(),
+                                    icmp::reply_tos(bytes[1]),
+                                );
                             }
                         }
                     }
@@ -422,5 +499,8 @@ fn queued_udp_payload(packet: &[u8]) -> Option<(Ipv4Address, &[u8])> {
     }
     let quote_len = IPV4_MIN_MTU - IPV4_HEADER_LEN - icmp::HEADER_LEN - header_len;
     let end = len.min(udp.len()).min(quote_len);
-    Some((Ipv4Address::new(packet[12], packet[13], packet[14], packet[15]), &udp[8..end]))
+    Some((
+        Ipv4Address::new(packet[12], packet[13], packet[14], packet[15]),
+        &udp[8..end],
+    ))
 }

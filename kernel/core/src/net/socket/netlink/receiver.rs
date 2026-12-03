@@ -104,15 +104,95 @@ impl<Message: QueueableMessage> MessageQueue<Message> {
     }
 }
 
+#[must_use]
+pub(super) struct ReceiveWakeup {
+    pollee: Pollee,
+    events: IoEvents,
+}
+
+impl ReceiveWakeup {
+    pub(super) fn wake(self) {
+        self.pollee.notify(self.events);
+    }
+}
+
 impl<Message: QueueableMessage> MessageReceiver<Message> {
     pub(super) fn enqueue_message(&self, message: Message) {
-        let is_ok = self.message_queue.lock().enqueue(message);
-        if is_ok {
-            self.pollee.notify(IoEvents::IN);
+        self.pollee.notify(self.enqueue(message));
+    }
+
+    pub(super) fn enqueue_with_deferred_wakeup(&self, message: Message) -> ReceiveWakeup {
+        let events = self.enqueue(message);
+        self.pollee.invalidate();
+        ReceiveWakeup {
+            pollee: self.pollee.clone(),
+            events,
+        }
+    }
+
+    fn enqueue(&self, message: Message) -> IoEvents {
+        if self.message_queue.lock().enqueue(message) {
+            IoEvents::IN
         } else {
-            self.pollee.notify(IoEvents::ERR);
+            IoEvents::ERR
         }
     }
 }
 
 pub(in crate::net::socket) const NETLINK_DEFAULT_BUF_SIZE: usize = 65536;
+
+#[cfg(ktest)]
+mod tests {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    use ostd::prelude::ktest;
+
+    use crate::{events::Observer, process::signal::PollHandle};
+
+    use super::*;
+
+    impl QueueableMessage for usize {
+        fn total_len(&self) -> usize {
+            *self
+        }
+    }
+
+    #[derive(Default)]
+    struct Readiness(AtomicUsize);
+
+    impl Observer<IoEvents> for Readiness {
+        fn on_events(&self, events: &IoEvents) {
+            self.0.fetch_or(events.bits() as usize, Ordering::Relaxed);
+        }
+    }
+
+    #[ktest]
+    fn deferred_wakeup_keeps_fifo_order_and_readiness() {
+        let pollee = Pollee::new();
+        let (queue, receiver) = MessageQueue::new_pair(pollee.clone());
+        let observer = Arc::new(Readiness::default());
+        let mut poll = PollHandle::new(Arc::downgrade(&observer) as _);
+        assert_eq!(
+            pollee.poll_with(IoEvents::IN, Some(&mut poll), IoEvents::empty),
+            IoEvents::empty()
+        );
+
+        let first = receiver.enqueue_with_deferred_wakeup(1);
+        let second = receiver.enqueue_with_deferred_wakeup(2);
+        assert_eq!(observer.0.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            pollee.poll_with(IoEvents::IN, None, || {
+                if queue.lock().is_empty() { IoEvents::empty() } else { IoEvents::IN }
+            }),
+            IoEvents::IN
+        );
+
+        second.wake();
+        assert_eq!(observer.0.load(Ordering::Relaxed), IoEvents::IN.bits() as usize);
+        for expected in [1, 2] {
+            assert_eq!(queue.lock().dequeue_if(|message, _length| Ok((true, *message))).unwrap(), expected);
+        }
+        first.wake();
+        assert!(queue.lock().is_empty());
+    }
+}

@@ -8,7 +8,7 @@
 use core::time::Duration;
 
 use aster_bigtcp::{
-    iface::{InterfaceFlags, InterfaceName},
+    iface::{InterfaceFlags, InterfaceName, InterfaceType},
     wire::{Ipv4Address, Ipv4Cidr},
 };
 use spin::Once;
@@ -17,7 +17,7 @@ use super::{Iface, iter_all_ifaces};
 use crate::{
     net::{
         route::{self, IfaceRouteChanges, Ipv4RouteSelector, Ipv4RuleRequest, NewIpv4Route},
-        socket::netlink::{NetworkEvent, RequestOrigin, publish_network_events},
+        socket::netlink::{NetworkEvent, RequestOrigin, enqueue_network_events, publish_network_events},
     },
     prelude::*,
     thread::work_queue::{submit_work_item, work_item::WorkItem, WorkPriority},
@@ -170,6 +170,11 @@ pub(super) fn init() {
     IPV4_ADDRESSES.call_once(|| Mutex::new(addresses));
 }
 
+pub(in crate::net) fn with_configuration_lock<T>(operation: impl FnOnce() -> T) -> T {
+    let _guard = IPV4_ADDRESSES.get().unwrap().lock();
+    operation()
+}
+
 /// `RT_SCOPE_HOST`, the scope of the loopback address.
 const LOOPBACK_SCOPE: u8 = 254;
 
@@ -210,7 +215,9 @@ pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
     if up {
         events.extend(route_added_events(changes.added));
     }
-    publish_network_events(events);
+    let wake = enqueue_network_events(events);
+    drop(addresses);
+    wake();
 }
 
 /// Flags that user space can request to change on a Linux network device.
@@ -240,6 +247,33 @@ pub(in crate::net) fn change_flags(iface: &Arc<Iface>, requested: InterfaceFlags
         set_administratively_up(iface, requested.contains(InterfaceFlags::UP));
     }
     Ok(())
+}
+
+pub(in crate::net) fn validate_mtu(iface: &Arc<Iface>, mtu: usize) -> Result<()> {
+    if iface.mtu() == mtu {
+        return Ok(());
+    }
+    if iface.type_() != InterfaceType::ETHER {
+        return Err(errno!(EOPNOTSUPP, "changing this interface MTU is not supported"));
+    }
+    if !iface.supports_mtu(mtu) {
+        return Err(errno!(EINVAL, "the interface MTU is outside the supported range"));
+    }
+    Ok(())
+}
+
+pub(in crate::net) fn change_mtu(iface: &Arc<Iface>, mtu: usize) -> Result<()> {
+    validate_mtu(iface, mtu)?;
+    with_configuration_lock(|| {
+        if iface.mtu() != mtu {
+            iface.set_mtu(mtu).map_err(|_| errno!(EINVAL, "the interface MTU is outside the supported range"))?;
+            publish_network_events(vec![NetworkEvent::LinkChanged {
+                iface: iface.clone(),
+                changed_flags: InterfaceFlags::empty(),
+            }]);
+        }
+        Ok(())
+    })
 }
 
 pub(in crate::net) fn add_ipv4_rule(request: Ipv4RuleRequest, exclusive: bool, origin: RequestOrigin) -> Result<()> {
