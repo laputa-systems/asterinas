@@ -656,7 +656,12 @@ impl InodePayload {
                 target: FastSymlinkTarget::new(inode_desc.block_ptrs),
             },
             InodeType::File | InodeType::Dir | InodeType::SymLink => {
-                Self::new_data_backed(inode_desc, raw_block_ptrs, fs)
+                Self::new_data_backed(
+                    inode_desc.size as usize,
+                    inode_desc.type_,
+                    raw_block_ptrs,
+                    fs,
+                )
             }
             InodeType::CharDevice | InodeType::BlockDevice => Self::Device {
                 device_id: raw_block_ptrs.read_device_id(),
@@ -666,11 +671,12 @@ impl InodePayload {
     }
 
     fn new_data_backed(
-        inode_desc: &Dirty<InodeDesc>,
+        size: usize,
+        type_: InodeType,
         raw_block_ptrs: RawBlockPtrs,
         fs: Weak<Ext2>,
     ) -> Self {
-        let page_cache_size = (inode_desc.size as usize).align_up(PAGE_SIZE);
+        let page_cache_size = size.align_up(PAGE_SIZE);
         let page_count = page_cache_size / PAGE_SIZE;
         let block_ptr_tree = BlockPtrTree::new(raw_block_ptrs, fs.clone());
         let block_manager = Arc::new(InodeBlockManager::new(
@@ -679,7 +685,7 @@ impl InodePayload {
             page_count,
         ));
         let page_cache_backend: Weak<dyn PageCacheBackend> = Arc::downgrade(&block_manager) as _;
-        let page_cache = if inode_desc.type_ == InodeType::File {
+        let page_cache = if type_ == InodeType::File {
             PageCache::new_with_reclaimable_backend(page_cache_size, page_cache_backend)
         } else {
             PageCache::new_with_backend(page_cache_size, page_cache_backend)

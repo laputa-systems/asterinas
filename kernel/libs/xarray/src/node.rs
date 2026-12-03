@@ -7,7 +7,7 @@ use core::{
 };
 
 use ostd::{
-    sync::{RcuOption, non_null::NonNullPtr},
+    sync::{RcuOption, RcuRemovalBatch, non_null::NonNullPtr},
     task::atomic_mode::InAtomicMode,
     util::Either,
 };
@@ -256,6 +256,28 @@ impl<P: NonNullPtr + Send + Sync> XNode<P> {
                     self.unset_mark(guard, offset, i);
                 }
             }
+        }
+    }
+
+    pub(super) fn remove_entry(
+        self: &Arc<Self>,
+        guard: XLockGuard,
+        offset: u8,
+        batch: Option<&mut RcuRemovalBatch<'_>>,
+    ) {
+        let Some(batch) = batch else {
+            self.set_entry(guard, offset, None);
+            return;
+        };
+
+        let slot = &self.slots[offset as usize];
+        if let Some(child) = slot.read_with(guard.0).and_then(|entry| entry.left()) {
+            debug_assert!(child.is_empty());
+            batch.clear(&child.parent);
+        }
+        batch.clear(slot);
+        for mark in 0..NUM_MARKS {
+            self.unset_mark(guard, offset, mark);
         }
     }
 

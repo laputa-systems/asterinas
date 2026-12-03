@@ -3,7 +3,7 @@
 use core::ops::Range;
 
 use ostd::{
-    sync::{Waiter, Waker},
+    sync::{RcuRemovalBatch, Waiter, Waker},
     timer::{Jiffies, TIMER_FREQ, register_callback_on_cpu},
 };
 use spin::once::Once;
@@ -15,7 +15,7 @@ const CACHES_PER_SCAN: usize = 16;
 const PAGES_PER_CACHE: usize = 32;
 const SAMPLE_INTERVAL: u64 = TIMER_FREQ / 100;
 
-static CACHES: SpinLock<BTreeMap<usize, Weak<SpinLock<Cache>>>> = SpinLock::new(BTreeMap::new());
+static CACHES: SpinLock<BTreeMap<usize, Arc<SpinLock<Cache>>>> = SpinLock::new(BTreeMap::new());
 
 #[derive(Debug)]
 struct Cache {
@@ -29,7 +29,7 @@ pub(super) struct ReclaimableCache(Arc<SpinLock<Cache>>);
 impl ReclaimableCache {
     pub(super) fn new(vmo: Arc<Vmo>) -> Self {
         let cache = Self(Arc::new(SpinLock::new(Cache { vmo, next_page: 0 })));
-        CACHES.lock().insert(cache.key(), Arc::downgrade(&cache.0));
+        CACHES.lock().insert(cache.key(), cache.0.clone());
         cache
     }
 
@@ -59,21 +59,13 @@ impl Drop for ReclaimableCache {
 
 pub(super) fn scan_candidates(next_cache: &mut usize) {
     for _ in 0..CACHES_PER_SCAN {
-        let candidate = {
-            let caches = CACHES.lock();
-            caches
-                .range(*next_cache..)
-                .next()
-                .map(|(&key, cache)| (key, cache.upgrade()))
-        };
-        let Some((key, candidate)) = candidate else {
+        // Borrow a registration so the worker cannot inherit the VMO's final reference.
+        let caches = CACHES.lock();
+        let Some((&key, candidate)) = caches.range(*next_cache..).next() else {
             *next_cache = 0;
             break;
         };
         *next_cache = key + 1;
-        let Some(candidate) = candidate else {
-            continue;
-        };
         let Some(mut cache) = candidate.try_lock() else {
             continue;
         };
@@ -91,7 +83,8 @@ pub(crate) fn init() {
 
     register_callback_on_cpu(move || {
         if Jiffies::elapsed().as_u64().is_multiple_of(SAMPLE_INTERVAL)
-            && osdk_frame_allocator::load_total_free_size() < watermark
+            && (osdk_frame_allocator::load_total_free_size() < watermark
+                || RcuRemovalBatch::has_pending_removals())
             && let Some(waker) = RECLAIM_WAKER.get()
         {
             waker.wake_up();

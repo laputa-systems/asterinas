@@ -120,6 +120,7 @@ impl InodeInner {
                 );
                 self.payload = InodePayload::new_data_backed(
                     self.file_size(),
+                    InodeType::SymLink,
                     raw_block_ptrs,
                     Arc::downgrade(fs),
                 );

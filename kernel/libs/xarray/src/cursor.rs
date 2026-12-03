@@ -4,7 +4,7 @@ use alloc::sync::Arc;
 use core::ops::{Deref, DerefMut};
 
 use ostd::{
-    sync::{SpinGuardian, SpinLockGuard, non_null::NonNullPtr},
+    sync::{RcuRemovalBatch, SpinGuardian, SpinLockGuard, non_null::NonNullPtr},
     task::atomic_mode::{AsAtomicModeGuard, InAtomicMode},
     util::Either,
 };
@@ -471,6 +471,27 @@ impl<'a, P: NonNullPtr + Send + Sync, M> CursorMut<'a, P, M> {
     /// empty ancestors are removed from the `XArray`. The cursor is then reset
     /// to the inactive state.
     pub fn remove(&mut self) -> Option<P::Ref<'a>> {
+        self.remove_inner(None)
+    }
+
+    /// Removes the item at the target index and prunes empty nodes without
+    /// allocating RCU callback storage.
+    ///
+    /// Returns false if the item is absent or the retirement queue cannot
+    /// accommodate the whole removal.
+    pub fn try_remove(&mut self) -> bool {
+        let Some(root) = self.xa.head.read_with(self.guard) else {
+            return false;
+        };
+        // The leaf entry, both directions of each pruned node link, and the root entry.
+        let reservation = 2 * usize::from(*root.height());
+        RcuRemovalBatch::try_reserve(reservation, |batch| {
+            self.remove_inner(Some(batch)).is_some()
+        })
+        .unwrap_or(false)
+    }
+
+    fn remove_inner(&mut self, mut batch: Option<&mut RcuRemovalBatch<'_>>) -> Option<P::Ref<'a>> {
         self.traverse_to_target();
         let (node, off) = self.state.as_node()?;
 
@@ -478,7 +499,10 @@ impl<'a, P: NonNullPtr + Send + Sync, M> CursorMut<'a, P, M> {
             .deref_target()
             .entry_with(self.guard, off)
             .and_then(|entry| entry.right());
-        node.set_entry(self.lock_guard(), off, None);
+        if res.is_none() && batch.is_some() {
+            return None;
+        }
+        node.remove_entry(self.lock_guard(), off, batch.as_deref_mut());
 
         if !node.is_empty() {
             return res;
@@ -491,11 +515,19 @@ impl<'a, P: NonNullPtr + Send + Sync, M> CursorMut<'a, P, M> {
         // whole tree becomes empty, the `XArray`'s head is cleared too.
         loop {
             let Some(parent) = current.deref_target().parent(self.guard) else {
-                self.xa.head.update(None);
+                if let Some(batch) = batch {
+                    batch.clear(&self.xa.head);
+                } else {
+                    self.xa.head.update(None);
+                }
                 break;
             };
 
-            parent.set_entry(self.lock_guard(), current.offset_in_parent(), None);
+            parent.remove_entry(
+                self.lock_guard(),
+                current.offset_in_parent(),
+                batch.as_deref_mut(),
+            );
 
             if !parent.is_empty() {
                 break;
