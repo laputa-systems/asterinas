@@ -1,0 +1,457 @@
+{
+  "cases": [
+    {
+      "id": "time.readings",
+      "contract_revision": "lc36-time-r1",
+      "area": "time",
+      "item": "LC-36",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "time-pilot-r1",
+        "upstream": "asterinas-qualification-time-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Compare realtime, monotonic and boottime readings before and after elapsed time.",
+      "expected_subtests": [
+        {
+          "id": "realtime-valid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "monotonic-valid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "boottime-valid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "clocks-advance",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "boottime-not-before-monotonic",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n1-time --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "time.vdso",
+      "contract_revision": "lc36-time-r1",
+      "area": "time",
+      "item": "LC-36",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "time-pilot-r1",
+        "upstream": "asterinas-qualification-time-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Compare direct vDSO clock reads with enclosing system calls.",
+      "expected_subtests": [
+        {
+          "id": "realtime-consistent",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "monotonic-consistent",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "boottime-consistent",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n1-time --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "time.step",
+      "contract_revision": "lc36-time-r1",
+      "area": "time",
+      "item": "LC-36",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "time-pilot-r1",
+        "upstream": "asterinas-qualification-time-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Step realtime forward across an armed absolute timer and restore the original time.",
+      "expected_subtests": [
+        {
+          "id": "timer-armed",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "clock-step",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "absolute-timer-fired",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "clock-restored",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n1-time --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "time.devices",
+      "contract_revision": "lc36-time-r1",
+      "area": "time",
+      "item": "LC-36",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "time-pilot-r1",
+        "upstream": "asterinas-qualification-time-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Open, read or write, close and reopen console and entropy devices, and call getrandom.",
+      "expected_subtests": [
+        {
+          "id": "console-reopen",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "random-reopen",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "urandom-reopen",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "getrandom",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n1-time --candidate asterinas",
+      "payload": {}
+    },
+    {
+      "id": "time.pause-resume",
+      "contract_revision": "lc36-time-r1",
+      "area": "time",
+      "item": "LC-36",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "time-pilot-r1",
+        "upstream": "asterinas-qualification-time-pilot"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Arm an absolute monotonic sleep while the host pauses and resumes the virtual machine with QMP.",
+      "expected_subtests": [
+        {
+          "id": "pause-ready",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "pause-finished",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile n1-time --candidate asterinas",
+      "payload": {
+        "qmp_pause_resume": true
+      },
+      "host_artifacts": [
+        "qmp-pause.json"
+      ]
+    }
+  ]
+}
