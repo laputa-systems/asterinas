@@ -5,13 +5,22 @@ import hashlib
 import lzma
 import os
 from pathlib import Path
-import struct
 import subprocess
+import sys
 import tempfile
 
 SIZE = 335544320
 DIRTY_SHA256 = "aecb7ad452e531ef8f1d6f4b3c1c9472c759dd9f24839bd0a717302030b21cce"
 HERE = Path(__file__).resolve().parent
+
+
+def parse_delta(payload: bytes) -> list[tuple[int, bytes]]:
+    qualification = str(HERE.parents[1])
+    if qualification not in sys.path:
+        sys.path.insert(0, qualification)
+    from fixtures.sector_delta import parse_xfdelta
+
+    return parse_xfdelta(payload, SIZE)
 
 
 def digest(path: Path) -> str:
@@ -38,11 +47,7 @@ def materialize(clean: Path, output: Path) -> None:
     """Atomically create the pinned dirty image, refusing an existing output."""
     validate_clean(clean)
     payload = lzma.decompress((HERE / "linux.delta.xz").read_bytes())
-    if len(payload) < 12 or payload[:8] != b"XFDELTA1":
-        raise ValueError("invalid XFS dirty delta header")
-    count = struct.unpack_from(">I", payload, 8)[0]
-    if count > SIZE // 512 or len(payload) != 12 + count * 516:
-        raise ValueError("invalid XFS dirty delta length")
+    records = parse_delta(payload)
     descriptor, name = tempfile.mkstemp(prefix=".xfs-dirty-", dir=output.parent)
     temporary = Path(name)
     try:
@@ -54,15 +59,9 @@ def materialize(clean: Path, output: Path) -> None:
                     else:
                         destination.seek(len(chunk), 1)
             destination.truncate(SIZE)
-            previous = -1
-            for index in range(count):
-                offset = 12 + index * 516
-                sector = struct.unpack_from(">I", payload, offset)[0]
-                if sector <= previous or sector >= SIZE // 512:
-                    raise ValueError("invalid XFS dirty delta sector")
+            for sector, data in records:
                 destination.seek(sector * 512)
-                destination.write(payload[offset + 4:offset + 516])
-                previous = sector
+                destination.write(data)
             destination.flush()
             os.fsync(destination.fileno())
         if digest(temporary) != DIRTY_SHA256:
