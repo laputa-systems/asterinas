@@ -36,7 +36,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Check that the selected XFS dirty image is refused without writes")
     parser.add_argument("bundle", type=Path, help="passing current xfs-recovery qualification bundle")
     parser.add_argument("output", type=Path, help="new output directory below target/qualification")
-    parser.add_argument("--case", choices=tuple(CONTROLS), default="xfs.refuse-unlinked")
+    parser.add_argument(
+        "--case", choices=tuple(CONTROLS), default="xfs.refuse-unlinked",
+        help="check either open-unlinked recovery or completed reverse-map recovery on a device without atomic writes",
+    )
     args = parser.parse_args()
     image_name, image_hash, materialize, policy_reason = CONTROLS[args.case]
     repo = Path(__file__).resolve().parents[2]
