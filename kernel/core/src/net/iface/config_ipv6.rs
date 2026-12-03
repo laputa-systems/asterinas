@@ -2,6 +2,7 @@
 
 use core::time::Duration;
 
+use aster_bigtcp::errors::SetIpv6CidrsError;
 use aster_bigtcp::wire::{Ipv6Address, Ipv6Cidr};
 use spin::Once;
 
@@ -117,9 +118,11 @@ fn commit(
         .filter(|address| Arc::ptr_eq(&address.iface, iface))
         .map(|address| address.cidr)
         .collect();
-    iface
-        .set_ipv6_cidrs(&cidrs)
-        .map_err(|_| errno!(ENOBUFS, "the interface cannot hold more addresses"))?;
+    iface.set_ipv6_cidrs(&cidrs).map_err(|error| match error {
+        SetIpv6CidrsError::TableFull => errno!(ENOBUFS, "the interface cannot hold more addresses"),
+        SetIpv6CidrsError::MulticastAddress => errno!(EINVAL, "the interface address is multicast"),
+        _ => errno!(EINVAL, "the interface rejected the requested addresses"),
+    })?;
     *addresses = updated;
     Ok(route::sync_ipv6_iface_routes(iface))
 }

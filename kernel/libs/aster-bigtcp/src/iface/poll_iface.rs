@@ -9,7 +9,7 @@ use core::{
 use smoltcp::iface::Route;
 
 use crate::{
-    errors::{AddressTableFull, RouteTableFull},
+    errors::{AddressTableFull, RouteTableFull, SetIpv6CidrsError},
     ext::Ext,
     socket::{NeedIfacePoll, TcpConnectionBg},
 };
@@ -153,9 +153,13 @@ impl<E: Ext> PollableIface<E> {
         self.ipv6_cidrs.clone()
     }
 
-    pub(super) fn set_ipv6_cidrs(&mut self, cidrs: &[smoltcp::wire::Ipv6Cidr]) -> Result<(), AddressTableFull> {
-        if self.ipv4_cidrs.len() + cidrs.len() > smoltcp::config::IFACE_MAX_ADDR_COUNT {
-            return Err(AddressTableFull);
+    pub(super) fn set_ipv6_cidrs(&mut self, cidrs: &[smoltcp::wire::Ipv6Cidr]) -> Result<(), SetIpv6CidrsError> {
+        let available = smoltcp::config::IFACE_MAX_ADDR_COUNT - self.ipv4_cidrs.len();
+        if cidrs.len() > available {
+            return Err(SetIpv6CidrsError::TableFull);
+        }
+        if cidrs.iter().any(|cidr| cidr.address().is_multicast()) {
+            return Err(SetIpv6CidrsError::MulticastAddress);
         }
         self.interface.update_ip_addrs(|addresses| {
             addresses.retain(|cidr| !matches!(cidr, smoltcp::wire::IpCidr::Ipv6(_)));
