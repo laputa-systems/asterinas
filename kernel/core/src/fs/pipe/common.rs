@@ -549,11 +549,6 @@ impl PipeBuffer {
     }
 }
 
-#[cfg(ktest)]
-fn new_pair() -> Result<(PipeReader, PipeWriter)> {
-    pair_with_capacity(DEFAULT_PIPE_BUF_SIZE)
-}
-
 fn pair_with_capacity(capacity: usize) -> Result<(PipeReader, PipeWriter)> {
     let buffer = Arc::new(PipeBuffer::new(capacity)?);
     let (producer_state, consumer_state) =
