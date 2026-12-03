@@ -1,0 +1,185 @@
+{
+  "cases": [
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT2_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "memory",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc31-reclaim-pressure-r1",
+      "deadline_seconds": 90,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext2",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "clean-cache-warmed",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "bounded-pressure-reached",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "clean-pages-evicted",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "pressure-worker-reaped",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "file-bytes-preserved",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "file-cleaned-up",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        }
+      ],
+      "id": "memory.ext2-clean-page-pressure",
+      "item": "LC-31",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 16777216,
+        "filesystem": "ext2",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "On the disposable serial-selected ext2 disk, write and fsync a 12 MiB file and verify all its pages are resident via an unfaulted temporary mapping. Supervise a worker that touches at most 1 GiB of anonymous pages in acknowledged batches, using sampled MemFree and a 6 MiB reserve to bound each batch. At or below 32 MiB MemFree, observe at least 16 file pages become nonresident with the worker still holding its anonymous pages. Verify the worker can read its pages and exit normally, then check every file byte and remove the file.",
+      "replay": "python3 test/qualification/run.py run --profile m0-reclaim --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "reclaim-pressure-r1",
+        "upstream": "asterinas-qualification-reclaim-pressure"
+      },
+      "validators": [
+        "reference-contract",
+        "blklogwrites-log"
+      ]
+    }
+  ],
+  "schema": 1
+}
