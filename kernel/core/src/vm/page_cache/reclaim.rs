@@ -22,6 +22,46 @@ struct Cache {
     next_page: u64,
 }
 
+struct Watermarks {
+    low: usize,
+    target: usize,
+}
+
+impl Watermarks {
+    fn new(total: usize) -> Self {
+        let low = (total / 20).clamp(4 * 1024 * 1024, 16 * 1024 * 1024);
+        Self {
+            low,
+            target: low + low / 4,
+        }
+    }
+}
+
+struct ReclaimState {
+    next_cache: usize,
+    active: bool,
+}
+
+impl ReclaimState {
+    const fn new() -> Self {
+        Self {
+            next_cache: 0,
+            active: false,
+        }
+    }
+
+    /// Continues bounded scans beyond the trigger so the next allocations have free-frame headroom.
+    fn should_scan(&mut self, free: usize, watermarks: &Watermarks) -> bool {
+        let watermark = if self.active {
+            watermarks.target
+        } else {
+            watermarks.low
+        };
+        self.active = free < watermark;
+        self.active
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct ReclaimableCache(Arc<SpinLock<Cache>>);
 
@@ -58,7 +98,7 @@ impl Drop for ReclaimableCache {
 
 pub(super) fn scan_candidates(next_cache: &mut usize) {
     for _ in 0..CACHES_PER_SCAN {
-        // Borrow a registration so the worker cannot inherit the VMO's final reference.
+        // Borrow the registration so dropping the final VMO reference stays with the cache owner.
         let Some(caches) = CACHES.try_lock() else {
             break;
         };
@@ -79,9 +119,9 @@ pub(super) fn scan_candidates(next_cache: &mut usize) {
 
 /// Performs best-effort reclaim before task-context file I/O or a user page fault.
 pub(crate) fn reclaim_under_pressure() {
-    static WATERMARK: Once<usize> = Once::new();
+    static WATERMARKS: Once<Watermarks> = Once::new();
     static LAST_SAMPLE: AtomicU64 = AtomicU64::new(0);
-    static NEXT_CACHE: SpinLock<usize> = SpinLock::new(0);
+    static RECLAIM: SpinLock<ReclaimState> = SpinLock::new(ReclaimState::new());
 
     let now = Jiffies::elapsed().as_u64();
     let previous = LAST_SAMPLE.load(Ordering::Relaxed);
@@ -94,11 +134,35 @@ pub(crate) fn reclaim_under_pressure() {
     }
     RcuRemovalBatch::poll();
 
-    let watermark = *WATERMARK
-        .call_once(|| (crate::vm::mem_total() / 20).clamp(4 * 1024 * 1024, 16 * 1024 * 1024));
-    if osdk_frame_allocator::load_total_free_size() < watermark
-        && let Some(mut next_cache) = NEXT_CACHE.try_lock()
+    let watermarks = WATERMARKS.call_once(|| Watermarks::new(crate::vm::mem_total()));
+    if let Some(mut reclaim) = RECLAIM.try_lock()
+        && reclaim.should_scan(osdk_frame_allocator::load_total_free_size(), watermarks)
     {
-        scan_candidates(&mut next_cache);
+        scan_candidates(&mut reclaim.next_cache);
+    }
+}
+
+#[cfg(ktest)]
+mod test {
+    use ostd::prelude::ktest;
+
+    use super::*;
+
+    #[ktest]
+    fn reclaim_continues_to_target_after_crossing_low_watermark() {
+        let watermarks = Watermarks::new(256 * 1024 * 1024);
+        let Watermarks { low, target } = watermarks;
+        let mut state = ReclaimState::new();
+
+        assert!(target > low);
+        assert!(!state.should_scan(target + 1, &watermarks));
+        assert!(!state.should_scan(low, &watermarks));
+        assert!(state.should_scan(low - 1, &watermarks));
+        assert!(state.should_scan(low, &watermarks));
+        assert!(state.should_scan(target - 1, &watermarks));
+        assert!(!state.should_scan(target, &watermarks));
+        assert!(!state.should_scan(target + 1, &watermarks));
+        assert!(!state.should_scan(target - 1, &watermarks));
+        assert!(state.should_scan(low - 1, &watermarks));
     }
 }
