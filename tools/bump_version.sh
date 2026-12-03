@@ -141,21 +141,11 @@ update_all_docker_version_refs() {
     update_image_versions ${BOOK_DIR}/src/kernel/README.md
     update_image_versions ${BOOK_DIR}/src/osdk/guide/intel-tdx.md
 
-    # Update Docker image versions in the shared test action
-    update_image_versions "${ASTER_SRC_DIR}/.github/actions/test/action.yml"
-
     # Update Docker image versions in workflows
     ALL_WORKFLOWS=$(find "${ASTER_SRC_DIR}/.github/workflows/" -type f -name "*.yml")
-    EXCLUDED_WORKFLOWS=(
-        "${ASTER_SRC_DIR}/.github/workflows/push_git_tag.yml"
-        "${ASTER_SRC_DIR}/.github/workflows/check_licenses.yml"
-        "${ASTER_SRC_DIR}/.github/workflows/publish_docker_images.yml"
-    )
 
     for workflow in $ALL_WORKFLOWS; do
-        if ! [[ " ${EXCLUDED_WORKFLOWS[*]} " =~ " ${workflow} " ]]; then
-            update_image_versions "$workflow"
-        fi
+        update_image_versions "$workflow"
     done
 }
 
