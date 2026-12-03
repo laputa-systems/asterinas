@@ -409,7 +409,7 @@
     },
     {
       "id": "netconfig.neighbors",
-      "contract_revision": "lc35-netconfig-r1",
+      "contract_revision": "lc35-neighbor-replacement-r2",
       "area": "netconfig",
       "item": "LC-35",
       "source": {
@@ -442,7 +442,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Add a permanent neighbor on isolated interface selected by MAC address, verify its address and link-layer address in a multipart dump, then delete it.",
+      "procedure": "Add a permanent IPv4 neighbor on the fixture interface. Check that exclusive creation rejects a different MAC and preserves the original address. Replace the mapping, read back its new MAC, delete it and check that the IPv4 destination is absent.",
       "expected_subtests": [
         {
           "id": "add-ack",
@@ -457,6 +457,50 @@
         },
         {
           "id": "neighbor-dump",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "exclusive-conflict",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "original-mac-preserved",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "replace-ack",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "replacement-dump",
           "assertions": [
             {
               "id": "value",
