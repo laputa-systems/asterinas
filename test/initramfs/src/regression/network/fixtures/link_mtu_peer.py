@@ -82,6 +82,9 @@ def main() -> None:
                     payload = ip[header_len:packet_len]
                     if len(payload) != 1458 or payload[8:] != b"M" * 1450:
                         raise ValueError("queued UDP datagram is incomplete")
+                    source, destination, udp_len, _ = struct.unpack("!HHHH", payload[:8])
+                    if (source, destination, udp_len) != (43001, 43002, 1458):
+                        raise ValueError("queued UDP header differs from the sent datagram")
                     udp = struct.pack("!HHHH", 43002, 43001, 14, 0) + b"mtu-ok"
                     ip_header = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 1, 0, 64, 17, 0, peer_ip, guest_ip)
                     ip_header = ip_header[:10] + struct.pack("!H", checksum(ip_header)) + ip_header[12:]
