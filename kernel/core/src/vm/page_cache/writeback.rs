@@ -48,8 +48,16 @@ impl BufferedWriteback {
         self.pending
             .try_reserve(1 + usize::from(tail.is_some()))
             .map_err(|_| errno!(ENOMEM, "cannot track dirty buffered ranges"))?;
-        self.pending.extend(tail);
-        self.pending.push_back(write);
+        for range in tail.into_iter().chain(core::iter::once(write)) {
+            if let Some(last) = self.pending.back_mut()
+                && last.end == range.start
+                && range.end - last.start <= Self::BATCH_PAGES * PAGE_SIZE
+            {
+                last.end = range.end;
+            } else {
+                self.pending.push_back(range);
+            }
+        }
         self.pages += pages;
         Ok(())
     }

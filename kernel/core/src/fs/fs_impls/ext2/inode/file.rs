@@ -631,6 +631,44 @@ mod test {
     }
 
     #[ktest]
+    fn adjacent_buffered_writes_flush_one_bounded_batch() {
+        clocks::init_for_ktest();
+        let f = Ext2FixtureBuilder::new(2, 256)
+            .with_free_blocks(80, 80)
+            .with_free_inodes(1000, 1000)
+            .build()
+            .unwrap();
+        let file = create_file(&f.root(), "adjacent-buffered-writes");
+        let pages_per_write = 4;
+        let page_count = BufferedWriteback::DIRTY_PAGES + pages_per_write;
+        let payload = vec![0x71; pages_per_write * PAGE_SIZE];
+        for page in (0..page_count).step_by(pages_per_write) {
+            let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+            assert_eq!(
+                file.write_at(page * PAGE_SIZE, &mut reader).unwrap(),
+                payload.len()
+            );
+        }
+
+        let inner = file.inner.read();
+        let blocks = inner.block_manager().unwrap();
+        let mut bytes = vec![0; PAGE_SIZE];
+        for (page, expected) in [
+            (0, 0x71),
+            (BufferedWriteback::BATCH_PAGES - 1, 0x71),
+            (BufferedWriteback::BATCH_PAGES, 0),
+            (page_count - 1, 0),
+        ] {
+            let block = blocks.lookup_block(page as Iblock).unwrap().unwrap();
+            f.disk
+                .segment()
+                .read_bytes(block as usize * BLOCK_SIZE, &mut bytes)
+                .unwrap();
+            assert!(bytes.iter().all(|&byte| byte == expected), "page {page}");
+        }
+    }
+
+    #[ktest]
     fn buffered_writeback_rejection_returns_short_count_and_keeps_dirty_data() {
         clocks::init_for_ktest();
         let f = Ext2FixtureBuilder::new(2, 256)
