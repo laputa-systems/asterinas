@@ -1,0 +1,12 @@
+#!/bin/sh
+export PATH=/bin
+mount -t proc proc /proc
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || test -b /dev/vda || exit 2
+mount -t ext4 /dev/vda /ext4 || { echo LC24_MOUNT_FAILED; exit 2; }
+cat /proc/self/mounts
+export PJDFSTEST_FS_TYPE=ext4 CONFORMANCE_REPORT_DIR=/tmp/tap
+/opt/pjdfstest/run_pjdfstest_test.sh
+code=$?
+sync
+echo "LC24_PJD_EXIT=$code"
+while :; do sleep 600; done
