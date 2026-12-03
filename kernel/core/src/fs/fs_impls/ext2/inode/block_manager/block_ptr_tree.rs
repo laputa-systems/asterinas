@@ -113,6 +113,67 @@ impl BlockPtrTree {
         iblock: Iblock,
         max_blocks: u32,
     ) -> Result<ResolvedBlockRange> {
+        self.resolve_block_range_inner(fs, iblock, max_blocks, None)
+    }
+
+    /// Allocates a range under the block manager's exclusive tree lock.
+    ///
+    /// With `AllocationMode::Full`, an error restores the original mappings
+    /// before the caller releases the lock.
+    pub(super) fn allocate_range(
+        &mut self,
+        fs: &Ext2,
+        range: Range<usize>,
+        mode: AllocationMode,
+    ) -> Result<usize> {
+        let mut linked = Vec::new();
+        let result = (|| {
+            let mut current = range.start;
+            while current < range.end {
+                let iblock = Iblock::try_from(current)
+                    .map_err(|_| errno!(EINVAL, "logical block number overflow"))?;
+                let remaining = u32::try_from(range.end - current)
+                    .map_err(|_| errno!(EINVAL, "block range length overflow"))?;
+                let record = matches!(mode, AllocationMode::Full).then_some(&mut linked);
+                match self.resolve_block_range_inner(fs, iblock, remaining, record) {
+                    Ok(
+                        ResolvedBlockRange::Existing(blocks)
+                        | ResolvedBlockRange::NewlyAllocated(blocks),
+                    ) => {
+                        debug_assert!(!blocks.is_empty());
+                        current += blocks.len();
+                    }
+                    Err(err)
+                        if matches!(mode, AllocationMode::Partial)
+                            && current > range.start
+                            && err.error() == Errno::ENOSPC =>
+                    {
+                        break;
+                    }
+                    Err(err) => return Err(err),
+                }
+            }
+            Ok(current - range.start)
+        })();
+
+        if result.is_err() {
+            for (walk, mut blocks) in linked.into_iter().rev() {
+                match self.unlink_allocated_blocks(&walk, &blocks) {
+                    Ok(()) => blocks.committed = false,
+                    Err(err) => error!("failed to unlink newly allocated ext2 blocks: {:?}", err),
+                }
+            }
+        }
+        result
+    }
+
+    fn resolve_block_range_inner<'a>(
+        &mut self,
+        fs: &'a Ext2,
+        iblock: Iblock,
+        max_blocks: u32,
+        mut linked: Option<&mut Vec<(BlockPointerWalk, BlockAllocGuard<'a>)>>,
+    ) -> Result<ResolvedBlockRange> {
         if max_blocks == 0 {
             return Err(errno!(EINVAL, "zero block allocation requested"));
         }
@@ -127,12 +188,49 @@ impl BlockPtrTree {
         // Allocate the missing indirect metadata blocks, plus as many contiguous
         // data blocks as we can place before the current leaf boundary.
         let (indirect_blks, data_blks) = self.planned_allocation(&walk, max_blocks)?;
+        if let Some(linked) = linked.as_mut() {
+            linked
+                .try_reserve(1)
+                .map_err(|_| errno!(ENOMEM, "cannot record ext2 block allocation"))?;
+        }
         let mut guard = self.allocate_blocks(fs, indirect_blks, data_blks, &walk)?;
         self.link_allocated_blocks(&guard, &walk)?;
+        let newly_allocated = guard.data_blocks.clone();
         guard.commit();
-        Ok(ResolvedBlockRange::NewlyAllocated(
-            guard.data_blocks.clone(),
-        ))
+        if let Some(linked) = linked {
+            linked.push((walk, guard));
+        }
+        Ok(ResolvedBlockRange::NewlyAllocated(newly_allocated))
+    }
+
+    fn unlink_allocated_blocks(
+        &mut self,
+        walk: &BlockPointerWalk,
+        blocks: &BlockAllocGuard,
+    ) -> Result<()> {
+        let level = walk.hole_level();
+        let start_slot = walk.slot_at(level) as usize;
+        let slots = if blocks.indirect_blocks.is_empty() {
+            blocks.data_blocks.len()
+        } else {
+            1
+        };
+        let end_slot = start_slot + slots;
+        if level == 0 {
+            self.raw_block_ptrs.block_ptrs[start_slot..end_slot].fill(0);
+        } else {
+            let mut manager = self.indirect_blocks_manager.lock();
+            let parent = manager.find_mut(walk.parent_bid_at(level))?;
+            for slot in start_slot..end_slot {
+                parent.write_bid(slot, 0)?;
+            }
+        }
+        let mut manager = self.indirect_blocks_manager.lock();
+        for &bid in &blocks.indirect_blocks {
+            manager.remove(bid);
+        }
+        self.raw_block_ptrs.sector_count -= blocks.sectors();
+        Ok(())
     }
 
     /// Truncates blocks to the new byte length (best-effort).
@@ -708,12 +806,10 @@ impl BlockPtrTree {
         let indirect_blocks = &guard.indirect_blocks;
         let data_blocks = &guard.data_blocks;
 
-        let total_blks = indirect_blocks.len() as u32 + data_blocks.len() as u32;
-        let added_sectors = total_blks * SECTORS_PER_BLOCK;
         let new_block_count = self
             .raw_block_ptrs
             .sector_count
-            .checked_add(added_sectors)
+            .checked_add(guard.sectors())
             .ok_or_else(|| errno!(EIO, "inode block count overflow"))?;
 
         if indirect_blocks.is_empty() {
@@ -914,6 +1010,11 @@ impl RawBlockPtrs {
             self.block_ptrs[2] = 0;
         }
     }
+}
+
+pub(super) enum AllocationMode {
+    Partial,
+    Full,
 }
 
 /// Result of resolving a physical block range from a logical block position.
@@ -1145,6 +1246,10 @@ impl<'a> BlockAllocGuard<'a> {
 
     fn commit(&mut self) {
         self.committed = true;
+    }
+
+    fn sectors(&self) -> u32 {
+        (self.indirect_blocks.len() as u32 + self.data_blocks.len() as u32) * SECTORS_PER_BLOCK
     }
 }
 
