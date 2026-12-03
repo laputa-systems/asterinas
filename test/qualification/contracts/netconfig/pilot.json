@@ -442,7 +442,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Add a permanent neighbor on isolated eth0, verify its address and link-layer address in a multipart dump, then delete it.",
+      "procedure": "Add a permanent neighbor on isolated interface selected by MAC address, verify its address and link-layer address in a multipart dump, then delete it.",
       "expected_subtests": [
         {
           "id": "add-ack",
@@ -541,7 +541,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Change the isolated eth0 MTU, read it back, and restore the original value.",
+      "procedure": "Change the isolated interface selected by MAC address MTU, read it back, and restore the original value.",
       "expected_subtests": [
         {
           "id": "set-mtu",
@@ -640,7 +640,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Bring up the dedicated restricted-slirp eth0 interface and observe its advertised IPv6 prefix, address lifetimes, and router-derived default route before restoring the interface flags.",
+      "procedure": "Bring up the dedicated restricted-slirp interface selected by MAC address and observe its advertised IPv6 prefix, address lifetimes, and router-derived default route before restoring the interface flags.",
       "expected_subtests": [
         {
           "id": "interface-up",

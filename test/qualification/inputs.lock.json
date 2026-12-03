@@ -82,7 +82,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "03857def9813b8bab0ca78718c9f59f63f08b6b2b395810e9a70be5e68fc674c",
-    "source_tree_sha256": "03ed9cecf5ab0a95c496b5cd5c1a5c203001041f03571abb83fe889f3ac5f7aa"
+    "source_tree_sha256": "446885931e914d892cd757a41f828494c607a57939a2c8f364c9c3004e03e386"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -148,11 +148,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "d54d42d37d441c909c3e98ecaf10eaa1f449170c0425673f0990963ef0338e30",
+    "apps_initramfs_sha256": "b1b1d131bc0acea78a4b8bb37ffb097dd4c0f60acb8bef2dffc734621e085626",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "fdae15efe4ae1b01346f9cc3d966c1b12084f23551194cb1cb48b4923aee00b5",
+    "binary_sha256": "80a6fc6af312dd704a71af63a983e16cf3e340c950f47c6052712ae54020fe84",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "d81bb6f9c87d5f3b0e886c90556e6f6e16520c06354a0b450929a39e4c57ab44",
+    "initramfs_sha256": "5446fb08f4bc2bcb27ca96091cd40addc9062279e9ec3c459b6b1f1e8c09d454",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -170,7 +170,7 @@
       "locks-notify.h": "843eeaa6f49c9fbef73e61a6b31c49cd1b3425644e492747a3935ea059eace22",
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
-      "netconfig.c": "841805f0c41177c617e17bf611f113ec04a0ec8d9493de0293cc139dd8513887",
+      "netconfig.c": "83df2313e75749d47623105c8dadc8239941916315f2346e0e03f7b40284e90a",
       "netconfig.h": "ef227de54d8e7c09467e163c1c8a6134d6c1359612a7863053e9999e29aec184",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
