@@ -223,8 +223,15 @@ fn pressure_reclaim_resumes_across_sparse_files_and_respects_vmo_owners() {
     assert_eq!(page_cache.clone_vmo().nr_committed_pages(), 33);
     drop(weak);
 
+    let (referenced, _) = page_cache
+        .clone_vmo()
+        .try_commit_page(PAGE_SIZE, VmoMapMode::SharedRead)
+        .unwrap();
+    scan();
+    assert_eq!(page_cache.clone_vmo().nr_committed_pages(), 3);
     scan();
     assert_eq!(page_cache.clone_vmo().nr_committed_pages(), 2);
+    drop(referenced);
     scan();
     assert_eq!(page_cache.clone_vmo().nr_committed_pages(), 1);
     page_cache.read_bytes(0, &mut buffer).unwrap();

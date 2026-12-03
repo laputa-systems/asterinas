@@ -16,7 +16,7 @@ use core::{
 use non_null::NonNullPtr;
 use spin::once::Once;
 
-use self::monitor::{RcuMonitor, RetiredPointers};
+use self::monitor::RcuMonitor;
 use crate::{
     panic::PanicGuard,
     task::{
@@ -28,6 +28,9 @@ use crate::{
 
 mod monitor;
 pub mod non_null;
+mod retire;
+
+pub use retire::RcuRemovalBatch;
 
 /// A Read-Copy Update (RCU) cell for sharing a pointer between threads.
 ///
@@ -106,53 +109,6 @@ pub struct RcuReadGuard<'a, P: NonNullPtr>(RcuReadGuardInner<'a, P>);
 /// }
 /// ```
 pub struct RcuOption<P: NonNullPtr>(RcuInner<P>);
-
-/// Space reserved for removing RCU pointers without allocating callback storage.
-pub struct RcuRemovalBatch<'a> {
-    retired: &'a mut RetiredPointers,
-    remaining: usize,
-}
-
-impl RcuRemovalBatch<'_> {
-    /// Runs `remove` after reserving space for all requested removals.
-    ///
-    /// Returns `None` without calling `remove` when the bounded queue is full.
-    /// The closure runs in atomic context and may only update RCU cells through
-    /// the supplied batch.
-    pub fn try_reserve<T>(
-        count: usize,
-        remove: impl FnOnce(&mut RcuRemovalBatch<'_>) -> T,
-    ) -> Option<T> {
-        RCU_MONITOR.get().unwrap().with_retirement_space(count, |retired| {
-            let mut batch = RcuRemovalBatch {
-                retired,
-                remaining: count,
-            };
-            remove(&mut batch)
-        })
-    }
-
-    /// Unpublishes the pointer in `cell` and drops it after a grace period.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the batch has no unused reservation.
-    pub fn clear<P: NonNullPtr + Send>(&mut self, cell: &RcuOption<P>) {
-        assert!(self.remaining != 0);
-        self.remaining -= 1;
-        let old = cell.0.ptr.swap(core::ptr::null_mut(), AcqRel);
-        if let Some(old) = NonNull::new(old) {
-            // SAFETY: The swap exclusively unpublishes this pointer. The batch holds the
-            // monitor lock, so all CPU reports for its grace period follow removal.
-            unsafe { self.retired.push::<P>(old) };
-        }
-    }
-
-    /// Reports whether allocation-free removals are awaiting a grace period.
-    pub fn has_pending_removals() -> bool {
-        RCU_MONITOR.get().unwrap().has_pending_removals()
-    }
-}
 
 /// A guard that allows access to the pointed data protected by a [`RcuOption`].
 #[clippy::has_significant_drop]
@@ -581,9 +537,9 @@ impl<T: Send + 'static> Drop for RcuDrop<T> {
 pub(crate) unsafe fn finish_grace_period() {
     let rcu_monitor = RCU_MONITOR.get().unwrap();
     // SAFETY: The caller ensures safety.
-    unsafe {
-        rcu_monitor.finish_grace_period();
-    }
+    unsafe { rcu_monitor.finish_grace_period() };
+    // SAFETY: The caller also covers the reserved-removal grace period.
+    unsafe { retire::finish_grace_period() };
 }
 
 /// Records a quiescent CPU without invoking any deferred callbacks.
@@ -593,11 +549,12 @@ pub(crate) unsafe fn finish_grace_period() {
 /// The current CPU must be outside an RCU read-side critical section.
 pub(crate) unsafe fn record_quiescent_state() {
     // SAFETY: The caller guarantees that the CPU is quiescent.
-    unsafe { RCU_MONITOR.get().unwrap().record_quiescent_state() };
+    unsafe { retire::record_quiescent_state() };
 }
 
 static RCU_MONITOR: Once<RcuMonitor> = Once::new();
 
 pub(super) fn init() {
     RCU_MONITOR.call_once(RcuMonitor::new);
+    retire::init();
 }

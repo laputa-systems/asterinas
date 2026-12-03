@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use core::ops::Range;
-
-use ostd::{
-    sync::{RcuRemovalBatch, Waiter, Waker},
-    timer::{Jiffies, TIMER_FREQ, register_callback_on_cpu},
+use core::{
+    ops::Range,
+    sync::atomic::{AtomicU64, Ordering},
 };
+
+use ostd::{sync::RcuRemovalBatch, timer::Jiffies};
 use spin::once::Once;
 
 use super::Vmo;
-use crate::{prelude::*, thread::kernel_thread::ThreadOptions};
+use crate::prelude::*;
 
 const CACHES_PER_SCAN: usize = 16;
 const PAGES_PER_CACHE: usize = 32;
-const SAMPLE_INTERVAL: u64 = TIMER_FREQ / 100;
 
 static CACHES: SpinLock<BTreeMap<usize, Arc<SpinLock<Cache>>>> = SpinLock::new(BTreeMap::new());
 
@@ -60,7 +59,9 @@ impl Drop for ReclaimableCache {
 pub(super) fn scan_candidates(next_cache: &mut usize) {
     for _ in 0..CACHES_PER_SCAN {
         // Borrow a registration so the worker cannot inherit the VMO's final reference.
-        let caches = CACHES.lock();
+        let Some(caches) = CACHES.try_lock() else {
+            break;
+        };
         let Some((&key, candidate)) = caches.range(*next_cache..).next() else {
             *next_cache = 0;
             break;
@@ -76,31 +77,28 @@ pub(super) fn scan_candidates(next_cache: &mut usize) {
     }
 }
 
-/// Starts best-effort reclaim from the BSP after the kernel scheduler is ready.
-pub(crate) fn init() {
-    static RECLAIM_WAKER: Once<Arc<Waker>> = Once::new();
-    let watermark = (crate::vm::mem_total() / 20).clamp(4 * 1024 * 1024, 16 * 1024 * 1024);
+/// Performs best-effort reclaim before task-context file I/O or a user page fault.
+pub(crate) fn reclaim_under_pressure() {
+    static WATERMARK: Once<usize> = Once::new();
+    static LAST_SAMPLE: AtomicU64 = AtomicU64::new(0);
+    static NEXT_CACHE: SpinLock<usize> = SpinLock::new(0);
 
-    register_callback_on_cpu(move || {
-        if Jiffies::elapsed().as_u64().is_multiple_of(SAMPLE_INTERVAL)
-            && (osdk_frame_allocator::load_total_free_size() < watermark
-                || RcuRemovalBatch::has_pending_removals())
-            && let Some(waker) = RECLAIM_WAKER.get()
-        {
-            waker.wake_up();
-        }
-    });
+    let now = Jiffies::elapsed().as_u64();
+    let previous = LAST_SAMPLE.load(Ordering::Relaxed);
+    if now <= previous
+        || LAST_SAMPLE
+            .compare_exchange(previous, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
+    {
+        return;
+    }
+    RcuRemovalBatch::poll();
 
-    ThreadOptions::new(move || {
-        let (waiter, waker) = Waiter::new_pair();
-        RECLAIM_WAKER.call_once(|| waker);
-        let mut next_cache = 0;
-        loop {
-            waiter.wait();
-            if osdk_frame_allocator::load_total_free_size() < watermark {
-                scan_candidates(&mut next_cache);
-            }
-        }
-    })
-    .spawn();
+    let watermark = *WATERMARK
+        .call_once(|| (crate::vm::mem_total() / 20).clamp(4 * 1024 * 1024, 16 * 1024 * 1024));
+    if osdk_frame_allocator::load_total_free_size() < watermark
+        && let Some(mut next_cache) = NEXT_CACHE.try_lock()
+    {
+        scan_candidates(&mut next_cache);
+    }
 }

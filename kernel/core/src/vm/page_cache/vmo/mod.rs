@@ -44,11 +44,6 @@ mod options;
 
 pub(crate) use options::VmoOptions;
 
-enum ReclaimRemoval {
-    Ordinary,
-    ReservedRcu,
-}
-
 /// Page-indexed memory object used by the page cache and mapping code.
 ///
 /// A `Vmo` represents a contiguous byte range backed by a sparse array of
@@ -579,10 +574,7 @@ impl Vmo {
         for index in first..end {
             let locked_page = {
                 let mut pages = self.pages.lock();
-                Self::reclaim_page(
-                    &mut pages.cursor_mut(index as u64),
-                    ReclaimRemoval::Ordinary,
-                )
+                Self::reclaim_page(&mut pages.cursor_mut(index as u64))
             };
             drop(locked_page);
         }
@@ -595,37 +587,38 @@ impl Vmo {
         }
 
         for _ in 0..budget {
-            let locked_page = {
-                let mut pages = self.pages.lock();
-                let mut cursor = pages.cursor_mut(*next_index);
-                if cursor.load().is_none() && cursor.next_present().is_none() {
-                    *next_index = 0;
+            let mut pages = self.pages.lock();
+            let mut cursor = pages.cursor_mut(*next_index);
+            if cursor.load().is_none() && cursor.next_present().is_none() {
+                *next_index = 0;
+                return;
+            }
+            if let Some(page) = cursor.load()
+                && page.reference_count() == 1
+                && page.meta().is_idle_clean()
+            {
+                // The exclusive VMO and sole frame reference exclude cache and mapping consumers.
+                if !cursor.try_remove() {
+                    *next_index = cursor.index();
                     return;
                 }
-                *next_index = cursor.index() + 1;
-                Self::reclaim_page(&mut cursor, ReclaimRemoval::ReservedRcu)
-            };
-            drop(locked_page);
+            }
+            *next_index = cursor.index() + 1;
         }
     }
 
-    fn reclaim_page<M>(
-        cursor: &mut CursorMut<'_, CachePage, M>,
-        removal: ReclaimRemoval,
-    ) -> Option<LockedCachePage> {
+    fn reclaim_page<M>(cursor: &mut CursorMut<'_, CachePage, M>) -> Option<LockedCachePage> {
         let page = cursor.load()?.clone();
         let locked = page.try_lock()?;
         if locked.state().is_up_to_date()
             && !locked.is_writing_back()
             && locked.reference_count() == 2
         {
-            let removed = match removal {
-                ReclaimRemoval::Ordinary => cursor.remove().is_some(),
-                ReclaimRemoval::ReservedRcu => cursor.try_remove(),
-            };
-            if removed {
-                locked.set_evicted();
-            }
+            locked.set_evicted();
+            let removed = cursor
+                .remove()
+                .expect("page disappeared under the array lock");
+            debug_assert_eq!(removed.paddr(), locked.paddr());
         }
         Some(locked)
     }

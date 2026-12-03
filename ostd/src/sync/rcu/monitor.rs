@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use alloc::collections::VecDeque;
-use core::{
-    ptr::NonNull,
-    sync::atomic::{AtomicBool, Ordering::Relaxed},
-};
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-use super::non_null::NonNullPtr;
 use crate::{
     cpu::{AtomicCpuSet, CpuId, CpuSet, PinCurrentCpu},
     prelude::*,
@@ -18,99 +14,60 @@ use crate::{
 /// of each CPU's passing _quiescent states_.
 pub(super) struct RcuMonitor {
     is_monitoring: AtomicBool,
-    has_reserved_removals: AtomicBool,
     state: SpinLock<State>,
 }
 
 impl RcuMonitor {
+    /// Creates a new RCU monitor.
+    ///
+    /// This function is used to initialize a singleton instance of `RcuMonitor`.
+    /// The singleton instance is globally accessible via the `RCU_MONITOR`.
     pub(super) fn new() -> Self {
         Self {
             is_monitoring: AtomicBool::new(false),
-            has_reserved_removals: AtomicBool::new(false),
             state: SpinLock::new(State::new()),
         }
     }
 
     pub(super) unsafe fn finish_grace_period(&self) {
+        // Fast path
         if !self.is_monitoring.load(Relaxed) {
             return;
         }
 
-        let pending = {
+        // Check if the current GP is complete after passing the quiescent state
+        // on the current CPU. If GP is complete, take the callbacks of the current
+        // GP.
+        let callbacks = {
             let mut state = self.state.disable_irq().lock();
             let cpu = state.as_atomic_mode_guard().current_cpu();
-            if state.current_gp.is_complete {
-                return;
-            }
-            state.current_gp.record_quiescent_state(cpu);
-            if !state.current_gp.cpu_mask.load(Relaxed).is_full() {
+            if state.current_gp.is_complete() {
                 return;
             }
 
-            state.current_gp.is_complete = true;
-            let current = core::mem::take(&mut state.current_gp.pending);
-            if state.next.is_empty() {
-                self.is_monitoring.store(false, Relaxed);
-            } else {
-                let next = core::mem::take(&mut state.next);
-                state.current_gp.restart(next);
+            state.current_gp.finish_grace_period(cpu);
+            if !state.current_gp.is_complete() {
+                return;
             }
-            self.has_reserved_removals
-                .store(state.current_gp.pending.retired.is_some(), Relaxed);
-            current
+
+            // Now that the current GP is complete, take its callbacks
+            let current_callbacks = state.current_gp.take_callbacks();
+
+            // Check if we need to watch for a next GP
+            if !state.next_callbacks.is_empty() {
+                let callbacks = core::mem::take(&mut state.next_callbacks);
+                state.current_gp.restart(callbacks);
+            } else {
+                self.is_monitoring.store(false, Relaxed);
+            }
+
+            current_callbacks
         };
 
-        if let Some(mut retired) = pending.retired {
-            retired.dispose();
-            let mut state = self.state.disable_irq().lock();
-            let spare = state.spare.iter_mut().find(|slot| slot.is_none()).unwrap();
-            *spare = Some(retired);
-        }
-        for f in pending.callbacks {
+        // Invoke the callbacks to notify the completion of GP
+        for f in callbacks {
             (f)();
         }
-    }
-
-    /// The current CPU must have passed through a quiescent state.
-    pub(super) unsafe fn record_quiescent_state(&self) {
-        if !self.is_monitoring.load(Relaxed) {
-            return;
-        }
-        let mut state = self.state.disable_irq().lock();
-        let cpu = state.as_atomic_mode_guard().current_cpu();
-        state.current_gp.record_quiescent_state(cpu);
-    }
-
-    pub(super) fn with_retirement_space<T>(
-        &self,
-        count: usize,
-        retire: impl FnOnce(&mut RetiredPointers) -> T,
-    ) -> Option<T> {
-        if count > MAX_RETIRED_POINTERS {
-            return None;
-        }
-        let mut state = self.state.disable_irq().lock();
-        let State { current_gp, next, spare } = &mut *state;
-        let retired_slot = if current_gp.is_complete {
-            current_gp.restart(Pending::default());
-            self.is_monitoring.store(true, Relaxed);
-            &mut current_gp.pending.retired
-        } else {
-            &mut next.retired
-        };
-        if retired_slot.is_none() {
-            *retired_slot = spare.iter_mut().find_map(Option::take);
-        }
-        let retired = retired_slot.as_mut()?;
-        if count > MAX_RETIRED_POINTERS - retired.len {
-            return None;
-        }
-        self.has_reserved_removals.store(true, Relaxed);
-        Some(retire(retired))
-    }
-
-    pub(super) fn has_pending_removals(&self) -> bool {
-        self.has_reserved_removals.load(Relaxed)
     }
 
     pub(super) fn after_grace_period<F>(&self, f: F)
@@ -118,94 +75,37 @@ impl RcuMonitor {
         F: FnOnce() + Send + 'static,
     {
         let mut state = self.state.disable_irq().lock();
-        state.next.callbacks.push_back(Box::new(f));
 
-        if state.current_gp.is_complete {
-            let next = core::mem::take(&mut state.next);
-            state.current_gp.restart(next);
-            self.is_monitoring.store(true, Relaxed);
+        state.next_callbacks.push_back(Box::new(f));
+
+        if !state.current_gp.is_complete() {
+            return;
         }
+
+        let callbacks = core::mem::take(&mut state.next_callbacks);
+        state.current_gp.restart(callbacks);
+        self.is_monitoring.store(true, Relaxed);
     }
 }
 
 struct State {
     current_gp: GracePeriod,
-    next: Pending,
-    spare: [Option<Box<RetiredPointers>>; 2],
+    next_callbacks: Callbacks,
 }
 
 impl State {
     fn new() -> Self {
         Self {
             current_gp: GracePeriod::new(),
-            next: Pending::default(),
-            spare: core::array::from_fn(|_| Some(Box::new(RetiredPointers::new()))),
+            next_callbacks: VecDeque::new(),
         }
     }
 }
 
-#[derive(Default)]
-struct Pending {
-    callbacks: VecDeque<Box<dyn FnOnce() + Send + 'static>>,
-    retired: Option<Box<RetiredPointers>>,
-}
-
-impl Pending {
-    fn is_empty(&self) -> bool {
-        self.callbacks.is_empty() && self.retired.is_none()
-    }
-}
-
-const MAX_RETIRED_POINTERS: usize = 128;
-
-pub(super) struct RetiredPointers {
-    pointers: [Option<RetiredPointer>; MAX_RETIRED_POINTERS],
-    len: usize,
-}
-
-impl RetiredPointers {
-    fn new() -> Self {
-        Self {
-            pointers: [const { None }; MAX_RETIRED_POINTERS],
-            len: 0,
-        }
-    }
-    /// The pointer must be produced by `P::into_raw` and unpublished before the grace period.
-    pub(super) unsafe fn push<P: NonNullPtr + Send>(&mut self, pointer: NonNull<P::Target>) {
-        unsafe fn dispose<P: NonNullPtr>(pointer: NonNull<()>) {
-            // SAFETY: The queue only calls this function for a pointer encoded from `P`,
-            // after a grace period during which that pointer was no longer published.
-            drop(unsafe { P::from_raw(pointer.cast()) });
-        }
-
-        self.pointers[self.len] = Some(RetiredPointer {
-            pointer: pointer.cast(),
-            dispose: dispose::<P>,
-        });
-        self.len += 1;
-    }
-
-    fn dispose(&mut self) {
-        for data in &mut self.pointers[..self.len] {
-            let retired = data.take().unwrap();
-            // SAFETY: The containing batch is taken only after its grace period completes.
-            unsafe { (retired.dispose)(retired.pointer) };
-        }
-        self.len = 0;
-    }
-}
-
-struct RetiredPointer {
-    pointer: NonNull<()>,
-    dispose: unsafe fn(NonNull<()>),
-}
-
-// SAFETY: Only pointers originating from `P: Send` enter the queue. Their destruction can run
-// on any CPU after the corresponding grace period.
-unsafe impl Send for RetiredPointer {}
+type Callbacks = VecDeque<Box<dyn FnOnce() + Send + 'static>>;
 
 struct GracePeriod {
-    pending: Pending,
+    callbacks: Callbacks,
     cpu_mask: AtomicCpuSet,
     is_complete: bool,
 }
@@ -213,21 +113,31 @@ struct GracePeriod {
 impl GracePeriod {
     fn new() -> Self {
         Self {
-            pending: Pending::default(),
+            callbacks: Callbacks::new(),
             cpu_mask: AtomicCpuSet::new(CpuSet::new_empty()),
             is_complete: true,
         }
     }
 
-    fn record_quiescent_state(&mut self, this_cpu: CpuId) {
-        if !self.is_complete {
-            self.cpu_mask.add(this_cpu, Relaxed);
+    fn is_complete(&self) -> bool {
+        self.is_complete
+    }
+
+    fn finish_grace_period(&mut self, this_cpu: CpuId) {
+        self.cpu_mask.add(this_cpu, Relaxed);
+
+        if self.cpu_mask.load(Relaxed).is_full() {
+            self.is_complete = true;
         }
     }
 
-    fn restart(&mut self, pending: Pending) {
+    fn take_callbacks(&mut self) -> Callbacks {
+        core::mem::take(&mut self.callbacks)
+    }
+
+    fn restart(&mut self, callbacks: Callbacks) {
         self.is_complete = false;
         self.cpu_mask.store(&CpuSet::new_empty(), Relaxed);
-        self.pending = pending;
+        self.callbacks = callbacks;
     }
 }
