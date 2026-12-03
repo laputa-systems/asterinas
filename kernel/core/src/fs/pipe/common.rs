@@ -6,7 +6,7 @@ use core::{
 };
 
 use ostd::{
-    mm::{Frame, FrameAllocOptions, PAGE_SIZE, io::util::HasVmReaderWriter},
+    mm::{Frame, FrameAllocOptions, io::util::HasVmReaderWriter},
     sync::WaitQueue,
 };
 
