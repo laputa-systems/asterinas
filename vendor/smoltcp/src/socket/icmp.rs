@@ -422,7 +422,7 @@ impl<'a> Socket<'a> {
         self.rx_buffer.payload_bytes_count()
     }
 
-    /// Fitler determining whether the socket accepts a given ICMPv4 packet.
+    /// Filter determining whether the socket accepts a given ICMPv4 packet.
     /// Accepted packets are enqueued into the socket's receive buffer.
     #[cfg(feature = "proto-ipv4")]
     #[inline]
@@ -464,7 +464,7 @@ impl<'a> Socket<'a> {
         }
     }
 
-    /// Fitler determining whether the socket accepts a given ICMPv6 packet.
+    /// Filter determining whether the socket accepts a given ICMPv6 packet.
     /// Accepted packets are enqueued into the socket's receive buffer.
     #[cfg(feature = "proto-ipv6")]
     #[inline]

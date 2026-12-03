@@ -2,7 +2,12 @@
 
 # The regexes below are considered valid and should not be flagged as typos.
 [default]
-extend-ignore-re = [ "sha256 = \"([a-zA-Z0-9]+)\";" ]
+extend-ignore-re = [
+    "sha256 = \"([a-zA-Z0-9]+)\";",
+    "ifa_prefered",
+    "/proc/iomem\\s+[0-9a-f]+-[0-9a-f]+",
+    "ignor\\(e\\|ed\\|es\\|ing\\)",
+]
 
 # Words listed below are marked as valid, not mistakes.
 [default.extend-words]
@@ -29,6 +34,12 @@ sems = "sems"
 THRE = "THRE"
 TestNG = "TestNG"
 ECT = "ECT"
+iif = "iif"
+oif = "oif"
+hda = "hda"
+tha = "tha"
+preced = "preced"
+varius = "varius"
 
 # Files with svg suffix are ignored to check.
 [type.svg]

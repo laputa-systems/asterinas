@@ -40,9 +40,9 @@ static int run(void)
         usleep(10000);
     }
     CHECK(tx && rx && info && alen >= 208);
-    int clen;
-    unsigned char *cong = find_attr(tx, INET_DIAG_CONG, &clen);
-    CHECK(cong && clen > 1 && cong[clen - 1] == 0 && strlen((char *)cong) > 0);
+    int cong_len;
+    unsigned char *cong = find_attr(tx, INET_DIAG_CONG, &cong_len);
+    CHECK(cong && cong_len > 1 && cong[cong_len - 1] == 0 && strlen((char *)cong) > 0);
     CHECK(u64(info, 200) == 100 && u32(info, 8) && u32(info, 16) && u32(info, 68) && u32(info, 80));
     CHECK(u64(info, 104) && u64(info, 112) == UINT64_MAX);
     CHECK(tx->m.idiag_timer == 2 && tx->m.idiag_expires > 0);

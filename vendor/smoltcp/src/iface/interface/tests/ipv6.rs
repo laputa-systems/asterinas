@@ -65,7 +65,7 @@ fn any_ip(#[case] medium: Medium) {
 
     let (mut iface, mut sockets, _device) = setup(medium);
 
-    // Add a route to the interface, otherwise, we don't know if the packet is routed localy.
+    // Add a route to the interface, otherwise, we don't know if the packet is routed locally.
     iface.routes_mut().update(|routes| {
         routes
             .push(crate::iface::Route {
