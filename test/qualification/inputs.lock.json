@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "pressure_disk_path": "target/qualification/inputs/cache/adapter-pressure.ext2",
-    "pressure_disk_sha256": "b0798af40a759279957be035b11ba24e9444494e3e215bf033d3cbf61eeffed6",
+    "pressure_disk_sha256": "c6f4c1e64437761c6d562e7fa492233eda42d76568d8a1242fc232482f5c8abd",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
     "recovery_disk_sha256": "3b90e928966b3c22f233f13dbd85df23a51ee1397e70c97a3b1d8c5c0933a555",
     "serial": "qual-lc06-adapter",
@@ -84,7 +84,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "84726bdec765939bfdd27cc92a2d2a51f7cf09d6747fa4975b3889cfb3c5a0e2",
-    "source_tree_sha256": "6e3027fe8f9fc5f131ef8139534d79e31b0458d1cd4c20b555845a733d121acf"
+    "source_tree_sha256": "cfb50846091eee7ff8008930afd2d165306572e4229a2bfd6b871df21e775d80"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -119,7 +119,7 @@
       "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "8e5613cedd5da389c9a4c0ad42e2afc071e46b68bca262f86384708987d5274b",
+      "test/qualification/qualcore/runner.py": "29facf03006fb7f878131ba7e942b480e08cb6555d269ba988de8837107164c5",
       "test/qualification/qualcore/selftest.py": "b40549b0cc9f97671c1c0843e52fc872ddbf9afc731df72148e0804ef7f794a0",
       "test/qualification/qualcore/supervisor.py": "fcacb66c8d5fd4ae08cd61a986bf2e90392c0430cb63a808729e57eecf5e333e",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
@@ -151,11 +151,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "f3a4a7f04e8c134939a8ece069bf78b9894c448e99893eb94876d59a30b2eb80",
+    "apps_initramfs_sha256": "ff854bcaf022deca27407dfa8e93e0c253f32eb4bdc751cee817b176822ec795",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "5f447091057e9a64ae3863a6ee5ba3bdd3a53d75f9d96e7cd4fc5962231bc94f",
+    "binary_sha256": "61508cf1cd189b22731f4beb41e7d4289fbb5855191cca05e64ef5906bc40136",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "c528d7791333e94bbc763b2a2c8b905a8dc8ad8651c938b09d1a4435b9839b68",
+    "initramfs_sha256": "bdbd6380d7f65d6a7de0b5c12b7bbab6997653a9f3a69128c752280b38b38cbc",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -166,6 +166,8 @@
       "clocks.h": "29bccd42c3133e4fec0fd5b4a088c9bff33f7e04651511f9dada0796e735fea3",
       "diag.c": "a6fbaecdc5121341f815cc3ddc6d37921ac1f5f21d4b36471ab6c86c4b29bba0",
       "diag.h": "18e83163fe0023868c3fa55792149666c80a0023d5ef3950e6139bd88f6ec591",
+      "dirty-writeback.c": "9e7e7b974f71dc3c33617c03258c6905a093cf6c081cd376466b80b3e535c735",
+      "dirty-writeback.h": "f7f0614ae39a0d7833c2a0d014b758dab8188d537a47bd2b29fe9ca98bb12e8d",
       "ext4-batch-init.c": "511fbf0f05bd7913120ad378ca1581f6c548e40c43f4167a826f134521532e91",
       "ext4-batch-smoke.c": "5bf0ade1fbca0f519f4ccd3434ef5da25a03d1e593c20755ad242487c9028471",
       "inet.c": "0f3c0ac6c75c29c97ac576ac5db0dcfe69c261074ddc545c802fa2a934f386de",
@@ -173,25 +175,25 @@
       "lifecycle.c": "17c4c14893f55b5455564821bc77036c50046c6d8dc602800d00e53c0032d08c",
       "lifecycle.h": "894175ad993270dbbe7d0a16e7b8631b199ea176ad3a9758dcf890309e327945",
       "lifecycle_failure_test.c": "8539f0428a35ecda1c1cd6d0eb759285f6780a2aa27743e345aac1c7879ae19c",
-      "locks-notify.c": "54faec7b90df135898319682a3faace1cfb4f538ef8ef3da9056e593fee8779f",
-      "locks-notify.h": "843eeaa6f49c9fbef73e61a6b31c49cd1b3425644e492747a3935ea059eace22",
+      "locks-notify.c": "9d56bd18769cc8fea7006520025fec38f5cef7f535dc4b82c96ba72dd40420d4",
+      "locks-notify.h": "9b491af95aaa27534b4c1cda6d8523e20d1c71622c9c06fa88e5f28b0e72476c",
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
-      "reclaim.c": "697a61e003fca97c1b2e02826cbaedd714b744ea8b3cf126515b7448bc617bd9",
-      "reclaim.h": "d8e76ed42ecca9016d7cba6b929862e258f12e02e0e451ede6796233e8b0e25f",
+      "reclaim.c": "974b0a91911585144f3e074c4961cc09965b7b3af7d5c157d73a154e08c6d97f",
+      "reclaim.h": "0aecb828669d3713185bccff1e77b95122c59f445d96754151bc50952744cdd9",
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
       "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f",
       "unix.c": "ad7b26d72b70e05f1cc6f935f17d022746a6d023d9800f08e3e4f895951e7994",
       "unix.h": "ea4bf5dc30c2135811088480f8204d9386e11d2972ae66a60eef41b443b186a5",
-      "vfs-path.c": "658821aee3ce758071df487353417bb79d07700ad81499c2cd0087f9df762b7b",
-      "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"
+      "vfs-path.c": "649be413bd05f4c5cda77a4c6d4e42646f74207ffd79c241ece67d13e2846c0c",
+      "vfs-path.h": "ec2bf5c231402416548c0e34c85a7fe86cfa7e431a8b560e51d9eee0247a96de"
     },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "932f5d5e01ae0ec54464185551d3a2da4cccd31197beedcacc1b1d450ed950cd",
+    "nix_sha256": "3b8831aa348c52e3dac5ca6a7fed7f750e65fe8a87121a787b04fb2d3df3864e",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "7609875dc40522a92207c0f5d3356e61c6156805b8a779f045481617fbba4338"
+    "source_sha256": "a07fc7f98f57ae84c51ac08b16cbeb61e459f1a1445d61c2acd4c56d77bf6ec0"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1830,7 +1832,8 @@
     },
     "m0-reclaim": {
       "case_ids": [
-        "memory.ext2-clean-page-pressure"
+        "memory.ext2-clean-page-pressure",
+        "memory.ext2-dirty-writeback"
       ],
       "cases": [
         {
@@ -1842,12 +1845,22 @@
             "reference-contract",
             "blklogwrites-log"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc31-dirty-writeback-r1",
+          "deadline_seconds": 90.0,
+          "id": "memory.ext2-dirty-writeback",
+          "validators": [
+            "reference-contract",
+            "blklogwrites-log"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "667505b91146605384f9b83031c4a441278948af5b1506128fca9a52d6e457c2",
+      "manifest_hash": "b1134487e1dbd6e00c0098c3ab3c7f7530b88b3b2ae9255e3f7a3eb5fd1b8803",
       "normalization_rules": [],
-      "payload_hash": "d35deedc563da7cea35139c6d0eb7eaf26e3427ea4c7631e02ccec75ec931d07"
+      "payload_hash": "9ffde52e9d1caff81439d0a842bbc20ab82186db2cb263a9d7c6331fa865c850"
     },
     "n0-inet": {
       "case_ids": [
