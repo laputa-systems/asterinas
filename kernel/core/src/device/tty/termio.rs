@@ -467,7 +467,7 @@ impl Deref for CTermios2 {
 ///
 /// Reference: <https://elixir.bootlin.com/linux/v6.0.9/source/include/uapi/asm-generic/termios.h#L15>.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, Pod)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod)]
 pub(crate) struct CWinSize {
     ws_row: u16,
     ws_col: u16,
