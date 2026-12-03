@@ -288,6 +288,8 @@ static struct pressure_outcome run_pressure(int victim_fd, int pressure_fd) {
     close(control[1]);
     if (child > 0) {
         drive_pressure(victim_fd, pressure_fd, control[0], &outcome);
+        fprintf(stderr, "reclaim-pressure: t-ms=%lld stopping worker pressure-file-kib=%zu\n",
+                monotonic_milliseconds(), outcome.pressure_bytes / KIB);
         bool stop_sent = send_byte(control[0], 0);
         close(control[0]);
         outcome.worker_reaped_successfully = reap_worker(child) && stop_sent;
