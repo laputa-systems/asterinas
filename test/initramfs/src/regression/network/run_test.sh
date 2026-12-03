@@ -2,7 +2,7 @@
 
 # SPDX-License-Identifier: MPL-2.0
 
-set -e
+set -eu
 
 ./tcp_server &
 sleep 0.2
@@ -50,6 +50,7 @@ sleep 0.2
 ./unix_seqpacket_err
 ./unix_stream_err
 ./unix_dontwait
+./unix_paged_buffer
 
 ./netlink_padding
 ./netlink_route

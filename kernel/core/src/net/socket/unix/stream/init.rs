@@ -5,7 +5,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use aster_rights::ReadOp;
 
 use super::{
-    connected::Connected,
+    connected::{Connected, ConnectionBuffers},
     listener::Listener,
     socket::{SHUT_READ_EVENTS, SHUT_WRITE_EVENTS},
 };
@@ -51,6 +51,7 @@ impl Init {
 
     pub(super) fn into_connected(
         self,
+        buffers: ConnectionBuffers,
         peer_addr: UnixSocketAddrBound,
         pollee: Pollee,
         peer_cred: SocketCred,
@@ -64,7 +65,7 @@ impl Init {
         pollee.invalidate();
 
         let cred = SocketCred::<ReadOp>::new_current();
-        let (this_conn, peer_conn) = Connected::new_pair(
+        let (this_conn, peer_conn) = buffers.connect(
             addr,
             Some(peer_addr),
             EndpointState::new(pollee, is_read_shutdown.into_inner()),
