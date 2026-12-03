@@ -5,7 +5,8 @@
   "cases": [
     "xfs.recover-marker",
     "xfs.recover-attributes",
-    "xfs.recover-rmap-unmaps"
+    "xfs.recover-rmap-unmaps",
+    "xfs.recover-rui-first-home-sector"
   ],
   "excludes": [
     {
