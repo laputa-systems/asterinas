@@ -91,6 +91,10 @@ impl CompletedUnmaps {
         self, superblock: &Superblock, reader: &impl BlockReader, lsn: u64,
     ) -> Result<(), Error> {
         let leaf = read_root_leaf(superblock, reader, self.agno)?;
+        self.verify_leaf(leaf, lsn)
+    }
+
+    fn verify_leaf(self, leaf: RootLeaf, lsn: u64) -> Result<(), Error> {
         if leaf.root != self.root || leaf.lsn != lsn {
             return Err(Error::Unsupported);
         }
@@ -245,9 +249,9 @@ fn read_root_leaf(
 
 #[cfg(test)]
 mod tests {
-    use alloc::{vec, vec::Vec};
+    use alloc::vec;
 
-    use super::{Mapping, apply_unmap, in_touched_range};
+    use super::{CompletedUnmaps, Error, Mapping, RootLeaf, apply_unmap};
 
     const OWNER: u64 = 136;
     const ORIGINAL: Mapping = Mapping {
@@ -258,24 +262,28 @@ mod tests {
         flags: 0,
     };
 
-    fn subtract(start: u64, end: u64, file_block: u64) -> (Mapping, Vec<Mapping>, Vec<Mapping>) {
-        let mut records = vec![ORIGINAL];
-        let touched = apply_unmap(&mut records, OWNER, start, end, file_block).unwrap();
-        let mut expected = records.clone();
-        expected.retain(|record| in_touched_range(record, &[touched]));
-        (touched, records, expected)
+    fn subtract(start: u64, end: u64, file_block: u64) -> CompletedUnmaps {
+        let mut expected = vec![ORIGINAL];
+        let touched = apply_unmap(&mut expected, OWNER, start, end, file_block).unwrap();
+        CompletedUnmaps {
+            agno: 0,
+            root: 5,
+            touched: vec![touched],
+            expected,
+            freed: vec![(start, end)],
+        }
     }
 
     #[test]
     fn unmap_preserves_prefix_suffix_and_middle_fragments_with_exact_offsets() {
-        let (_, _, prefix) = subtract(100, 120, 32);
-        assert_eq!(prefix, [Mapping { start: 120, end: 200, file_block: 52, ..ORIGINAL }]);
+        let prefix = subtract(100, 120, 32);
+        assert_eq!(prefix.expected, [Mapping { start: 120, end: 200, file_block: 52, ..ORIGINAL }]);
 
-        let (_, _, suffix) = subtract(180, 200, 112);
-        assert_eq!(suffix, [Mapping { start: 100, end: 180, file_block: 32, ..ORIGINAL }]);
+        let suffix = subtract(180, 200, 112);
+        assert_eq!(suffix.expected, [Mapping { start: 100, end: 180, file_block: 32, ..ORIGINAL }]);
 
-        let (_, _, middle) = subtract(130, 170, 62);
-        assert_eq!(middle, [
+        let middle = subtract(130, 170, 62);
+        assert_eq!(middle.expected, [
             Mapping { start: 100, end: 130, file_block: 32, ..ORIGINAL },
             Mapping { start: 170, end: 200, file_block: 102, ..ORIGINAL },
         ]);
@@ -283,14 +291,16 @@ mod tests {
 
     #[test]
     fn unmap_verification_rejects_a_wrong_surviving_fragment_offset() {
-        let (touched, _, expected) = subtract(130, 170, 62);
-        let wrong = [
+        let lsn = (1 << 32) | 8;
+        let mut records = vec![
             Mapping { start: 100, end: 130, file_block: 32, ..ORIGINAL },
-            Mapping { start: 170, end: 200, file_block: 103, ..ORIGINAL },
+            Mapping { start: 170, end: 200, file_block: 102, ..ORIGINAL },
         ];
-        let actual: Vec<_> = wrong.into_iter()
-            .filter(|record| in_touched_range(record, &[touched]))
-            .collect();
-        assert_ne!(actual, expected);
+        let correct = RootLeaf { root: 5, lsn, records: records.clone() };
+        assert_eq!(subtract(130, 170, 62).verify_leaf(correct, lsn), Ok(()));
+
+        records[1].file_block += 1;
+        let wrong = RootLeaf { root: 5, lsn, records };
+        assert_eq!(subtract(130, 170, 62).verify_leaf(wrong, lsn), Err(Error::Unsupported));
     }
 }
