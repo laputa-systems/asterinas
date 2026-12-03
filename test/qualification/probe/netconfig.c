@@ -119,7 +119,35 @@ static void link_dump(long *values) {
     close(fd);
 }
 
+struct loopback_state {
+    int fd;
+    short flags;
+};
+
+static bool loopback_up(struct loopback_state *state) {
+    state->fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (state->fd < 0) return false;
+    struct ifreq request = {0};
+    memcpy(request.ifr_name, "lo", sizeof("lo"));
+    if (ioctl(state->fd, SIOCGIFFLAGS, &request)) { close(state->fd); state->fd = -1; return false; }
+    state->flags = request.ifr_flags;
+    request.ifr_flags |= IFF_UP;
+    if (ioctl(state->fd, SIOCSIFFLAGS, &request)) { close(state->fd); state->fd = -1; return false; }
+    return true;
+}
+
+static bool loopback_restore(struct loopback_state *state) {
+    struct ifreq request = {0};
+    memcpy(request.ifr_name, "lo", sizeof("lo"));
+    request.ifr_flags = state->flags;
+    int result = ioctl(state->fd, SIOCSIFFLAGS, &request);
+    int closed = close(state->fd);
+    return result == 0 && closed == 0;
+}
+
 static void dual_stack(long *values) {
+    struct loopback_state loopback;
+    if (!loopback_up(&loopback)) return;
     int server = socket(AF_INET6, SOCK_DGRAM, 0);
     int client = socket(AF_INET, SOCK_DGRAM, 0);
     if (server < 0 || client < 0) goto cleanup;
@@ -141,6 +169,7 @@ static void dual_stack(long *values) {
 cleanup:
     if (server >= 0) close(server);
     if (client >= 0) close(client);
+    if (!loopback_restore(&loopback)) values[3] = 0;
 }
 
 struct address_match { unsigned index; int family; unsigned char bytes[16]; size_t length; bool lifetime; };
@@ -217,6 +246,8 @@ static bool match_route(struct nlmsghdr *header, const void *argument) {
 }
 
 static void route_case(long *values) {
+    struct loopback_state loopback;
+    if (!loopback_up(&loopback)) return;
     int fd = netlink_open(0);
     unsigned index = if_nametoindex("lo");
     if (fd < 0 || !index) goto cleanup;
@@ -239,6 +270,7 @@ static void route_case(long *values) {
     values[3] = dump_find(fd, RTM_GETROUTE, AF_INET, match_route, &destination) == 0;
 cleanup:
     if (fd >= 0) close(fd);
+    if (!loopback_restore(&loopback)) values[3] = 0;
 }
 
 struct neighbor_match { unsigned index; struct in_addr address; unsigned char mac[6]; };
