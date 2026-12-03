@@ -3,7 +3,6 @@ Pipes/PipeTest.*/smallbuffer
 Pipes/PipeTest.BlockPartialWriteClosed/*
 Pipes/PipeTest.BlockWriteClosed/*
 Pipes/PipeTest.FionRead/*
-Pipes/PipeTest.SizeChange*
 Pipes/PipeTest.Streaming/*
 
 # TODO: Report `O_LARGEFILE` flag for named pipes.
