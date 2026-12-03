@@ -28,6 +28,7 @@ LOCKED_PROFILES = (
     "c1-mm",
     "n0-inet",
     "n1-time",
+    "d0-diag",
     "s0-errors",
     "s0-block",
     "s0-persistence",

@@ -7,7 +7,8 @@
     "time.vdso",
     "time.step",
     "time.devices",
-    "time.pause-resume"
+    "time.pause-resume",
+    "time.adjust"
   ],
   "excludes": []
 }
