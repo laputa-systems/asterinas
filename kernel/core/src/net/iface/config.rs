@@ -200,25 +200,35 @@ pub(in crate::net) fn primary_ipv4_address(iface: &Arc<Iface>) -> Option<Ipv4Add
 /// Like Linux, a change reports the link, and bringing an interface up reports the routes that
 /// return. Taking an interface down flushes its routes without reporting them.
 pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
-    let addresses = IPV4_ADDRESSES.get().unwrap().lock();
-    let was_up = iface.flags().contains(InterfaceFlags::UP);
-    iface.set_administratively_up(up);
-    let changes = sync(iface, &addresses);
-    if was_up == up {
+    loop {
+        if up {
+            super::router_solicit::wait_quiescent(iface);
+        }
+        let addresses = IPV4_ADDRESSES.get().unwrap().lock();
+        if up && super::router_solicit::has_in_flight(iface) {
+            drop(addresses);
+            continue;
+        }
+        let was_up = iface.flags().contains(InterfaceFlags::UP);
+        iface.set_administratively_up(up);
+        let changes = sync(iface, &addresses);
+        if was_up == up {
+            return;
+        }
+
+        let mut events = vec![NetworkEvent::LinkChanged {
+            iface: iface.clone(),
+            changed_flags: InterfaceFlags::UP,
+        }];
+        if up {
+            events.extend(route_added_events(changes.added));
+        }
+        let wake = enqueue_network_events(events);
+        super::router_solicit::link_changed(iface, up);
+        drop(addresses);
+        wake();
         return;
     }
-
-    let mut events = vec![NetworkEvent::LinkChanged {
-        iface: iface.clone(),
-        changed_flags: InterfaceFlags::UP,
-    }];
-    if up {
-        events.extend(route_added_events(changes.added));
-    }
-    let wake = enqueue_network_events(events);
-    super::router_solicit::link_changed(iface, up);
-    drop(addresses);
-    wake();
 }
 
 /// Flags that user space can request to change on a Linux network device.
