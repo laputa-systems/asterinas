@@ -59,6 +59,8 @@ def inspect_ext_directory(
     inspection = bundle.work_dir / label
     inspection.mkdir()
     image_hash = bundle.register_file(f"{label}/image.img", image)["sha256"]
+    scratch = inspection / "output"
+    scratch.mkdir()
     clone = inspection / "inspection.img"
     copy_file(image, clone)
     commands = (
@@ -78,13 +80,17 @@ def inspect_ext_directory(
             'printf "e2fsprogs=%s\\n" "$result" >&2; tool=$1; shift; '
         )
         if tool == "debugfs":
-            shell += '"$result/bin/$tool" "$@" | head -c 4097'
+            shell += (
+                'output=$(mktemp /inspection-work/output.XXXXXX); trap \'rm "$output"\' 0; '
+                'ulimit -f 16; "$result/bin/$tool" "$@" >"$output"; head -c 4097 "$output"'
+            )
         else:
             shell += 'exec "$result/bin/$tool" "$@"'
         command = [
             "docker", "run", "--rm", "-v", f"{repo}:/root/asterinas:ro",
-            "-v", f"{clone}:/inspection.img:ro", "-v", "asterinas-qualification-nix:/nix",
-            "-w", "/root/asterinas", DEV_IMAGE, "bash", "-o", "pipefail", "-ceu", shell,
+            "-v", f"{clone}:/inspection.img:ro", "-v", f"{scratch}:/inspection-work",
+            "-v", "asterinas-qualification-nix:/nix",
+            "-w", "/root/asterinas", DEV_IMAGE, "sh", "-ceu", shell,
             "inspection", tool, *args, "/inspection.img",
         ]
         result = subprocess.run(command, capture_output=True, check=False, timeout=120)
