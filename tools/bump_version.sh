@@ -143,9 +143,16 @@ update_all_docker_version_refs() {
 
     # Update Docker image versions in workflows
     ALL_WORKFLOWS=$(find "${ASTER_SRC_DIR}/.github/workflows/" -type f -name "*.yml")
+    EXCLUDED_WORKFLOWS=(
+        "${ASTER_SRC_DIR}/.github/workflows/push_git_tag.yml"
+        "${ASTER_SRC_DIR}/.github/workflows/check_licenses.yml"
+        "${ASTER_SRC_DIR}/.github/workflows/publish_docker_images.yml"
+    )
 
     for workflow in $ALL_WORKFLOWS; do
-        update_image_versions "$workflow"
+        if ! [[ " ${EXCLUDED_WORKFLOWS[*]} " =~ " ${workflow} " ]]; then
+            update_image_versions "$workflow"
+        fi
     done
 }
 
