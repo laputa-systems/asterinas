@@ -4,12 +4,17 @@
   "inherits": [],
   "cases": [
     "xfs.recover-marker",
-    "xfs.recover-attributes"
+    "xfs.recover-attributes",
+    "xfs.recover-rmap-unmaps"
   ],
   "excludes": [
     {
       "case": "xfs.refuse-unlinked",
       "reason": "D5: Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08. Run the locked candidate-only refusal check."
+    },
+    {
+      "case": "xfs.refuse-rmap-nonatomic",
+      "reason": "D5: Linux recovers on virtio. Asterinas requires atomic writes and uses the locked candidate-only refusal check."
     }
   ]
 }

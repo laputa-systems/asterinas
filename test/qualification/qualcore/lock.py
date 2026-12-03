@@ -504,6 +504,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     xfs_dirty.ensure(repo / xfs.FIXTURE_DIR / "clean.xfs", dirty_xfs)
     xfs_dirty.ensure_unlinked(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "unlinked.xfs")
     xfs_dirty.ensure_attr(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "attr-cut.xfs")
+    xfs_dirty.ensure_efi(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "efi-cut.xfs")
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
@@ -569,6 +570,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             } | {
                 "xfs-dirty-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "dirty-cut.xfs"), "sha256": xfs_dirty.IMAGE_SHA256},
                 "xfs-attr-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "attr-cut.xfs"), "sha256": xfs_dirty.ATTR_IMAGE_SHA256},
+                "xfs-efi-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "efi-cut.xfs"), "sha256": xfs_dirty.EFI_IMAGE_SHA256},
                 "xfs-unlinked.xfs": {"path": str(xfs.FIXTURE_DIR / "unlinked.xfs"), "sha256": xfs_dirty.UNLINKED_IMAGE_SHA256},
             },
             "disk_size_bytes": 16777216,
@@ -1019,6 +1021,18 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
             except (OSError, ValueError) as error:
                 failures.append(f"failed to reconstruct XFS open-unlinked image: {error}")
         _check_file_hash(repo, unlinked["path"], unlinked["sha256"], "XFS open-unlinked image", failures, checked)
+    efi = adapter["xfs_images"].get("xfs-efi-cut.xfs")
+    if not isinstance(efi, dict) or efi.get("sha256") != xfs_dirty.EFI_IMAGE_SHA256:
+        failures.append("missing or changed XFS extent-free image lock")
+    else:
+        efi_path = repo / efi["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not efi_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_efi(clean_path, efi_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS extent-free image: {error}")
+        _check_file_hash(repo, efi["path"], efi["sha256"], "XFS extent-free image", failures, checked)
     if adapter["serial"] != "qual-lc06-adapter":
         failures.append(f"adapter serial drift: {adapter['serial']!r}")
     else:

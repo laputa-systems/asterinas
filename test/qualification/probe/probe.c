@@ -2187,6 +2187,30 @@ static void run_xfs_recovery_case(const char *run_id, const char *nonce, const c
     emit_final(run_id, nonce, manifest_hash, payload_hash, marker_ok && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
 }
 
+static void run_xfs_rmap_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    unsigned char byte = 0;
+    int marker = open(ADAPTER_MOUNT_POINT "/extent-marker", O_RDONLY);
+    ssize_t marker_bytes = marker < 0 ? -1 : pread(marker, &byte, 1, 0);
+    if (marker >= 0) close(marker);
+    int spacer = open(ADAPTER_MOUNT_POINT "/extent-spacer", O_RDONLY);
+    ssize_t spacer_bytes = spacer < 0 ? -1 : pread(spacer, &byte, 1, 127 * 4096);
+    if (spacer >= 0) close(spacer);
+    bool marker_ok = marker_bytes == 0;
+    bool spacer_ok = spacer_bytes == 1 && byte == 1;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "marker-at-eof", "bytes", marker_bytes, marker_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "spacer-data", "byte", byte, spacer_ok);
+    sync();
+    int unmounted = umount(ADAPTER_MOUNT_POINT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, marker_ok && spacer_ok && unmounted == 0,
+               SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
+}
+
 static void run_xfs_attribute_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -2255,7 +2279,8 @@ static void run_xfs_policy_case(const char *run_id, const char *nonce, const cha
     bool clean = strcmp(active_case_id, "xfs.clean") == 0;
     int expected_errno = strcmp(active_case_id, "xfs.read-write") == 0 ? EROFS :
                          (strcmp(active_case_id, "xfs.unknown-incompat") == 0 ||
-                          strcmp(active_case_id, "xfs.refuse-unlinked") == 0) ? EINVAL :
+                          strcmp(active_case_id, "xfs.refuse-unlinked") == 0 ||
+                          strcmp(active_case_id, "xfs.refuse-rmap-nonatomic") == 0) ? EINVAL :
                          strcmp(active_case_id, "xfs.bad-agf") == 0 ? EIO : EUCLEAN;
     bool mount_ok = clean ? setup.mounted : !setup.mounted && setup.mount_errno == expected_errno;
     struct stat st;
@@ -3639,6 +3664,8 @@ int main(void) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-marker") == 0) {
         run_xfs_recovery_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "xfs.recover-rmap-unmaps") == 0) {
+        run_xfs_rmap_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0) {
         run_xfs_attribute_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.read-", 9) == 0 && strcmp(active_case_id, "xfs.read-write") != 0) {

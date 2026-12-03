@@ -72,13 +72,7 @@ def materialize_attr(clean: Path, output: Path) -> None:
 
 
 def materialize_efi(clean: Path, output: Path) -> None:
-    """Reconstruct the retained Linux extent-free and reverse-map intent log.
-
-    The original write stream is byte-identical; live regeneration is subject to
-    concurrent scheduling. Test-only staging compares the reverse-map updates
-    with Linux. Publication still requires reverse-map validation and a way
-    to apply the three-sector update safely.
-    """
+    """Reconstruct the Linux flush-prefix with completed reverse-map unmaps."""
     _materialize(clean, output, "linux-efi-writes.log.xz", EFI_LOG_SHA256, EFI_IMAGE_SHA256, None, 1043)
 
 
@@ -110,3 +104,11 @@ def ensure_attr(clean: Path, output: Path) -> None:
         materialize_attr(clean, output)
     if xfs.sha256(output) != ATTR_IMAGE_SHA256:
         raise ValueError("cached XFS attribute split image hash mismatch")
+
+
+def ensure_efi(clean: Path, output: Path) -> None:
+    """Create the cached RUI image, rejecting a modified entry."""
+    if not output.exists():
+        materialize_efi(clean, output)
+    if xfs.sha256(output) != EFI_IMAGE_SHA256:
+        raise ValueError("cached XFS extent-free image hash mismatch")
