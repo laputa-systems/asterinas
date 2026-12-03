@@ -12,6 +12,7 @@
 #include <sys/random.h>
 #include <sys/syscall.h>
 #include <sys/timerfd.h>
+#include <sys/timex.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -124,6 +125,42 @@ static void clock_step(struct clock_stream *stream) {
     check(stream, "clock-restored", restored);
 }
 
+static void clock_adjust(struct clock_stream *stream) {
+    struct timex original = {0}, queried = {0}, restored_state = {0};
+    bool initial = adjtimex(&original) >= 0 && clock_adjtime(CLOCK_REALTIME, &queried) >= 0;
+    bool consistent = initial && original.freq == queried.freq && original.status == queried.status &&
+                      original.tick == queried.tick;
+    struct timespec real_before = {0}, mono_before = {0}, real_after = {0}, mono_after = {0};
+    bool sampled = clock_gettime(CLOCK_REALTIME, &real_before) == 0 &&
+                   clock_gettime(CLOCK_MONOTONIC, &mono_before) == 0;
+    struct timex forward = {.modes = ADJ_SETOFFSET | ADJ_NANO, .time = {.tv_sec = 2}};
+    bool adjusted = initial && sampled && clock_adjtime(CLOCK_REALTIME, &forward) >= 0;
+    bool measured = adjusted && clock_gettime(CLOCK_REALTIME, &real_after) == 0 &&
+                    clock_gettime(CLOCK_MONOTONIC, &mono_after) == 0;
+    int64_t effect_ns = (ns(real_after) - ns(real_before)) - (ns(mono_after) - ns(mono_before));
+    bool effect = measured && effect_ns > 1900000000LL && effect_ns < 2100000000LL;
+    bool restored = false;
+    if (adjusted) {
+        struct timex reverse = {.modes = ADJ_SETOFFSET | ADJ_NANO, .time = {.tv_sec = -2}};
+        bool reversed = adjtimex(&reverse) >= 0;
+        struct timex resolution = {.modes = (original.status & STA_NANO) ? ADJ_NANO : ADJ_MICRO};
+        bool mode_restored = adjtimex(&resolution) >= 0;
+        struct timespec real_restored = {0}, mono_restored = {0};
+        bool restored_sample = clock_gettime(CLOCK_REALTIME, &real_restored) == 0 &&
+                               clock_gettime(CLOCK_MONOTONIC, &mono_restored) == 0;
+        int64_t remaining_ns = (ns(real_restored) - ns(real_before)) -
+                               (ns(mono_restored) - ns(mono_before));
+        restored = reversed && mode_restored && restored_sample &&
+                   remaining_ns > -CLOCK_TOLERANCE_NS && remaining_ns < CLOCK_TOLERANCE_NS &&
+                   adjtimex(&restored_state) >= 0 && restored_state.freq == original.freq &&
+                   restored_state.status == original.status && restored_state.tick == original.tick;
+    }
+    check(stream, "state-consistent", consistent);
+    check(stream, "adjustment-applied", adjusted);
+    check(stream, "realtime-adjusted", effect);
+    check(stream, "state-restored", restored);
+}
+
 static void devices(struct clock_stream *stream) {
     int console = open("/dev/console", O_WRONLY | O_CLOEXEC);
     bool console_ok = console >= 0 && write(console, "qualification console\n", 22) == 22;
@@ -168,6 +205,7 @@ static const struct clock_case cases[] = {
     {"time.readings", clock_readings},
     {"time.vdso", vdso_consistency},
     {"time.step", clock_step},
+    {"time.adjust", clock_adjust},
     {"time.devices", devices},
     {"time.pause-resume", pause_resume},
 };
