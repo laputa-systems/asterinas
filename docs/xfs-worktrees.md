@@ -140,6 +140,33 @@ An unsupported capability must not be asserted merely to make a mount succeed.
 Cached+Fsync, a guest restart and a host power-loss guarantee are different contracts.
 This design work should proceed alongside the transaction writer, not wait until a VZ promotion attempt.
 
+### Device contract diagnosis (XF-14, 2026-12-03)
+
+This is a source reading of Linux v6.18 `fs/xfs/xfs_log_recover.c`, `xfs_log.c`, `xfs_log_cil.c` and `xfs_buf.c` and the Virtio 1.2 block section; no runtime test was involved.
+
+| Guarantee | Linux 6.18 XFS relies on it | Asterinas at `ed218ee` |
+| --- | --- | --- |
+| Multi-sector atomicity | No. Log records are written non-atomically. | Yes. Recovery publishes a synthesized 2-sector unmount record with an atomic write. |
+| Single-sector atomicity | Not for the log. Only implicitly for torn home metadata. | Yes. It refuses recovery unless every home sector is declared atomic. |
+| FLUSH ordering | Yes. A checkpoint's first iclog carries PREFLUSH, so home writeback is durable before the tail moves. | Yes. |
+| FUA | Requested, but emulated with a post-flush when the device lacks it. Virtio has no FUA. | Not modeled (P6). |
+
+How Linux tolerates torn writes:
+
+- **Log head.** Per-512-byte cycle stamps locate the head. `xlog_verify_head` then CRC-checks the last records, treats a failure as a torn write, and trims the head.
+- **Recovery completion.** Nothing is published to mark recovery done. Replay is idempotent through LSN comparison, so a crash during recovery simply replays again.
+- **Clean state.** A log is clean only when an intact unmount record sits at the head. A torn unmount record reads as dirty.
+
+Virtio 1.2 makes a write stable only after a later completed FLUSH and promises no write atomicity. With FLUSH negotiated, it meets the contract Linux needs.
+
+The VZ path therefore needs three changes, with no new device capability:
+
+- CRC-verified head walk-back in `log::discover`. It currently rejects a CRC mismatch as corruption.
+- LSN-idempotent replay without the atomic recovery checkpoint.
+- An unmount record written only at unmount, after a flush.
+
+Torn single-sector home writes of objects the log does not fully cover remain a gap even in Linux. Resolve them by logging full images or by an explicit declared limit, never by asserting atomicity. Existing atomic-NVMe receipts stay valid within their declared model. A virtio claim needs new crash cuts that include torn-sector subsets of unflushed writes.
+
 At the ctrs pin, the [guest mount/growth path](https://github.com/joshuarli/ctrs/blob/22c6795271a915c86bd754e3211d822113085fb5/crates/ctrs-init/src/linux/mod.rs)
 mounts ext4 with `noinit_itable`, reads ext4 geometry and uses EXT4_IOC_RESIZE_FS.
 The [host disk handling](https://github.com/joshuarli/ctrs/blob/22c6795271a915c86bd754e3211d822113085fb5/crates/ctrs/src/guest.rs)
