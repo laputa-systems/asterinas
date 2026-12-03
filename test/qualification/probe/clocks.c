@@ -115,7 +115,12 @@ static void clock_step(struct clock_stream *stream) {
             bool elapsed_known = clock_gettime(CLOCK_MONOTONIC, &mono_end) == 0;
             int64_t restored_ns = ns(original) + (elapsed_known ? ns(mono_end) - ns(mono_start) : 0);
             struct timespec target_restore = {.tv_sec = restored_ns / NS_PER_SECOND, .tv_nsec = restored_ns % NS_PER_SECOND};
-            restored = clock_settime(CLOCK_REALTIME, &target_restore) == 0 && elapsed_known;
+            struct timespec readback, mono_after;
+            restored = clock_settime(CLOCK_REALTIME, &target_restore) == 0 && elapsed_known &&
+                       clock_gettime(CLOCK_REALTIME, &readback) == 0 &&
+                       clock_gettime(CLOCK_MONOTONIC, &mono_after) == 0 &&
+                       ns(readback) >= restored_ns &&
+                       ns(readback) <= restored_ns + ns(mono_after) - ns(mono_end) + CLOCK_TOLERANCE_NS;
         }
     }
     if (timer >= 0 && close(timer) != 0) setup = false;
