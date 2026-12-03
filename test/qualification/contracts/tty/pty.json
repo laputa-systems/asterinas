@@ -204,6 +204,221 @@
       ],
       "replay": "python3 test/qualification/run.py run --profile d0-tty --candidate asterinas",
       "payload": {}
+    },
+    {
+      "id": "tty.job-control",
+      "contract_revision": "lc47-job-control-r1",
+      "area": "tty",
+      "item": "LC-47",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "job-control-r1",
+        "upstream": "asterinas-qualification-tty"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount a private devpts instance and create a PTY. A forked session leader acquires the controlling slave and places two children in a distinct foreground process group, while remaining in the background. A window size change through the master must signal both foreground members but not the session leader; the leader reads back all dimensions. Setting the same size must not signal the foreground group again. Bound all waits and reap every child before unmounting.",
+      "expected_subtests": [
+        {
+          "id": "mount",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "open-master",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "session-leader",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "controlling-terminal",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "foreground-group",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "signal-setup",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "set-window",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "sigwinch",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "both-foreground-members",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "background-quiet",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "window-readback",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "same-size-set",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "same-size-quiet",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "workers-reaped",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "child-reaped",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "deadline_seconds": 60,
+      "budget_bytes": 131072,
+      "seed": 0,
+      "iterations": 1,
+      "artifacts": [],
+      "validators": [
+        "reference-contract"
+      ],
+      "replay": "python3 test/qualification/run.py run --profile d0-tty --candidate asterinas",
+      "payload": {}
     }
   ]
 }
