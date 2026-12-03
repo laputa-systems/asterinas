@@ -53,6 +53,60 @@ def inspect_ext_image(
     return fsck.returncode, readback.stdout
 
 
+def inspect_ext_directory(
+    repo: Path, bundle: EvidenceBundle, label: str, image: Path,
+) -> tuple[int, list[bytes]]:
+    inspection = bundle.work_dir / label
+    inspection.mkdir()
+    image_hash = bundle.register_file(f"{label}/image.img", image)["sha256"]
+    clone = inspection / "inspection.img"
+    copy_file(image, clone)
+    commands = (
+        ("dumpe2fs", ["-h"]),
+        ("e2fsck", ["-fn"]),
+        ("debugfs", ["-R", "cat /marker.txt"]),
+        ("debugfs", ["-R", "stat /subdir"]),
+        ("debugfs", ["-R", "stat /subdir/data.txt"]),
+        ("debugfs", ["-R", "stat /renamed.txt"]),
+        ("debugfs", ["-R", "cat /subdir/data.txt"]),
+    )
+    tools: list[dict[str, object]] = []
+    results: list[subprocess.CompletedProcess[bytes]] = []
+    for tool, args in commands:
+        shell = (
+            'result=$(nix-build --no-out-link test/qualification/adapter/e2fsprogs.nix); '
+            'printf "e2fsprogs=%s\\n" "$result" >&2; tool=$1; shift; '
+        )
+        if tool == "debugfs":
+            shell += '"$result/bin/$tool" "$@" | head -c 4097'
+        else:
+            shell += 'exec "$result/bin/$tool" "$@"'
+        command = [
+            "docker", "run", "--rm", "-v", f"{repo}:/root/asterinas:ro",
+            "-v", f"{clone}:/inspection.img:ro", "-v", "asterinas-qualification-nix:/nix",
+            "-w", "/root/asterinas", DEV_IMAGE, "bash", "-o", "pipefail", "-ceu", shell,
+            "inspection", tool, *args, "/inspection.img",
+        ]
+        result = subprocess.run(command, capture_output=True, check=False, timeout=120)
+        tools.append({
+            "argv": command, "returncode": result.returncode,
+            "stdout_base64": base64.b64encode(result.stdout).decode("ascii"),
+            "stderr": result.stderr.decode("utf-8", errors="replace"),
+        })
+        results.append(result)
+    bundle.register_artifact(
+        f"{label}/inspection.json", (json.dumps({"image_sha256": image_hash, "tools": tools}, indent=2) + "\n").encode(),
+    )
+    geometry, fsck, *readbacks = results
+    if fsck.returncode not in {0, 4, 12} or any(result.returncode != 0 for result in readbacks):
+        raise ValueError(f"{label}: image inspection failed to run (fsck {fsck.returncode})")
+    if fsck.returncode == 0 and geometry.returncode != 0:
+        raise ValueError(f"{label}: dumpe2fs failed to read a clean image")
+    if any(len(result.stdout) > 4096 for result in readbacks):
+        raise ValueError(f"{label}: debugfs output exceeds 4096 bytes")
+    return fsck.returncode, [result.stdout for result in readbacks]
+
+
 def retained_directory_failures(directory: bytes, original: bytes, alias: bytes, contents: bytes) -> list[str]:
     def metadata(output: bytes) -> tuple[int, bytes, int, int] | None:
         match = re.search(rb"Inode:\s*(\d+)\s+Type:\s*(\w+)\s+Mode:\s*(0?[0-7]+)", output)
