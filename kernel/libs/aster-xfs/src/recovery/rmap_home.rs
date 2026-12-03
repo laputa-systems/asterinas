@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use alloc::vec::Vec;
+use alloc::{vec, vec::Vec};
 use core::{fmt, ops::Range};
 
 use crate::{BlockReader, Error, Superblock, be32, be64};
@@ -82,10 +82,11 @@ impl<D: RmapHomeDevice> PreparedRmapHome<'_, D> {
 /// Prepares ordered publication of the last durable full reverse-map redo.
 ///
 /// This proof covers one AG root leaf, a first-cycle v2 log with 512-byte
-/// log sectors, and earlier partial writes to the same leaf. Intent-bearing
-/// logs require durable semantic evidence and are refused. The caller must
-/// hold the device exclusively and establish durability of the input log
-/// before preparing the plan. The operation leaves the log and other home
+/// log sectors, and earlier partial writes to the same leaf. Completed
+/// written-data unmaps require logged mappings at each done transaction and
+/// a root leaf anchored in the retained allocation-group log. The caller must
+/// hold the device exclusively and establish durability of the input log before
+/// preparing the plan. The operation leaves the log and other home
 /// objects for the enclosing recovery sequence.
 ///
 /// # Errors
@@ -134,7 +135,7 @@ pub fn prepare_rmap_home<D: RmapHomeDevice>(device: &mut D) -> Result<PreparedRm
         return Err(Error::Corrupt);
     }
     let target = byte_range(offset, full.bytes)?;
-    verify_history(&superblock, &transactions, &target, &old, &canonical)?;
+    let history = verify_history(&superblock, &transactions, &target, &old, &canonical)?;
 
     let seeded = Staged {
         source: device,
@@ -144,15 +145,25 @@ pub fn prepare_rmap_home<D: RmapHomeDevice>(device: &mut D) -> Result<PreparedRm
     };
     let block = offset / u64::from(superblock.block_size);
     let agno = u32::try_from(block / u64::from(superblock.ag_blocks)).map_err(|_| Error::Corrupt)?;
-    let root = u32::try_from(block % u64::from(superblock.ag_blocks)).map_err(|_| Error::Corrupt)?;
-    rmap::verify_redo_leaf(&superblock, &seeded, agno, root, last.lsn)?;
+    let root = rmap::read_root(&superblock, &seeded, agno)?;
+    if root.offset != offset {
+        return Err(Error::Unsupported);
+    }
+    rmap::verify_redo_leaf(&superblock, &seeded, agno, root.root, last.lsn)?;
+    let reverse_map_replay = match history {
+        History::WithoutIntents => ReverseMapReplay::Refuse,
+        History::CompletedUnmaps => {
+            let proof = verify_unmaps(&superblock, &transactions, root, &canonical)?;
+            ReverseMapReplay::VerifiedRestartUnmaps(proof)
+        }
+    };
 
     let checkpoint_offset = log_offset.checked_add((head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
     let plan = stage_transactions(
-        &superblock, &seeded, ReverseMapReplay::Refuse, &transactions, (checkpoint_offset, checkpoint),
+        &superblock, &seeded, reverse_map_replay, &transactions, (checkpoint_offset, checkpoint),
     )?;
     let resulting = Staged { source: device, superblock: &superblock, writes: plan.writes };
-    rmap::verify_redo_leaf(&superblock, &resulting, agno, root, last.lsn)?;
+    rmap::verify_redo_leaf(&superblock, &resulting, agno, root.root, last.lsn)?;
     if resulting.read_at(offset, full.bytes).ok_or(Error::Io)? != canonical {
         return Err(Error::Unsupported);
     }
@@ -192,13 +203,22 @@ fn same_identity(a: &[u8], b: &[u8]) -> Result<bool, Error> {
         && be64(a, 16)? == be64(b, 16)? && a.get(32..52) == b.get(32..52))
 }
 
+#[derive(PartialEq, Eq)]
+pub(super) struct VerifiedUnmaps(());
+
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum History {
+    WithoutIntents,
+    CompletedUnmaps,
+}
+
 pub(super) fn verify_history(
     superblock: &Superblock,
     transactions: &[Transaction],
     target: &Range<u64>,
     old: &[u8],
     canonical: &[u8],
-) -> Result<(), Error> {
+) -> Result<History, Error> {
     let (_, earlier) = transactions.split_last().ok_or(Error::Unsupported)?;
     let dispositions = log::buffer_cancellations(transactions, superblock)?;
     if dispositions.last().map(|row| row.as_slice()) != Some(&[ReplayDisposition::Apply]) {
@@ -206,6 +226,8 @@ pub(super) fn verify_history(
     }
     let mut final_bytes = old.to_vec();
     let mut earliest = None;
+    let mut has_rui = false;
+    let mut has_extent_intents = false;
     let last_lsn = be64(canonical, RMAP_LSN.start)?;
     for (transaction, row) in earlier.iter().zip(dispositions) {
         for (item, disposition) in transaction.items.iter().zip(row) {
@@ -253,6 +275,8 @@ pub(super) fn verify_history(
                         }
                     }
                 }
+                0x1240 | 0x1241 => has_rui = true,
+                0x1236 | 0x1237 => has_extent_intents = true,
                 _ => return Err(Error::Unsupported),
             }
         }
@@ -267,5 +291,117 @@ pub(super) fn verify_history(
     if final_bytes != canonical {
         return Err(Error::Unsupported);
     }
-    Ok(())
+    match (has_rui, has_extent_intents) {
+        (true, _) => Ok(History::CompletedUnmaps),
+        (false, false) => Ok(History::WithoutIntents),
+        (false, true) => Err(Error::Unsupported),
+    }
+}
+
+pub(super) fn verify_unmaps(
+    superblock: &Superblock,
+    transactions: &[Transaction],
+    root: rmap::ReachableLeaf,
+    canonical: &[u8],
+) -> Result<VerifiedUnmaps, Error> {
+    let (_, earlier) = transactions.split_last().ok_or(Error::Unsupported)?;
+    let leaf_range = byte_range(root.offset, canonical.len())?;
+    let agf_range = byte_range(root.agf_offset, SECTOR_SIZE)?;
+    let dispositions = log::buffer_cancellations(transactions, superblock)?;
+    // `verify_history` has established that all leaf overlaps are applied
+    // partial updates to this exact block and agree with the final full redo.
+    let mut history = Vec::with_capacity(earlier.len());
+    let mut known = vec![true; canonical.len()];
+    for (transaction, row) in earlier.iter().zip(dispositions) {
+        let mut updates = Vec::new();
+        let mut logged_root = false;
+        for (item, disposition) in transaction.items.iter().zip(row) {
+            let kind = u16::from_le_bytes(item.regions[0][..2].try_into().map_err(|_| Error::Corrupt)?);
+            match kind {
+                0x123c => {
+                    let buffer = log::decode_buffer_item(item)?;
+                    let start = buffer.block.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
+                    let range = byte_range(start, buffer.bytes)?;
+                    if overlaps(&leaf_range, &range) {
+                        let BufferAction::Update { chunks, .. } = buffer.action else {
+                            return Err(Error::Unsupported);
+                        };
+                        for chunk in chunks {
+                            known[chunk.offset..chunk.offset + chunk.data.len()].fill(false);
+                            updates.push(chunk);
+                        }
+                    } else if overlaps(&agf_range, &range) {
+                        let BufferAction::Update { inode_buffer: false, buffer_type: 5, chunks } = buffer.action else {
+                            return Err(Error::Unsupported);
+                        };
+                        if range != agf_range || disposition != ReplayDisposition::Apply {
+                            return Err(Error::Unsupported);
+                        }
+                        if let Some(chunk) = chunks.first().filter(|chunk| chunk.offset == 0) {
+                            root.verify_logged_agf(superblock, chunk.data)?;
+                            logged_root = true;
+                        }
+                    }
+                }
+                0x123b => {
+                    let inode = log::decode_inode_item(item, usize::from(superblock.inode_size))?;
+                    let start = inode.block.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
+                    if overlaps(&agf_range, &byte_range(start, inode.buffer_bytes)?) {
+                        return Err(Error::Unsupported);
+                    }
+                }
+                0x123f => {
+                    for (sector, bytes) in log::inode_creation_buffers(superblock, item)? {
+                        let start = sector.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
+                        if overlaps(&agf_range, &byte_range(start, bytes)?) {
+                            return Err(Error::Unsupported);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        history.push((updates, logged_root));
+    }
+
+    // Bytes absent from every partial redo are invariant through the retained
+    // history. All other bytes need a preceding logged value at either side
+    // of a RUD. The current home leaf never supplies a historical mapping.
+    let mut bytes = canonical.to_vec();
+    let read_leaf = |agno, bytes: &[u8], known: &[bool]| {
+        if agno != root.agno || !known[..8].iter().all(|&byte| byte)
+            || !known[..rmap::live_leaf_len(bytes)?].iter().all(|&byte| byte)
+        {
+            return Err(Error::Unsupported);
+        }
+        rmap::decode_leaf(superblock, bytes, root)
+    };
+    let mut validation = rmap::UnmapValidation::default();
+    let mut root_known = false;
+    for (transaction, (updates, logged_root)) in earlier.iter().zip(history) {
+        let completed = validation.before_transaction_with(superblock, transaction, |agno| {
+            if !root_known {
+                return Err(Error::Unsupported);
+            }
+            read_leaf(agno, &bytes, &known)
+        })?;
+        root_known |= logged_root;
+        let updated = !updates.is_empty();
+        if updated {
+            for chunk in updates {
+                let range = chunk.offset..chunk.offset + chunk.data.len();
+                bytes[range.clone()].copy_from_slice(chunk.data);
+                known[range].fill(true);
+            }
+            bytes[RMAP_LSN].copy_from_slice(&transaction.lsn.to_be_bytes());
+        }
+        for proof in completed {
+            if !updated {
+                return Err(Error::Unsupported);
+            }
+            proof.verify_leaf(read_leaf(root.agno, &bytes, &known)?, transaction.lsn)?;
+        }
+    }
+    validation.finish()?;
+    Ok(VerifiedUnmaps(()))
 }

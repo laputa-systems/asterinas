@@ -14,7 +14,7 @@ use super::Image;
 use super::super::{
     BlockReader, Error, PreparedReplay, ReverseMapReplay, RmapHomeDevice, SECTOR_SIZE, Staged, Superblock,
     be32, be64, checksum, log, prepare_replay, prepare_rmap_append, prepare_rmap_home, read_log,
-    rmap, rmap_home, stage_transactions,
+    rmap, rmap_home, stage_replay, stage_transactions,
 };
 
 fn replay_with_final_rmap(
@@ -390,7 +390,7 @@ fn rejects_unproven_rmap_home_redo_before_writing() {
     let target = home..home + canonical.len() as u64;
     let raw = read_log(&superblock, &published, superblock.fsb_offset(superblock.log_start).unwrap()).unwrap();
     let mut original = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
-    assert_eq!(rmap_home::verify_history(&superblock, &original, &target, &old, &canonical), Ok(()));
+    assert_eq!(rmap_home::verify_history(&superblock, &original, &target, &old, &canonical), Ok(rmap_home::History::WithoutIntents));
     let earliest = original.iter().find(|transaction| transaction.items.iter().any(|item| {
         log::decode_buffer_item(item).is_ok_and(|buffer| buffer.block == 40)
     })).unwrap().lsn;
@@ -412,7 +412,15 @@ fn rejects_unproven_rmap_home_redo_before_writing() {
     let intent = efi_transactions.into_iter().flat_map(|tx| tx.items)
         .find(|item| item.regions[0].starts_with(&0x1240u16.to_le_bytes())).unwrap();
     original[0].items.push(intent);
-    assert_eq!(rmap_home::verify_history(&superblock, &original, &target, &canonical, &canonical), Err(Error::Unsupported));
+    assert_eq!(
+        rmap_home::verify_history(&superblock, &original, &target, &canonical, &canonical),
+        Ok(rmap_home::History::CompletedUnmaps),
+    );
+    let root = rmap::read_root(&superblock, &image, 0).unwrap();
+    assert!(matches!(
+        rmap_home::verify_unmaps(&superblock, &original, root, &canonical),
+        Err(Error::Unsupported)
+    ));
 
     original[0].items.pop();
     for cancel in [false, true] {
@@ -428,5 +436,111 @@ fn rejects_unproven_rmap_home_redo_before_writing() {
             buffer.regions[0][8..16].copy_from_slice(&39u64.to_le_bytes());
         }
         assert_eq!(rmap_home::verify_history(&superblock, &transactions, &target, &old, &canonical), Err(Error::Unsupported));
+    }
+}
+
+#[test]
+#[ignore = "requires Linux-produced fragmented RUI and recovered XFS images"]
+fn proves_completed_rmap_unmaps_after_ordered_home_cuts() {
+    let dirty = PathBuf::from(env::var_os("XFS_EFI_FIXTURE").unwrap());
+    let linux = Image(Mutex::new(File::open(env::var_os("XFS_EFI_LINUX_RECOVERED").unwrap()).unwrap()));
+    let image = Image(Mutex::new(File::open(&dirty).unwrap()));
+    let superblock = Superblock::decode(&image.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
+    let raw_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+    let raw = read_log(&superblock, &image, raw_offset).unwrap();
+    let root = rmap::read_root(&superblock, &image, 0).unwrap();
+    let home = root.offset;
+    let home_sector = home / SECTOR_SIZE as u64;
+
+    let validated = stage_replay(&superblock, &image, ReverseMapReplay::ValidateUnmaps).unwrap();
+    let staged = Staged { source: &image, superblock: &superblock, writes: validated.writes };
+    let before_append = staged.read_at(home, log::RECOVERY_BUFFER_BYTES).unwrap();
+    assert_eq!(before_append, linux.read_at(home, before_append.len()).unwrap());
+
+    let append = log::prepare_full_btree_append(&raw, &superblock.filesystem_uuid, home_sector, &before_append).unwrap();
+    let mut writes = BTreeMap::new();
+    writes.insert((raw_offset / SECTOR_SIZE as u64) + append.head as u64, append.header.to_vec());
+    for (index, sector) in append.payload.iter().enumerate() {
+        writes.insert((raw_offset / SECTOR_SIZE as u64) + append.head as u64 + index as u64 + 1, sector.to_vec());
+    }
+    let published = Staged { source: &image, superblock: &superblock, writes };
+    let appended = read_log(&superblock, &published, raw_offset).unwrap();
+    let transactions = log::transactions(&appended, &superblock.filesystem_uuid).unwrap();
+    let last = transactions.last().unwrap();
+    let canonical = log::prepare_buffer_update(&superblock, &last.items[0], &before_append, last.lsn).unwrap();
+    let canonical_sectors = canonical.as_chunks::<SECTOR_SIZE>().0;
+    assert!(matches!(prepare_replay(&superblock, &published), Err(Error::Unsupported)));
+
+    let mut complete = HomeDevice::new(&published);
+    prepare_rmap_home(&mut complete).unwrap().publish().unwrap();
+    assert_eq!(
+        complete.events,
+        [
+            HomeEvent::Write(home + 512), HomeEvent::Write(home + 1024), HomeEvent::Flush,
+            HomeEvent::Write(home), HomeEvent::Flush,
+        ],
+    );
+    assert_eq!(complete.read_at(home, canonical.len()).unwrap(), canonical);
+
+    for body in 0..4 {
+        let mut cut = HomeDevice::new(&published);
+        for (index, sector) in canonical_sectors.iter().enumerate().take(3).skip(1) {
+            if body & (1 << (index - 1)) != 0 {
+                cut.durable.insert(home + index as u64 * SECTOR_SIZE as u64, *sector);
+            }
+        }
+        prepare_rmap_home(&mut cut).unwrap().publish().unwrap();
+        assert_eq!(cut.durable, complete.durable, "body persistence {body:#b}");
+    }
+    prepare_rmap_home(&mut complete).unwrap().publish().unwrap();
+    assert!(matches!(prepare_replay(&superblock, &complete), Err(Error::Unsupported)));
+
+    let target = home..home + canonical.len() as u64;
+    for control in ["wrong logical offset", "missing old mappings", "changed AGF root"] {
+        let mut history = log::transactions(&appended, &superblock.filesystem_uuid).unwrap();
+        match control {
+            "wrong logical offset" => {
+                let intent = history.iter_mut().flat_map(|tx| &mut tx.items)
+                    .find(|item| item.regions[0].starts_with(&0x1240u16.to_le_bytes())).unwrap();
+                let file_block = u64::from_le_bytes(intent.regions[0][32..40].try_into().unwrap());
+                intent.regions[0][32..40].copy_from_slice(&(file_block + 1).to_le_bytes());
+            }
+            "missing old mappings" => {
+                for transaction in &mut history {
+                    if transaction.items.iter().any(|item| item.regions[0].starts_with(&0x1241u16.to_le_bytes())) {
+                        break;
+                    }
+                    transaction.items.retain(|item| {
+                        !log::decode_buffer_item(item).is_ok_and(|buffer| buffer.block == home_sector)
+                    });
+                }
+            }
+            "changed AGF root" => {
+                let agf = history.iter_mut().flat_map(|tx| &mut tx.items)
+                    .find(|item| log::decode_buffer_item(item).is_ok_and(|buffer| {
+                        buffer.block == root.agf_offset / SECTOR_SIZE as u64
+                            && matches!(buffer.action, log::BufferAction::Update { chunks, .. } if chunks[0].offset == 0)
+                    })).unwrap();
+                agf.regions[1][24..28].copy_from_slice(&(root.root + 1).to_be_bytes());
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(
+            rmap_home::verify_history(&superblock, &history, &target, &canonical, &canonical),
+            Ok(rmap_home::History::CompletedUnmaps),
+            "{control} must still have a matching terminal replay",
+        );
+        assert!(matches!(
+            rmap_home::verify_unmaps(&superblock, &history, root, &canonical),
+            Err(Error::Unsupported)
+        ), "{control}");
+    }
+
+    let output = env::var_os("XFS_RUI_RESTART_OUTPUT").map(PathBuf::from);
+    if output.is_some() {
+        let mut writes = published.writes.clone();
+        writes.insert(home_sector + 1, canonical_sectors[1].to_vec());
+        let cut = Staged { source: &image, superblock: &superblock, writes };
+        export(output.as_deref(), "rui-body-flush-failed.xfs", &dirty, &cut);
     }
 }

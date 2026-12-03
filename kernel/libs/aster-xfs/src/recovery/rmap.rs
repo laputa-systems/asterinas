@@ -25,6 +25,13 @@ impl UnmapValidation {
     pub(super) fn before_transaction(
         &mut self, superblock: &Superblock, reader: &impl BlockReader, transaction: &Transaction,
     ) -> Result<Vec<CompletedUnmaps>, Error> {
+        self.before_transaction_with(superblock, transaction, |agno| read_root_leaf(superblock, reader, agno))
+    }
+
+    pub(super) fn before_transaction_with(
+        &mut self, superblock: &Superblock, transaction: &Transaction,
+        mut read_leaf: impl FnMut(u32) -> Result<RootLeaf, Error>,
+    ) -> Result<Vec<CompletedUnmaps>, Error> {
         let mut groups = BTreeMap::<u32, Vec<ReverseMapUnmap>>::new();
         for item in &transaction.items {
             if !item.regions[0].starts_with(&0x1240u16.to_le_bytes())
@@ -53,7 +60,7 @@ impl UnmapValidation {
             if extents.len() > maximum_leaf_records(superblock.block_size as usize) {
                 return Err(Error::Unsupported);
             }
-            let leaf = read_root_leaf(superblock, reader, agno)?;
+            let leaf = read_leaf(agno)?;
             let mut expected = leaf.records;
             let mut touched = Vec::with_capacity(extents.len());
             let mut freed = Vec::with_capacity(extents.len());
@@ -91,6 +98,10 @@ impl CompletedUnmaps {
         self, superblock: &Superblock, reader: &impl BlockReader, lsn: u64,
     ) -> Result<(), Error> {
         let leaf = read_root_leaf(superblock, reader, self.agno)?;
+        self.verify_leaf(leaf, lsn)
+    }
+
+    pub(super) fn verify_leaf(self, leaf: RootLeaf, lsn: u64) -> Result<(), Error> {
         if leaf.root != self.root || leaf.lsn != lsn {
             return Err(Error::Unsupported);
         }
@@ -154,7 +165,7 @@ fn apply_unmap(
     Ok(record)
 }
 
-struct RootLeaf {
+pub(super) struct RootLeaf {
     root: u32,
     lsn: u64,
     records: Vec<Mapping>,
@@ -167,6 +178,42 @@ fn maximum_leaf_records(block_size: usize) -> usize {
 fn read_root_leaf(
     superblock: &Superblock, reader: &impl BlockReader, agno: u32,
 ) -> Result<RootLeaf, Error> {
+    let root = read_root(superblock, reader, agno)?;
+    let data = reader.read_at(root.offset, superblock.block_size as usize).ok_or(Error::Io)?;
+    checksum(&data, 52)?;
+    decode_leaf(superblock, &data, root)
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ReachableLeaf {
+    pub(super) agno: u32,
+    pub(super) root: u32,
+    pub(super) agf_offset: u64,
+    pub(super) offset: u64,
+    ag_blocks: u64,
+    static_blocks: u64,
+}
+
+impl ReachableLeaf {
+    pub(super) fn verify_logged_agf(self, superblock: &Superblock, header: &[u8]) -> Result<(), Error> {
+        if be32(header, 0)? != 0x5841_4746
+            || be32(header, 4)? != 1
+            || be32(header, 8)? != self.agno
+            || u64::from(be32(header, 12)?) != self.ag_blocks
+            || header.get(64..80) != Some(superblock.uuid.as_slice())
+        {
+            return Err(Error::Corrupt);
+        }
+        if be32(header, 24)? != self.root || be32(header, 36)? != 1 {
+            return Err(Error::Unsupported);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn read_root(
+    superblock: &Superblock, reader: &impl BlockReader, agno: u32,
+) -> Result<ReachableLeaf, Error> {
     let ag_fsb = u64::from(agno) << superblock.ag_block_log;
     let ag_offset = superblock.fsb_offset(ag_fsb)?;
     let sector_size = usize::from(superblock.sector_size);
@@ -190,30 +237,39 @@ fn read_root_leaf(
     if (log_offset..log_end).contains(&offset) {
         return Err(Error::Corrupt);
     }
-    let data = reader.read_at(offset, superblock.block_size as usize).ok_or(Error::Io)?;
+    Ok(ReachableLeaf { agno, root, agf_offset: ag_offset + sector_size as u64, offset, ag_blocks, static_blocks })
+}
+
+pub(super) fn live_leaf_len(data: &[u8]) -> Result<usize, Error> {
+    let count = usize::from(be16(data, 6)?);
+    if data.len() < LEAF_HEADER || count == 0 || count > maximum_leaf_records(data.len()) {
+        return Err(Error::Corrupt);
+    }
+    Ok(LEAF_HEADER + count * RECORD_BYTES)
+}
+
+pub(super) fn decode_leaf(
+    superblock: &Superblock, data: &[u8], geometry: ReachableLeaf,
+) -> Result<RootLeaf, Error> {
+    let ReachableLeaf { agno, root, offset, ag_blocks, static_blocks, .. } = geometry;
     if data.len() != superblock.block_size as usize
-        || be32(&data, 0)? != 0x524d_4233
-        || be16(&data, 4)? != 0
-        || be32(&data, 8)? != u32::MAX
-        || be32(&data, 12)? != u32::MAX
-        || be64(&data, 16)? != offset / super::SECTOR_SIZE as u64
+        || be32(data, 0)? != 0x524d_4233
+        || be16(data, 4)? != 0
+        || be32(data, 8)? != u32::MAX
+        || be32(data, 12)? != u32::MAX
+        || be64(data, 16)? != offset / super::SECTOR_SIZE as u64
         || data.get(32..48) != Some(superblock.uuid.as_slice())
-        || be32(&data, 48)? != agno
+        || be32(data, 48)? != agno
     {
         return Err(Error::Corrupt);
     }
-    checksum(&data, 52)?;
-    let lsn = be64(&data, 24)?;
+    let lsn = be64(data, 24)?;
     if lsn != 0 && !superblock.valid_lsn(lsn) {
         return Err(Error::Corrupt);
     }
-    let count = usize::from(be16(&data, 6)?);
-    if count == 0 || count > maximum_leaf_records(data.len()) {
-        return Err(Error::Corrupt);
-    }
-    let mut records = Vec::with_capacity(count);
+    let entries = &data[LEAF_HEADER..live_leaf_len(data)?];
+    let mut records = Vec::with_capacity(entries.len() / RECORD_BYTES);
     let mut previous = None;
-    let entries = &data[LEAF_HEADER..LEAF_HEADER + count * RECORD_BYTES];
     for record in entries.as_chunks::<RECORD_BYTES>().0 {
         let start = u64::from(be32(record, 0)?);
         let blocks = u64::from(be32(record, 4)?);

@@ -227,6 +227,7 @@ pub fn validate_rmap_unmaps(superblock: &Superblock, reader: &impl BlockReader) 
 enum ReverseMapReplay {
     Refuse,
     ValidateUnmaps,
+    VerifiedRestartUnmaps(rmap_home::VerifiedUnmaps),
     #[cfg(test)]
     CompareWithLinux,
 }
