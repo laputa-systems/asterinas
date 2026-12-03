@@ -91,6 +91,10 @@ pub(crate) fn call_irq_callback_functions(
     hw_irq_line: &HwIrqLine,
     cpu_priv_at_irq: PrivilegeLevel,
 ) {
+    if cpu_priv_at_irq == PrivilegeLevel::User {
+        // SAFETY: The IRQ interrupted userspace before any kernel handler ran.
+        unsafe { crate::sync::record_quiescent_state() };
+    }
     level::enter(
         move || {
             top_half::process(trap_frame, hw_irq_line);

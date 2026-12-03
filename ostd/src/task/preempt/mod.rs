@@ -23,6 +23,11 @@ pub use self::guard::{DisabledPreemptGuard, disable_preempt};
 pub fn halt_cpu() {
     crate::task::atomic_mode::might_sleep();
 
+    if !crate::IN_BOOTSTRAP_CONTEXT.load(core::sync::atomic::Ordering::Relaxed) {
+        // SAFETY: `might_sleep()` verifies that preemption and IRQs are enabled.
+        unsafe { crate::sync::record_quiescent_state() };
+    }
+
     let irq_guard = crate::irq::disable_local();
 
     if cpu_local::need_preempt() {
