@@ -170,6 +170,11 @@ pub(super) fn init() {
     IPV4_ADDRESSES.call_once(|| Mutex::new(addresses));
 }
 
+pub(super) fn with_configuration_lock<T>(operation: impl FnOnce() -> T) -> T {
+    let _guard = IPV4_ADDRESSES.get().unwrap().lock();
+    operation()
+}
+
 /// `RT_SCOPE_HOST`, the scope of the loopback address.
 const LOOPBACK_SCOPE: u8 = 254;
 

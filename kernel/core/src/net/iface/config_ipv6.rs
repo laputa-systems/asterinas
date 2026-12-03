@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use core::time::Duration;
+
+use aster_bigtcp::wire::{Ipv6Address, Ipv6Cidr};
+use spin::Once;
+
+use super::{Iface, config::with_configuration_lock, iter_all_ifaces};
+use crate::{
+    net::{route::{self, IfaceRouteChanges}, socket::netlink::{NetworkEvent, RequestOrigin, publish_network_events}},
+    prelude::*,
+    thread::work_queue::{WorkPriority, submit_work_item, work_item::WorkItem},
+    time::{clocks::MonotonicClock, timer::{Timeout, Timer, TimerGuard}},
+};
+
+static ADDRESSES: Once<Mutex<Vec<InterfaceIpv6Address>>> = Once::new();
+
+#[derive(Clone)]
+pub(in crate::net) struct InterfaceIpv6Address {
+    iface: Arc<Iface>,
+    cidr: Ipv6Cidr,
+    created_at: Duration,
+    updated_at: Duration,
+    preferred: u32,
+    valid: u32,
+    deprecated: bool,
+    no_dad: bool,
+}
+
+impl InterfaceIpv6Address {
+    pub(in crate::net) fn iface(&self) -> &Arc<Iface> { &self.iface }
+    pub(in crate::net) fn cidr(&self) -> Ipv6Cidr { self.cidr }
+    pub(in crate::net) fn deprecated(&self) -> bool { self.deprecated }
+    pub(in crate::net) fn no_dad(&self) -> bool { self.no_dad }
+    pub(in crate::net) fn preferred_lifetime(&self) -> u32 { self.remaining(self.preferred) }
+    pub(in crate::net) fn valid_lifetime(&self) -> u32 { self.remaining(self.valid) }
+    pub(in crate::net) fn created_centiseconds(&self) -> u32 { (self.created_at.as_millis() / 10) as u32 }
+    pub(in crate::net) fn updated_centiseconds(&self) -> u32 { (self.updated_at.as_millis() / 10) as u32 }
+
+    fn remaining(&self, lifetime: u32) -> u32 {
+        if lifetime == u32::MAX { return u32::MAX; }
+        let elapsed = aster_time::read_monotonic_time().saturating_sub(self.created_at).as_secs();
+        lifetime.saturating_sub(u32::try_from(elapsed).unwrap_or(u32::MAX))
+    }
+
+    fn deadline(&self, lifetime: u32) -> Option<Duration> {
+        (lifetime != u32::MAX).then(|| self.created_at + Duration::from_secs(u64::from(lifetime)))
+    }
+}
+
+pub(super) fn init() {
+    let addresses = iter_all_ifaces().flat_map(|iface| iface.ipv6_cidrs().into_iter().map(|cidr| InterfaceIpv6Address {
+        iface: iface.clone(), cidr, created_at: Duration::ZERO, updated_at: Duration::ZERO, preferred: u32::MAX, valid: u32::MAX,
+        deprecated: false, no_dad: false,
+    })).collect();
+    ADDRESSES.call_once(|| Mutex::new(addresses));
+}
+
+pub(in crate::net) fn addresses(iface: &Arc<Iface>) -> Vec<InterfaceIpv6Address> {
+    ADDRESSES.get().unwrap().lock().iter().filter(|address| Arc::ptr_eq(&address.iface, iface)).cloned().collect()
+}
+
+fn commit(iface: &Arc<Iface>, addresses: &mut Vec<InterfaceIpv6Address>, updated: Vec<InterfaceIpv6Address>) -> Result<IfaceRouteChanges> {
+    let cidrs: Vec<Ipv6Cidr> = updated.iter().filter(|address| Arc::ptr_eq(&address.iface, iface)).map(|address| address.cidr).collect();
+    iface.set_ipv6_cidrs(&cidrs).map_err(|_| errno!(ENOBUFS, "the interface cannot hold more addresses"))?;
+    *addresses = updated;
+    Ok(route::sync_ipv6_iface_routes(iface))
+}
+
+pub(in crate::net) fn add(iface: &Arc<Iface>, cidr: Ipv6Cidr, preferred: u32, valid: u32, no_dad: bool) -> Result<()> {
+    if valid == 0 || preferred > valid { return Err(errno!(EINVAL, "the address lifetimes are invalid")); }
+    with_configuration_lock(|| {
+        let mut addresses = ADDRESSES.get().unwrap().lock();
+        if addresses.iter().any(|address| Arc::ptr_eq(&address.iface, iface) && address.cidr.address() == cidr.address()) {
+            return Err(errno!(EEXIST, "the interface already has the address"));
+        }
+        let now = aster_time::read_monotonic_time();
+        let address = InterfaceIpv6Address { iface: iface.clone(), cidr, created_at: now, updated_at: now,
+            preferred, valid, deprecated: preferred == 0, no_dad };
+        let mut updated = addresses.clone(); updated.push(address.clone());
+        let changes = commit(iface, &mut addresses, updated)?;
+        let mut events = vec![NetworkEvent::Ipv6AddressAdded { address }];
+        events.extend(changes.added.into_iter().map(|route| NetworkEvent::RouteAdded { route, origin: RequestOrigin::KERNEL }));
+        publish_network_events(events);
+        schedule_expiry(&addresses);
+        Ok(())
+    })
+}
+
+pub(in crate::net) fn remove(iface: &Arc<Iface>, address: Ipv6Address, prefix: u8) -> Result<()> {
+    with_configuration_lock(|| {
+        let mut addresses = ADDRESSES.get().unwrap().lock();
+        let existing = addresses.iter().find(|entry| Arc::ptr_eq(&entry.iface, iface) && entry.cidr.address() == address && entry.cidr.prefix_len() == prefix)
+            .cloned().ok_or_else(|| errno!(EADDRNOTAVAIL, "the interface does not have the address"))?;
+        let updated = addresses.iter().filter(|entry| !(Arc::ptr_eq(&entry.iface, iface) && entry.cidr.address() == address)).cloned().collect();
+        let changes = commit(iface, &mut addresses, updated)?;
+        let mut events = vec![NetworkEvent::Ipv6AddressRemoved { address: existing }];
+        events.extend(changes.removed.into_iter().map(|route| NetworkEvent::RouteRemoved { route, origin: RequestOrigin::KERNEL }));
+        publish_network_events(events);
+        schedule_expiry(&addresses);
+        Ok(())
+    })
+}
+
+struct Expiry { timer: Arc<Timer>, work: Arc<WorkItem> }
+static EXPIRY: Once<Expiry> = Once::new();
+
+fn schedule_expiry(addresses: &[InterfaceIpv6Address]) {
+    let deadline = addresses.iter().flat_map(|address| {
+        [address.deadline(address.valid), (!address.deprecated).then(|| address.deadline(address.preferred)).flatten()].into_iter().flatten()
+    }).min();
+    let Some(deadline) = deadline else {
+        if let Some(expiry) = EXPIRY.get() { expiry.timer.lock().cancel(); }
+        return;
+    };
+    let expiry = EXPIRY.call_once(|| Expiry {
+        timer: MonotonicClock::timer_manager().create_timer(|_: TimerGuard<'_>| {
+            submit_work_item(EXPIRY.get().unwrap().work.clone(), WorkPriority::Normal);
+        }),
+        work: WorkItem::new(Box::new(expire)),
+    });
+    let mut timer = expiry.timer.lock();
+    let armed = timer.expired_time();
+    if armed <= aster_time::read_monotonic_time() || deadline < armed { timer.set_timeout(Timeout::When(deadline)); }
+}
+
+fn expire() {
+    with_configuration_lock(|| {
+        let mut addresses = ADDRESSES.get().unwrap().lock();
+        let now = aster_time::read_monotonic_time();
+        let expired: Vec<_> = addresses.iter().filter(|address| address.deadline(address.valid).is_some_and(|deadline| deadline <= now)).cloned().collect();
+        for address in expired {
+            let updated = addresses.iter().filter(|entry| !(Arc::ptr_eq(&entry.iface, &address.iface) && entry.cidr.address() == address.cidr.address())).cloned().collect();
+            let changes = commit(&address.iface, &mut addresses, updated).expect("removing an address cannot exceed interface capacity");
+            let mut events = vec![NetworkEvent::Ipv6AddressRemoved { address }];
+            events.extend(changes.removed.into_iter().map(|route| NetworkEvent::RouteRemoved { route, origin: RequestOrigin::KERNEL }));
+            publish_network_events(events);
+        }
+        for address in addresses.iter_mut() {
+            if !address.deprecated && address.deadline(address.preferred).is_some_and(|deadline| deadline <= now) {
+                address.deprecated = true;
+                address.updated_at = now;
+                publish_network_events(vec![NetworkEvent::Ipv6AddressAdded { address: address.clone() }]);
+            }
+        }
+        schedule_expiry(&addresses);
+    });
+}

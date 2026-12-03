@@ -200,6 +200,10 @@ impl<E: Ext> NetworkRegistry<E> {
         self.path_mtu.lock().retain(|entry| entry.ifindex != ifindex);
     }
 
+    pub(crate) fn clear_ipv6_path_mtu(&self, ifindex: u32) {
+        self.path_mtu.lock().retain(|entry| entry.ifindex != ifindex || !matches!(entry.destination, IpAddress::Ipv6(_)));
+    }
+
     pub(crate) fn register(&self, socket: &Arc<UdpSocketBg<E>>) {
         let mut state = self.state.lock();
         let id = state.next_socket_id;

@@ -5,14 +5,14 @@
 use aster_bigtcp::iface::InterfaceFlags;
 
 use super::{
-    addr::ipv4_to_addr,
+    addr::{ipv4_to_addr, ipv6_to_addr},
     link::{LinkStats, iface_to_new_link},
     route::record_to_route,
     rule::record_to_rule,
 };
 use crate::{
     net::{
-        iface::{Iface, config::InterfaceAddress},
+        iface::{Iface, config::InterfaceAddress, config_ipv6::InterfaceIpv6Address},
         route::{RouteRecord, RuleRecord},
         socket::netlink::{
             GroupIdSet,
@@ -30,6 +30,8 @@ const LINK_GROUP: u32 = 0x1;
 const IPV4_ADDRESS_GROUP: u32 = 0x10;
 /// The group of IPv4 route notifications (`RTMGRP_IPV4_ROUTE`).
 const IPV4_ROUTE_GROUP: u32 = 0x40;
+const IPV6_ADDRESS_GROUP: u32 = 0x100;
+const IPV6_ROUTE_GROUP: u32 = 0x400;
 const IPV4_RULE_GROUP: u32 = 0x80;
 
 /// The request that caused a change, whose sequence number and port a notification about an
@@ -65,6 +67,8 @@ pub(in crate::net) enum NetworkEvent {
         address: InterfaceAddress,
         origin: RequestOrigin,
     },
+    Ipv6AddressAdded { address: InterfaceIpv6Address },
+    Ipv6AddressRemoved { address: InterfaceIpv6Address },
     RouteAdded {
         route: RouteRecord,
         origin: RequestOrigin,
@@ -112,11 +116,20 @@ pub(in crate::net) fn publish_network_events(events: Vec<NetworkEvent>) {
                 )),
                 IPV4_ADDRESS_GROUP,
             ),
+            NetworkEvent::Ipv6AddressAdded { address } => (
+                RtnlSegment::NewAddr(ipv6_to_addr(&notification_header(RequestOrigin::KERNEL), CSegmentType::NEWADDR, address)),
+                IPV6_ADDRESS_GROUP,
+            ),
+            NetworkEvent::Ipv6AddressRemoved { address } => (
+                RtnlSegment::DelAddr(ipv6_to_addr(&notification_header(RequestOrigin::KERNEL), CSegmentType::DELADDR, address)),
+                IPV6_ADDRESS_GROUP,
+            ),
             NetworkEvent::RouteAdded { route, origin } => {
                 let mut segment =
                     record_to_route(&notification_header(*origin), CSegmentType::NEWROUTE, route);
                 segment.header_mut().flags = (NewRequestFlags::CREATE | NewRequestFlags::EXCL).bits();
-                (RtnlSegment::NewRoute(segment), IPV4_ROUTE_GROUP)
+                let group = if matches!(route.destination, core::net::IpAddr::V6(_)) { IPV6_ROUTE_GROUP } else { IPV4_ROUTE_GROUP };
+                (RtnlSegment::NewRoute(segment), group)
             }
             NetworkEvent::RouteRemoved { route, origin } => (
                 RtnlSegment::DelRoute(record_to_route(
@@ -124,7 +137,7 @@ pub(in crate::net) fn publish_network_events(events: Vec<NetworkEvent>) {
                     CSegmentType::DELROUTE,
                     route,
                 )),
-                IPV4_ROUTE_GROUP,
+                if matches!(route.destination, core::net::IpAddr::V6(_)) { IPV6_ROUTE_GROUP } else { IPV4_ROUTE_GROUP },
             ),
             NetworkEvent::RuleAdded { rule, origin } => (
                 RtnlSegment::NewRule(record_to_rule(&notification_header(*origin), CSegmentType::NEWRULE, rule)),

@@ -59,7 +59,7 @@ impl datagram_common::Unbound for UnboundDatagram {
             let owner = if let Some(index) = options.scope {
                 let iface = iter_all_ifaces().find(|iface| iface.index() == index)
                     .ok_or_else(|| Error::from(Errno::ENODEV))?;
-                if !matches!(endpoint.addr, aster_bigtcp::wire::IpAddress::Ipv6(address) if iface.ipv6_cidr().is_some_and(|cidr| cidr.address() == address)) {
+                if !matches!(endpoint.addr, aster_bigtcp::wire::IpAddress::Ipv6(address) if iface.ipv6_cidrs().iter().any(|cidr| cidr.address() == address)) {
                     return Err(errno!(EADDRNOTAVAIL, "address is not on the scoped interface"));
                 }
                 iface.clone()
