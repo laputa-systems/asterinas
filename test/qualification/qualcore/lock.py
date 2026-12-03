@@ -44,6 +44,7 @@ LOCKED_PROFILES = (
     "ext4-alloc",
     "ext4-dir",
     "ext4-ops",
+    "ext4-inode-enospc",
     "ext4-orphan",
     "ext4-xattr",
     "ext4-durability",

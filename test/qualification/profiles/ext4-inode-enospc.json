@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "ext4-inode-enospc",
+  "inherits": [],
+  "cases": [
+    "ext4.ops-inode-enospc",
+    "ext4.ops-readback-inode-enospc"
+  ],
+  "excludes": []
+}
