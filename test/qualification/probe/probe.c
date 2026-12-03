@@ -615,6 +615,8 @@ static bool is_ext4_case(void) {
            strcmp(active_case_id, EXT4_SPARSE_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_WRITE_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_WRITE_READBACK_CASE_ID) == 0 ||
+           strcmp(active_case_id, "ext4.readback-dir") == 0 ||
+           strcmp(active_case_id, "ext4.readback-xattr") == 0 ||
            strcmp(active_case_id, EXT4_ALLOC_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_DIR_CASE_ID) == 0 ||
            strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) == 0 ||
@@ -802,6 +804,50 @@ static void run_ext4_file_case(const char *run_id, const char *nonce, const char
     emit_final(run_id, nonce, manifest_hash, payload_hash,
                mounted && bytes_passed && size_passed && tail_passed,
                SETUP_SUBTESTS + extra, SETUP_ASSERTIONS + extra);
+}
+
+static void run_ext4_retained_readback(const char *run_id, const char *nonce,
+                                        const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool directory = strcmp(active_case_id, "ext4.readback-dir") == 0;
+    bool checks[5] = {false};
+    const char *names[5];
+    if (directory) {
+        struct stat dir = {0}, original = {0}, alias = {0};
+        bool dir_ok = stat(ADAPTER_MOUNT_POINT "/subdir", &dir) == 0;
+        bool original_ok = stat(ADAPTER_MOUNT_POINT "/subdir/data.txt", &original) == 0;
+        bool alias_ok = stat(ADAPTER_MOUNT_POINT "/renamed.txt", &alias) == 0;
+        char original_bytes[256] = "", alias_bytes[256] = "";
+        read_file_base64(ADAPTER_MOUNT_POINT "/subdir/data.txt", original_bytes, sizeof(original_bytes));
+        read_file_base64(ADAPTER_MOUNT_POINT "/renamed.txt", alias_bytes, sizeof(alias_bytes));
+        names[0] = "directory-mode"; checks[0] = dir_ok && S_ISDIR(dir.st_mode) && (dir.st_mode & 07777) == 0750;
+        names[1] = "file-mode"; checks[1] = original_ok && S_ISREG(original.st_mode) && (original.st_mode & 07777) == 0640;
+        names[2] = "same-inode"; checks[2] = original_ok && alias_ok && original.st_dev == alias.st_dev && original.st_ino == alias.st_ino;
+        names[3] = "link-count"; checks[3] = original_ok && alias_ok && original.st_nlink == 2 && alias.st_nlink == 2;
+        names[4] = "both-contents"; checks[4] = !strcmp(original_bytes, "bGMyMS1kaXIK") && !strcmp(alias_bytes, "bGMyMS1kaXIK");
+    } else {
+        char value[64] = {0}, bytes[256] = "";
+        struct stat file = {0};
+        ssize_t size = getxattr(ADAPTER_MOUNT_POINT "/xattr.txt", "user.test", value, sizeof(value));
+        bool file_ok = stat(ADAPTER_MOUNT_POINT "/xattr.txt", &file) == 0;
+        read_file_base64(ADAPTER_MOUNT_POINT "/xattr.txt", bytes, sizeof(bytes));
+        names[0] = "xattr-value"; checks[0] = size == 8 && !memcmp(value, "retained", 8);
+        names[1] = "file-mode"; checks[1] = file_ok && S_ISREG(file.st_mode) && (file.st_mode & 07777) == 0640;
+        names[2] = "file-contents"; checks[2] = !strcmp(bytes, "bGMyMy14YXR0cgo=");
+    }
+    int unmount_result = umount(ADAPTER_MOUNT_POINT);
+    size_t count = directory ? 5 : 3;
+    bool passed = unmount_result == 0;
+    for (size_t i = 0; i < count; i++) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, names[i], "value", checks[i], checks[i]);
+        passed = passed && checks[i];
+    }
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmount_result, unmount_result == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + count + 1, SETUP_ASSERTIONS + count + 1);
 }
 
 static void run_ext4_errors_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -3707,6 +3753,8 @@ int main(int argc, char **argv) {
         run_ext4_write_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_WRITE_READBACK_CASE_ID) == 0) {
         run_ext4_file_case(run_id, nonce, manifest_hash, payload_hash, "marker.txt", "bGMxOS1qb3VybmFsCg==", 13, false);
+    } else if (strcmp(active_case_id, "ext4.readback-dir") == 0 || strcmp(active_case_id, "ext4.readback-xattr") == 0) {
+        run_ext4_retained_readback(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_ext4_ops_readback_case()) {
         run_ext4_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-inode-enospc") == 0 ||
