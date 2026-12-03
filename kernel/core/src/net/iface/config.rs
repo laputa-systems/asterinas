@@ -17,7 +17,7 @@ use super::{Iface, iter_all_ifaces};
 use crate::{
     net::{
         route::{self, IfaceRouteChanges, Ipv4RouteSelector, Ipv4RuleRequest, NewIpv4Route},
-        socket::netlink::{NetworkEvent, RequestOrigin, publish_network_events},
+        socket::netlink::{NetworkEvent, RequestOrigin, enqueue_network_events, publish_network_events},
     },
     prelude::*,
     thread::work_queue::{submit_work_item, work_item::WorkItem, WorkPriority},
@@ -215,7 +215,9 @@ pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
     if up {
         events.extend(route_added_events(changes.added));
     }
-    publish_network_events(events);
+    let wake = enqueue_network_events(events);
+    drop(addresses);
+    wake();
 }
 
 /// Flags that user space can request to change on a Linux network device.

@@ -55,7 +55,7 @@ pub(crate) use options::{AddMembership, DropMembership, StrictCheck};
 pub(super) use receiver::NETLINK_DEFAULT_BUF_SIZE;
 pub(crate) use route::NetlinkRouteSocket;
 pub(crate) use sock_diag::NetlinkSockDiagSocket;
-pub(in crate::net) use route::{NetworkEvent, RequestOrigin, publish_network_events};
+pub(in crate::net) use route::{NetworkEvent, RequestOrigin, enqueue_network_events, publish_network_events};
 pub(crate) use table::{StandardNetlinkProtocol, is_valid_protocol};
 
 pub(in crate::net) fn init() {

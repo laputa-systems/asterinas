@@ -10,7 +10,7 @@ use super::{Iface, config::with_configuration_lock, iter_all_ifaces};
 use crate::{
     net::{
         route::{self, IfaceRouteChanges},
-        socket::netlink::{NetworkEvent, RequestOrigin, publish_network_events},
+        socket::netlink::{NetworkEvent, RequestOrigin, enqueue_network_events},
     },
     prelude::*,
     thread::work_queue::{WorkPriority, submit_work_item, work_item::WorkItem},
@@ -137,7 +137,7 @@ pub(in crate::net) fn add(
     if valid == 0 || preferred > valid {
         return Err(errno!(EINVAL, "the address lifetimes are invalid"));
     }
-    with_configuration_lock(|| {
+    let wake = with_configuration_lock(|| -> Result<_> {
         let mut addresses = ADDRESSES.get().unwrap().lock();
         if addresses.iter().any(|address| {
             Arc::ptr_eq(&address.iface, iface) && address.cidr.address() == cidr.address()
@@ -163,14 +163,15 @@ pub(in crate::net) fn add(
             route,
             origin: RequestOrigin::KERNEL,
         }));
-        publish_network_events(events);
         schedule_expiry(&addresses);
-        Ok(())
-    })
+        Ok(enqueue_network_events(events))
+    })?;
+    wake();
+    Ok(())
 }
 
 pub(in crate::net) fn remove(iface: &Arc<Iface>, address: Ipv6Address, prefix: u8) -> Result<()> {
-    with_configuration_lock(|| {
+    let wake = with_configuration_lock(|| -> Result<_> {
         let mut addresses = ADDRESSES.get().unwrap().lock();
         let existing = addresses
             .iter()
@@ -181,16 +182,18 @@ pub(in crate::net) fn remove(iface: &Arc<Iface>, address: Ipv6Address, prefix: u
             })
             .cloned()
             .ok_or_else(|| errno!(EADDRNOTAVAIL, "the interface does not have the address"))?;
-        remove_locked(&mut addresses, existing)?;
+        let events = remove_locked(&mut addresses, existing)?;
         schedule_expiry(&addresses);
-        Ok(())
-    })
+        Ok(enqueue_network_events(events))
+    })?;
+    wake();
+    Ok(())
 }
 
 fn remove_locked(
     addresses: &mut Vec<InterfaceIpv6Address>,
     address: InterfaceIpv6Address,
-) -> Result<()> {
+) -> Result<Vec<NetworkEvent>> {
     let updated = addresses
         .iter()
         .filter(|entry| {
@@ -205,8 +208,7 @@ fn remove_locked(
         route,
         origin: RequestOrigin::KERNEL,
     }));
-    publish_network_events(events);
-    Ok(())
+    Ok(events)
 }
 
 struct Expiry {
@@ -250,7 +252,7 @@ fn schedule_expiry(addresses: &[InterfaceIpv6Address]) {
 }
 
 fn expire() {
-    with_configuration_lock(|| {
+    let wake = with_configuration_lock(|| {
         let mut addresses = ADDRESSES.get().unwrap().lock();
         let now = aster_time::read_monotonic_time();
         let expired: Vec<_> = addresses
@@ -258,9 +260,12 @@ fn expire() {
             .filter(|address| address.deadline(address.valid).is_some_and(|deadline| deadline <= now))
             .cloned()
             .collect();
+        let mut events = Vec::new();
         for address in expired {
-            remove_locked(&mut addresses, address)
-                .expect("removing an address cannot exceed interface capacity");
+            events.extend(
+                remove_locked(&mut addresses, address)
+                    .expect("removing an assigned address preserves a valid address list"),
+            );
         }
         for address in addresses.iter_mut() {
             if !address.deprecated
@@ -268,11 +273,13 @@ fn expire() {
             {
                 address.deprecated = true;
                 address.updated_at = now;
-                publish_network_events(vec![NetworkEvent::Ipv6AddressAdded {
+                events.push(NetworkEvent::Ipv6AddressAdded {
                     address: address.clone(),
-                }]);
+                });
             }
         }
         schedule_expiry(&addresses);
+        enqueue_network_events(events)
     });
+    wake();
 }
