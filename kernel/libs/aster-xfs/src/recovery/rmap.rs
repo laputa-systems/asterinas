@@ -242,3 +242,55 @@ fn read_root_leaf(
     }
     Ok(RootLeaf { root, lsn, records })
 }
+
+#[cfg(test)]
+mod tests {
+    use alloc::{vec, vec::Vec};
+
+    use super::{Mapping, apply_unmap, in_touched_range};
+
+    const OWNER: u64 = 136;
+    const ORIGINAL: Mapping = Mapping {
+        start: 100,
+        end: 200,
+        owner: OWNER,
+        file_block: 32,
+        flags: 0,
+    };
+
+    fn subtract(start: u64, end: u64, file_block: u64) -> (Mapping, Vec<Mapping>, Vec<Mapping>) {
+        let mut records = vec![ORIGINAL];
+        let touched = apply_unmap(&mut records, OWNER, start, end, file_block).unwrap();
+        let mut expected = records.clone();
+        expected.retain(|record| in_touched_range(record, &[touched]));
+        (touched, records, expected)
+    }
+
+    #[test]
+    fn unmap_preserves_prefix_suffix_and_middle_fragments_with_exact_offsets() {
+        let (_, _, prefix) = subtract(100, 120, 32);
+        assert_eq!(prefix, [Mapping { start: 120, end: 200, file_block: 52, ..ORIGINAL }]);
+
+        let (_, _, suffix) = subtract(180, 200, 112);
+        assert_eq!(suffix, [Mapping { start: 100, end: 180, file_block: 32, ..ORIGINAL }]);
+
+        let (_, _, middle) = subtract(130, 170, 62);
+        assert_eq!(middle, [
+            Mapping { start: 100, end: 130, file_block: 32, ..ORIGINAL },
+            Mapping { start: 170, end: 200, file_block: 102, ..ORIGINAL },
+        ]);
+    }
+
+    #[test]
+    fn unmap_verification_rejects_a_wrong_surviving_fragment_offset() {
+        let (touched, _, expected) = subtract(130, 170, 62);
+        let wrong = [
+            Mapping { start: 100, end: 130, file_block: 32, ..ORIGINAL },
+            Mapping { start: 170, end: 200, file_block: 103, ..ORIGINAL },
+        ];
+        let actual: Vec<_> = wrong.into_iter()
+            .filter(|record| in_touched_range(record, &[touched]))
+            .collect();
+        assert_ne!(actual, expected);
+    }
+}
