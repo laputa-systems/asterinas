@@ -334,6 +334,19 @@ impl InodeHandle {
         Ok(())
     }
 
+    pub(crate) fn pipe_capacity(&self) -> Result<usize> {
+        Ok(self.pipe_handle()?.capacity())
+    }
+
+    pub(crate) fn set_pipe_capacity(&self, requested: u32) -> Result<usize> {
+        self.pipe_handle()?.set_capacity(requested)
+    }
+
+    fn pipe_handle(&self) -> Result<&crate::fs::pipe::PipeHandle> {
+        self.downcast_open_file()?
+            .ok_or_else(|| errno!(EBADF, "the file is not a pipe"))
+    }
+
     pub(crate) fn downcast_open_file<T: 'static>(&self) -> Result<Option<&T>> {
         if self.status_flags().contains(StatusFlags::O_PATH) {
             return Err(errno!(EBADF, "the file is opened as a path"));

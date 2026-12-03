@@ -6,7 +6,7 @@ use super::SyscallReturn;
 use crate::{
     fs::{
         file::{
-            FileLike, StatusFlags, StatusFlagsUpdate,
+            FileLike, InodeHandle, StatusFlags, StatusFlagsUpdate,
             file_table::{FdFlags, FileDesc, FileTable, RawFileDesc, WithFileTable, get_file_fast},
         },
         ramfs::memfd::{FileSeals, MemfdInodeHandle},
@@ -42,7 +42,26 @@ pub(super) fn sys_fcntl(
         FcntlCmd::F_SETOWN => handle_setown(fd, arg, ctx),
         FcntlCmd::F_ADD_SEALS => handle_addseal(fd, arg, ctx),
         FcntlCmd::F_GET_SEALS => handle_getseal(fd, ctx),
+        FcntlCmd::F_GETPIPE_SZ => handle_pipe_capacity(fd, None, ctx),
+        FcntlCmd::F_SETPIPE_SZ => handle_pipe_capacity(fd, Some(arg as u32), ctx),
     }
+}
+
+fn handle_pipe_capacity(
+    fd: FileDesc,
+    requested: Option<u32>,
+    ctx: &Context,
+) -> Result<SyscallReturn> {
+    let mut file_table = ctx.thread_local.borrow_file_table_mut();
+    let file = get_file_fast!(&mut file_table, fd);
+    let inode = file
+        .downcast_ref::<InodeHandle>()
+        .ok_or_else(|| errno!(EBADF, "the file is not a pipe"))?;
+    let capacity = match requested {
+        Some(requested) => inode.set_pipe_capacity(requested)?,
+        None => inode.pipe_capacity()?,
+    };
+    Ok(SyscallReturn::Return(capacity as _))
 }
 
 fn handle_dupfd(fd: FileDesc, arg: u64, flags: FdFlags, ctx: &Context) -> Result<SyscallReturn> {
@@ -292,6 +311,8 @@ enum FcntlCmd {
     F_SETOWN = 8,
     F_GETOWN = 9,
     F_DUPFD_CLOEXEC = 1030,
+    F_SETPIPE_SZ = 1031,
+    F_GETPIPE_SZ = 1032,
     F_ADD_SEALS = 1033,
     F_GET_SEALS = 1034,
 }

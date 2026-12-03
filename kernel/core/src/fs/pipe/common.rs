@@ -10,6 +10,7 @@ use ostd::{
     sync::WaitQueue,
 };
 
+use super::quota::{PipeCaller, PipePages, UNPRIVILEGED_MAX_CAPACITY};
 use crate::{
     dispatch_ioctl,
     events::IoEvents,
@@ -56,6 +57,19 @@ impl PipeHandle {
         debug_assert!(self.access_mode.is_writable());
 
         self.inner.writer.try_write(reader)
+    }
+
+    pub(in crate::fs) fn capacity(&self) -> usize {
+        self.inner.reader.buffer.lock().capacity
+    }
+
+    pub(in crate::fs) fn set_capacity(&self, requested: u32) -> Result<usize> {
+        if requested > 1 << 31 {
+            return Err(errno!(EINVAL, "the requested pipe size is invalid"));
+        }
+        let capacity = (requested as usize).max(PAGE_SIZE).next_power_of_two();
+        self.inner.resize(capacity, PipeCaller::current())?;
+        Ok(capacity)
     }
 
     fn bytes_to_read(&self) -> usize {
@@ -321,17 +335,70 @@ struct PipeObj {
     writer: PipeWriter,
     num_reader: AtomicUsize,
     num_writer: AtomicUsize,
+    charged_pages: Mutex<PipePages>,
 }
 
 impl PipeObj {
     fn new() -> Result<Arc<Self>> {
-        let (reader, writer) = new_pair()?;
+        let caller = PipeCaller::current();
+        let preferred_pages = DEFAULT_PIPE_BUF_SIZE.div_ceil(PAGE_SIZE);
+        let charged_pages = PipePages::new(caller.uid, preferred_pages, !caller.can_exceed_user_limit)?;
+        let capacity = (charged_pages.count() * PAGE_SIZE).min(DEFAULT_PIPE_BUF_SIZE);
+        let (reader, writer) = pair_with_capacity(capacity)?;
         Ok(Arc::new(Self {
             reader,
             writer,
             num_reader: AtomicUsize::new(0),
             num_writer: AtomicUsize::new(0),
+            charged_pages: Mutex::new(charged_pages),
         }))
+    }
+
+    fn resize(&self, capacity: usize, caller: PipeCaller) -> Result<()> {
+        self.resize_with(capacity, caller, PipeBuffer::new)
+    }
+
+    fn resize_with(
+        &self,
+        capacity: usize,
+        caller: PipeCaller,
+        allocate: impl FnOnce(usize) -> Result<PipeBuffer>,
+    ) -> Result<()> {
+        let mut charged = self.charged_pages.lock();
+        let old_capacity = self.reader.buffer.lock().capacity;
+        if capacity == old_capacity {
+            return Ok(());
+        }
+        if capacity > old_capacity
+            && capacity > UNPRIVILEGED_MAX_CAPACITY
+            && !caller.can_exceed_capacity_limit
+        {
+            return Err(errno!(EPERM, "pipe capacity exceeds the unprivileged limit"));
+        }
+        let new_pages = capacity.div_ceil(PAGE_SIZE);
+        let old_pages = charged.count();
+        let additional = new_pages.saturating_sub(old_pages);
+        let reservation = if additional > 0 {
+            Some(charged.reserve(additional, !caller.can_exceed_user_limit)?)
+        } else {
+            None
+        };
+        let replacement = Arc::new(allocate(capacity)?);
+        {
+            let mut reader = self.reader.buffer.lock();
+            let mut writer = self.writer.buffer.lock();
+            reader.copy_to(&replacement)?;
+            *reader = replacement.clone();
+            *writer = replacement;
+        }
+        if let Some(reservation) = reservation {
+            charged.merge(reservation);
+        } else {
+            charged.release(old_pages - new_pages);
+        }
+        drop(charged);
+        self.reader.state.notify_read();
+        Ok(())
     }
 }
 
@@ -416,6 +483,35 @@ impl PipeBuffer {
         self.capacity - self.len()
     }
 
+    fn copy_to(&self, destination: &Self) -> Result<()> {
+        let head = self.head.load(Ordering::Relaxed) % self.capacity;
+        let len = self.len();
+        let new_head = if len == 0 { 0 } else { head % PAGE_SIZE };
+        if new_head + len > destination.capacity {
+            return Err(errno!(EBUSY, "pipe data occupies too many pages"));
+        }
+
+        let mut copied = 0;
+        while copied < len {
+            let source_offset = (head + copied) % self.capacity;
+            let destination_offset = new_head + copied;
+            let source_page_offset = source_offset % PAGE_SIZE;
+            let destination_page_offset = destination_offset % PAGE_SIZE;
+            let chunk = (len - copied)
+                .min(self.capacity - source_offset)
+                .min(PAGE_SIZE - source_page_offset)
+                .min(PAGE_SIZE - destination_page_offset);
+            let mut source = self.frames[source_offset / PAGE_SIZE].reader();
+            source.skip(source_page_offset).limit(chunk);
+            let mut target = destination.frames[destination_offset / PAGE_SIZE].writer();
+            target.skip(destination_page_offset).limit(chunk);
+            copied += target.write(&mut source);
+        }
+        destination.head.store(new_head, Ordering::Relaxed);
+        destination.tail.store(new_head + len, Ordering::Relaxed);
+        Ok(())
+    }
+
     fn read(&self, writer: &mut VmWriter) -> Result<usize> {
         let head = self.head.load(Ordering::Acquire);
         let limit = self.len().min(writer.avail());
@@ -453,8 +549,13 @@ impl PipeBuffer {
     }
 }
 
+#[cfg(ktest)]
 fn new_pair() -> Result<(PipeReader, PipeWriter)> {
-    let buffer = Arc::new(PipeBuffer::new(DEFAULT_PIPE_BUF_SIZE)?);
+    pair_with_capacity(DEFAULT_PIPE_BUF_SIZE)
+}
+
+fn pair_with_capacity(capacity: usize) -> Result<(PipeReader, PipeWriter)> {
+    let buffer = Arc::new(PipeBuffer::new(capacity)?);
     let (producer_state, consumer_state) =
         Endpoint::new_pair(EndpointState::default(), EndpointState::default());
 
@@ -665,6 +766,62 @@ mod test {
         assert_eq!(result.err().unwrap().error(), Errno::ENOMEM);
         assert_eq!(calls, 2);
         assert_eq!(frame.reference_count(), 1);
+    }
+
+    #[ktest]
+    fn pipe_resize_failure_keeps_shared_buffer_and_data() {
+        let pipe = PipeObj::new().unwrap();
+        pipe.resize(2 * PAGE_SIZE, PipeCaller::current()).unwrap();
+        let original = pipe.reader.buffer.lock().clone();
+        let mut input = vec![0xa5; PAGE_SIZE];
+        let mut output = vec![0; PAGE_SIZE];
+        assert_eq!(
+            original.write(&mut VmReader::from(input.as_slice()).to_fallible()).unwrap(),
+            PAGE_SIZE
+        );
+        input.fill(0x5a);
+        assert_eq!(
+            original.write(&mut VmReader::from(input.as_slice()).to_fallible()).unwrap(),
+            PAGE_SIZE
+        );
+        assert_eq!(
+            original.read(&mut VmWriter::from(output.as_mut_slice()).to_fallible()).unwrap(),
+            PAGE_SIZE
+        );
+        input.fill(0xb6);
+        assert_eq!(
+            original.write(&mut VmReader::from(input.as_slice()).to_fallible()).unwrap(),
+            PAGE_SIZE
+        );
+
+        let frame = FrameAllocOptions::new().alloc_frame().unwrap();
+        let mut calls = 0;
+        let failure = pipe.resize_with(4 * PAGE_SIZE, PipeCaller::current(), |capacity| {
+            PipeBuffer::new_with(capacity, || {
+                calls += 1;
+                if calls == 1 {
+                    Ok(frame.clone())
+                } else {
+                    Err(errno!(ENOMEM))
+                }
+            })
+        });
+        assert_eq!(failure.unwrap_err().error(), Errno::ENOMEM);
+        assert_eq!(frame.reference_count(), 1);
+        assert!(Arc::ptr_eq(&original, &pipe.reader.buffer.lock()));
+        assert!(Arc::ptr_eq(&original, &pipe.writer.buffer.lock()));
+        assert_eq!(pipe.charged_pages.lock().count(), 2);
+
+        pipe.resize(4 * PAGE_SIZE, PipeCaller::current()).unwrap();
+        let resized = pipe.reader.buffer.lock();
+        assert!(Arc::ptr_eq(&resized, &pipe.writer.buffer.lock()));
+        for expected in [0x5a, 0xb6] {
+            assert_eq!(
+                resized.read(&mut VmWriter::from(output.as_mut_slice()).to_fallible()).unwrap(),
+                PAGE_SIZE
+            );
+            assert!(output.iter().all(|byte| *byte == expected));
+        }
     }
 
     #[ktest]
