@@ -32,9 +32,16 @@ enum {
     CACHE_READ_RESERVE_KIB = 2 * KIB,
     MIN_EVICTED_PAGES = 16,
     MIN_RECOVERED_KIB = 2 * BATCH_BYTES / KIB,
+    LOG_PROGRESS_BYTES = 8 * MIB,
     WORKER_REPLY_MS = 2500,
     SUPERVISOR_SECONDS = 35,
 };
+
+static long long monotonic_milliseconds(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return -1;
+    return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
 
 static bool read_all(int fd, void *buffer, size_t length) {
     char *cursor = buffer;
@@ -207,8 +214,8 @@ static bool refill_recovered_capacity(int pressure_fd, unsigned char *buffer) {
 
 static void drive_pressure(int victim_fd, int pressure_fd, int control, struct pressure_outcome *outcome) {
     if (!grow_anonymous_pressure(control, outcome)) return;
-    fprintf(stderr, "reclaim-pressure: held anonymous memory %d MiB, reading pressure file\n",
-            outcome->batches * BATCH_BYTES / MIB);
+    fprintf(stderr, "reclaim-pressure: t-ms=%lld held-anon-mib=%d starting pressure reads\n",
+            monotonic_milliseconds(), outcome->batches * BATCH_BYTES / MIB);
 
     struct timespec start;
     if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) return;
@@ -225,6 +232,11 @@ static void drive_pressure(int victim_fd, int pressure_fd, int control, struct p
         outcome->pressure_bytes += sizeof(buffer);
         free_kib = free_memory_kib();
         if (free_kib < 0) return;
+        if (outcome->pressure_bytes == sizeof(buffer) ||
+            outcome->pressure_bytes % LOG_PROGRESS_BYTES == 0) {
+            fprintf(stderr, "reclaim-pressure: t-ms=%lld pressure-file-kib=%zu free-kib=%ld\n",
+                    monotonic_milliseconds(), outcome->pressure_bytes / KIB, free_kib);
+        }
         if (free_kib <= LOW_FREE_KIB) {
             if (outcome->lowest_free_kib == 0) {
                 fprintf(stderr, "reclaim-pressure: first low sample free-kib=%ld pressure-file-mib=%zu\n",
@@ -323,10 +335,12 @@ struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit
         return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
     }
 
-    fputs("reclaim-pressure: warming and checking victim\n", stderr);
+    fprintf(stderr, "reclaim-pressure: t-ms=%lld warming and checking victim\n",
+            monotonic_milliseconds());
     bool victim_bytes_valid = fstat(fd, &status) == 0 && status.st_size == FILE_BYTES && check_file(fd);
     int warm_pages = victim_bytes_valid ? resident_file_pages(fd, 0, FILE_BYTES) : -1;
-    fprintf(stderr, "reclaim-pressure: initially resident victim pages=%d\n", warm_pages);
+    fprintf(stderr, "reclaim-pressure: t-ms=%lld initially resident victim pages=%d\n",
+            monotonic_milliseconds(), warm_pages);
     bool cache_warmed = warm_pages == FILE_PAGES;
     struct pressure_outcome outcome = { .resident_under_pressure = -1 };
     if (cache_warmed) outcome = run_pressure(fd, pressure_fd);
@@ -334,7 +348,8 @@ struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit
     bool pressure_reached = outcome.batches > 0 && outcome.pressure_bytes > 0 && outcome.lowest_free_kib > 0;
     bool clean_pages_evicted = pressure_reached && outcome.resident_under_pressure >= 0 &&
                                warm_pages - outcome.resident_under_pressure >= MIN_EVICTED_PAGES;
-    fprintf(stderr, "reclaim-pressure: worker reaped successfully=%d\n", outcome.worker_reaped_successfully);
+    fprintf(stderr, "reclaim-pressure: t-ms=%lld worker reaped successfully=%d\n",
+            monotonic_milliseconds(), outcome.worker_reaped_successfully);
     if (outcome.worker_reaped_successfully) fputs("reclaim-pressure: checking victim after pressure\n", stderr);
     bool file_preserved = outcome.worker_reaped_successfully && check_file(fd);
     bool cleaned_up = close(pressure_fd) == 0;
