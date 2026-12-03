@@ -133,7 +133,7 @@ def qemu_command(
         )
     machine_args = list(QEMU_ACCEL_ARGS)
     if case_id == "memory.ext2-clean-page-pressure":
-        machine_args[machine_args.index("-m") + 1] = "160"
+        machine_args[machine_args.index("-m") + 1] = "256"
     return tuple(
         str(item)
         for item in (
