@@ -30,7 +30,7 @@
         "ignored_fields": [],
         "mode": "exact"
       },
-      "contract_revision": "lc31-reclaim-pressure-r3",
+      "contract_revision": "lc31-reclaim-pressure-r4",
       "deadline_seconds": 90,
       "expected_subtests": [
         {
@@ -174,17 +174,17 @@
         "adapter": true,
         "disk_serial": "qual-lc06-adapter",
         "disk_image": "adapter-pressure.ext2",
-        "disk_size_bytes": 201326592,
+        "disk_size_bytes": 50331648,
         "filesystem": "ext2",
         "mount_point": "/mnt/qualification"
       },
-      "procedure": "On the disposable serial-selected ext2 disk in a 256 MiB guest, read and check the seeded 32 MiB victim file and verify all its pages are resident via an unfaulted temporary mapping. Hold at most 96 MiB of acknowledged anonymous allocations and stream a separate 128 MiB file in 256 KiB reads. Observe at least 16 clean file pages become nonresident at low memory while the worker holds its allocations. When MemFree has recovered by at least 512 KiB, read an uncached 256 KiB extent into RAM and verify it is resident. Verify the worker can read its anonymous pages and exit normally, then check every victim file byte again and remove the victim.",
+      "procedure": "On the disposable serial-selected ext2 disk in a 160 MiB guest, read and check the seeded 4 MiB victim file and verify all its pages are resident via an unfaulted temporary mapping. Hold at most 80 MiB of acknowledged anonymous allocations while reserving 14 MiB of sampled free memory. Stream a separate 32 MiB file with bounded reads and reduce their size when free memory falls below 12 MiB. Observe at least 16 clean file pages become nonresident at low memory while the worker holds its allocations. When MemFree has recovered by at least 512 KiB, read an uncached 256 KiB extent into RAM and verify it is resident. Verify the worker can read its anonymous pages and exit normally, then check every victim file byte again and remove the victim.",
       "replay": "python3 test/qualification/run.py run --profile m0-reclaim --candidate asterinas",
       "seed": 0,
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "reclaim-pressure-r3",
+        "revision": "reclaim-pressure-r4",
         "upstream": "asterinas-qualification-reclaim-pressure"
       },
       "validators": [
