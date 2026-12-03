@@ -294,8 +294,14 @@ def copy_run_inputs(
                 names.add("dirty-cut")
             if "xfs.recover-attributes" in snapshot.case_ids:
                 names.add("attr-cut")
-            if "xfs.recover-rmap-unmaps" in snapshot.case_ids or "xfs.refuse-rmap-nonatomic" in snapshot.case_ids:
+            if (
+                "xfs.recover-rmap-unmaps" in snapshot.case_ids
+                or "xfs.recover-rui-first-home-sector" in snapshot.case_ids
+                or "xfs.refuse-rmap-nonatomic" in snapshot.case_ids
+            ):
                 names.add("efi-cut")
+            if "xfs.recover-rui-first-home-sector" in snapshot.case_ids:
+                names.add("rui-home-cut")
             if "xfs.refuse-unlinked" in snapshot.case_ids:
                 names.add("unlinked")
             for name in names:

@@ -115,7 +115,7 @@ use aster_block::{
     id::Bid,
 };
 use io_util::batch::IoBatch;
-use ostd::mm::{Segment, VmIo, VmIoFill};
+use ostd::{mm::{Segment, VmIo, VmIoFill}, task::disable_preempt};
 use smallvec::SmallVec;
 
 use crate::prelude::*;
@@ -199,6 +199,12 @@ enum PageCacheVmo {
     Reclaimable(reclaim::ReclaimableCache),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PageCacheSeek {
+    Data,
+    Hole,
+}
+
 impl PageCache {
     /// Creates a page cache with a backend and the specified initial capacity
     /// in bytes.
@@ -261,6 +267,41 @@ impl PageCache {
     /// remains responsible for tracking EOF separately.
     pub(crate) fn size(&self) -> usize {
         self.with_vmo(|vmo| vmo.size())
+    }
+
+    /// Finds the first byte in the range whose page matches the requested state.
+    ///
+    /// Initialized clean and dirty pages report data. Missing, uninitialized,
+    /// and evicted pages report holes. The query clips the range to cache
+    /// capacity and observes concurrent page changes without allocating pages
+    /// or starting I/O. Filesystems still decide which ranges to consult.
+    pub(crate) fn seek_cached(&self, range: Range<usize>, kind: PageCacheSeek) -> Option<usize> {
+        self.with_vmo(|vmo| {
+            let end = range.end.min(vmo.size());
+            if range.start >= end {
+                return None;
+            }
+            let last = (end - 1) / PAGE_SIZE;
+            let mut index = range.start / PAGE_SIZE;
+            let seek_data = kind == PageCacheSeek::Data;
+            while index <= last {
+                let guard = disable_preempt();
+                let mut cursor = vmo.pages.cursor(&guard, index as u64);
+                let has_data = cursor.load().is_some_and(|page| {
+                    let state = page.state();
+                    state.is_up_to_date() || state.is_dirty()
+                });
+                if has_data == seek_data {
+                    return Some(range.start.max(index * PAGE_SIZE));
+                }
+                index = if seek_data {
+                    usize::try_from(cursor.next_present()?).ok()?
+                } else {
+                    index + 1
+                };
+            }
+            None
+        })
     }
 
     /// Resizes the page-cache capacity to cover a new file size.

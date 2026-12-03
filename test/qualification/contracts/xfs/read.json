@@ -422,7 +422,7 @@
         "ignored_fields": [],
         "mode": "exact"
       },
-      "contract_revision": "xfs-read-r1",
+      "contract_revision": "xfs-read-sparse-r2",
       "deadline_seconds": 900,
       "expected_subtests": [
         {
@@ -557,6 +557,39 @@
               "mode": "invariant"
             }
           ]
+        },
+        {
+          "id": "cached-hole",
+          "assertions": [
+            {
+              "id": "offset",
+              "type": "integer",
+              "expected": 33550343,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "cached-unwritten-data",
+          "assertions": [
+            {
+              "id": "offset",
+              "type": "integer",
+              "expected": 33554432,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "cached-unwritten-hole",
+          "assertions": [
+            {
+              "id": "offset",
+              "type": "integer",
+              "expected": 33558528,
+              "mode": "exact"
+            }
+          ]
         }
       ],
       "id": "xfs.read-sparse",
@@ -575,13 +608,13 @@
         "filesystem": "xfs",
         "mount_point": "/mnt/qualification"
       },
-      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and sparse seek ranges.",
+      "procedure": "Hash file data, directory entries and types, stat fields, symlinks, xattrs, ACLs, and cold sparse seek ranges. Verify seek results after reading an unmapped hole and an unwritten extent.",
       "replay": "python3 test/qualification/run.py run --profile xfs-read --candidate asterinas",
       "seed": 0,
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-read-r1",
+        "revision": "xfs-read-sparse-r2",
         "upstream": "asterinas-qualification-xfs-read"
       },
       "validators": [

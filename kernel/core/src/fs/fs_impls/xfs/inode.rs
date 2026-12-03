@@ -15,7 +15,7 @@ use crate::{
     process::{Gid, Uid},
     time::FileTime,
     util::ReadWithLen,
-    vm::page_cache::{LockedCachePage, PageCache, PageCacheBackend, Vmo},
+    vm::page_cache::{LockedCachePage, PageCache, PageCacheBackend, PageCacheSeek, Vmo},
 };
 
 pub(super) struct XfsInode {
@@ -87,24 +87,55 @@ impl XfsInode {
         FileTime::new(time.seconds, time.nanoseconds as _)
     }
 
-    fn seek_extent(&self, offset: usize, data: bool) -> Result<usize> {
-        if self.type_() != InodeType::File { return Err(errno!(EINVAL)); }
-        if offset >= self.size() { return Err(errno!(ENXIO)); }
-        let fs = self.filesystem()?;
-        let extents = self.mapping.as_ref().ok_or_else(|| errno!(EIO))?.extents();
+    fn seek_extent(&self, offset: usize, kind: PageCacheSeek) -> Result<usize> {
+        if self.type_() != InodeType::File {
+            return Err(errno!(EINVAL));
+        }
+        let size = self.size();
+        if offset >= size {
+            return Err(errno!(ENXIO));
+        }
         if self.raw.is_local() {
-            return if data { Ok(offset) } else { Ok(self.size()) };
+            return Ok(match kind {
+                PageCacheSeek::Data => offset,
+                PageCacheSeek::Hole => size,
+            });
         }
-        let block_size = fs.block_size();
+        let block_size = self.filesystem()?.block_size();
+        let extents = self.mapping.as_ref().ok_or_else(|| errno!(EIO))?.extents();
+        let cache = self.cache.as_ref().ok_or_else(|| errno!(EIO))?;
         let mut current = offset;
-        for extent in extents.iter().filter(|extent| !extent.unwritten) {
-            let start = usize::try_from(extent.logical).ok().and_then(|n| n.checked_mul(block_size)).ok_or_else(|| errno!(EIO))?;
-            let end = usize::try_from(extent.logical + u64::from(extent.blocks)).ok().and_then(|n| n.checked_mul(block_size)).ok_or_else(|| errno!(EIO))?;
-            if current < start { if !data { return Ok(current); } current = start; }
-            if current < end { if data { return Ok(current); } current = end; }
-            if current >= self.size() { break; }
+        for extent in extents {
+            let start = usize::try_from(extent.logical).ok()
+                .and_then(|block| block.checked_mul(block_size)).ok_or_else(|| errno!(EIO))?;
+            if start >= size {
+                break;
+            }
+            let end = usize::try_from(extent.logical + u64::from(extent.blocks)).ok()
+                .and_then(|block| block.checked_mul(block_size)).ok_or_else(|| errno!(EIO))?
+                .min(size);
+            if current >= end {
+                continue;
+            }
+            if current < start {
+                if kind == PageCacheSeek::Hole {
+                    return Ok(current);
+                }
+                current = start;
+            }
+            if extent.unwritten {
+                if let Some(found) = cache.seek_cached(current..end, kind) {
+                    return Ok(found);
+                }
+            } else if kind == PageCacheSeek::Data {
+                return Ok(current);
+            }
+            current = end;
         }
-        if data { Err(errno!(ENXIO)) } else { Ok(current.min(self.size())) }
+        match kind {
+            PageCacheSeek::Data => Err(errno!(ENXIO)),
+            PageCacheSeek::Hole => Ok(current),
+        }
     }
 
     fn attributes(&self, namespace: XattrNamespace) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
@@ -207,8 +238,8 @@ impl Inode for XfsInode {
     fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) {}
     fn ctime(&self) -> FileTime { Self::file_time(self.raw.ctime) }
     fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) {}
-    fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, true) }
-    fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, false) }
+    fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Data) }
+    fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Hole) }
     fn page_cache(&self) -> Option<Arc<Vmo>> { self.cache.as_ref().map(|cache| cache.clone_vmo()) }
     fn lookup(&self, name: &str) -> Result<Arc<dyn Inode>> { self.lookup_bytes(name.as_bytes()) }
     fn lookup_bytes(&self, name: &[u8]) -> Result<Arc<dyn Inode>> {

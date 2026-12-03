@@ -586,6 +586,10 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     xfs_dirty.ensure_unlinked(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "unlinked.xfs")
     xfs_dirty.ensure_attr(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "attr-cut.xfs")
     xfs_dirty.ensure_efi(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "efi-cut.xfs")
+    xfs_dirty.ensure_rui_home_cut(
+        repo / xfs.FIXTURE_DIR / "efi-cut.xfs",
+        repo / xfs.FIXTURE_DIR / "rui-home-cut.xfs",
+    )
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
@@ -630,6 +634,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
                 "xfs-dirty-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "dirty-cut.xfs"), "sha256": xfs_dirty.IMAGE_SHA256},
                 "xfs-attr-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "attr-cut.xfs"), "sha256": xfs_dirty.ATTR_IMAGE_SHA256},
                 "xfs-efi-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "efi-cut.xfs"), "sha256": xfs_dirty.EFI_IMAGE_SHA256},
+                "xfs-rui-home-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "rui-home-cut.xfs"), "sha256": xfs_dirty.RUI_HOME_CUT_IMAGE_SHA256},
                 "xfs-unlinked.xfs": {"path": str(xfs.FIXTURE_DIR / "unlinked.xfs"), "sha256": xfs_dirty.UNLINKED_IMAGE_SHA256},
             },
             "disk_size_bytes": 16777216,
@@ -1051,6 +1056,18 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
             except (OSError, ValueError) as error:
                 failures.append(f"failed to reconstruct XFS extent-free image: {error}")
         _check_file_hash(repo, efi["path"], efi["sha256"], "XFS extent-free image", failures, checked)
+    rui_home = adapter["xfs_images"].get("xfs-rui-home-cut.xfs")
+    if not isinstance(rui_home, dict) or rui_home.get("sha256") != xfs_dirty.RUI_HOME_CUT_IMAGE_SHA256:
+        failures.append("missing or changed XFS RUI home-cut image lock")
+    else:
+        rui_home_path = repo / rui_home["path"]
+        efi_path = repo / efi["path"] if isinstance(efi, dict) else repo / xfs.FIXTURE_DIR / "efi-cut.xfs"
+        if not rui_home_path.exists() and build_missing and efi_path.is_file():
+            try:
+                xfs_dirty.ensure_rui_home_cut(efi_path, rui_home_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS RUI home-cut image: {error}")
+        _check_file_hash(repo, rui_home["path"], rui_home["sha256"], "XFS RUI home-cut image", failures, checked)
     if adapter["serial"] != "qual-lc06-adapter":
         failures.append(f"adapter serial drift: {adapter['serial']!r}")
     else:
