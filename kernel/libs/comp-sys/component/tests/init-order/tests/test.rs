@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use first_init::HAS_INIT;
-use component::init_component;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+use component::{ComponentRegistry, InitStage, init_component};
+
+static MANUAL_INIT: AtomicBool = AtomicBool::new(false);
 
 #[init_component]
 fn kernel_init() -> Result<(), component::ComponentInitError> {
+    assert!(first_init::HAS_INIT.load(Relaxed));
+    assert!(second_init::HAS_INIT.load(Relaxed));
     Ok(())
 }
 
+fn manual_init() -> Result<(), component::ComponentInitError> {
+    MANUAL_INIT.store(true, Relaxed);
+    Ok(())
+}
+
+component::submit!(ComponentRegistry::new(
+    InitStage::Process,
+    &manual_init,
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/test.rs"),
+));
+
 #[test]
-fn test() {
-    simple_logger::init_with_level(log::Level::Debug).unwrap();
-    component::init_all(component::InitStage::Bootstrap, component::parse_metadata!()).unwrap();
-    assert_eq!(HAS_INIT.load(Relaxed), true);
+fn initializes_dependencies_before_dependents_and_only_the_requested_stage() {
+    component::init_all(InitStage::Bootstrap, component::parse_metadata!()).unwrap();
+    assert!(first_init::HAS_INIT.load(Relaxed));
+    assert!(second_init::HAS_INIT.load(Relaxed));
+    assert!(!MANUAL_INIT.load(Relaxed));
+    component::init_all(InitStage::Process, component::parse_metadata!()).unwrap();
+    assert!(MANUAL_INIT.load(Relaxed));
 }

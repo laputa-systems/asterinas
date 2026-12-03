@@ -8,8 +8,6 @@ edition = "2024"
 [dependencies]
 component = { path = "../../../component" }
 foo = { path = "foo" }
-simple_logger = "4.0.0"
-log = "0.4"
 
 [workspace]
 members = [
