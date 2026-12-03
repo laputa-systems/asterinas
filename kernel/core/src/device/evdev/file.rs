@@ -465,16 +465,16 @@ impl PerOpenFileOps for EvdevFile {
                     .with_writer(|mut writer| handle_get_bit(&evdev, event_type, &mut writer))?;
             }
             cmd @ GetKeyState => {
-                // TODO: We need to track whether the key is currently pressed and report that state
-                // here. If we report states, we need to flush the queue to avoid interfering with the
-                // user space's state tracking. See the Linux implementation at:
-                // <https://elixir.bootlin.com/linux/v6.15/source/drivers/input/evdev.c#L872-L876>.
-                //
-                // Currently, no key state tracking is supported. So we report zeros as key states here.
-                cmd.with_writer(|mut writer| {
-                    writer.fill_zeros(writer.avail())?;
-                    Ok(())
+                // TODO: Flush queued key events when reporting state to avoid interfering with
+                // userspace state tracking, as required by the Linux input protocol.
+                let state = self.upgrade_device()?.key_state();
+                let copied = cmd.with_writer(|mut writer| {
+                    let len = writer.avail().min(state.len());
+                    let mut reader = VmReader::from(&state[..len]);
+                    writer.write_fallible(&mut reader)?;
+                    Ok(len)
                 })?;
+                return Ok(copied as i32);
             }
             cmd @ GetLedState => {
                 // No LED events are supported. So we can report zeros as LED states here.

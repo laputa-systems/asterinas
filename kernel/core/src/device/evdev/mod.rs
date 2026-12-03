@@ -16,7 +16,7 @@ use core::{
 };
 
 use aster_input::{
-    event_type_codes::SynEvent,
+    event_type_codes::{KeyStatus, SynEvent},
     input_dev::{InputDevice, InputEvent},
     input_handler::{ConnectError, InputHandler, InputHandlerClass},
 };
@@ -40,6 +40,8 @@ use crate::{
 /// Major device number for evdev devices.
 const EVDEV_MAJOR_ID: u16 = 13;
 
+const KEY_BITMAP_BYTES: usize = 0x300 / 8;
+
 /// Global minor number allocator for evdev devices.
 static EVDEV_MINOR_COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -57,6 +59,7 @@ struct EvdevDevice {
     /// We must make sure that this lock is taken with the local IRQs disabled.
     /// Otherwise, we would be vulnerable to deadlock.
     opened_files: SpinLock<Vec<(Arc<EvdevFileInner>, RbProducer<EvdevEvent>)>>,
+    key_state: SpinLock<[u8; KEY_BITMAP_BYTES]>,
     /// Device ID.
     id: DeviceId,
 }
@@ -82,6 +85,7 @@ impl EvdevDevice {
         Self {
             device,
             opened_files: SpinLock::new(Vec::new()),
+            key_state: SpinLock::new([0; KEY_BITMAP_BYTES]),
             id: DeviceId::new(major, minor_id),
         }
     }
@@ -119,10 +123,27 @@ impl EvdevDevice {
         f(&mut opened_files[pos].1)
     }
 
+    fn key_state(&self) -> [u8; KEY_BITMAP_BYTES] {
+        *self.key_state.disable_irq().lock()
+    }
+
     /// Distributes events to all opened evdev files.
     fn pass_events(&self, events: &[InputEvent]) {
         // No need to disable IRQs because this method can only be called in the interrupt context.
         let mut opened_files = self.opened_files.lock();
+        {
+            let mut key_state = self.key_state.lock();
+            for event in events {
+                if let InputEvent::Key(code, status) = event {
+                    let index = *code as usize;
+                    let bit = 1 << (index % 8);
+                    match status {
+                        KeyStatus::Pressed => key_state[index / 8] |= bit,
+                        KeyStatus::Released => key_state[index / 8] &= !bit,
+                    }
+                }
+            }
+        }
 
         // Send events to all opened evdev files using their producers.
         for (file, producer) in opened_files.iter_mut() {
