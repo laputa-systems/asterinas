@@ -74,7 +74,7 @@
 /ostd/                          @lrh2000 @junyang-zh @sdww0
 
 # Module code owners
-/ostd/src/logger.rs             @cchanging
+/ostd/src/log/logger.rs         @cchanging
 /ostd/src/timer/                @cchanging
 
 #=============================================================================
@@ -93,5 +93,5 @@
 
 # The following critical files are singled out
 /CODEOWNERS                     @tatetian
-/RELEASES                       @tatetian
+/RELEASES.md                    @tatetian
 /VERSION                        @tatetian
