@@ -100,7 +100,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "61f32548a9548fb79695ebb74db8642a03b5b96a203acd61c33b7e57f695b03a",
-    "source_tree_sha256": "fc2de178258650fa0e9f1b4acb48e106aab8db1715810fe2528b1f4ef1de417d"
+    "source_tree_sha256": "9784dc430054a17b6f90be030837bb49e0d7e6026a2f6797ededec05afb0f743"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -142,7 +142,7 @@
       "test/qualification/qualcore/supervisor.py": "fcacb66c8d5fd4ae08cd61a986bf2e90392c0430cb63a808729e57eecf5e333e",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
-      "test/qualification/qualcore/xfs_image.py": "ad2bd2b411ba318bdb03dc87bcda683cc439cec0506e1f80ed95cd5d1f2828fa",
+      "test/qualification/qualcore/xfs_image.py": "3a2a260bdf44151e513fd843de4be2164a61cf348aad71fa6417f32fa5592dec",
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
       "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
       "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",

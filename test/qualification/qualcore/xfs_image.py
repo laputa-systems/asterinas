@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 
+import io
 import json
 from pathlib import Path
 
@@ -25,7 +26,8 @@ def inspect_xfs_image(repo: Path, bundle: EvidenceBundle, label: str, image: Pat
         "inspection", str(clone.relative_to(repo)),
     ]
     result = container.run(command, timeout=180)
-    report = {"image_sha256": image_hash, "argv": command, "returncode": result.returncode,
-              "stdout": result.stdout.decode(), "stderr": result.stderr.decode()}
+    with io.TextIOWrapper(io.BytesIO(result.stdout)) as stdout, io.TextIOWrapper(io.BytesIO(result.stderr)) as stderr:
+        report = {"image_sha256": image_hash, "argv": command, "returncode": result.returncode,
+                  "stdout": stdout.read(), "stderr": stderr.read()}
     bundle.register_artifact(f"{label}/inspection.json", (json.dumps(report, indent=2) + "\n").encode())
     return result.returncode
