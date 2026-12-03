@@ -37,6 +37,15 @@ impl SolicitationQueue {
         self.entries.iter().any(|entry| entry.ifindex == ifindex && entry.in_flight)
     }
 
+    fn in_flight_generation(&self, ifindex: u32) -> Option<Arc<()>> {
+        self.entries.iter().find(|entry| entry.ifindex == ifindex && entry.in_flight)
+            .map(|entry| entry.generation.clone())
+    }
+
+    fn contains_in_flight(&self, generation: &Arc<()>) -> bool {
+        self.entries.iter().any(|entry| entry.in_flight && Arc::ptr_eq(&entry.generation, generation))
+    }
+
     fn link_changed(&mut self, ifindex: u32, up: bool, now: Duration) -> bool {
         if up && self.has_in_flight(ifindex) {
             return false;
@@ -114,15 +123,31 @@ pub(super) fn wait_quiescent(iface: &Arc<Iface>) {
     STATE.get().unwrap().waiters.wait_until(|| (!has_in_flight(iface)).then_some(()));
 }
 
-pub(super) fn link_changed(iface: &Arc<Iface>, up: bool) {
+pub(super) fn in_flight_generation(iface: &Arc<Iface>) -> Option<Arc<()>> {
     if iface.type_() != InterfaceType::ETHER {
-        return;
+        return None;
+    }
+    STATE.get().unwrap().pending.lock().in_flight_generation(iface.index())
+}
+
+pub(super) fn wait_generation(generation: &Arc<()>) {
+    let state = STATE.get().unwrap();
+    state.waiters.wait_until(|| {
+        (!state.pending.lock().contains_in_flight(generation)).then_some(())
+    });
+}
+
+pub(super) fn link_changed(iface: &Arc<Iface>, up: bool) -> Option<Arc<()>> {
+    if iface.type_() != InterfaceType::ETHER {
+        return None;
     }
     let state = STATE.get().unwrap();
     let mut pending = state.pending.lock();
+    let in_flight = pending.in_flight_generation(iface.index());
     let changed = pending.link_changed(iface.index(), up, aster_time::read_monotonic_time());
     debug_assert!(changed);
     schedule(state, &pending);
+    in_flight
 }
 
 fn schedule(state: &SolicitationState, pending: &SolicitationQueue) {
@@ -222,14 +247,18 @@ mod tests {
         assert_eq!(due.len(), 1);
         let old_generation = due[0].1.clone();
         assert!(pending.has_in_flight(7));
+        assert!(pending.contains_in_flight(&old_generation));
         assert_eq!(pending.deadline(), None);
         assert!(pending.take_due(start + SOLICITATION_INTERVAL).is_empty());
 
+        let down_generation = pending.in_flight_generation(7).unwrap();
         assert!(pending.link_changed(7, false, start));
         assert!(pending.has_in_flight(7));
+        assert!(pending.contains_in_flight(&down_generation));
         assert!(!pending.link_changed(7, true, start));
         pending.complete(&due[0].1, start + Duration::from_secs(9));
         assert!(!pending.has_in_flight(7));
+        assert!(!pending.contains_in_flight(&old_generation));
         assert_eq!(pending.deadline(), None);
 
         let next = start + Duration::from_secs(10);
@@ -238,6 +267,10 @@ mod tests {
         assert_eq!(pending.deadline(), Some(next));
         let due = pending.take_due(next);
         assert_eq!(due.len(), 1);
+        assert!(!pending.contains_in_flight(&down_generation));
+        assert!(pending.contains_in_flight(&due[0].1));
+        pending.complete(&old_generation, next);
+        assert!(pending.contains_in_flight(&due[0].1));
         let finished = next + Duration::from_secs(3);
         pending.complete(&due[0].1, finished);
         assert_eq!(pending.deadline(), Some(finished + SOLICITATION_INTERVAL));
