@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/if_addr.h>
+#include <linux/if_ether.h>
 #include <linux/neighbour.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
@@ -29,7 +30,7 @@ struct request {
 };
 struct netconfig_case {
     const char *id;
-    const char *names[8];
+    const char *names[15];
     void (*run)(long *);
 };
 
@@ -98,7 +99,18 @@ static int dump_find(int fd, unsigned short type, unsigned char family, match_fn
         if (length < 0) return -1;
         for (struct nlmsghdr *header = (struct nlmsghdr *)buffer; NLMSG_OK(header, length); header = NLMSG_NEXT(header, length)) {
             if (header->nlmsg_seq != TEST_SEQUENCE) continue;
-            if (header->nlmsg_type == NLMSG_DONE) { done = true; break; }
+            if (header->nlmsg_flags & NLM_F_DUMP_INTR) return -1;
+            if (header->nlmsg_type == NLMSG_DONE) {
+                size_t payload = NLMSG_PAYLOAD(header, 0);
+                if (payload) {
+                    int status;
+                    if (payload < sizeof(status)) return -1;
+                    memcpy(&status, NLMSG_DATA(header), sizeof(status));
+                    if (status != 0) return -1;
+                }
+                done = true;
+                break;
+            }
             if (header->nlmsg_type == NLMSG_ERROR) return -1;
             if (match(header, wanted)) found = true;
         }
@@ -308,40 +320,86 @@ cleanup:
     if (!loopback_restore(&loopback)) values[3] = 0;
 }
 
-struct neighbor_match { unsigned index; struct in_addr address; unsigned char mac[6]; };
+struct neighbor_match { unsigned index; struct in_addr address; const unsigned char *mac; };
+struct neighbor_dump { const struct neighbor_match *entry; unsigned *records; };
 static bool match_neighbor(struct nlmsghdr *header, const void *argument) {
-    const struct neighbor_match *wanted = argument;
+    const struct neighbor_dump *dump = argument;
+    const struct neighbor_match *wanted = dump->entry;
     if (header->nlmsg_type != RTM_NEWNEIGH || header->nlmsg_len < NLMSG_LENGTH(sizeof(struct ndmsg))) return false;
     struct ndmsg *neighbor = NLMSG_DATA(header);
-    if (neighbor->ndm_family != AF_INET || neighbor->ndm_ifindex != (int)wanted->index || !(neighbor->ndm_state & NUD_PERMANENT)) return false;
+    if (neighbor->ndm_family != AF_INET || neighbor->ndm_ifindex != (int)wanted->index) return false;
     int length = NLMSG_PAYLOAD(header, sizeof(*neighbor));
     bool address = false, mac = false;
     for (struct rtattr *attr = (struct rtattr *)((char *)neighbor + NLMSG_ALIGN(sizeof(*neighbor))); RTA_OK(attr, length); attr = RTA_NEXT(attr, length)) {
         if (attr->rta_type == NDA_DST && RTA_PAYLOAD(attr) == sizeof(wanted->address) && !memcmp(RTA_DATA(attr), &wanted->address, sizeof(wanted->address))) address = true;
-        if (attr->rta_type == NDA_LLADDR && RTA_PAYLOAD(attr) == sizeof(wanted->mac) && !memcmp(RTA_DATA(attr), wanted->mac, sizeof(wanted->mac))) mac = true;
+        if (wanted->mac && attr->rta_type == NDA_LLADDR && RTA_PAYLOAD(attr) == ETH_ALEN && !memcmp(RTA_DATA(attr), wanted->mac, ETH_ALEN)) mac = true;
     }
-    return address && mac;
+    if (!address) return false;
+    ++*dump->records;
+    return !wanted->mac || (mac && neighbor->ndm_state == NUD_PERMANENT);
+}
+
+static bool neighbor_dump_matches(int fd, const struct neighbor_match *entry) {
+    unsigned records = 0;
+    const struct neighbor_dump dump = {.entry = entry, .records = &records};
+    int found = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &dump);
+    if (entry->mac) return found == 1 && records == 1;
+    return found == 0 && records == 0;
+}
+
+static int change_neighbor(int fd, unsigned short type, unsigned short flags, const struct neighbor_match *entry) {
+    struct ndmsg body = {.ndm_family = AF_INET, .ndm_ifindex = (int)entry->index, .ndm_state = NUD_PERMANENT};
+    struct request request;
+    init_request(&request, type, NLM_F_ACK | flags, &body, sizeof(body));
+    add_attribute(&request, NDA_DST, &entry->address, sizeof(entry->address));
+    if (entry->mac) add_attribute(&request, NDA_LLADDR, entry->mac, ETH_ALEN);
+    return request_ack(fd, &request);
 }
 
 static void neighbor_case(long *values) {
     int fd = netlink_open(0);
     struct fixture_interface fixture;
     if (fd < 0 || !fixture_interface(&fixture)) goto cleanup;
-    struct neighbor_match wanted = {.index = fixture.index, .mac = {2, 0, 0, 0, 35, 4}};
-    if ( inet_pton(AF_INET, "198.18.35.4", &wanted.address) != 1) goto cleanup;
-    struct ndmsg body = {.ndm_family = AF_INET, .ndm_ifindex = (int)wanted.index, .ndm_state = NUD_PERMANENT};
-    struct request request;
-    init_request(&request, RTM_NEWNEIGH, NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL, &body, sizeof(body));
-    add_attribute(&request, NDA_DST, &wanted.address, sizeof(wanted.address));
-    add_attribute(&request, NDA_LLADDR, wanted.mac, sizeof(wanted.mac));
-    int ack = request_ack(fd, &request);
-    values[0] = ack == 0;
-    if (ack) goto cleanup;
-    values[1] = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &wanted) == 1;
-    init_request(&request, RTM_DELNEIGH, NLM_F_ACK, &body, sizeof(body));
-    add_attribute(&request, NDA_DST, &wanted.address, sizeof(wanted.address));
-    values[2] = request_ack(fd, &request) == 0;
-    values[3] = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &wanted) == 0;
+    const unsigned char initial_mac[] = {2, 0, 0, 0, 35, 4};
+    const unsigned char replacement_mac[] = {2, 0, 0, 0, 35, 5};
+    struct neighbor_match entry = {.index = fixture.index, .mac = initial_mac};
+    if (inet_pton(AF_INET, "198.18.35.4", &entry.address) != 1) goto cleanup;
+    values[0] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_EXCL, &entry) == 0;
+    if (!values[0]) goto cleanup;
+    values[1] = neighbor_dump_matches(fd, &entry);
+    entry.mac = replacement_mac;
+    values[2] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_EXCL, &entry) == -EEXIST;
+    entry.mac = initial_mac;
+    values[3] = neighbor_dump_matches(fd, &entry);
+    entry.mac = replacement_mac;
+    values[4] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_REPLACE, &entry) == 0;
+    values[5] = neighbor_dump_matches(fd, &entry);
+    entry.mac = NULL;
+    values[6] = change_neighbor(fd, RTM_DELNEIGH, 0, &entry) == 0;
+    values[7] = neighbor_dump_matches(fd, &entry);
+    if (!values[6] || !values[7]) goto cleanup;
+    entry.mac = initial_mac;
+    int missing = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_REPLACE, &entry);
+    entry.mac = NULL;
+    values[8] = missing == -ENOENT && neighbor_dump_matches(fd, &entry);
+    entry.mac = initial_mac;
+    values[9] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE, &entry) == 0 &&
+                neighbor_dump_matches(fd, &entry);
+    entry.mac = replacement_mac;
+    int create_existing = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE, &entry);
+    entry.mac = initial_mac;
+    values[10] = create_existing == 0 && neighbor_dump_matches(fd, &entry);
+    entry.mac = NULL;
+    values[11] = change_neighbor(fd, RTM_DELNEIGH, 0, &entry) == 0 && neighbor_dump_matches(fd, &entry);
+    if (!values[11]) goto cleanup;
+    entry.mac = initial_mac;
+    values[12] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_REPLACE, &entry) == 0 &&
+                 neighbor_dump_matches(fd, &entry);
+    entry.mac = replacement_mac;
+    values[13] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_REPLACE, &entry) == 0 &&
+                 neighbor_dump_matches(fd, &entry);
+    entry.mac = NULL;
+    values[14] = change_neighbor(fd, RTM_DELNEIGH, 0, &entry) == 0 && neighbor_dump_matches(fd, &entry);
 cleanup:
     if (fd >= 0) close(fd);
 }
@@ -436,7 +494,9 @@ static const struct netconfig_case cases[] = {
     {"netconfig.dual-stack", {"disable-v6only", "ipv4-send", "ipv6-receive", "mapped-peer"}, dual_stack},
     {"netconfig.addresses", {"ipv4-add-ack", "ipv4-notification", "ipv4-dump", "ipv6-add-ack", "ipv6-notification", "ipv6-dump-lifetimes", "delete-acks"}, address_case},
     {"netconfig.routes", {"add-ack", "route-dump", "delete-ack", "route-absent"}, route_case},
-    {"netconfig.neighbors", {"add-ack", "neighbor-dump", "delete-ack", "neighbor-absent"}, neighbor_case},
+    {"netconfig.neighbors", {"add-ack", "neighbor-dump", "exclusive-conflict", "original-mac-preserved", "replace-ack", "replacement-dump", "delete-ack", "neighbor-absent",
+                            "change-missing", "create-missing", "create-preserves-existing", "delete-created",
+                            "upsert-missing", "upsert-existing", "delete-upserted"}, neighbor_case},
     {"netconfig.discovery", {"interface-up", "autoconfigured-address", "router-advertised-default", "restore-interface"}, discovery_case},
     {"netconfig.mtu", {"set-mtu", "read-mtu", "restore-mtu", "read-restored-mtu"}, mtu_case},
 };
@@ -453,9 +513,9 @@ struct probe_result netconfig_run(const char *case_id, probe_emit_fn emit, void 
     struct probe_result result = {0, PROBE_OK};
     const struct netconfig_case *test = find_case(case_id);
     if (!test) { result.error = PROBE_UNKNOWN_CASE; return result; }
-    long values[8] = {0};
+    long values[sizeof(test->names) / sizeof(test->names[0])] = {0};
     test->run(values);
-    for (size_t i = 0; i < 8 && test->names[i]; i++) {
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]) && test->names[i]; i++) {
         struct probe_observation observation = {.name = test->names[i], .value = values[i], .passed = values[i] == 1};
         emit(context, &observation);
         result.emitted++;
