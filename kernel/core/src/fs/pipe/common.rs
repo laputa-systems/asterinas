@@ -448,7 +448,7 @@ struct PipeBuffer {
 
 impl PipeBuffer {
     fn new(capacity: usize) -> Result<Self> {
-        Ok(Self::with_storage(PagedBuffer::new(capacity)?))
+        Ok(Self::with_storage(PagedBuffer::try_new(capacity)?))
     }
 
     fn with_storage(storage: PagedBuffer) -> Self {
@@ -708,7 +708,7 @@ mod test {
     fn failed_pipe_buffer_allocation_releases_frames() {
         let frame = FrameAllocOptions::new().alloc_frame().unwrap();
         let mut calls = 0;
-        let result = PagedBuffer::new_with(2 * PAGE_SIZE, || {
+        let result = PagedBuffer::try_new_with(2 * PAGE_SIZE, || {
             calls += 1;
             if calls == 1 {
                 Ok(frame.clone())
@@ -750,7 +750,7 @@ mod test {
         let frame = FrameAllocOptions::new().alloc_frame().unwrap();
         let mut calls = 0;
         let failure = pipe.resize_with(4 * PAGE_SIZE, PipeCaller::current(), |capacity| {
-            let storage = PagedBuffer::new_with(capacity, || {
+            let storage = PagedBuffer::try_new_with(capacity, || {
                 calls += 1;
                 if calls == 1 {
                     Ok(frame.clone())

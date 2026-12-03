@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use ostd::mm::{
-    Frame, FrameAllocOptions,
-    io::{Infallible, util::HasVmReaderWriter},
-};
+use alloc::vec::Vec;
+
+use ostd::mm::io::Infallible;
+use ostd::mm::io::util::HasVmReaderWriter;
+use ostd::mm::{Frame, FrameAllocOptions, PAGE_SIZE, VmReader, VmWriter};
 
 use super::{MultiRead, MultiWrite};
-use crate::prelude::*;
+use crate::prelude::{Result, errno};
 
 /// Independently allocated pages addressed as a wrapping byte buffer.
 ///
@@ -17,13 +18,13 @@ pub(crate) struct PagedBuffer {
 }
 
 impl PagedBuffer {
-    pub(crate) fn new(capacity: usize) -> Result<Self> {
-        Self::new_with(capacity, || {
-            Ok(FrameAllocOptions::new().zeroed(false).alloc_frame()?)
+    pub(crate) fn try_new(capacity: usize) -> Result<Self> {
+        Self::try_new_with(capacity, || {
+            FrameAllocOptions::new().zeroed(false).alloc_frame().map_err(Into::into)
         })
     }
 
-    pub(crate) fn new_with(
+    pub(crate) fn try_new_with(
         capacity: usize,
         mut alloc_frame: impl FnMut() -> Result<Frame<()>>,
     ) -> Result<Self> {

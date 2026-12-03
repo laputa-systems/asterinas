@@ -185,7 +185,7 @@ impl UnixStreamSocket {
         socket
     }
 
-    pub(crate) fn new_pair(
+    pub(crate) fn try_new_pair(
         is_nonblocking: bool,
         socket_type: SockType,
     ) -> Result<(Arc<Self>, Arc<Self>)> {

@@ -36,7 +36,7 @@ pub(super) struct ConnectionBuffers {
 
 impl ConnectionBuffers {
     pub(super) fn allocate() -> Result<Self> {
-        Self::allocate_with(|| PagedBuffer::new(UNIX_STREAM_DEFAULT_BUF_SIZE))
+        Self::allocate_with(|| PagedBuffer::try_new(UNIX_STREAM_DEFAULT_BUF_SIZE))
     }
 
     fn allocate_with(mut allocate: impl FnMut() -> Result<PagedBuffer>) -> Result<Self> {
@@ -539,7 +539,7 @@ mod test {
     #[ktest]
     fn socket_buffer_preserves_short_write_and_peek() {
         let capacity = 2 * PAGE_SIZE;
-        let buffer = SocketBuffer::new(PagedBuffer::new(capacity).unwrap());
+        let buffer = SocketBuffer::new(PagedBuffer::try_new(capacity).unwrap());
         let input: Vec<u8> = (0..capacity + 17).map(|i| (i % 251) as u8).collect();
         let mut output = vec![0; capacity + 17];
         let mut reader = VmReader::from(input.as_slice()).to_fallible();
@@ -569,7 +569,7 @@ mod test {
         let pages_per_direction = UNIX_STREAM_DEFAULT_BUF_SIZE / PAGE_SIZE;
         let mut allocated = 0;
         let result = ConnectionBuffers::allocate_with(|| {
-            PagedBuffer::new_with(UNIX_STREAM_DEFAULT_BUF_SIZE, || {
+            PagedBuffer::try_new_with(UNIX_STREAM_DEFAULT_BUF_SIZE, || {
                 allocated += 1;
                 if allocated == pages_per_direction + 2 {
                     return Err(errno!(ENOMEM));
