@@ -6,7 +6,7 @@ use core::{
 };
 
 use ostd::mm::io::util::HasVmReaderWriter;
-pub(crate) use ring_buffer::{Consumer, Producer, RbConsumer, RbProducer, RingBuffer};
+pub(crate) use ring_buffer::{Producer, RbConsumer, RbProducer, RingBuffer};
 
 use super::{MultiRead, MultiWrite};
 use crate::prelude::*;
@@ -109,43 +109,6 @@ impl RingBufferU8Ext for RingBuffer<u8> {
     }
 }
 
-/// Extension methods for reading bytes from a [`Consumer<u8, _>`].
-pub(crate) trait ConsumerU8Ext {
-    /// Reads data from the ring buffer into `writer`.
-    ///
-    /// Returns the number of bytes read.
-    fn read_fallible(&mut self, writer: &mut dyn MultiWrite) -> Result<usize>;
-
-    /// Reads up to `max_len` bytes from the ring buffer into `writer`.
-    ///
-    /// Returns the number of bytes read.
-    fn read_fallible_with_max_len(
-        &mut self,
-        writer: &mut dyn MultiWrite,
-        max_len: usize,
-    ) -> Result<usize>;
-}
-
-impl<R: Deref<Target = RingBuffer<u8>>> ConsumerU8Ext for Consumer<u8, R> {
-    fn read_fallible(&mut self, writer: &mut dyn MultiWrite) -> Result<usize> {
-        self.read_fallible_with_max_len(writer, usize::MAX)
-    }
-
-    fn read_fallible_with_max_len(
-        &mut self,
-        writer: &mut dyn MultiWrite,
-        max_len: usize,
-    ) -> Result<usize> {
-        let len = self.len().min(max_len);
-        let head = self.head();
-        let read_len = self
-            .ring_buffer()
-            .pick_fallible(head..head + Wrapping(len), writer)?;
-        self.commit_read(read_len);
-        Ok(read_len)
-    }
-}
-
 #[cfg(ktest)]
 mod test {
     use alloc::vec;
@@ -174,13 +137,16 @@ mod test {
         assert_eq!(prod.len(), 1);
 
         let mut output = [0u8];
+        let head = cons.head();
+        let read_len = cons.ring_buffer()
+            .pick_fallible(head..head + Wrapping(1), &mut writer_from(output.as_mut_slice()))
+            .unwrap();
+        assert_eq!(read_len, 1);
+        cons.commit_read(read_len);
+        let head = cons.head();
         assert_eq!(
-            cons.read_fallible(&mut writer_from(output.as_mut_slice()))
-                .unwrap(),
-            1
-        );
-        assert_eq!(
-            cons.read_fallible(&mut writer_from(output.as_mut_slice()))
+            cons.ring_buffer()
+                .pick_fallible(head..head, &mut writer_from(output.as_mut_slice()))
                 .unwrap(),
             0
         );
@@ -209,9 +175,11 @@ mod test {
 
         let mut output = vec![0u8; step];
         for i in (0..4 * PAGE_SIZE).step_by(step) {
-            let read_len = cons
-                .read_fallible(&mut writer_from(output.as_mut_slice()))
+            let head = cons.head();
+            let read_len = cons.ring_buffer()
+                .pick_fallible(head..head + Wrapping(step), &mut writer_from(output.as_mut_slice()))
                 .unwrap();
+            cons.commit_read(read_len);
             assert_eq!(read_len, step);
             assert_eq!(output[0], i as u8);
             assert_eq!(output[step - 1], i as u8);
