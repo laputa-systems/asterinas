@@ -116,7 +116,7 @@ pub struct RcuRemovalBatch<'a> {
 impl RcuRemovalBatch<'_> {
     /// Runs `remove` after reserving space for all requested removals.
     ///
-    /// Returns `None` without calling `remove` when the bounded queue is full.
+    /// Returns `None` without calling `remove` when the requested space is unavailable.
     /// The closure runs in atomic context and may only update RCU cells through
     /// the supplied batch.
     pub fn try_reserve<T>(

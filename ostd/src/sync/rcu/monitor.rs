@@ -71,9 +71,11 @@ impl RcuMonitor {
         }
     }
 
-    /// The current CPU must have passed through a quiescent state.
+    /// # Safety
+    ///
+    /// The current CPU must be outside an RCU read-side critical section.
     pub(super) unsafe fn record_quiescent_state(&self) {
-        if !self.is_monitoring.load(Relaxed) {
+        if !self.has_pending_removals() {
             return;
         }
         let mut state = self.state.disable_irq().lock();
@@ -90,7 +92,11 @@ impl RcuMonitor {
             return None;
         }
         let mut state = self.state.disable_irq().lock();
-        let State { current_gp, next, spare } = &mut *state;
+        let State {
+            current_gp,
+            next,
+            spare,
+        } = &mut *state;
         let retired_slot = if current_gp.is_complete {
             current_gp.restart(Pending::default());
             self.is_monitoring.store(true, Relaxed);
@@ -170,7 +176,10 @@ impl RetiredPointers {
             len: 0,
         }
     }
-    /// The pointer must be produced by `P::into_raw` and unpublished before the grace period.
+    /// # Safety
+    ///
+    /// The pointer must come from `P::into_raw` and be unpublished before the grace period.
+    /// The caller must transfer sole responsibility for disposing of it to this queue.
     pub(super) unsafe fn push<P: NonNullPtr + Send>(&mut self, pointer: NonNull<P::Target>) {
         unsafe fn dispose<P: NonNullPtr>(pointer: NonNull<()>) {
             // SAFETY: The queue only calls this function for a pointer encoded from `P`,
@@ -200,8 +209,8 @@ struct RetiredPointer {
     dispose: unsafe fn(NonNull<()>),
 }
 
-// SAFETY: Only pointers originating from `P: Send` enter the queue. Their destruction can run
-// on any CPU after the corresponding grace period.
+// SAFETY: The pointer owns a `P: Send`, which can be dropped on any CPU. The function pointer
+// carries the matching concrete type and only runs after the corresponding grace period.
 unsafe impl Send for RetiredPointer {}
 
 struct GracePeriod {
