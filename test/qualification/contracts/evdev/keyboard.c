@@ -76,5 +76,5 @@ int main(void) {
     close(second_fd);
     close(fd);
     puts("DONE");
-    return 0;
+    for (;;) pause();
 }
