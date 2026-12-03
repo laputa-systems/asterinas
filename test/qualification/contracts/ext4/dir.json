@@ -30,7 +30,7 @@
         "ignored_fields": [],
         "mode": "exact"
       },
-      "contract_revision": "lc21-ext4-dir-r2",
+      "contract_revision": "lc21-ext4-dir-r3",
       "deadline_seconds": 60,
       "expected_subtests": [
         {
@@ -214,7 +214,8 @@
       },
       "validators": [
         "reference-contract",
-        "e2fsprogs-marker-readback"
+        "e2fsprogs-marker-readback",
+        "e2fsprogs-dir-readback"
       ]
     },
     {
