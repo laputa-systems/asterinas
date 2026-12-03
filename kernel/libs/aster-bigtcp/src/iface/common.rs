@@ -34,7 +34,7 @@ use super::{
 };
 use crate::{
     device::{AnyNetworkDevice, WithDevice},
-    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull},
+    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull, SetIpv6CidrsError},
     ext::Ext,
     iface::ScheduleNextPoll,
     packet::{FreshTxPacket, LinkLayer, NetworkLayer, RxPacket, TxPacket},
@@ -313,7 +313,7 @@ impl<E: Ext> IfaceCommon<E> {
         self.interface.lock().ipv6_cidrs()
     }
 
-    pub(super) fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), AddressTableFull> {
+    pub(super) fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), SetIpv6CidrsError> {
         self.interface.lock().set_ipv6_cidrs(cidrs)?;
         self.network.clear_ipv6_path_mtu(self.index);
         Ok(())

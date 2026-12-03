@@ -6,7 +6,7 @@ use spin::Once;
 
 use super::{
     addr::{GroupIdSet, MAX_GROUPS, NetlinkProtocolId, NetlinkSocketAddr, PortNum},
-    receiver::QueueableMessage,
+    receiver::{QueueableMessage, ReceiveWakeup},
 };
 use crate::{
     net::socket::netlink::{
@@ -72,6 +72,19 @@ pub(crate) trait SupportedNetlinkProtocol: 'static {
 }
 
 pub(crate) enum NetlinkRouteProtocol {}
+
+impl NetlinkRouteProtocol {
+    pub(super) fn enqueue_multicast(
+        dst_groups: GroupIdSet,
+        message: RtnlMessage,
+        wakeups: &mut Vec<ReceiveWakeup>,
+    ) {
+        let socket_table = Self::socket_table().read();
+        socket_table.for_each_multicast_receiver(dst_groups, |receiver| {
+            wakeups.push(receiver.enqueue_with_deferred_wakeup(message.clone()));
+        });
+    }
+}
 
 impl SupportedNetlinkProtocol for NetlinkRouteProtocol {
     const PROTOCOL: StandardNetlinkProtocol = StandardNetlinkProtocol::ROUTE;
@@ -193,20 +206,28 @@ impl<Message: 'static> ProtocolSocketTable<Message> {
     where
         Message: MulticastMessage,
     {
+        self.for_each_multicast_receiver(dst_groups, |receiver| {
+            receiver.enqueue_message(message.clone());
+        });
+        Ok(())
+    }
+
+    fn for_each_multicast_receiver(
+        &self,
+        dst_groups: GroupIdSet,
+        mut deliver: impl FnMut(&MessageReceiver<Message>),
+    ) {
         for group in dst_groups.ids_iter() {
             let Some(group) = self.multicast_groups.get(group as usize) else {
                 continue;
             };
 
             for port_num in group.members() {
-                let Some(receiver) = self.unicast_sockets.get(port_num) else {
-                    continue;
-                };
-                receiver.enqueue_message(message.clone());
+                if let Some(receiver) = self.unicast_sockets.get(port_num) {
+                    deliver(receiver);
+                }
             }
         }
-
-        Ok(())
     }
 }
 

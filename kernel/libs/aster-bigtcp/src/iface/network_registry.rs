@@ -381,6 +381,47 @@ mod test {
     }
 
     #[ktest]
+    fn ipv6_address_replacement_preserves_assignments_on_error() {
+        use smoltcp::config::IFACE_MAX_ADDR_COUNT;
+        use smoltcp::iface::{Config, Interface};
+        use smoltcp::phy::{Loopback, Medium};
+        use smoltcp::time::Instant;
+        use smoltcp::wire::{HardwareAddress, Ipv6Address, Ipv6Cidr};
+
+        use super::super::poll_iface::PollableIface;
+        use crate::errors::SetIpv6CidrsError;
+
+        let ipv4 = Ipv4Cidr::new(Ipv4Address::LOCALHOST, 8);
+        let loopback = Ipv6Cidr::new(Ipv6Address::LOCALHOST, 128);
+        let unspecified = Ipv6Cidr::new(Ipv6Address::UNSPECIFIED, 0);
+        let global = Ipv6Cidr::new(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1), 64);
+        let multicast = Ipv6Cidr::new(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1), 128);
+        let mut device = Loopback::new(Medium::Ip);
+        let mut interface = Interface::new(Config::new(HardwareAddress::Ip), &mut device, Instant::ZERO);
+        interface.update_ip_addrs(|addresses| addresses.push(ipv4.into()).unwrap());
+        let mut iface = PollableIface::<TestExt>::new(interface);
+
+        assert_eq!(iface.set_ipv6_cidrs(&[loopback, unspecified]), Ok(()));
+        assert_eq!(iface.ipv6_cidrs().as_slice(), &[loopback, unspecified]);
+        assert_eq!(
+            iface.set_ipv6_cidrs(&[global, multicast]),
+            Err(SetIpv6CidrsError::MulticastAddress)
+        );
+        assert_eq!(
+            iface.set_ipv6_cidrs(&[global; IFACE_MAX_ADDR_COUNT]),
+            Err(SetIpv6CidrsError::TableFull)
+        );
+        assert_eq!(iface.ipv6_cidrs().as_slice(), &[loopback, unspecified]);
+        assert_eq!(iface.ipv4_cidr(), Some(ipv4));
+
+        assert_eq!(iface.set_ipv6_cidrs(&[global]), Ok(()));
+        assert_eq!(iface.ipv6_cidr(), Some(global));
+        assert_eq!(iface.set_ipv6_cidrs(&[]), Ok(()));
+        assert!(iface.ipv6_cidrs().is_empty());
+        assert_eq!(iface.ipv4_cidr(), Some(ipv4));
+    }
+
+    #[ktest]
     fn udp_wildcard_reservations_respect_ipv6_only() {
         use smoltcp::wire::Ipv6Address;
         let v4 = IpAddress::Ipv4(Ipv4Address::UNSPECIFIED);

@@ -12,7 +12,7 @@ use super::{
     LinkTap, IpTap,
 };
 use crate::{
-    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull},
+    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull, SetIpv6CidrsError},
     ext::Ext,
 };
 
@@ -181,8 +181,9 @@ impl<E: Ext> dyn Iface<E> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the combined IPv4 and IPv6 address table is full.
-    pub fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), AddressTableFull> {
+    /// Returns an error if an address is multicast or the combined IPv4 and IPv6 address
+    /// list exceeds the table capacity. In either case, the assigned addresses are unchanged.
+    pub fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), SetIpv6CidrsError> {
         self.common().set_ipv6_cidrs(cidrs)
     }
 

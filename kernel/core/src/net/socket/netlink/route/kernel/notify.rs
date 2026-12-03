@@ -86,6 +86,29 @@ pub(in crate::net) enum NetworkEvent {
 /// Callers publish while they hold the lock that ordered the changes, so notifications reach every
 /// socket in the order the changes happened.
 pub(in crate::net) fn publish_network_events(events: Vec<NetworkEvent>) {
+    dispatch_network_events(events, |group, message| {
+        NetlinkRouteProtocol::multicast(group, message).unwrap();
+    });
+}
+
+/// Enqueues messages in configuration order and returns a wakeup to run after releasing
+/// the locks that ordered the changes.
+pub(in crate::net) fn enqueue_network_events(events: Vec<NetworkEvent>) -> impl FnOnce() {
+    let mut wakeups = Vec::new();
+    dispatch_network_events(events, |group, message| {
+        NetlinkRouteProtocol::enqueue_multicast(group, message, &mut wakeups);
+    });
+    move || {
+        for wakeup in wakeups {
+            wakeup.wake();
+        }
+    }
+}
+
+fn dispatch_network_events(
+    events: Vec<NetworkEvent>,
+    mut deliver: impl FnMut(GroupIdSet, RtnlMessage),
+) {
     for event in events {
         let (segment, group) = match &event {
             NetworkEvent::LinkChanged {
@@ -151,7 +174,7 @@ pub(in crate::net) fn publish_network_events(events: Vec<NetworkEvent>) {
 
         let message = RtnlMessage::new(vec![segment]);
         debug!("netlink route notification: {:?}", message);
-        NetlinkRouteProtocol::multicast(GroupIdSet::new(group), message).unwrap();
+        deliver(GroupIdSet::new(group), message);
     }
 }
 
