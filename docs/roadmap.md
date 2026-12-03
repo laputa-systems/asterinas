@@ -4,7 +4,7 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-**Active since 2026-12-03 under O6 (XFS first).** “Resume the roadmap” continues from here.
+**Winding down 2026-12-03.** Lanes are finishing; launch nothing new.
 **Owner direction 2026-12-03: XFS is the primary writable-storage campaign; ext4 implementation is paused.**
 The consumer is git-build's released `git worktree add --cow` on a real XFS mount.
 The [XFS worktree contract](xfs-worktrees.md) records its exact requirements and evidence.
