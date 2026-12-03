@@ -9,7 +9,7 @@
 use aster_softirq::BottomHalfDisabled;
 use aster_bigtcp::{
     iface::{InterfaceFlags, InterfaceType},
-    wire::{IpAddress, IpEndpoint, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr},
+    wire::{IpAddress, IpEndpoint, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6AddressExt, Ipv6Cidr},
 };
 use spin::Once;
 
@@ -230,6 +230,21 @@ fn iface_ipv6_routes(iface: &Arc<Iface>) -> Vec<RouteEntry<Ipv6Address>> {
                 protocol: RouteProtocol::KERNEL, scope: RouteScope::UNIVERSE, preferred_source: None,
             },
         ).unwrap());
+        if !cidr.address().is_loopback() && cidr.prefix_len() < 128 {
+            let network = Ipv6Cidr::new(
+                cidr.address().mask(cidr.prefix_len()).into(),
+                cidr.prefix_len(),
+            );
+            routes.push(RouteEntry::new(
+                network,
+                None,
+                iface.clone(),
+                RouteTableId::MAIN,
+                RouteMetric::new(256),
+                RouteType::Unicast,
+                kernel_origin(RouteScope::LINK, cidr.address()),
+            ).unwrap());
+        }
     }
     retain_routes_valid_while_down(iface, &mut routes);
     routes
@@ -243,6 +258,34 @@ pub(super) fn sync_ipv6_iface_routes(iface: &Arc<Iface>) -> IfaceRouteChanges {
         removed: changes.removed.iter().map(entry_record).collect(),
         added: changes.added.iter().map(entry_record).collect(),
     }
+}
+
+fn advertised_router_entry(iface: &Arc<Iface>, gateway: Ipv6Address) -> Result<RouteEntry<Ipv6Address>> {
+    RouteEntry::new(
+        Ipv6Cidr::new(Ipv6Address::UNSPECIFIED, 0),
+        Some(gateway),
+        iface.clone(),
+        RouteTableId::MAIN,
+        RouteMetric::new(1024),
+        RouteType::Unicast,
+        RouteOrigin {
+            protocol: RouteProtocol::ROUTER_ADVERTISEMENT,
+            scope: RouteScope::UNIVERSE,
+            preferred_source: None,
+        },
+    )
+}
+
+pub(super) fn add_advertised_router(iface: &Arc<Iface>, gateway: Ipv6Address) -> Result<Option<RouteRecord>> {
+    let entry = advertised_router_entry(iface, gateway)?;
+    let added = IPV6_ROUTE_MANAGER.get().unwrap().write().insert_advertised_route(entry.clone())?;
+    Ok(added.then(|| entry_record(&entry)))
+}
+
+pub(super) fn remove_advertised_router(iface: &Arc<Iface>, gateway: Ipv6Address) -> Option<RouteRecord> {
+    let entry = advertised_router_entry(iface, gateway).ok()?;
+    let removed = IPV6_ROUTE_MANAGER.get().unwrap().write().remove_advertised_route(&entry);
+    removed.then(|| entry_record(&entry))
 }
 
 /// How the routes the kernel derives for an interface changed.
@@ -489,7 +532,11 @@ pub(super) fn lookup_output_route(dst: IpAddress, mark: u32, direct: bool, devic
         IpAddress::Ipv6(dst) => {
             let key = RouteLookupKey { dst, direct, device, mark };
             let route = IPV6_ROUTE_MANAGER.get().unwrap().read().lookup_entry(&key)?;
-            Ok((route.iface, if direct { aster_bigtcp::socket::IpNextHop::Direct } else { aster_bigtcp::socket::IpNextHop::Routed }, aster_bigtcp::iface::PathMtuRoute::Default))
+            let next_hop = route.gateway.map_or(
+                aster_bigtcp::socket::IpNextHop::Direct,
+                aster_bigtcp::socket::IpNextHop::Ipv6Gateway,
+            );
+            Ok((route.iface, next_hop, aster_bigtcp::iface::PathMtuRoute::Default))
         }
     }
 }

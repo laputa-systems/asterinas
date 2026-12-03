@@ -113,6 +113,29 @@ impl<A: RouteAddressFamily> RouteManager<A> {
         Ok(())
     }
 
+    pub(super) fn insert_advertised_route(&mut self, entry: RouteEntry<A>) -> Result<bool> {
+        let table = self.tables.entry(entry.table_id()).or_insert_with(RouteTable::new);
+        if let Some(existing) = table.get_exact(&entry) {
+            if existing.origin().protocol != RouteProtocol::ROUTER_ADVERTISEMENT {
+                return Err(errno!(EEXIST, "the advertised route conflicts with an existing route"));
+            }
+            return Ok(false);
+        }
+        table.insert(entry);
+        Ok(true)
+    }
+
+    pub(super) fn remove_advertised_route(&mut self, entry: &RouteEntry<A>) -> bool {
+        let Some(table) = self.tables.get_mut(&entry.table_id()) else { return false };
+        if !table.get_exact(entry).is_some_and(|existing| {
+            existing.origin().protocol == RouteProtocol::ROUTER_ADVERTISEMENT
+        }) {
+            return false;
+        }
+        table.remove_exact(entry);
+        true
+    }
+
     /// Returns the first route to `destination` in the table, by increasing metric, that
     /// satisfies the predicate.
     pub(super) fn find_route(

@@ -13,7 +13,7 @@ use crate::prelude::*;
 // Replace it with a trie tree when a suitable implementation becomes available.
 #[derive(Clone)]
 pub(super) struct RouteTable<A: RouteAddressFamily> {
-    entries: BTreeMap<(A::Cidr, RouteMetric), RouteEntry<A>>,
+    entries: BTreeMap<(A::Cidr, RouteMetric, u32, Option<A>), RouteEntry<A>>,
 }
 
 impl<A: RouteAddressFamily> RouteTable<A> {
@@ -24,11 +24,32 @@ impl<A: RouteAddressFamily> RouteTable<A> {
     }
 
     pub(super) fn insert(&mut self, entry: RouteEntry<A>) {
-        self.entries.insert((*entry.dst(), entry.metric()), entry);
+        self.entries.insert(Self::key(&entry), entry);
+    }
+
+    fn key(entry: &RouteEntry<A>) -> (A::Cidr, RouteMetric, u32, Option<A>) {
+        let (iface, gateway) = if A::DISTINGUISH_GATEWAYS {
+            (entry.output_iface().map_or(0, |iface| iface.index()), entry.gateway())
+        } else {
+            (0, None)
+        };
+        (*entry.dst(), entry.metric(), iface, gateway)
+    }
+
+    pub(super) fn get_exact(&self, entry: &RouteEntry<A>) -> Option<&RouteEntry<A>> {
+        self.entries.get(&Self::key(entry))
+    }
+
+    pub(super) fn remove_exact(&mut self, entry: &RouteEntry<A>) {
+        self.entries.remove(&Self::key(entry));
     }
 
     pub(super) fn get(&self, destination: &A::Cidr, metric: RouteMetric) -> Option<&RouteEntry<A>> {
-        self.entries.get(&(*destination, metric))
+        self.entries
+            .range((*destination, metric, 0, None)..)
+            .next()
+            .filter(|((cidr, route_metric, _, _), _)| cidr == destination && *route_metric == metric)
+            .map(|(_, entry)| entry)
     }
 
     /// Returns the routes to `destination` by increasing metric.
@@ -37,13 +58,19 @@ impl<A: RouteAddressFamily> RouteTable<A> {
         destination: &'a A::Cidr,
     ) -> impl Iterator<Item = &'a RouteEntry<A>> {
         self.entries
-            .range((*destination, RouteMetric::MIN)..)
-            .take_while(move |((cidr, _), _)| cidr == destination)
+            .range((*destination, RouteMetric::MIN, 0, None)..)
+            .take_while(move |((cidr, _, _, _), _)| cidr == destination)
             .map(|(_, entry)| entry)
     }
 
     pub(super) fn remove(&mut self, destination: &A::Cidr, metric: RouteMetric) {
-        self.entries.remove(&(*destination, metric));
+        let key = self.entries.range((*destination, metric, 0, None)..)
+            .next()
+            .map(|(key, _)| *key)
+            .filter(|(cidr, route_metric, _, _)| cidr == destination && *route_metric == metric);
+        if let Some(key) = key {
+            self.entries.remove(&key);
+        }
     }
 
     pub(super) fn retain(&mut self, mut keep: impl FnMut(&RouteEntry<A>) -> bool) {

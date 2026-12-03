@@ -54,20 +54,20 @@ pub(super) enum Queued {
 
 /// What a neighbor that is due needs.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Due<P> {
+pub(super) enum Due<P, A = Ipv4Address> {
     /// Another address resolution request for the neighbor.
-    Probe(Ipv4Address),
+    Probe(A),
     /// No answer came: the queued packets are dropped.
-    Failed(Ipv4Address, Vec<P>),
+    Failed(A, Vec<P>),
 }
 
-pub(super) struct Neighbors<P> {
-    resolved: BTreeMap<Ipv4Address, EthernetAddress>,
-    unresolved: BTreeMap<Ipv4Address, Unresolved<P>>,
-    permanent: BTreeSet<Ipv4Address>,
+pub(super) struct Neighbors<P, A = Ipv4Address> {
+    resolved: BTreeMap<A, EthernetAddress>,
+    unresolved: BTreeMap<A, Unresolved<P>>,
+    permanent: BTreeSet<A>,
 }
 
-impl<P> Neighbors<P> {
+impl<P, A: Ord + Copy> Neighbors<P, A> {
     pub(super) const fn new() -> Self {
         Self {
             resolved: BTreeMap::new(),
@@ -77,8 +77,13 @@ impl<P> Neighbors<P> {
     }
 
     /// Returns the link-layer address of a resolved neighbor.
-    pub(super) fn resolved(&self, address: Ipv4Address) -> Option<EthernetAddress> {
+    pub(super) fn resolved(&self, address: A) -> Option<EthernetAddress> {
         self.resolved.get(&address).copied()
+    }
+
+    /// Returns whether packets are waiting for this address to be resolved.
+    pub(super) fn awaiting(&self, address: A) -> bool {
+        self.unresolved.contains_key(&address)
     }
 
     /// Queues a packet of `len` bytes for an unresolved neighbor.
@@ -86,7 +91,7 @@ impl<P> Neighbors<P> {
     /// When the queue would exceed its limit, the oldest packets are dropped.
     pub(super) fn queue(
         &mut self,
-        address: Ipv4Address,
+        address: A,
         packet: P,
         len: usize,
         now_ms: i64,
@@ -121,7 +126,7 @@ impl<P> Neighbors<P> {
     }
 
     /// Records the link-layer address of a neighbor and returns the packets that waited for it.
-    pub(super) fn learn(&mut self, address: Ipv4Address, ether: EthernetAddress) -> Vec<P> {
+    pub(super) fn learn(&mut self, address: A, ether: EthernetAddress) -> Vec<P> {
         if self.permanent.contains(&address) {
             return Vec::new();
         }
@@ -132,6 +137,9 @@ impl<P> Neighbors<P> {
         }
     }
 
+}
+
+impl<P> Neighbors<P, Ipv4Address> {
     /// Installs a manually configured neighbor and releases packets waiting for it.
     pub(super) fn add_permanent(
         &mut self,
@@ -185,8 +193,11 @@ impl<P> Neighbors<P> {
             .collect()
     }
 
+}
+
+impl<P, A: Ord + Copy> Neighbors<P, A> {
     /// Returns the next request to send or failure to report at `now_ms`, if any.
-    pub(super) fn due(&mut self, now_ms: i64) -> Option<Due<P>> {
+    pub(super) fn due(&mut self, now_ms: i64) -> Option<Due<P, A>> {
         let address = self
             .unresolved
             .iter()

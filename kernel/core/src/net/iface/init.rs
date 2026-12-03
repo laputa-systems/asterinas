@@ -55,6 +55,7 @@ pub(in crate::net) fn init() {
 
     super::config::init();
     super::config_ipv6::init();
+    super::router_advert::init();
     super::router_solicit::init();
 
     poll_ifaces();

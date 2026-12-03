@@ -284,6 +284,10 @@ impl<'a, E: Ext> PollableIfaceMut<'a, E> {
         self.ipv4_cidrs
     }
 
+    pub(crate) fn ipv6_cidrs(&self) -> &'a [smoltcp::wire::Ipv6Cidr] {
+        self.ipv6_cidrs
+    }
+
     pub(super) fn pending_fragments(&mut self) -> &mut VecDeque<TxPacketWithDst> {
         self.pending_fragments
     }

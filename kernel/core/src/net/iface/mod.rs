@@ -4,7 +4,9 @@ pub(super) mod config;
 pub(super) mod config_ipv6;
 mod ext;
 mod init;
+mod neighbor_discovery;
 mod poll;
+mod router_advert;
 mod router_solicit;
 mod sched;
 

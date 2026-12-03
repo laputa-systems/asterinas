@@ -12,6 +12,7 @@ use smoltcp::{
     wire::{
         self, ArpOperation, ArpRepr, EthernetAddress, EthernetProtocol, EthernetRepr,
         IPV4_HEADER_LEN, IPV4_MIN_MTU, IpAddress, Ipv4Address, Ipv4AddressExt, Ipv4Cidr,
+        Ipv6Address, Ipv6Cidr,
     },
 };
 
@@ -26,7 +27,7 @@ use crate::{
             link_packet_from_bytes,
         },
         iface::internal::IfaceInternal,
-        phy::neighbors::{Due, Neighbors, Queued},
+        phy::{ndp, neighbors::{Due, Neighbors, Queued}},
         time::get_network_timestamp,
         wire::{arp, ether, icmp},
     },
@@ -39,6 +40,7 @@ pub struct EtherIface<D, E: Ext> {
     common: IfaceCommon<E>,
     ether_addr: EthernetAddress,
     neighbors: SpinLock<Neighbors<TxPacketWithDst>, BottomHalfDisabled>,
+    ipv6_neighbors: SpinLock<Neighbors<TxPacketWithDst, Ipv6Address>, BottomHalfDisabled>,
     released: SpinLock<VecDeque<TxPacket<LinkLayer>>, BottomHalfDisabled>,
 }
 
@@ -72,6 +74,7 @@ impl<D: WithDevice, E: Ext> EtherIface<D, E> {
             common,
             ether_addr,
             neighbors: SpinLock::new(Neighbors::new()),
+            ipv6_neighbors: SpinLock::new(Neighbors::new()),
             released: SpinLock::new(VecDeque::new()),
         })
     }
@@ -98,6 +101,7 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
 
     fn flush_neighbors(&self) {
         self.neighbors.lock().clear();
+        self.ipv6_neighbors.lock().clear();
         self.released.lock().clear();
     }
 
@@ -200,19 +204,34 @@ impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
         packet: RxPacket<LinkLayer>,
         iface_cx: &mut Context,
         ipv4_cidrs: &[Ipv4Cidr],
+        ipv6_cidrs: &[Ipv6Cidr],
     ) -> Option<PhyProcessResult> {
         // Parse the Ethernet header. Ignore the packet if the header is ill-formed.
         let (packet, repr) = ether::parse(packet)?;
 
-        // Ignore the Ethernet frame if it is not sent to us.
-        if !repr.dst_addr.is_broadcast() && repr.dst_addr != self.ether_addr {
+        // Neighbor discovery uses IPv6 multicast; other multicast is not accepted here.
+        let ipv6_multicast = repr.ethertype == EthernetProtocol::Ipv6
+            && repr.dst_addr.0[..2] == [0x33, 0x33];
+        if !repr.dst_addr.is_broadcast() && repr.dst_addr != self.ether_addr && !ipv6_multicast {
             return None;
         }
 
         // Ignore the Ethernet frame if the protocol is not supported.
         match repr.ethertype {
             EthernetProtocol::Ipv4 => Some(PhyProcessResult::Ipv4(packet)),
-            EthernetProtocol::Ipv6 => Some(PhyProcessResult::Ipv6(packet)),
+            EthernetProtocol::Ipv6 => {
+                let mut header = [0; 41];
+                if packet.len() >= header.len() {
+                    packet.reader().read(&mut VmWriter::from(&mut header[..]));
+                }
+                if header[6] == 58 && matches!(header[40], 135 | 136) {
+                    let mut bytes = vec![0; packet.len()];
+                    packet.reader().read(&mut VmWriter::from(bytes.as_mut_slice()));
+                    return self.process_ndp(&bytes, repr.src_addr, ipv6_cidrs)
+                        .map(PhyProcessResult::Tx);
+                }
+                (!ipv6_multicast).then_some(PhyProcessResult::Ipv6(packet))
+            },
             EthernetProtocol::Arp => {
                 let (_, arp_repr) = arp::parse(packet)?;
                 let reply = self.process_arp(&arp_repr, iface_cx, ipv4_cidrs)?;
@@ -233,20 +252,19 @@ impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
         packet: TxPacketWithDst,
         iface_cx: &mut Context,
         ipv4_cidrs: &[Ipv4Cidr],
+        ipv6_cidrs: &[Ipv6Cidr],
     ) -> Option<TxPacket<LinkLayer>> {
         let route = match packet.next_hop {
             IpNextHop::Routed => iface_cx.route(&packet.dst_addr, iface_cx.now()),
             IpNextHop::Direct => Some(packet.dst_addr),
             IpNextHop::Gateway(gateway) => Some(IpAddress::Ipv4(gateway)),
+            IpNextHop::Ipv6Gateway(gateway) => Some(IpAddress::Ipv6(gateway)),
         };
         let next_hop_ip = match route {
             Some(IpAddress::Ipv4(next_hop_ip)) => next_hop_ip,
-            Some(IpAddress::Ipv6(_)) => {
-                // FIXME: Currently, we drop outbound IPv6 packets because neighbor discovery is not
-                // implemented and we have no way to resolve the next-hop link-layer address.
-                ostd::debug!("IPv6 neighbor discovery is not implemented for Ethernet interfaces");
-                return None;
-            }
+            Some(IpAddress::Ipv6(next_hop_ip)) => {
+                return self.dispatch_ipv6(packet, next_hop_ip, iface_cx, ipv6_cidrs);
+            },
             None => return None,
         };
 
@@ -281,6 +299,7 @@ impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
         &self,
         iface_cx: &mut Context,
         ipv4_cidrs: &[Ipv4Cidr],
+        ipv6_cidrs: &[Ipv6Cidr],
     ) -> Option<TxPacket<LinkLayer>> {
         if let Some(frame) = self.released.lock().pop_front() {
             return Some(frame);
@@ -288,7 +307,7 @@ impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
 
         let now_ms = iface_cx.now().total_millis();
         loop {
-            let due = self.neighbors.lock().due(now_ms)?;
+            let Some(due) = self.neighbors.lock().due(now_ms) else { break };
             match due {
                 Due::Probe(address) => {
                     if let Some(frame) = self.arp_request(address, ipv4_cidrs) {
@@ -321,10 +340,31 @@ impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
                 }
             }
         }
+        loop {
+            let Some(due) = self.ipv6_neighbors.lock().due(now_ms) else { break };
+            match due {
+                Due::Probe(address) => {
+                    if let Some(source) = ipv6_neighbor_source(ipv6_cidrs, address)
+                        && let Some(frame) = self.ipv6_solicitation(source, address)
+                    {
+                        return Some(frame);
+                    }
+                },
+                Due::Failed(address, packets) => {
+                    ostd::debug!(
+                        "{} packets for the unreachable IPv6 neighbor {} were dropped",
+                        packets.len(), address
+                    );
+                },
+            }
+        }
+        None
     }
 
     fn next_neighbor_poll_ms(&self) -> Option<u64> {
-        let deadline = self.neighbors.lock().next_deadline_ms()?;
+        let ipv4 = self.neighbors.lock().next_deadline_ms();
+        let ipv6 = self.ipv6_neighbors.lock().next_deadline_ms();
+        let deadline = ipv4.into_iter().chain(ipv6).min()?;
         Some(deadline.max(0) as u64)
     }
 
@@ -352,6 +392,106 @@ impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
 }
 
 impl<D: WithDevice + 'static, E: Ext> EtherIface<D, E> {
+    fn dispatch_ipv6(
+        &self,
+        packet: TxPacketWithDst,
+        next_hop: Ipv6Address,
+        iface_cx: &Context,
+        ipv6_cidrs: &[Ipv6Cidr],
+    ) -> Option<TxPacket<LinkLayer>> {
+        let resolved = { self.ipv6_neighbors.lock().resolved(next_hop) };
+        let ethernet = if next_hop.is_multicast() {
+            let bytes = next_hop.octets();
+            EthernetAddress([0x33, 0x33, bytes[12], bytes[13], bytes[14], bytes[15]])
+        } else if let Some(ethernet) = resolved {
+            ethernet
+        } else {
+            let source = ipv6_neighbor_source(ipv6_cidrs, next_hop)?;
+            let length = packet.packet.len();
+            let queued = self.ipv6_neighbors.lock().queue(
+                next_hop,
+                packet,
+                length,
+                iface_cx.now().total_millis(),
+            );
+            return match queued {
+                Queued::ProbeNow => self.ipv6_solicitation(source, next_hop),
+                Queued::Waiting | Queued::Dropped => None,
+            };
+        };
+        Some(ether::emit(packet.packet, &EthernetRepr {
+            src_addr: self.ether_addr,
+            dst_addr: ethernet,
+            ethertype: EthernetProtocol::Ipv6,
+        }))
+    }
+
+    fn ipv6_solicitation(
+        &self,
+        source: Ipv6Address,
+        target: Ipv6Address,
+    ) -> Option<TxPacket<LinkLayer>> {
+        link_packet_from_bytes::<D::Device>(&ndp::solicitation(source, target, self.ether_addr)).ok()
+    }
+
+    fn process_ndp(
+        &self,
+        packet: &[u8],
+        source_mac: EthernetAddress,
+        addresses: &[Ipv6Cidr],
+    ) -> Option<TxPacket<LinkLayer>> {
+        match ndp::parse(packet)? {
+            ndp::NeighborMessage::Advertisement { target, target_ether } => {
+                self.learn_ipv6_neighbor(target, target_ether);
+                None
+            },
+            ndp::NeighborMessage::Solicitation { source, target, source_ether } => {
+                if !source_mac.is_unicast() || source_mac.0 == [0; 6] {
+                    return None;
+                }
+                if !addresses.iter().any(|address| address.address() == target) {
+                    return None;
+                }
+                if let Some(ethernet) = source_ether {
+                    self.learn_ipv6_neighbor(source, ethernet);
+                }
+                let unspecified = source.is_unspecified();
+                let destination = if unspecified {
+                    Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1)
+                } else {
+                    source
+                };
+                let destination_mac = if unspecified {
+                    EthernetAddress([0x33, 0x33, 0, 0, 0, 1])
+                } else {
+                    source_mac
+                };
+                let frame = ndp::advertisement(
+                    target, destination, self.ether_addr, destination_mac, !unspecified,
+                );
+                link_packet_from_bytes::<D::Device>(&frame).ok()
+            },
+        }
+    }
+
+    fn learn_ipv6_neighbor(&self, address: Ipv6Address, ethernet: EthernetAddress) {
+        let waiting = {
+            let mut neighbors = self.ipv6_neighbors.lock();
+            if !neighbors.awaiting(address) {
+                return;
+            }
+            neighbors.learn(address, ethernet)
+        };
+        let mut released = self.released.lock();
+        for packet in waiting {
+            released.push_back(ether::emit(packet.packet, &EthernetRepr {
+                src_addr: self.ether_addr,
+                dst_addr: ethernet,
+                ethertype: EthernetProtocol::Ipv6,
+            }));
+        }
+    }
+
     fn arp_request(
         &self,
         target: Ipv4Address,
@@ -375,6 +515,14 @@ impl<D: WithDevice + 'static, E: Ext> EtherIface<D, E> {
             buffer,
         )
     }
+}
+
+fn ipv6_neighbor_source(addresses: &[Ipv6Cidr], destination: Ipv6Address) -> Option<Ipv6Address> {
+    addresses.iter()
+        .map(|cidr| cidr.address())
+        .filter(|address| !address.is_unspecified()
+            && address.is_unicast_link_local() == destination.is_unicast_link_local())
+        .max_by_key(|address| (address.to_bits() ^ destination.to_bits()).leading_zeros())
 }
 
 /// Picks the address that asks for `target`: the one on the same network, else the first one.

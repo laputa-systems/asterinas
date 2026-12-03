@@ -98,6 +98,7 @@ pub(super) trait PollPhy {
         packet: RxPacket<LinkLayer>,
         iface_cx: &mut Context,
         ipv4_cidrs: &[Ipv4Cidr],
+        ipv6_cidrs: &[Ipv6Cidr],
     ) -> Option<PhyProcessResult>;
 
     fn dispatch(
@@ -105,6 +106,7 @@ pub(super) trait PollPhy {
         packet: TxPacketWithDst,
         iface_cx: &mut Context,
         ipv4_cidrs: &[Ipv4Cidr],
+        ipv6_cidrs: &[Ipv6Cidr],
     ) -> Option<TxPacket<LinkLayer>>;
 
     /// Returns the next frame owed to the neighbors of the interface: a packet released by an
@@ -115,6 +117,7 @@ pub(super) trait PollPhy {
         &self,
         iface_cx: &mut Context,
         ipv4_cidrs: &[Ipv4Cidr],
+        ipv6_cidrs: &[Ipv6Cidr],
     ) -> Option<TxPacket<LinkLayer>>;
 
     /// Returns when the neighbors of the interface need the next poll, in milliseconds.

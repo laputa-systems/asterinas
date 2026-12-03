@@ -32,6 +32,8 @@ pub enum IpNextHop {
     Routed,
     Direct,
     Gateway(Ipv4Address),
+    /// An IPv6 gateway selected by the routing table.
+    Ipv6Gateway(smoltcp::wire::Ipv6Address),
 }
 
 #[derive(Clone, Debug)]

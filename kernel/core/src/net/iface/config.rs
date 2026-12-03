@@ -228,8 +228,9 @@ pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
         if up {
             events.extend(route_added_events(changes.added));
         }
+        let (in_flight, ipv6_events) = super::router_solicit::link_changed(iface, up);
+        events.extend(ipv6_events);
         let wake = enqueue_network_events(events);
-        let in_flight = super::router_solicit::link_changed(iface, up);
         drop(addresses);
         wake();
         if let Some(generation) = in_flight {

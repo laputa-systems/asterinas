@@ -2,6 +2,7 @@
 
 mod ether;
 mod ip;
+mod ndp;
 mod neighbors;
 
 pub use ether::EtherIface;

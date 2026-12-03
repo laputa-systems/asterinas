@@ -29,6 +29,15 @@ pub(in crate::net) struct InterfaceIpv6Address {
     valid: u32,
     deprecated: bool,
     no_dad: bool,
+    state: AddressState,
+    dad_owner: Option<Arc<()>>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum AddressState {
+    Tentative,
+    Assigned,
+    DadFailed,
 }
 
 impl InterfaceIpv6Address {
@@ -42,6 +51,14 @@ impl InterfaceIpv6Address {
 
     pub(in crate::net) fn deprecated(&self) -> bool {
         self.deprecated
+    }
+
+    pub(in crate::net) fn tentative(&self) -> bool {
+        self.state != AddressState::Assigned
+    }
+
+    pub(in crate::net) fn dad_failed(&self) -> bool {
+        self.state == AddressState::DadFailed
     }
 
     pub(in crate::net) fn no_dad(&self) -> bool {
@@ -91,6 +108,8 @@ pub(super) fn init() {
                 valid: u32::MAX,
                 deprecated: false,
                 no_dad: false,
+                state: AddressState::Assigned,
+                dad_owner: None,
             })
         })
         .collect();
@@ -115,7 +134,7 @@ fn commit(
 ) -> Result<IfaceRouteChanges> {
     let cidrs: Vec<Ipv6Cidr> = updated
         .iter()
-        .filter(|address| Arc::ptr_eq(&address.iface, iface))
+        .filter(|address| Arc::ptr_eq(&address.iface, iface) && !address.tentative())
         .map(|address| address.cidr)
         .collect();
     iface.set_ipv6_cidrs(&cidrs).map_err(|error| match error {
@@ -125,6 +144,87 @@ fn commit(
     })?;
     *addresses = updated;
     Ok(route::sync_ipv6_iface_routes(iface))
+}
+
+// The caller holds the interface configuration lock throughout DAD state changes.
+pub(super) fn begin_dad(
+    iface: &Arc<Iface>,
+    cidr: Ipv6Cidr,
+    owner: &Arc<()>,
+) -> Result<Vec<NetworkEvent>> {
+    let mut addresses = ADDRESSES.get().unwrap().lock();
+    if addresses.iter().any(|address| {
+        Arc::ptr_eq(&address.iface, iface) && address.cidr.address() == cidr.address()
+    }) {
+        return Err(errno!(EEXIST, "the interface already has the address"));
+    }
+    let now = aster_time::read_monotonic_time();
+    let address = InterfaceIpv6Address {
+        iface: iface.clone(),
+        cidr,
+        created_at: now,
+        updated_at: now,
+        preferred: u32::MAX,
+        valid: u32::MAX,
+        deprecated: false,
+        no_dad: false,
+        state: AddressState::Tentative,
+        dad_owner: Some(owner.clone()),
+    };
+    addresses.push(address.clone());
+    Ok(vec![NetworkEvent::Ipv6AddressAdded { address }])
+}
+
+pub(super) fn finish_dad(
+    iface: &Arc<Iface>,
+    cidr: Ipv6Cidr,
+    owner: &Arc<()>,
+    duplicate: bool,
+) -> Result<Vec<NetworkEvent>> {
+    let mut addresses = ADDRESSES.get().unwrap().lock();
+    let Some(index) = addresses.iter().position(|address| {
+        Arc::ptr_eq(&address.iface, iface)
+            && address.cidr == cidr
+            && address.state == AddressState::Tentative
+            && address.dad_owner.as_ref().is_some_and(|existing| Arc::ptr_eq(existing, owner))
+    }) else {
+        return Err(errno!(EADDRNOTAVAIL, "the tentative address no longer exists"));
+    };
+    if duplicate {
+        let mut failed = addresses.remove(index);
+        failed.state = AddressState::DadFailed;
+        return Ok(vec![NetworkEvent::Ipv6AddressRemoved { address: failed }]);
+    }
+    let mut updated = addresses.clone();
+    updated[index].state = AddressState::Assigned;
+    updated[index].updated_at = aster_time::read_monotonic_time();
+    let address = updated[index].clone();
+    let changes = commit(iface, &mut addresses, updated)?;
+    let mut events = vec![NetworkEvent::Ipv6AddressAdded { address }];
+    events.extend(changes.added.into_iter().map(|route| NetworkEvent::RouteAdded {
+        route,
+        origin: RequestOrigin::KERNEL,
+    }));
+    Ok(events)
+}
+
+pub(super) fn remove_dad_address(iface: &Arc<Iface>, owner: &Arc<()>) -> Result<Vec<NetworkEvent>> {
+    let mut addresses = ADDRESSES.get().unwrap().lock();
+    let Some(address) = addresses.iter().find(|address| {
+        Arc::ptr_eq(&address.iface, iface)
+            && address.dad_owner.as_ref().is_some_and(|existing| Arc::ptr_eq(existing, owner))
+    }).cloned() else {
+        return Ok(Vec::new());
+    };
+    remove_locked(&mut addresses, address)
+}
+
+pub(super) fn dad_address_is_assigned(iface: &Arc<Iface>, owner: &Arc<()>) -> bool {
+    ADDRESSES.get().unwrap().lock().iter().any(|address| {
+        Arc::ptr_eq(&address.iface, iface)
+            && address.state == AddressState::Assigned
+            && address.dad_owner.as_ref().is_some_and(|existing| Arc::ptr_eq(existing, owner))
+    })
 }
 
 pub(in crate::net) fn add(
@@ -154,6 +254,8 @@ pub(in crate::net) fn add(
             valid,
             deprecated: preferred == 0,
             no_dad,
+            state: AddressState::Assigned,
+            dad_owner: None,
         };
         let mut updated = addresses.clone();
         updated.push(address.clone());

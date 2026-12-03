@@ -224,6 +224,7 @@ impl<A: RouteAddressFamily> RouteEntry<A> {
             && self.metric == other.metric
             && self.output_iface().map(|iface| iface.index())
                 == other.output_iface().map(|iface| iface.index())
+            && (!A::DISTINGUISH_GATEWAYS || self.gateway() == other.gateway())
     }
 
     pub(super) fn matches_lookup(&self, key: &RouteLookupKey<A>) -> bool {
@@ -245,6 +246,9 @@ pub(super) trait RouteAddressFamily: Copy + Eq + Ord {
     /// The CIDR type associated with this address family.
     type Cidr: Copy + Eq + Ord;
 
+    /// Whether equal-prefix routes may differ by interface and gateway.
+    const DISTINGUISH_GATEWAYS: bool;
+
     /// Returns whether `cidr` contains `address`.
     fn contains(cidr: &Self::Cidr, address: &Self) -> bool;
 
@@ -257,6 +261,7 @@ pub(super) trait RouteAddressFamily: Copy + Eq + Ord {
 
 impl RouteAddressFamily for Ipv4Address {
     type Cidr = Ipv4Cidr;
+    const DISTINGUISH_GATEWAYS: bool = false;
 
     fn contains(cidr: &Self::Cidr, address: &Self) -> bool {
         cidr.contains_addr(address)
@@ -273,6 +278,7 @@ impl RouteAddressFamily for Ipv4Address {
 
 impl RouteAddressFamily for Ipv6Address {
     type Cidr = Ipv6Cidr;
+    const DISTINGUISH_GATEWAYS: bool = true;
 
     fn contains(cidr: &Self::Cidr, address: &Self) -> bool {
         cidr.contains_addr(address)
@@ -339,6 +345,9 @@ pub(in crate::net) struct RouteProtocol(u8);
 impl RouteProtocol {
     /// Installed by the kernel.
     pub(in crate::net) const KERNEL: Self = Self(2);
+
+    /// Installed by an IPv6 router advertisement.
+    pub(in crate::net) const ROUTER_ADVERTISEMENT: Self = Self(9);
 
     pub(in crate::net) const fn new(value: u8) -> Self {
         Self(value)

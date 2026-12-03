@@ -118,6 +118,7 @@ impl<E: Ext> PollContext<'_, E> {
     ) {
         self.poll_forwarded_ingress(device, phy, taps, true);
         let ipv4_cidrs = self.iface.ipv4_cidrs();
+        let ipv6_cidrs = self.iface.ipv6_cidrs();
         loop {
             let rx_packet = match device.receive() {
                 Ok(packet) => packet,
@@ -134,7 +135,7 @@ impl<E: Ext> PollContext<'_, E> {
             self.link_state.record_rx(rx_packet.len() + phy.counted_header_len());
             taps.deliver(phy, FrameDirection::Incoming, None, || rx_packet.reader());
 
-            let Some(processed) = phy.process(rx_packet, self.iface.context_mut(), ipv4_cidrs) else {
+            let Some(processed) = phy.process(rx_packet, self.iface.context_mut(), ipv4_cidrs, ipv6_cidrs) else {
                 continue;
             };
             let (packet, ip_version) = match processed {
@@ -163,7 +164,7 @@ impl<E: Ext> PollContext<'_, E> {
                 } else { packet }
             } else { packet };
             if let Some(reply) = self.parse_and_process_ip(phy, packet, ip_version, phy.mtu(device), false, self.ifindex)
-                && let Some(tx_packet) = phy.dispatch(reply, self.iface.context_mut(), ipv4_cidrs)
+                && let Some(tx_packet) = phy.dispatch(reply, self.iface.context_mut(), ipv4_cidrs, ipv6_cidrs)
                 && let Err(err) = send_frame(device, phy, taps, self.link_state, tx_packet)
             {
                 ostd::error!("failed to send a network packet: {:?}", err);
@@ -173,10 +174,11 @@ impl<E: Ext> PollContext<'_, E> {
 
     pub(super) fn poll_forwarded_ingress(&mut self, device: &mut dyn AnyNetworkDevice, phy: &dyn PollPhy, taps: &LinkTaps, link_up: bool) {
         let ipv4_cidrs = self.iface.ipv4_cidrs();
+        let ipv6_cidrs = self.iface.ipv6_cidrs();
         while let Some(forwarded) = self.network_registry.take_forwarded_ip(self.ifindex) {
             if let Some(reply) = self.parse_and_process_ip(phy, forwarded.packet, Some(ip::Version::V4), phy.mtu(device), true, forwarded.ingress_ifindex)
                 && link_up
-                && let Some(tx_packet) = phy.dispatch(reply, self.iface.context_mut(), ipv4_cidrs)
+                && let Some(tx_packet) = phy.dispatch(reply, self.iface.context_mut(), ipv4_cidrs, ipv6_cidrs)
                 && let Err(err) = send_frame(device, phy, taps, self.link_state, tx_packet)
             { ostd::error!("failed to send a network packet: {:?}", err); }
         }
@@ -660,7 +662,9 @@ impl<E: Ext> PollContext<'_, E> {
             (_, None) => ip::emit_with_tos(packet, ip_repr, checksum_caps.ipv4.tx(), tos, dont_fragment),
             _ => return None,
         };
-        let next_hop = if !self.iface.context().is_unicast(dst_addr) {
+        let next_hop = if matches!(dst_addr, IpAddress::Ipv4(_))
+            && !self.iface.context().is_unicast(dst_addr)
+        {
             dst_addr = IpAddress::Ipv4(Ipv4Address::BROADCAST);
             IpNextHop::Direct
         } else {
@@ -706,8 +710,9 @@ impl<E: Ext> PollContext<'_, E> {
         taps: &LinkTaps,
     ) {
         let ipv4_cidrs = self.iface.ipv4_cidrs();
+        let ipv6_cidrs = self.iface.ipv6_cidrs();
         while device.can_send() {
-            if let Some(frame) = phy.take_neighbor_frame(self.iface.context_mut(), ipv4_cidrs) {
+            if let Some(frame) = phy.take_neighbor_frame(self.iface.context_mut(), ipv4_cidrs, ipv6_cidrs) {
                 if let Err(err) = send_frame(device, phy, taps, self.link_state, frame) {
                     ostd::error!("failed to send a network packet: {:?}", err);
                     break;
@@ -745,7 +750,7 @@ impl<E: Ext> PollContext<'_, E> {
             };
 
             if let Some(packet) = packet
-                && let Some(tx_packet) = phy.dispatch(packet, self.iface.context_mut(), ipv4_cidrs)
+                && let Some(tx_packet) = phy.dispatch(packet, self.iface.context_mut(), ipv4_cidrs, ipv6_cidrs)
                 && let Err(err) = send_frame(device, phy, taps, self.link_state, tx_packet)
             {
                 ostd::error!("failed to send a network packet: {:?}", err);
