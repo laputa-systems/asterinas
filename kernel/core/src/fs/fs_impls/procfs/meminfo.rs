@@ -49,9 +49,7 @@ impl ProcFileOps for MemInfoFileOps {
         let total = total / 1024;
         let available = available / 1024;
 
-        // Available memory should include both free memory and cached pages that can be
-        // immediately evicted from main memory. Currently, no pages can be evicted when memory is
-        // allocated, resulting in the two values being reported as the same.
+        // Reclaimable cache pages are not counted in the estimate.
         writeln!(printer, "MemTotal:\t{} kB", total)?;
         writeln!(printer, "MemFree:\t{} kB", available)?;
         writeln!(printer, "MemAvailable:\t{} kB", available)?;

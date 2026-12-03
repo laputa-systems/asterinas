@@ -1176,7 +1176,7 @@ impl Inode for RamInode {
     fn page_cache(&self) -> Option<Arc<Vmo>> {
         self.inner
             .as_file()
-            .map(|page_cache| page_cache.lock().as_vmo().clone())
+            .map(|page_cache| page_cache.lock().clone_vmo())
     }
 
     fn size(&self) -> usize {
@@ -1631,7 +1631,7 @@ impl Inode for RamInode {
     fn metadata(&self) -> Result<Metadata> {
         let rdev = self.inner.device_id().unwrap_or(0);
         let nr_sectors_of_file = self.inner.as_file().map(|page_cache| {
-            page_cache.lock().as_vmo().nr_committed_pages() * (BLOCK_SIZE / SECTOR_SIZE)
+            page_cache.lock().clone_vmo().nr_committed_pages() * (BLOCK_SIZE / SECTOR_SIZE)
         });
         let inode_metadata = self.metadata.lock();
         Ok(Metadata {

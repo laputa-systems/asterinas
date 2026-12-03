@@ -688,7 +688,7 @@ impl Inode for Ext4Inode {
             let backend: Weak<dyn PageCacheBackend> = Arc::downgrade(&self.page_backend) as _;
             *cache = Some(PageCache::new_with_backend(self.size(), backend).ok()?);
         }
-        Some(cache.as_ref()?.as_vmo().clone())
+        Some(cache.as_ref()?.clone_vmo())
     }
 
     fn metadata(&self) -> Result<Metadata> {
