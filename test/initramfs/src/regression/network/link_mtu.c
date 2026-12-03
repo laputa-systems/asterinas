@@ -110,6 +110,10 @@ static int notified_mtu(int fd, unsigned index)
 int main(int argc, char **argv)
 {
     CHECK(argc == 2 && strlen(argv[1]) < sizeof(device_name));
+    memcpy(device_name, "lo", sizeof("lo"));
+    int loopback_mtu = 0;
+    CHECK(ioctl_mtu(SIOCGIFMTU, &loopback_mtu) == 0 && loopback_mtu == 65536);
+    memset(device_name, 0, sizeof(device_name));
     memcpy(device_name, argv[1], strlen(argv[1]) + 1);
     unsigned index = if_nametoindex(device_name);
     CHECK(index != 0 && ioctl_mtu(SIOCGIFMTU, &original_mtu) == 0 && original_mtu > 1400);
