@@ -36,6 +36,34 @@ class CaptureTest(unittest.TestCase):
         executable(path, text)
         return path
 
+    def test_ext4_suite_disks_follow_virtio_serials(self):
+        block = self.root / "block"
+        for name, attr, serial in (("vdd", "serial", "vrootfs"),
+                                   ("vde", "device/serial", "vxfstest"),
+                                   ("vdf", "serial", "vxfsscratch")):
+            path = block / name / attr
+            path.parent.mkdir(parents=True)
+            path.write_text(serial + "\n")
+        suite = self.root / "xfstests"
+        executable(suite / "run_xfstests.sh",
+                   '#!/bin/sh\nprintf "%s %s\n" "$XFSTESTS_TEST_DEV" "$XFSTESTS_SCRATCH_DEV"\n')
+        runner = self.wrapper("run_conformance_test.sh", "opt",
+                              (("sys=/sys/block", f"sys={shlex.quote(str(block))}"),
+                               ("XFSTESTS_DIR=/opt/xfstests", f"XFSTESTS_DIR={shlex.quote(str(suite))}")))
+        self.env.update(CONFORMANCE_TEST_SUITE="xfstests", XFSTESTS_FS_TYPE="ext4",
+                        XFSTESTS_TEST_DEV="", XFSTESTS_SCRATCH_DEV="")
+        result = self.run_script(runner)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("/dev/vde /dev/vdf", result.stdout)
+        (block / "vde/device/serial").unlink()
+        result = self.run_script(runner)
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("Missing block device with serial vxfstest", result.stderr)
+        self.env["XFSTESTS_TEST_DEV"] = "/dev/vdg"
+        result = self.run_script(runner)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("/dev/vdg /dev/vdf", result.stdout)
+
     def test_kselftest_captures_exact_stream_and_preserves_failure(self):
         wrapper = self.wrapper("kselftest/run_kselftest.sh", "kselftest")
         (wrapper.parent / "kselftest-list.txt").write_text("group:case.sh\n")
