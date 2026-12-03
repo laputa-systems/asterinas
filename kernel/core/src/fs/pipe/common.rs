@@ -25,7 +25,7 @@ use crate::{
             signals::user::{UserSignal, UserSignalKind},
         },
     },
-    util::{MultiRead, MultiWrite, ioctl::RawIoctl, paged_buffer::PagedBuffer},
+    util::{ioctl::RawIoctl, paged_buffer::PagedBuffer},
 };
 
 /// A handle for a pipe that implements `PerOpenFileOps`.
