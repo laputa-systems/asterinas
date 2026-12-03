@@ -165,8 +165,8 @@ pub(crate) fn read_socket_addr_from_user(addr: Vaddr, addr_len: usize) -> Result
             if addr_len < size_of::<CSocketAddrInet6>() {
                 return Err(errno!(EINVAL, "the socket address length is too small"));
             }
-            let (addr, port) = CSocketAddrInet6::from_first_bytes(storage.as_bytes()).into();
-            SocketAddr::IPv6(addr, port)
+            let (addr, port, scope) = CSocketAddrInet6::from_first_bytes(storage.as_bytes()).into();
+            SocketAddr::IPv6(addr, port, scope)
         }
         Ok(CSocketAddrFamily::AF_UNIX) => {
             let addr = unix::from_c_bytes(&storage.as_bytes()[..addr_len])?;
@@ -268,8 +268,8 @@ pub(crate) fn write_socket_addr_with_max_len(
             dest,
             max_len as usize,
         )?,
-        SocketAddr::IPv6(addr, port) => write_c_socket_address_util::<CSocketAddrInet6, _>(
-            (*addr, *port),
+        SocketAddr::IPv6(addr, port, scope) => write_c_socket_address_util::<CSocketAddrInet6, _>(
+            (*addr, *port, *scope),
             dest,
             max_len as usize,
         )?,

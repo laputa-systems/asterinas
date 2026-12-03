@@ -57,5 +57,66 @@ int main(void)
     CHECK(recvfrom(v6, &data, 1, MSG_DONTWAIT, (struct sockaddr *)&peer, &length) == 1 && data == '6');
     CHECK(peer.sin6_family == AF_INET6 && IN6_IS_ADDR_LOOPBACK(&peer.sin6_addr));
     CHECK(close(client) == 0 && close(v4) == 0 && close(v6) == 0);
+
+    int receiver = socket(AF_INET, SOCK_DGRAM, 0);
+    CHECK(receiver >= 0);
+    destination = (struct sockaddr_in){.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    CHECK(bind(receiver, (struct sockaddr *)&destination, sizeof(destination)) == 0);
+    length = sizeof(destination);
+    CHECK(getsockname(receiver, (struct sockaddr *)&destination, &length) == 0);
+    v6 = socket(AF_INET6, SOCK_DGRAM, 0);
+    CHECK(v6 >= 0);
+    CHECK(sendto(v6, "s", 1, 0, (struct sockaddr *)&destination, sizeof(destination)) == 1);
+    ready = (struct pollfd){.fd = receiver, .events = POLLIN};
+    CHECK(poll(&ready, 1, 2000) == 1 && (ready.revents & POLLIN));
+    CHECK(recv(receiver, &data, 1, MSG_DONTWAIT) == 1 && data == 's');
+    struct sockaddr_in6 first = {.sin6_family = AF_INET6, .sin6_port = htons(7), .sin6_addr = IN6ADDR_LOOPBACK_INIT};
+    CHECK(connect(v6, (struct sockaddr *)&first, sizeof(first)) == 0);
+    CHECK(connect(v6, (struct sockaddr *)&destination, sizeof(destination)) == 0);
+    length = sizeof(peer);
+    CHECK(getpeername(v6, (struct sockaddr *)&peer, &length) == 0 && IN6_IS_ADDR_V4MAPPED(&peer.sin6_addr));
+    CHECK(send(v6, "c", 1, 0) == 1);
+    ready.revents = 0;
+    CHECK(poll(&ready, 1, 2000) == 1 && (ready.revents & POLLIN));
+    CHECK(recv(receiver, &data, 1, MSG_DONTWAIT) == 1 && data == 'c');
+    CHECK(close(receiver) == 0 && close(v6) == 0);
+
+    v6 = socket(AF_INET6, SOCK_DGRAM, 0);
+    CHECK(v6 >= 0);
+    struct sockaddr_in6 scoped = {.sin6_family = AF_INET6, .sin6_port = htons(7)};
+    CHECK(inet_pton(AF_INET6, "fe80::1", &scoped.sin6_addr) == 1);
+    errno = 0;
+    CHECK(connect(v6, (struct sockaddr *)&scoped, sizeof(scoped)) == -1 && errno == EINVAL);
+    scoped.sin6_scope_id = 99999;
+    errno = 0;
+    CHECK(connect(v6, (struct sockaddr *)&scoped, sizeof(scoped)) == -1 && errno == ENETUNREACH);
+    CHECK(close(v6) == 0);
+    v6 = socket(AF_INET6, SOCK_DGRAM, 0);
+    CHECK(v6 >= 0);
+    errno = 0;
+    CHECK(bind(v6, (struct sockaddr *)&scoped, sizeof(scoped)) == -1 && errno == ENODEV);
+    CHECK(close(v6) == 0);
+
+    v6 = socket(AF_INET6, SOCK_DGRAM, 0);
+    CHECK(v6 >= 0);
+    loop = (struct sockaddr_in6){.sin6_family = AF_INET6, .sin6_addr = IN6ADDR_LOOPBACK_INIT};
+    CHECK(bind(v6, (struct sockaddr *)&loop, sizeof(loop)) == 0);
+    only = 0; length = sizeof(only);
+    CHECK(getsockopt(v6, IPPROTO_IPV6, IPV6_V6ONLY, &only, &length) == 0 && only == 1);
+    errno = 0;
+    CHECK(connect(v6, (struct sockaddr *)&destination, sizeof(destination)) == -1 && errno == EAFNOSUPPORT);
+    CHECK(close(v6) == 0);
+
+    v6 = socket(AF_INET6, SOCK_DGRAM, 0);
+    CHECK(v6 >= 0);
+    only = 1;
+    CHECK(setsockopt(v6, IPPROTO_IPV6, IPV6_V6ONLY, &only, sizeof(only)) == 0);
+    struct sockaddr_in6 mapped = {.sin6_family = AF_INET6, .sin6_port = htons(7)};
+    CHECK(inet_pton(AF_INET6, "::ffff:127.0.0.1", &mapped.sin6_addr) == 1);
+    errno = 0;
+    CHECK(bind(v6, (struct sockaddr *)&mapped, sizeof(mapped)) == -1 && errno == EINVAL);
+    errno = 0;
+    CHECK(connect(v6, (struct sockaddr *)&mapped, sizeof(mapped)) == -1 && errno == ENETUNREACH);
+    CHECK(close(v6) == 0);
     return 0;
 }

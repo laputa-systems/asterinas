@@ -105,22 +105,22 @@ pub(super) struct CSocketAddrInet6 {
     sin6_scope_id: u32,
 }
 
-impl From<(Ipv6Address, PortNum)> for CSocketAddrInet6 {
-    fn from(value: (Ipv6Address, PortNum)) -> Self {
+impl From<(Ipv6Address, PortNum, u32)> for CSocketAddrInet6 {
+    fn from(value: (Ipv6Address, PortNum, u32)) -> Self {
         Self {
             sin6_family: CSocketAddrFamily::AF_INET6 as u16,
             sin6_port: value.1.into(),
             sin6_flowinfo: 0,
             sin6_addr: value.0.into(),
-            sin6_scope_id: 0,
+            sin6_scope_id: value.2,
         }
     }
 }
 
-impl From<CSocketAddrInet6> for (Ipv6Address, PortNum) {
+impl From<CSocketAddrInet6> for (Ipv6Address, PortNum, u32) {
     fn from(value: CSocketAddrInet6) -> Self {
         debug_assert_eq!(value.sin6_family, CSocketAddrFamily::AF_INET6 as u16);
-        (value.sin6_addr.into(), value.sin6_port.into())
+        (value.sin6_addr.into(), value.sin6_port.into(), value.sin6_scope_id)
     }
 }
 
