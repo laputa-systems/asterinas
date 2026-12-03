@@ -13,6 +13,7 @@ set -eu
 ./pipe/process_pipe_available
 ./pipe/short_rw
 ./pipe/close_wakeup
+./pipe/resize
 
 ./sem/sem
 
