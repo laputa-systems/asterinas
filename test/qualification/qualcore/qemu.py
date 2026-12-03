@@ -2,6 +2,7 @@ import fcntl
 import os
 import re
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from .filecopy import copy_file
 from .adapter import initialize_blklogwrites
+from .qmp_pause import QmpPauseError, pause_and_resume
 from .supervisor import SupervisedResult, Supervisor
 
 
@@ -41,6 +43,7 @@ class QemuExecution:
     console_log: Path
     duration_seconds: float
     adapter_disk: AdapterDisk | None = None
+    pause_receipt: dict | None = None
 
 
 def qemu_version(qemu_path: Path) -> str:
@@ -215,6 +218,7 @@ def run_qemu(
     kernel_kind: str = "linux",
     power_cut_on_result: Callable[[bytes], bool] | None = None,
     network_args_override: tuple[str, ...] | None = None,
+    pause_when_waiting: Callable[[bytes], bool] | None = None,
 ) -> QemuExecution:
     vm_dir = work_dir / label
     vm_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -272,24 +276,53 @@ def run_qemu(
     )
     started = time.monotonic()
 
-    def should_cut_power() -> bool:
+    def read_result() -> bytes:
         try:
             with qual_log.open("rb") as stream:
                 data = stream.read(output_budget + 1)
         except FileNotFoundError:
-            return False
+            return b""
         if len(data) > output_budget:
             raise QemuError("dedicated serial log exceeds the result budget")
-        return power_cut_on_result is not None and power_cut_on_result(data)
+        return data
 
-    result = Supervisor().run(
-        list(command),
-        timeout=deadline,
-        output_budget=output_budget,
-        log_path=console_log,
-        silence_timeout=silence_timeout,
-        should_cut_power=should_cut_power if power_cut_on_result is not None else None,
-    )
+    def should_cut_power() -> bool:
+        return power_cut_on_result is not None and power_cut_on_result(read_result())
+
+    pause_receipt = None
+
+    def execute(poll_guest: Callable[[], None] | None = None) -> SupervisedResult:
+        return Supervisor().run(
+            list(command),
+            timeout=deadline,
+            output_budget=output_budget,
+            log_path=console_log,
+            silence_timeout=silence_timeout,
+            should_cut_power=should_cut_power if power_cut_on_result is not None else None,
+            poll_guest=poll_guest,
+        )
+
+    if pause_when_waiting is None:
+        result = execute()
+    else:
+        scratch = Path(".work/tmp")
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch, prefix="qmp-") as directory:
+            endpoint = Path(os.path.relpath(directory)) / "monitor"
+            command += ("-qmp", f"unix:{endpoint},server=on,wait=off")
+
+            def guest_waiting() -> bool:
+                return pause_when_waiting(read_result())
+
+            def poll_pause() -> None:
+                nonlocal pause_receipt
+                if pause_receipt is None and guest_waiting():
+                    try:
+                        pause_receipt = pause_and_resume(endpoint, guest_waiting)
+                    except (OSError, ValueError, QmpPauseError) as error:
+                        raise QemuError(f"QMP pause/resume failed: {error}") from error
+
+            result = execute(poll_pause)
     return QemuExecution(
         label=label,
         command=command,
@@ -298,4 +331,5 @@ def run_qemu(
         console_log=console_log,
         duration_seconds=time.monotonic() - started,
         adapter_disk=adapter_disk,
+        pause_receipt=pause_receipt,
     )

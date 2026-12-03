@@ -66,6 +66,8 @@ def probe_entries(probe: bytes, payload: bytes) -> list[CpioEntry]:
         CpioEntry("dev", stat.S_IFDIR | 0o755),
         CpioEntry("dev/console", stat.S_IFCHR | 0o600, device=(5, 1)),
         CpioEntry("dev/null", stat.S_IFCHR | 0o666, device=(1, 3)),
+        CpioEntry("dev/random", stat.S_IFCHR | 0o666, device=(1, 8)),
+        CpioEntry("dev/urandom", stat.S_IFCHR | 0o666, device=(1, 9)),
         CpioEntry("dev/ttyS0", stat.S_IFCHR | 0o600, device=(4, 64)),
         CpioEntry("dev/ttyS1", stat.S_IFCHR | 0o600, device=(4, 65)),
         CpioEntry("init", stat.S_IFREG | 0o755, probe),
