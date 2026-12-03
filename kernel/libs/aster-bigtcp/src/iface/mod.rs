@@ -21,7 +21,11 @@ pub type InterfaceName = aster_util::fixed_str::FixedCStr<IFNAMESIZE>;
 
 pub(crate) use common::UdpFailure;
 pub use common::{BoundPort, BoundTcpPort, IfaceCommon, InterfaceFlags, InterfaceType};
-pub use iface::{Iface, Ipv4NeighborState, PathMtu, PathMtuRoute};
+#[doc(inline)]
+pub use iface::{
+    Iface, Ipv4NeighborAddError, Ipv4NeighborAddMode, Ipv4NeighborAddOutcome, Ipv4NeighborRemoval,
+    Ipv4NeighborState, PathMtu, PathMtuRoute,
+};
 pub use ip_tap::IpTap;
 pub use link_state::{Carrier, LinkCounters};
 pub use network_registry::{NetworkRegistry, UdpBindMode, UdpReservation, UdpSnapshotCursor};

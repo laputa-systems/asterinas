@@ -4,7 +4,10 @@
 
 use core::net::Ipv4Addr;
 
-use aster_bigtcp::{iface::InterfaceFlags, wire::EthernetAddress};
+use aster_bigtcp::{
+    iface::{InterfaceFlags, Ipv4NeighborRemoval, Ipv4NeighborState},
+    wire::EthernetAddress,
+};
 
 use super::{
     addr::{ipv4_to_addr, ipv6_to_addr},
@@ -97,12 +100,13 @@ pub(in crate::net) enum NetworkEvent {
         iface: Arc<Iface>,
         address: Ipv4Addr,
         mac: EthernetAddress,
+        flags: u16,
         origin: RequestOrigin,
     },
     NeighborRemoved {
         iface: Arc<Iface>,
         address: Ipv4Addr,
-        mac: EthernetAddress,
+        removal: Ipv4NeighborRemoval,
         origin: RequestOrigin,
     },
 }
@@ -225,18 +229,19 @@ fn dispatch_network_events(
                 iface,
                 address,
                 mac,
+                flags,
                 origin,
             } => (
-                neighbor_segment(CSegmentType::NEWNEIGH, iface, *address, *mac, *origin),
+                neighbor_added_segment(iface, *address, *mac, *flags, *origin),
                 NEIGHBOR_GROUP,
             ),
             NetworkEvent::NeighborRemoved {
                 iface,
                 address,
-                mac,
+                removal,
                 origin,
             } => (
-                neighbor_segment(CSegmentType::DELNEIGH, iface, *address, *mac, *origin),
+                neighbor_removed_segment(iface, *address, *removal, *origin),
                 NEIGHBOR_GROUP,
             ),
         };
@@ -257,18 +262,16 @@ fn notification_header(origin: RequestOrigin) -> CMsgSegHdr {
     }
 }
 
-fn neighbor_segment(
-    type_: CSegmentType,
+fn neighbor_added_segment(
     iface: &Arc<Iface>,
     address: Ipv4Addr,
     mac: EthernetAddress,
+    flags: u16,
     origin: RequestOrigin,
 ) -> RtnlSegment {
     let mut header = notification_header(origin);
-    header.type_ = type_ as u16;
-    if type_ == CSegmentType::NEWNEIGH {
-        header.flags = (NewRequestFlags::CREATE | NewRequestFlags::EXCL).bits();
-    }
+    header.type_ = CSegmentType::NEWNEIGH as u16;
+    header.flags = flags;
     let segment = NeighSegment::new(
         header,
         NdMsg {
@@ -282,9 +285,40 @@ fn neighbor_segment(
         },
         vec![NeighAttr::Dst(address), NeighAttr::Lladdr(mac.0)],
     );
-    if type_ == CSegmentType::NEWNEIGH {
-        RtnlSegment::NewNeigh(segment)
-    } else {
-        RtnlSegment::DelNeigh(segment)
-    }
+    RtnlSegment::NewNeigh(segment)
+}
+
+fn neighbor_removed_segment(
+    iface: &Arc<Iface>,
+    address: Ipv4Addr,
+    removal: Ipv4NeighborRemoval,
+    origin: RequestOrigin,
+) -> RtnlSegment {
+    let (state, attrs) = match removal {
+        Ipv4NeighborRemoval::Resolved { ether, state } => (
+            match state {
+                Ipv4NeighborState::Permanent => 0x80,
+                Ipv4NeighborState::Reachable => 0x02,
+                _ => 0x02,
+            },
+            vec![NeighAttr::Dst(address), NeighAttr::Lladdr(ether.0)],
+        ),
+        Ipv4NeighborRemoval::Unresolved => (0x01, vec![NeighAttr::Dst(address)]),
+        _ => (0x01, vec![NeighAttr::Dst(address)]),
+    };
+    let mut header = notification_header(origin);
+    header.type_ = CSegmentType::DELNEIGH as u16;
+    RtnlSegment::DelNeigh(NeighSegment::new(
+        header,
+        NdMsg {
+            family: CSocketAddrFamily::AF_INET as u8,
+            _pad1: 0,
+            _pad2: 0,
+            ifindex: iface.index() as i32,
+            state,
+            flags: 0,
+            type_: 0,
+        },
+        attrs,
+    ))
 }

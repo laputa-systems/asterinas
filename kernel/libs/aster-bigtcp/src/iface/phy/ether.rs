@@ -101,11 +101,19 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
         self.released.lock().clear();
     }
 
-    fn add_ipv4_neighbor(&self, address: Ipv4Address, ether: EthernetAddress) -> bool {
+    fn add_ipv4_neighbor(
+        &self,
+        address: Ipv4Address,
+        ether: EthernetAddress,
+        mode: crate::iface::Ipv4NeighborAddMode,
+    ) -> Result<crate::iface::Ipv4NeighborAddOutcome, crate::iface::Ipv4NeighborAddError> {
         if !ether.is_unicast() {
-            return false;
+            return Err(crate::iface::Ipv4NeighborAddError::InvalidLinkAddress);
         }
-        let waiting = self.neighbors.lock().add_permanent(address, ether);
+        let (outcome, waiting) = self
+            .neighbors
+            .lock()
+            .add_permanent(address, ether, mode)?;
         let mut released = self.released.lock();
         for packet in waiting {
             released.push_back(ether::emit(
@@ -117,10 +125,13 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
                 },
             ));
         }
-        true
+        Ok(outcome)
     }
 
-    fn remove_ipv4_neighbor(&self, address: Ipv4Address) -> Option<EthernetAddress> {
+    fn remove_ipv4_neighbor(
+        &self,
+        address: Ipv4Address,
+    ) -> Option<crate::iface::Ipv4NeighborRemoval> {
         self.neighbors.lock().remove(address)
     }
 

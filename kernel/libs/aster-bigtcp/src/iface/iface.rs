@@ -33,12 +33,6 @@ pub enum PathMtuRoute {
     },
 }
 
-/// A network interface.
-///
-/// A network interface (abbreviated as iface) is a hardware or software component that connects a
-/// computer to a network. Network interfaces can be physical components like Ethernet ports or
-/// wireless adapters. They can also be virtual interfaces created by software, such as virtual
-/// private network (VPN) connections.
 /// The state of a resolved IPv4 neighbor returned by an interface.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -56,6 +50,76 @@ impl core::fmt::Display for Ipv4NeighborState {
     }
 }
 
+/// Controls how adding a neighbor handles an existing cache entry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborAddMode {
+    /// Fails if the address already has a resolved or unresolved cache entry.
+    Exclusive,
+    /// Creates an absent entry and leaves an existing entry unchanged.
+    CreateIfAbsent,
+    /// Changes an existing entry and fails when the address is absent.
+    ChangeExisting,
+    /// Creates the entry when absent and replaces it when present.
+    CreateOrReplace,
+}
+
+/// Whether adding a neighbor changed the cache.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborAddOutcome {
+    /// The cache now contains the requested mapping.
+    Changed,
+    /// The request succeeded without changing an existing mapping.
+    Unchanged,
+}
+
+/// A neighbor could not be added to an interface's cache.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborAddError {
+    /// An exclusive add found an existing cache entry.
+    AlreadyExists,
+    /// A change requested an address that is absent from the cache.
+    NotFound,
+    /// The link-layer address is not a valid unicast Ethernet address.
+    InvalidLinkAddress,
+    /// The interface does not support static IPv4 neighbors.
+    UnsupportedInterface,
+}
+
+impl core::fmt::Display for Ipv4NeighborAddError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::AlreadyExists => formatter.write_str("the neighbor already exists"),
+            Self::NotFound => formatter.write_str("the neighbor does not exist"),
+            Self::InvalidLinkAddress => formatter.write_str("the link-layer address is invalid"),
+            Self::UnsupportedInterface => {
+                formatter.write_str("the interface does not support IPv4 neighbors")
+            }
+        }
+    }
+}
+
+impl core::error::Error for Ipv4NeighborAddError {}
+
+/// The cache entry removed from an interface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Ipv4NeighborRemoval {
+    Resolved {
+        ether: EthernetAddress,
+        state: Ipv4NeighborState,
+    },
+    Unresolved,
+}
+
+/// A network interface.
+///
+/// A network interface (abbreviated as iface) is a hardware or software component that connects a
+/// computer to a network. Network interfaces can be physical components like Ethernet ports or
+/// wireless adapters. They can also be virtual interfaces created by software, such as virtual
+/// private networks.
 pub trait Iface<E>: internal::IfaceInternal<E> + Send + Sync {
     /// Returns the Ethernet address, if the interface uses Ethernet framing.
     fn ethernet_addr(&self) -> Option<EthernetAddress>;
@@ -70,12 +134,26 @@ pub trait Iface<E>: internal::IfaceInternal<E> + Send + Sync {
     fn flush_neighbors(&self);
 
     /// Adds a static IPv4 neighbor on an Ethernet interface.
-    fn add_ipv4_neighbor(&self, _address: Ipv4Address, _ether: EthernetAddress) -> bool {
-        false
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Ipv4NeighborAddError::AlreadyExists`] for an exclusive add when the address is
+    /// already present, [`Ipv4NeighborAddError::NotFound`] for a change when the address is
+    /// absent, [`Ipv4NeighborAddError::InvalidLinkAddress`] for a non-unicast Ethernet address, or
+    /// [`Ipv4NeighborAddError::UnsupportedInterface`] when the interface cannot store IPv4
+    /// neighbors. A create-if-absent request returns [`Ipv4NeighborAddOutcome::Unchanged`] when the
+    /// address is already present.
+    fn add_ipv4_neighbor(
+        &self,
+        _address: Ipv4Address,
+        _ether: EthernetAddress,
+        _mode: Ipv4NeighborAddMode,
+    ) -> Result<Ipv4NeighborAddOutcome, Ipv4NeighborAddError> {
+        Err(Ipv4NeighborAddError::UnsupportedInterface)
     }
 
-    /// Removes an IPv4 neighbor and returns its resolved link-layer address.
-    fn remove_ipv4_neighbor(&self, _address: Ipv4Address) -> Option<EthernetAddress> {
+    /// Removes a resolved or unresolved IPv4 neighbor from the cache.
+    fn remove_ipv4_neighbor(&self, _address: Ipv4Address) -> Option<Ipv4NeighborRemoval> {
         None
     }
 

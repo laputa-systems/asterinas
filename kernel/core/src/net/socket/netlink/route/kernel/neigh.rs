@@ -4,16 +4,21 @@
 
 use core::net::Ipv4Addr;
 
-use aster_bigtcp::{iface::Ipv4NeighborState, wire::EthernetAddress};
+use aster_bigtcp::{
+    iface::{
+        Ipv4NeighborAddError, Ipv4NeighborAddMode, Ipv4NeighborAddOutcome, Ipv4NeighborState,
+    },
+    wire::EthernetAddress,
+};
 
 use super::util::{ResponseMode, finish_response};
 use crate::{
     net::{
-        iface::{Iface, iter_all_ifaces},
+        iface::{Iface, config::with_configuration_lock, iter_all_ifaces},
         socket::netlink::{
             NetworkEvent, RequestOrigin,
             message::{CMsgSegHdr, CSegmentType, GetRequestFlags, NewRequestFlags},
-            publish_network_events,
+            enqueue_network_events,
             route::message::{NdMsg, NeighAttr, NeighSegment, RtnlSegment},
         },
     },
@@ -30,9 +35,21 @@ pub(super) fn do_new_neigh(request: &NeighSegment) -> Result<()> {
         return Err(errno!(EAFNOSUPPORT, "only IPv4 neighbors are supported"));
     }
     let flags = NewRequestFlags::from_bits_truncate(request.header().flags);
-    if !flags.contains(NewRequestFlags::CREATE) || flags.contains(NewRequestFlags::APPEND) {
+    if flags.contains(NewRequestFlags::APPEND)
+        || flags.contains(NewRequestFlags::EXCL) && flags.contains(NewRequestFlags::REPLACE)
+        || flags.contains(NewRequestFlags::EXCL) && !flags.contains(NewRequestFlags::CREATE)
+    {
         return Err(errno!(EINVAL, "the neighbor request flags are invalid"));
     }
+    let mode = if flags.contains(NewRequestFlags::EXCL) {
+        Ipv4NeighborAddMode::Exclusive
+    } else if flags.contains(NewRequestFlags::REPLACE) && flags.contains(NewRequestFlags::CREATE) {
+        Ipv4NeighborAddMode::CreateOrReplace
+    } else if flags.contains(NewRequestFlags::CREATE) {
+        Ipv4NeighborAddMode::CreateIfAbsent
+    } else {
+        Ipv4NeighborAddMode::ChangeExisting
+    };
     if body.state != NUD_PERMANENT || body.flags != 0 || body.type_ != 0 {
         return Err(errno!(EOPNOTSUPP, "only permanent neighbors are supported"));
     }
@@ -51,26 +68,36 @@ pub(super) fn do_new_neigh(request: &NeighSegment) -> Result<()> {
     if !ether.is_unicast() {
         return Err(errno!(EINVAL, "the neighbor link-layer address is invalid"));
     }
-    if flags.contains(NewRequestFlags::EXCL)
-        && iface
-            .ipv4_neighbors()
-            .iter()
-            .any(|(existing, _, _)| *existing == address)
-    {
-        return Err(errno!(EEXIST, "the neighbor already exists"));
-    }
-    if !iface.add_ipv4_neighbor(address, ether) {
-        return Err(errno!(
-            EOPNOTSUPP,
-            "the interface does not support Ethernet neighbors"
-        ));
-    }
-    publish_network_events(vec![NetworkEvent::NeighborAdded {
-        iface,
-        address,
-        mac: ether,
-        origin: RequestOrigin::request(request.header()),
-    }]);
+    let wake = with_configuration_lock(|| -> Result<_> {
+        let outcome = iface
+            .add_ipv4_neighbor(address, ether, mode)
+            .map_err(|error| match error {
+                Ipv4NeighborAddError::AlreadyExists => {
+                    errno!(EEXIST, "the neighbor already exists")
+                }
+                Ipv4NeighborAddError::NotFound => errno!(ENOENT, "the neighbor does not exist"),
+                Ipv4NeighborAddError::InvalidLinkAddress => {
+                    errno!(EINVAL, "the neighbor link-layer address is invalid")
+                }
+                Ipv4NeighborAddError::UnsupportedInterface => {
+                    errno!(EOPNOTSUPP, "the interface does not support Ethernet neighbors")
+                }
+                _ => errno!(EOPNOTSUPP, "the neighbor operation is unsupported"),
+            })?;
+        let events = if outcome == Ipv4NeighborAddOutcome::Changed {
+            vec![NetworkEvent::NeighborAdded {
+                iface: iface.clone(),
+                address,
+                mac: ether,
+                flags: flags.bits(),
+                origin: RequestOrigin::request(request.header()),
+            }]
+        } else {
+            Vec::new()
+        };
+        Ok(enqueue_network_events(events))
+    })?;
+    wake();
     Ok(())
 }
 
@@ -89,15 +116,18 @@ pub(super) fn do_del_neigh(request: &NeighSegment) -> Result<()> {
         })
         .ok_or_else(|| errno!(EINVAL, "the neighbor destination is missing"))?;
     let iface = iface_by_index(body.ifindex)?;
-    let Some(mac) = iface.remove_ipv4_neighbor(address) else {
-        return Err(errno!(ENOENT, "the neighbor does not exist"));
-    };
-    publish_network_events(vec![NetworkEvent::NeighborRemoved {
-        iface,
-        address,
-        mac,
-        origin: RequestOrigin::request(request.header()),
-    }]);
+    let wake = with_configuration_lock(|| -> Result<_> {
+        let Some(removal) = iface.remove_ipv4_neighbor(address) else {
+            return Err(errno!(ENOENT, "the neighbor does not exist"));
+        };
+        Ok(enqueue_network_events(vec![NetworkEvent::NeighborRemoved {
+            iface: iface.clone(),
+            address,
+            removal,
+            origin: RequestOrigin::request(request.header()),
+        }]))
+    })?;
+    wake();
     Ok(())
 }
 
