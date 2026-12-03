@@ -367,19 +367,30 @@ impl InodeInner {
         if writable == 0 {
             return Err(errno!(ENOSPC, "no space for write"));
         }
-        if writable < write_len {
-            this.resize_page_cache(offset + writable, end)?;
+        let writable_end = old_size.max(offset + writable);
+        if end > writable_end {
+            this.resize_page_cache(writable_end, end)?;
         }
         reader.limit(writable);
-        this.page_cache().write(offset, reader)?;
+        let copy_result = this.page_cache().write_with_progress(offset, reader);
+        let written = writable - reader.remain();
+        if written == 0 {
+            copy_result?;
+            return Ok(0);
+        }
 
         let this = DropGuard::dismiss(this);
+        let new_size = old_size.max(offset + written);
+        if written < writable {
+            // The original range was reserved for this copy. Release only the
+            // extension beyond the accepted data, keeping the old file intact.
+            this.rollback_write(new_size, writable_end);
+        }
         this.set_mtime_ctime(utils::now());
-        let new_size = offset + writable;
         if new_size > old_size {
             this.set_file_size(new_size);
         }
-        Ok(writable)
+        Ok(written)
     }
 
     /// Reads file data directly after flushing overlapping cached pages.

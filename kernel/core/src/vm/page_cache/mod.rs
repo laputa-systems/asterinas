@@ -433,6 +433,11 @@ impl PageCache {
     pub(crate) fn fill_zeros(&self, range: Range<usize>) -> Result<()> {
         self.with_vmo(|vmo| vmo.fill_zeros(range))
     }
+
+    /// Advances the reader over visible bytes, including a short copy before an error.
+    pub(crate) fn write_with_progress(&self, offset: usize, reader: &mut VmReader) -> Result<()> {
+        self.with_vmo(|vmo| vmo.write_with_progress(offset, reader))
+    }
 }
 
 impl VmIo for PageCache {
