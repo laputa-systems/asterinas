@@ -77,15 +77,10 @@ impl<E: Ext> dyn Iface<E> {
         common.bind_tcp(self.clone(), config)
     }
 
-    /// Returns the largest IP MTU supported by the interface device.
-    pub fn max_mtu(&self) -> usize {
-        self.common().max_ip_mtu()
-    }
-
     /// Returns whether the MTU fits within the Ethernet device limits.
     pub fn supports_mtu(&self, mtu: usize) -> bool {
         const ETHERNET_MIN_MTU: usize = 68;
-        self.type_() == InterfaceType::ETHER && (ETHERNET_MIN_MTU..=self.max_mtu()).contains(&mtu)
+        self.type_() == InterfaceType::ETHER && (ETHERNET_MIN_MTU..=self.common().max_ip_mtu()).contains(&mtu)
     }
 
     /// Changes the IP MTU if it fits within the Ethernet device limits.
