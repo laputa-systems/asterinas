@@ -359,6 +359,8 @@ impl InodeInner {
             .ok_or_else(|| errno!(EINVAL, "write range overflow"))?;
         let old_size = self.file_size();
 
+        // Keep demand reclaim from detaching the retained EOF page before rollback.
+        let _cache_vmo = (end > old_size).then(|| self.page_cache().clone_vmo());
         let mut this = DropGuard::new(self, |this| this.rollback_write(old_size, end));
         let allocated_blocks = this.prepare_write(fs, offset, end)?;
         let writable = (allocated_blocks * BLOCK_SIZE)
