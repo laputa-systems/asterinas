@@ -18,8 +18,25 @@ This review changed documentation only; it ran no kernel or consumer tests.
 git-build's [roadmap](https://github.com/laputa-systems/git-build/blob/d67bfd2959086a52096295a5192e7f0c6ee284c7/docs/roadmap.md)
 records published Git 2.56.0 archives and installed CoW worktree hooks on APFS Macs and Threadripper's XFS.
 Those are consumer results on existing operating systems, not Asterinas results.
-Pin the chosen archive, manifest, source revision, patch and test revision before a new run.
-The current source contains changes after release `877cea1`; do not combine one binary's results with another's identity.
+Do not combine one binary's results with another's identity.
+
+### Frozen consumer (XF-00)
+
+The x86-64 QEMU consumer is release
+[`release-de7a318531a35ad7bca91afcb54b7963780eb931`](https://github.com/laputa-systems/git-build/releases/tag/release-de7a318531a35ad7bca91afcb54b7963780eb931),
+built from source `de7a318531a35ad7bca91afcb54b7963780eb931`.
+The audited pin `d67bfd2` differs from it only in `.gitignore`,
+so the patch and test corpus at `de7a318` are the ones audited here.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `git-2.56.0-x86_64-unknown-linux-musl.tar.xz` | `ff70781276799649fb691e195264197bb17b2255ac4b0977ce6b2a33ed8982e4` |
+| `git-2.56.0-x86_64-unknown-linux-musl.manifest.json` | `af297712203b3c30eb4d17b74e0e63045a6d6040413c102b401bc941d50e2f48` |
+| `SHA256SUMS` | `1078429787104626b1372670b0471fa6855495c4a6ac4f3d287c2ee6dc22e4e0` |
+
+Tests come from `tests/cow-probe.c`, `tests/cow-blocks.c`, `tests/cow-fault.c` and `tests/cow-worktree.py` at `de7a318`.
+XF-13 binds these hashes in `inputs.lock.json` when it creates the `xfs-worktrees` profile.
+Moving to a later release is its own change with before/after evidence.
 
 ## The useful target
 
