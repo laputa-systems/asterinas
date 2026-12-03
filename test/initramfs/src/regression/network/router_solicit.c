@@ -68,17 +68,20 @@ static unsigned sum_bytes(unsigned sum, const unsigned char *bytes, size_t lengt
     return sum;
 }
 
-static int valid_solicitation(const unsigned char *frame, size_t length)
+static int valid_router_message(const unsigned char *frame, size_t length, unsigned char type)
 {
-    static const unsigned char destination_mac[6] = {0x33, 0x33, 0, 0, 0, 2};
-    static const unsigned char destination_ip[16] = {0xff, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    unsigned char group = type == 133 ? 2 : 1;
+    unsigned char destination_mac[6] = {0x33, 0x33, 0, 0, 0, group};
+    unsigned char destination_ip[16] = {0xff, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, group};
     if (length < 62 || memcmp(frame, destination_mac, 6) || frame[12] != 0x86 || frame[13] != 0xdd) return 0;
     const unsigned char *ip = frame + 14;
     size_t payload_len = ((size_t)ip[4] << 8) | ip[5];
-    if (ip[0] >> 4 != 6 || ip[6] != 58 || ip[7] != 255 || payload_len < 8 || payload_len > length - 54 ||
-        memcmp(ip + 24, destination_ip, 16) || ip[40] != 133 || ip[41] != 0) return 0;
+    size_t minimum = type == 133 ? 8 : 16;
+    if (ip[0] >> 4 != 6 || ip[6] != 58 || ip[7] != 255 || payload_len < minimum || payload_len > length - 54 ||
+        memcmp(ip + 24, destination_ip, 16) || ip[40] != type || ip[41] != 0) return 0;
     static const unsigned char unspecified[16] = {0};
-    if (memcmp(ip + 8, unspecified, sizeof(unspecified)) && !(ip[8] == 0xfe && (ip[9] & 0xc0) == 0x80)) return 0;
+    int link_local = ip[8] == 0xfe && (ip[9] & 0xc0) == 0x80;
+    if (!link_local && (type != 133 || memcmp(ip + 8, unspecified, sizeof(unspecified)))) return 0;
     const unsigned char pseudo[] = {0, 0, (unsigned char)(payload_len >> 8), (unsigned char)payload_len, 0, 0, 0, 58};
     unsigned sum = sum_bytes(0, ip + 8, 32);
     sum = sum_bytes(sum, pseudo, sizeof(pseudo));
@@ -87,7 +90,7 @@ static int valid_solicitation(const unsigned char *frame, size_t length)
     return sum == 65535;
 }
 
-static int wait_solicitation(int raw, int seconds)
+static int wait_router_message(int raw, int seconds, unsigned char type)
 {
     struct timespec start, now;
     if (clock_gettime(CLOCK_MONOTONIC, &start)) return -1;
@@ -112,7 +115,7 @@ static int wait_solicitation(int raw, int seconds)
         int length = recv(raw, frame, sizeof(frame), MSG_DONTWAIT);
         if (length < 0 && (errno == EAGAIN || errno == EINTR || errno == ENETDOWN)) continue;
         if (length < 0) return -1;
-        if (valid_solicitation(frame, (size_t)length)) return 1;
+        if (valid_router_message(frame, (size_t)length, type)) return 1;
     }
 }
 
@@ -134,11 +137,12 @@ int main(void)
     CHECK(bind(raw, (struct sockaddr *)&binding, sizeof(binding)) == 0);
     restore_flags = 1;
     CHECK(set_flags(original_flags | IFF_UP) == 0);
-    CHECK(wait_solicitation(raw, 12) == 1);
+    CHECK(wait_router_message(raw, 12, 133) == 1);
+    CHECK(wait_router_message(raw, 8, 134) == 1);
     CHECK(set_flags(original_flags) == 0);
-    CHECK(wait_solicitation(raw, 5) == 0);
+    CHECK(wait_router_message(raw, 5, 133) == 0);
     CHECK(set_flags(original_flags | IFF_UP) == 0);
-    CHECK(wait_solicitation(raw, 12) == 1);
+    CHECK(wait_router_message(raw, 12, 133) == 1);
     CHECK(set_flags(original_flags) == 0);
     restore_flags = 0;
     CHECK(close(raw) == 0 && close(control) == 0);

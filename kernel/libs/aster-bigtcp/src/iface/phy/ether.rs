@@ -118,6 +118,7 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
             self.common.tap_outgoing(self, origin, &packet);
             let len = packet.len();
             device.send(packet).map_err(|_| LinkSendError::Busy)?;
+            device.notify_poll_end();
             self.common.record_tx_frame(self, len);
             Ok(())
         })
