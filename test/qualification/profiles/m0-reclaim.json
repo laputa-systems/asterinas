@@ -3,7 +3,8 @@
   "name": "m0-reclaim",
   "inherits": [],
   "cases": [
-    "memory.ext2-clean-page-pressure"
+    "memory.ext2-clean-page-pressure",
+    "memory.ext2-dirty-writeback"
   ],
   "excludes": []
 }

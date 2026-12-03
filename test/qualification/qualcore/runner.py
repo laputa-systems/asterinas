@@ -279,7 +279,7 @@ def copy_run_inputs(
                 "adapter-wrong-filesystem.img": repo / CACHE_DIR / "adapter-wrong-filesystem.img",
             }
         )
-        if "memory.ext2-clean-page-pressure" in snapshot.case_ids:
+        if {"memory.ext2-clean-page-pressure", "memory.ext2-dirty-writeback"}.intersection(snapshot.case_ids):
             sources["adapter-pressure.ext2"] = repo / CACHE_DIR / "adapter-pressure.ext2"
         if any(case_id.startswith("xfs.") for case_id in snapshot.case_ids):
             names = {"clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"}

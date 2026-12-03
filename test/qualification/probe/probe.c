@@ -48,6 +48,7 @@
 #include "diag.h"
 #include "inet.h"
 #include "reclaim.h"
+#include "dirty-writeback.h"
 #include "unix.h"
 #include "locks-notify.h"
 #include "memory.h"
@@ -3806,6 +3807,8 @@ int main(int argc, char **argv) {
         run_ext2_enospc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (vfs_path_is_case(active_case_id)) {
         run_mounted_case(vfs_path_run, run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, DIRTY_WRITEBACK_CASE_ID) == 0) {
+        run_mounted_case(dirty_writeback_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (reclaim_is_case(active_case_id)) {
         run_mounted_case(reclaim_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (locks_notify_is_case(active_case_id)) {
