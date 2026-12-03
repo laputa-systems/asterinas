@@ -2211,6 +2211,24 @@ static bool xfs_walk(const char *path, const char *relative, unsigned int depth,
     return true;
 }
 
+static bool check_xfs_cached_seeks(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    const off_t page = 4096;
+    const off_t unwritten = 32 * 1024 * 1024;
+    const off_t hole = unwritten - page + 7;
+    int fd = open(ADAPTER_MOUNT_POINT "/extents", O_RDONLY);
+    unsigned char value = 1;
+    bool ready = fd >= 0 && pread(fd, &value, 1, hole) == 1 && value == 0
+        && pread(fd, &value, 1, unwritten + 7) == 1 && value == 0;
+    off_t cached_hole = ready ? lseek(fd, hole, SEEK_HOLE) : -1;
+    off_t cached_data = ready ? lseek(fd, hole, SEEK_DATA) : -1;
+    off_t next_hole = ready ? lseek(fd, unwritten + 7, SEEK_HOLE) : -1;
+    if (fd >= 0) close(fd);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "cached-hole", "offset", cached_hole, cached_hole == hole);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "cached-unwritten-data", "offset", cached_data, cached_data == unwritten);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "cached-unwritten-hole", "offset", next_hole, next_hole == unwritten + page);
+    return cached_hole == hole && cached_data == unwritten && next_hole == unwritten + page;
+}
+
 static void run_xfs_read_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -2228,8 +2246,12 @@ static void run_xfs_read_case(const char *run_id, const char *nonce, const char 
         base64_encode(bytes, sizeof(bytes), encoded, sizeof(encoded));
         emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, names[i], "digest", encoded, obs.ok);
     }
+    bool sparse = strcmp(active_case_id, "xfs.read-sparse") == 0;
+    bool seeks_ok = !sparse || check_xfs_cached_seeks(run_id, nonce, manifest_hash, payload_hash);
+    unsigned extra = sparse ? 3 : 0;
     unmount_adapter_volume();
-    emit_final(run_id, nonce, manifest_hash, payload_hash, obs.ok, SETUP_SUBTESTS + 6, SETUP_ASSERTIONS + 6);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               obs.ok && seeks_ok, SETUP_SUBTESTS + 6 + extra, SETUP_ASSERTIONS + 6 + extra);
 }
 
 static void run_xfs_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {

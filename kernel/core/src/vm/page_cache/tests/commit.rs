@@ -13,7 +13,7 @@ use super::base::{self, IoCompletion, IoKind, MockPageCacheBackend};
 use crate::{
     prelude::*,
     thread::kernel_thread::ThreadOptions,
-    vm::page_cache::{VmoCommitError, VmoMapMode},
+    vm::page_cache::{PageCacheSeek, VmoCommitError, VmoMapMode},
 };
 
 /// Commits the same cold page through `try_commit_page()` and `commit_on()`,
@@ -26,6 +26,9 @@ fn shares_cold_read() {
 
     let page_cache = base::new_backend_page_cache(&backend, 1);
     let vmo = page_cache.clone_vmo();
+    assert_eq!(page_cache.seek_cached(7..PAGE_SIZE, PageCacheSeek::Data), None);
+    assert_eq!(page_cache.seek_cached(7..PAGE_SIZE, PageCacheSeek::Hole), Some(7));
+    assert_eq!(vmo.nr_committed_pages(), 0);
     // The first page-fault style probe should report that backend I/O is
     // needed because the page has not been committed yet.
     assert!(matches!(
@@ -49,6 +52,8 @@ fn shares_cold_read() {
     };
 
     backend.wait_for_deferred_bios(IoKind::Read, 1);
+    assert_eq!(page_cache.seek_cached(7..PAGE_SIZE, PageCacheSeek::Data), None);
+    assert_eq!(page_cache.seek_cached(7..PAGE_SIZE, PageCacheSeek::Hole), Some(7));
     match vmo.try_commit_page(0, VmoMapMode::SharedRead) {
         Err(VmoCommitError::NeedIo { index: 0 }) => {}
         other => panic!("unexpected commit state: {other:?}"),
@@ -79,6 +84,8 @@ fn shares_cold_read() {
     assert!(*first_commit_finished.lock());
     assert!(*second_commit_finished.lock());
     assert_eq!(backend.read_count(0), 1);
+    assert_eq!(page_cache.seek_cached(7..PAGE_SIZE, PageCacheSeek::Data), Some(7));
+    assert_eq!(page_cache.seek_cached(7..PAGE_SIZE, PageCacheSeek::Hole), None);
 
     let mut read_buffer = vec![0; PAGE_SIZE];
     let mut writer = VmWriter::from(read_buffer.as_mut_slice()).to_fallible();
