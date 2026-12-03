@@ -113,6 +113,8 @@ static void cleanup(void)
         found = present(fd, cleanup_index, &cleanup_addresses[i]);
         if (found != 0)
             fprintf(stderr, "IPv6 cleanup %zu: release %s\n", i, found < 0 ? "unconfirmed" : "failed");
+        else
+            cleanup_needed[i] = 0;
     }
     close(fd);
 }
