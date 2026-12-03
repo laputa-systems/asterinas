@@ -328,11 +328,11 @@ bool reclaim_is_case(const char *case_id) {
     return strcmp(case_id, "memory.ext2-clean-page-pressure") == 0;
 }
 
-struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit, void *context) {
+struct vfs_path_result reclaim_run(struct mounted_volume volume, vfs_path_emit_fn emit, void *context) {
     char path[512];
     char pressure_path[512];
-    int path_length = snprintf(path, sizeof(path), "%s/victim.bin", mount_root);
-    int pressure_path_length = snprintf(pressure_path, sizeof(pressure_path), "%s/pressure.bin", mount_root);
+    int path_length = snprintf(path, sizeof(path), "%s/victim.bin", volume.root);
+    int pressure_path_length = snprintf(pressure_path, sizeof(pressure_path), "%s/pressure.bin", volume.root);
     if (path_length < 0 || (size_t)path_length >= sizeof(path) ||
         pressure_path_length < 0 || (size_t)pressure_path_length >= sizeof(pressure_path) ||
         sysconf(_SC_PAGESIZE) != PAGE_BYTES) {

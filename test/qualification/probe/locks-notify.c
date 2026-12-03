@@ -1170,11 +1170,11 @@ static void test_inotify_unmount(const char *root, struct vfs_path_result *resul
     record_operation(result, emit, context, "inotify-unmount-cleanup-target", cleanup_target, cleanup_target_errno, 0, 0);
 }
 
-struct vfs_path_result locks_notify_run(const char *mount_root, vfs_path_emit_fn emit, void *context) {
+struct vfs_path_result locks_notify_run(struct mounted_volume volume, vfs_path_emit_fn emit, void *context) {
     struct vfs_path_result result = {.emitted = 0, .error = VFS_PATH_SETUP_FAILED};
-    if (mount_root == NULL || emit == NULL) return result;
+    if (volume.root == NULL || emit == NULL) return result;
     char scratch[PATH_MAX];
-    int length = snprintf(scratch, sizeof(scratch), "%s/.lc30-locks-XXXXXX", mount_root);
+    int length = snprintf(scratch, sizeof(scratch), "%s/.lc30-locks-XXXXXX", volume.root);
     if (length < 0 || (size_t)length >= sizeof(scratch)) return result;
     if (mkdtemp(scratch) == NULL) return result;
     result.error = VFS_PATH_OK;

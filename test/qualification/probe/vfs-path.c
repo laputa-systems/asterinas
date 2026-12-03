@@ -217,15 +217,15 @@ static void parser_fixture_results(bool *truncated_rejected, bool *crossing_reje
                                        &target, &alias);
 }
 
-struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emit, void *context) {
+struct vfs_path_result vfs_path_run(struct mounted_volume volume, vfs_path_emit_fn emit, void *context) {
     struct vfs_path_result result = {.emitted = 0, .error = VFS_PATH_SETUP_FAILED};
     char scratch[4096];
     int rootfd = -1, pathfd = -1, tmpfd = -1, treefd = -1, old_namespace_fd = -1;
     bool mounted_bind = false, mounted_tree = false, namespace_ready = false, namespace_created = false;
     char *made;
 
-    if (mount_root == NULL || emit == NULL) return result;
-    int scratch_length = snprintf(scratch, sizeof(scratch), "%s/.lc29-vfs-XXXXXX", mount_root);
+    if (volume.root == NULL || emit == NULL) return result;
+    int scratch_length = snprintf(scratch, sizeof(scratch), "%s/.lc29-vfs-XXXXXX", volume.root);
     if (scratch_length < 0 || scratch_length >= (int)sizeof(scratch) - 64) return result;
     made = mkdtemp(scratch);
     if (made == NULL) return result;

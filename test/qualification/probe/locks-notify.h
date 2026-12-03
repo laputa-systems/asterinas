@@ -5,7 +5,7 @@
 #include "vfs-path.h"
 
 bool locks_notify_is_case(const char *case_id);
-struct vfs_path_result locks_notify_run(const char *mount_root, vfs_path_emit_fn emit, void *context);
+struct vfs_path_result locks_notify_run(struct mounted_volume volume, vfs_path_emit_fn emit, void *context);
 int locks_notify_exec_helper(int argc, char **argv);
 
 #endif

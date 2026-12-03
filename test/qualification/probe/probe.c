@@ -3628,7 +3628,7 @@ static void emit_vfs_path_observation(void *context, const struct vfs_path_obser
     stream->subtest_passed &= observation->passed;
 }
 
-typedef struct vfs_path_result (*mounted_workload_fn)(const char *, vfs_path_emit_fn, void *);
+typedef struct vfs_path_result (*mounted_workload_fn)(struct mounted_volume, vfs_path_emit_fn, void *);
 
 static void run_mounted_case(mounted_workload_fn run, const char *run_id, const char *nonce, const char *manifest_hash,
                               const char *payload_hash) {
@@ -3642,7 +3642,8 @@ static void run_mounted_case(mounted_workload_fn run, const char *run_id, const 
     struct vfs_probe_stream stream = {
         .stream = {run_id, nonce, manifest_hash, payload_hash, true, "value"},
     };
-    struct vfs_path_result result = run(ADAPTER_MOUNT_POINT, emit_vfs_path_observation, &stream);
+    struct mounted_volume volume = {.root = ADAPTER_MOUNT_POINT, .device_path = setup.device_path};
+    struct vfs_path_result result = run(volume, emit_vfs_path_observation, &stream);
     flush_vfs_path_observation(&stream);
     if (result.error != VFS_PATH_OK) {
         diagnostic("%s infrastructure error %d after %zu observations", active_case_id,
