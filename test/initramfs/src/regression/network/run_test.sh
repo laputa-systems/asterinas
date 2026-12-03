@@ -41,6 +41,7 @@ sleep 0.2
 ./tcp_buffer_options
 ./udp_broadcast
 ./udp_err
+./udp_ipv6_dual_stack
 ./udp_icmp_error
 ./udp_length
 ./udp_tos

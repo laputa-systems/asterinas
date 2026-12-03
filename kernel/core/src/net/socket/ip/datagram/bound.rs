@@ -58,6 +58,10 @@ impl BoundDatagram {
         }
     }
 
+    pub(super) fn bound_endpoint(&self) -> IpEndpoint {
+        self.bound_socket.local_endpoint()
+    }
+
     pub(super) fn bound_port(&self) -> &BoundUdpPort {
         self.bound_socket.bound_port()
     }

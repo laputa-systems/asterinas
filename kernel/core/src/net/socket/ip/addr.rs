@@ -10,7 +10,8 @@ impl TryFrom<SocketAddr> for IpEndpoint {
     fn try_from(value: SocketAddr) -> Result<Self> {
         match value {
             SocketAddr::IPv4(addr, port) => Ok(IpEndpoint::new(addr.into(), port)),
-            SocketAddr::IPv6(addr, port) => Ok(IpEndpoint::new(addr.into(), port)),
+            SocketAddr::IPv6(addr, port, scope) if scope == 0 || !addr.is_unicast_link_local() => Ok(IpEndpoint::new(addr.into(), port)),
+            SocketAddr::IPv6(_, _, _) => Err(errno!(EOPNOTSUPP, "IPv6 scope is not supported by this socket")),
             _ => Err(errno!(
                 EAFNOSUPPORT,
                 "the address is in an unsupported address family"
@@ -24,7 +25,7 @@ impl From<IpEndpoint> for SocketAddr {
         let port = endpoint.port;
         match endpoint.addr {
             IpAddress::Ipv4(addr) => SocketAddr::IPv4(addr, port),
-            IpAddress::Ipv6(addr) => SocketAddr::IPv6(addr, port),
+            IpAddress::Ipv6(addr) => SocketAddr::IPv6(addr, port, 0),
         }
     }
 }

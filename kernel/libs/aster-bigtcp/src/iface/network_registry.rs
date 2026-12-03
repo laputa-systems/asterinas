@@ -116,6 +116,15 @@ impl<E: Ext> NetworkRegistry<E> {
         self.local_ingress.lock().packets.get(&ifindex).is_some_and(|packets| !packets.is_empty())
     }
 
+    /// Reserves a UDP endpoint for its address families.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bind error if the port is in use or no ephemeral port is available.
+    ///
+    /// # Panics
+    ///
+    /// Debug builds panic if the endpoint family is incompatible with `mode`.
     pub fn bind(self: &Arc<Self>, config: BindPortConfig, mode: UdpBindMode, device: Option<u32>, reuse_port: bool, owner: Arc<AtomicU32>) -> Result<UdpReservation<E>, BindError> {
         let mut state = self.state.lock();
         let addr = config.addr();
@@ -304,6 +313,9 @@ impl<E: Ext> UdpReservation<E> {
     }
 
     pub(crate) fn set_receive_address(&self, address: IpAddress) {
+        if let Some(binding) = self.registry.state.lock().bindings.get_mut(&self.id) {
+            binding.endpoint.addr = address;
+        }
         *self.receive_address.lock() = Some(address);
     }
 
@@ -314,6 +326,7 @@ impl<E: Ext> UdpReservation<E> {
     pub(crate) fn same_reuse_port_group(&self, other: &Self) -> bool {
         self.reuse_port.load(Ordering::Acquire) && other.reuse_port.load(Ordering::Acquire)
             && self.owner.load(Ordering::Acquire) == other.owner.load(Ordering::Acquire)
+            && self.mode == other.mode
             && self.receive_endpoint() == other.receive_endpoint() && self.device == other.device
     }
 
