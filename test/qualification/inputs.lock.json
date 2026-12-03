@@ -65,6 +65,10 @@
         "path": "target/qualification/inputs/xfs/nearly-full.xfs",
         "sha256": "f45841e1c6c6c854c159bebe00abaff531bacf43c89f21cb790b4466dcf13207"
       },
+      "xfs-rui-home-cut.xfs": {
+        "path": "target/qualification/inputs/xfs/rui-home-cut.xfs",
+        "sha256": "64efd0dce5f104e418ff6c91072044a6b1087dfbe075f40c2ac26de09cedea2c"
+      },
       "xfs-sparse.xfs": {
         "path": "target/qualification/inputs/xfs/sparse.xfs",
         "sha256": "b64f0d23b9cac3e142a548cdd472131355628f5016b7203e6dd226a4a1b91988"
@@ -98,7 +102,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "5800d8671864138df643cb43914f85c0a4b2cf0512882658c69d6fd0cf3c89fe",
-    "source_tree_sha256": "d64ce4f7569d1f28dfe79ba96e9475ac9ee12f91301f76ac8ead1690ad039e8d"
+    "source_tree_sha256": "5432d2bfa4c272c69296c45c80b9ce8a3544809a549f8f0ac2feed7584184833"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -125,13 +129,13 @@
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/initramfs.py": "dc2f9dc9319a5a4ce779559e4e05eeee50e283d0a81a431eb9497b97322a9186",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "9645438c7bfd1cc3f97f2e63b6fc65b1b8b73a960b13e2d4d20bd67ba403b591",
+      "test/qualification/qualcore/lock.py": "164afe3d23d5f7973afb505edbd6f35662a8c5371dfcf9f0a0813d89819f5f3e",
       "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "b51e670478e8f66d37bdcfa5e858e8971668ad7af96bfe98f850c086d79b8f1d",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "d004da0ddb2747909fb58f5525016506044a4f6c055249b6067e5328b214b9d8",
+      "test/qualification/qualcore/runner.py": "20d3f6e93c7068d8319c1788e723051f0b53057d26116ff0f4a9c9d3ac34d1f1",
       "test/qualification/qualcore/selftest.py": "7f447ef6a3c65b86a5b7d38043a12d47d4c2ea3bc74d55b2e76f5b4b54aa3ec5",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
@@ -165,15 +169,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "f632f479a2faaa856efca0f9fb158742826eed61f2c6c002b5a9caaed33b8575",
+    "binary_sha256": "1d55240e47666843602ac62173eaf3aca49b372670fbbd693e9ade40e82032c9",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "89dd0d8b0216fceac0565fbf79b5f4518299d18c6a208ed81bcfdc1d82afe06f",
+    "initramfs_sha256": "fb48c652d303e256962fdfeb5224fe028c9eef6b5041ebe793fe46922a2032d4",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "acad635897e5bb4d91c96044450cfbdbbf47e312f68424582c089abdbdb2ba76"
+    "source_sha256": "fc65067f79f785b7619b6938f15a42ecf8aacf8b6350e5404b82b70e4edf6eae"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1780,7 +1784,8 @@
       "case_ids": [
         "xfs.recover-marker",
         "xfs.recover-attributes",
-        "xfs.recover-rmap-unmaps"
+        "xfs.recover-rmap-unmaps",
+        "xfs.recover-rui-first-home-sector"
       ],
       "cases": [
         {
@@ -1812,6 +1817,16 @@
             "reference-contract",
             "xfsprogs-repair"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-recover-rui-first-home-sector-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.recover-rui-first-home-sector",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
         }
       ],
       "excluded": [
@@ -1824,9 +1839,9 @@
           "reason": "D5: Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08. Run the locked candidate-only refusal check."
         }
       ],
-      "manifest_hash": "9109e26fe0f5fd11285c41bd2f03e3bdf16c97da3ee6088a7bd3f9001dd7cef8",
+      "manifest_hash": "8a58853b15bc9b9fa92d48658044bc0a4d615d49aaf2d0078dd05bcaa2aa77f1",
       "normalization_rules": [],
-      "payload_hash": "5e9267c06a28c9f1f37e1c1b7dc4014c7968e5be89e320a0f57d97c88922d5a1"
+      "payload_hash": "d484509cd3e1ed3ca65ecddb65de9b3daedc75481afc798c3a96506586f20e32"
     },
     "xfs-recovery-refusal": {
       "case_ids": [
