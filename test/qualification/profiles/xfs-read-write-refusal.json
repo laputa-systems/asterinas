@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "xfs-read-write-refusal",
+  "inherits": [],
+  "cases": ["xfs.read-write"],
+  "excludes": []
+}

@@ -2232,13 +2232,116 @@ static void run_xfs_read_case(const char *run_id, const char *nonce, const char 
     emit_final(run_id, nonce, manifest_hash, payload_hash, obs.ok, SETUP_SUBTESTS + 6, SETUP_ASSERTIONS + 6);
 }
 
+static void run_xfs_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    char encoded[32];
+    size_t count = read_file_base64(ADAPTER_MOUNT_POINT "/dirty-marker", encoded, sizeof(encoded));
+    bool marker_ok = count == 10 && strcmp(encoded, "ZGlydHkteGZzCg==") == 0;
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "replayed-marker", "bytes", encoded, marker_ok);
+    sync();
+    int unmounted = umount(ADAPTER_MOUNT_POINT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, marker_ok && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
+static void run_xfs_rmap_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    unsigned char byte = 0;
+    int marker = open(ADAPTER_MOUNT_POINT "/extent-marker", O_RDONLY);
+    ssize_t marker_bytes = marker < 0 ? -1 : pread(marker, &byte, 1, 0);
+    if (marker >= 0) close(marker);
+    int spacer = open(ADAPTER_MOUNT_POINT "/extent-spacer", O_RDONLY);
+    ssize_t spacer_bytes = spacer < 0 ? -1 : pread(spacer, &byte, 1, 127 * 4096);
+    if (spacer >= 0) close(spacer);
+    bool marker_ok = marker_bytes == 0;
+    bool spacer_ok = spacer_bytes == 1 && byte == 1;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "marker-at-eof", "bytes", marker_bytes, marker_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "spacer-data", "byte", byte, spacer_ok);
+    sync();
+    int unmounted = umount(ADAPTER_MOUNT_POINT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, marker_ok && spacer_ok && unmounted == 0,
+               SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
+}
+
+static void run_xfs_attribute_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const char *path = ADAPTER_MOUNT_POINT "/attr-marker";
+    char listing[1024];
+    ssize_t length = listxattr(path, listing, sizeof(listing));
+    bool seen[48] = {false};
+    bool names_ok = length >= 0;
+    int count = 0;
+    for (size_t pos = 0; names_ok && pos < (size_t)length;) {
+        size_t remaining = (size_t)length - pos;
+        size_t size = strnlen(listing + pos, remaining);
+        if (size != 13 || size == remaining || memcmp(listing + pos, "user.entry", 10) != 0 ||
+            listing[pos + 10] < '0' || listing[pos + 10] > '9' ||
+            listing[pos + 11] < '0' || listing[pos + 11] > '9' ||
+            listing[pos + 12] < '0' || listing[pos + 12] > '9') { names_ok = false; break; }
+        unsigned index = (unsigned)(listing[pos + 10] - '0') * 100 +
+                         (unsigned)(listing[pos + 11] - '0') * 10 + (unsigned)(listing[pos + 12] - '0');
+        if (index >= 48 || seen[index]) { names_ok = false; break; }
+        seen[index] = true;
+        count++;
+        pos += size + 1;
+    }
+    names_ok = names_ok && count == 48;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "attribute-count", "count", count, names_ok);
+    const unsigned chosen[] = {0, 7, 16, 25, 47};
+    char encoded[5][257] = {{0}};
+    bool selected_ok[5] = {false};
+    int matched = 0;
+    for (unsigned i = 0; i < 48; i++) {
+        char name[14];
+        unsigned char value[192], expected[192];
+        snprintf(name, sizeof(name), "user.entry%03u", i);
+        expected[0] = (unsigned char)i;
+        for (size_t j = 1; j < sizeof(expected); j++) expected[j] = (unsigned char)('a' + j % 26);
+        ssize_t size = getxattr(path, name, value, sizeof(value));
+        bool ok = size == (ssize_t)sizeof(value) && memcmp(value, expected, sizeof(value)) == 0;
+        if (ok) matched++;
+        for (size_t j = 0; j < sizeof(chosen) / sizeof(chosen[0]); j++) {
+            if (i == chosen[j]) {
+                selected_ok[j] = ok;
+                if (size == (ssize_t)sizeof(value)) base64_encode(value, sizeof(value), encoded[j], sizeof(encoded[j]));
+            }
+        }
+    }
+    for (size_t i = 0; i < sizeof(chosen) / sizeof(chosen[0]); i++) {
+        char subtest[32];
+        snprintf(subtest, sizeof(subtest), "attribute-%03u", chosen[i]);
+        emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, subtest, "bytes", encoded[i], selected_ok[i]);
+    }
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "attribute-values", "matched", matched, matched == 48);
+    sync();
+    int unmounted = umount(ADAPTER_MOUNT_POINT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, names_ok && matched == 48 && unmounted == 0,
+               SETUP_SUBTESTS + 8, SETUP_ASSERTIONS + 8);
+}
+
 static void run_xfs_policy_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     setup_storage_volume(&setup);
     bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
     bool clean = strcmp(active_case_id, "xfs.clean") == 0;
     int expected_errno = strcmp(active_case_id, "xfs.read-write") == 0 ? EROFS :
-                         strcmp(active_case_id, "xfs.unknown-incompat") == 0 ? EINVAL :
+                         (strcmp(active_case_id, "xfs.unknown-incompat") == 0 ||
+                          strcmp(active_case_id, "xfs.refuse-unlinked") == 0 ||
+                          strcmp(active_case_id, "xfs.refuse-rmap-nonatomic") == 0) ? EINVAL :
                          strcmp(active_case_id, "xfs.bad-agf") == 0 ? EIO : EUCLEAN;
     bool mount_ok = clean ? setup.mounted : !setup.mounted && setup.mount_errno == expected_errno;
     struct stat st;
@@ -3735,7 +3838,13 @@ int main(int argc, char **argv) {
         run_nft_effect(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strncmp(active_case_id, "xfs.read-", 9) == 0) {
+    } else if (strcmp(active_case_id, "xfs.recover-marker") == 0) {
+        run_xfs_recovery_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "xfs.recover-rmap-unmaps") == 0) {
+        run_xfs_rmap_recovery_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0) {
+        run_xfs_attribute_recovery_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, "xfs.read-", 9) == 0 && strcmp(active_case_id, "xfs.read-write") != 0) {
         run_xfs_read_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.", 4) == 0) {
         run_xfs_policy_case(run_id, nonce, manifest_hash, payload_hash);

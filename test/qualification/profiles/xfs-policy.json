@@ -3,5 +3,5 @@
   "name": "xfs-policy",
   "inherits": [],
   "cases": ["xfs.clean", "xfs.bad-superblock-crc", "xfs.bad-agf", "xfs.unknown-incompat"],
-  "excludes": [{"case": "xfs.read-write", "reason": "Asterinas-only refusal; Linux mounts the clean image read-write"}]
+  "excludes": [{"case": "xfs.read-write", "reason": "D5 candidate-only refusal; Linux mounts the clean image read-write"}]
 }

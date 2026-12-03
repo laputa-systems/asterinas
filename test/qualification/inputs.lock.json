@@ -27,6 +27,10 @@
     "wrong_filesystem_path": "target/qualification/inputs/cache/adapter-wrong-filesystem.img",
     "wrong_filesystem_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
     "xfs_images": {
+      "xfs-attr-cut.xfs": {
+        "path": "target/qualification/inputs/xfs/attr-cut.xfs",
+        "sha256": "ae5724e4aa4661eb077dbb916e7e6926e9266f597bd8023ac2d15d8781337fd5"
+      },
       "xfs-bad-agf-magic.xfs": {
         "path": "target/qualification/inputs/xfs/bad-agf-magic.xfs",
         "sha256": "2ce983bb2ea0d3fceda04dae46ac2f963065e88974d0855d1ed054d92672c3b4"
@@ -42,6 +46,14 @@
       "xfs-dirs.xfs": {
         "path": "target/qualification/inputs/xfs/dirs.xfs",
         "sha256": "4e6852fcb7e163333c69600c94158ddb02234cccbdc9d9327ca8274c3132c83e"
+      },
+      "xfs-dirty-cut.xfs": {
+        "path": "target/qualification/inputs/xfs/dirty-cut.xfs",
+        "sha256": "10e39098670b763084fb578236321fe9acdf844df8bd51c2ebbce500e146001e"
+      },
+      "xfs-efi-cut.xfs": {
+        "path": "target/qualification/inputs/xfs/efi-cut.xfs",
+        "sha256": "0d339c928dadee6c40faa7033f499e1e040d88223224a9821f1c013b304a75c7"
       },
       "xfs-fragmented.xfs": {
         "path": "target/qualification/inputs/xfs/fragmented.xfs",
@@ -63,6 +75,10 @@
         "path": "target/qualification/inputs/xfs/unknown-incompat.xfs",
         "sha256": "0f67ed1458df84ec0e2aa4c0811c2b69086ce530d3e66d2141a0b2cfcb804da7"
       },
+      "xfs-unlinked.xfs": {
+        "path": "target/qualification/inputs/xfs/unlinked.xfs",
+        "sha256": "2887ffc8e967dce7ee616410a02832bfea428c87a992486d76a48735cd8630c0"
+      },
       "xfs-xattrs.xfs": {
         "path": "target/qualification/inputs/xfs/xattrs.xfs",
         "sha256": "542e15b9e18cfd9e24972d5b6bc1646d6b7bf3300050e05e2ccc6912a7991fcc"
@@ -77,14 +93,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "1491994dfd21144beebddf199fd6a900ef9499d8d4f63ed2bc363a3c18d2fc73",
+    "kernel_sha256": "85fd1ad27a7a3a86d23a19f30922c484724ac4272066a3565e68ce37ed5db93f",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "22884f04eb88af02e30600ab9b1a9197a5d0a648399a68559da59e5137e1336e",
-    "source_tree_sha256": "0e1124efd0c969be83d8138c17587026fe34a84d9edd34301c3feca138cfad0d"
+    "rw_kernel_sha256": "b0ee851d6f582e1cedaac71822ed30097b039d83ad618091589f7a8c7015aa03",
+    "source_tree_sha256": "505ad5bbf845fd24c903c4639b2f5f86734cec95dd319d9f06c7cdfe12b0c917"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -98,6 +114,7 @@
       "test/initramfs/src/conformance/pjdfstest/capture-tap.sh": "8b8ca0ade15775d416d52cb7420bf9285ab6f9b985ac2e53adc65739fbb27291",
       "test/initramfs/src/conformance/pjdfstest/run_pjdfstest_test.sh": "d2d14db644af4300d6b4cdd70d28c3168d8c0619692a69074bcafa145efefd5c",
       "test/initramfs/src/conformance/xfstests/run_xfstests.sh": "9f649e044beaf37261c0b4e17cdf5b236a2ba6b1755853a90d0300d703162456",
+      "test/qualification/check-xfs-read-write-refusal.py": "38f9c8148f8f6afb496f2b73f5a962517f5f9b5586d14fc28a593788db89252d",
       "test/qualification/qualcore/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "test/qualification/qualcore/accounting.py": "9bbbcc5be3ab44407ff35927ca1467f4b2de9132cb6e3bded5ce081e0a1778b8",
       "test/qualification/qualcore/adapter.py": "7f4e0583ae389dca8715ffecc908d31d2a550988bf1a3cd49f30dff1334739e4",
@@ -112,21 +129,23 @@
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
       "test/qualification/qualcore/initramfs.py": "da2c5609f14199f8d8037001174bc804cbe8371190475bac80a8459eac6fcf16",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "b5a9bdb47daddbfccb02d9bc8d923593ffb22f784013c9ea868250aa27cfb3ec",
+      "test/qualification/qualcore/lock.py": "8ec495ed4859f6c95fcbfe303ec4a6ba401512e6f8262effb374428e689cfffb",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "29facf03006fb7f878131ba7e942b480e08cb6555d269ba988de8837107164c5",
+      "test/qualification/qualcore/runner.py": "bfc5f4ee74a9735b6b887fcca8598bb7cde0b6b37468701ebb25c2f60b3e0c02",
       "test/qualification/qualcore/selftest.py": "b40549b0cc9f97671c1c0843e52fc872ddbf9afc731df72148e0804ef7f794a0",
       "test/qualification/qualcore/supervisor.py": "fcacb66c8d5fd4ae08cd61a986bf2e90392c0430cb63a808729e57eecf5e333e",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
+      "test/qualification/qualcore/xfs_image.py": "5024951f64e7a201b7ae92ad700febd854a1fc56b7e1e5399648f20b17f5ff1c",
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
       "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
       "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",
+      "test/qualification/replay-xfs-unlinked-refusal.py": "d0c1e0693bd18d252f211e19f30ab16995d86f0f5af4ea68614086194be97bae",
       "test/qualification/run.py": "3cfc9b1bfa3682952065a1a2d85d8d8903f5328a8d8a2e4c1032a189337c4dc7",
       "test/qualification/test_tap.py": "e06387c79b254cc2dd889b05219d886cb8c1d0ff676bad038262add697b8eb4f",
       "test/qualification/tests/test_conformance_reports.py": "809bccbcbaad47c9d0134e1bdcf6fe201c40b8a8c7880c73279fe3f376fe95de",
@@ -151,11 +170,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "09bc7629dcadda0ac3480a2a7064e5ca131910edfab20406a283110983b45ba5",
+    "apps_initramfs_sha256": "3bc18b7edfd1ea5f2ebdccd55e30b3fcc6be16e8b1ff8c5931196820d94ad05b",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "dc2dc13942aed2cbf5adf92900d54458dccd6a4821239bb60c27406a866d0737",
+    "binary_sha256": "067cef1658979c40a912b37c9c6be339f9a3ef770d6e3b607a25d69fa2391bed",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "088d73aaedccff3ec4790e846b10e5ea5beed8dd534ad3abc2bfacdd5e987652",
+    "initramfs_sha256": "37ab8999dc9121b4dd22a27c251a2e07cb01f92319bf9ebef966b26c65bf231d",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -198,7 +217,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "99a8a0e28734b983eccb3df61a53397e4e791e9f120b46b245cf33b68e82c053",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "01a115aff67f475970e20ffe55c2a1501d2de26e9208721484a6e79b665f98fd"
+    "source_sha256": "78569446e7b8650c15d8cf7d88ba2affbf7590b50075905e8f5fe59de916a112"
   },
   "python": {
     "minimum_version": "3.11"
@@ -2455,10 +2474,10 @@
       "excluded": [
         {
           "case": "xfs.read-write",
-          "reason": "Asterinas-only refusal; Linux mounts the clean image read-write"
+          "reason": "D5 candidate-only refusal; Linux mounts the clean image read-write"
         }
       ],
-      "manifest_hash": "f1b8bc86fc5270d809c823f6851005ac766928de48e6688b27c6674fb460a8f2",
+      "manifest_hash": "d198eeb77deb6cb31aa3e400ada1b56e6f5ae67c498ece214919f4ff6a21e0eb",
       "normalization_rules": [],
       "payload_hash": "6c5d2b13a14d9aa3c090029b394bda7dc039c91bd5f35f1a8389b9dc275bd2c0"
     },
@@ -2541,6 +2560,108 @@
       "manifest_hash": "e7756a031645365208752b3dc8af968670f70de512818897d6b561c50650c349",
       "normalization_rules": [],
       "payload_hash": "c7d1aa737d06160c93cba7b837d583f7ea6ac56ad367d3beae4acbdec26636ed"
+    },
+    "xfs-read-write-refusal": {
+      "case_ids": [
+        "xfs.read-write"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-policy-r1",
+          "deadline_seconds": 90.0,
+          "id": "xfs.read-write",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "90feeb84dcf038ff5def71e6d891fb5fe9bd83e8729d01c80b73f59bc9bceabc",
+      "normalization_rules": [],
+      "payload_hash": "43d01cca4c05c0af4e03686d7047b04b82fa7f228c66a2ea802d8cd14234aae4"
+    },
+    "xfs-recovery": {
+      "case_ids": [
+        "xfs.recover-marker",
+        "xfs.recover-attributes",
+        "xfs.recover-rmap-unmaps"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-recovery-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.recover-marker",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-recover-attributes-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.recover-attributes",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-recover-rmap-unmaps-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.recover-rmap-unmaps",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        }
+      ],
+      "excluded": [
+        {
+          "case": "xfs.refuse-rmap-nonatomic",
+          "reason": "D5: Linux recovers on virtio. Asterinas requires atomic writes and uses the locked candidate-only refusal check."
+        },
+        {
+          "case": "xfs.refuse-unlinked",
+          "reason": "D5: Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08. Run the locked candidate-only refusal check."
+        }
+      ],
+      "manifest_hash": "9109e26fe0f5fd11285c41bd2f03e3bdf16c97da3ee6088a7bd3f9001dd7cef8",
+      "normalization_rules": [],
+      "payload_hash": "5e9267c06a28c9f1f37e1c1b7dc4014c7968e5be89e320a0f57d97c88922d5a1"
+    },
+    "xfs-recovery-refusal": {
+      "case_ids": [
+        "xfs.refuse-unlinked",
+        "xfs.refuse-rmap-nonatomic"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-unlinked-refusal-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.refuse-unlinked",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-refuse-rmap-nonatomic-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.refuse-rmap-nonatomic",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "8743347a91610668517f5cf5f0fc5da366e83bf9f9ea533a19c70cf595915b6d",
+      "normalization_rules": [],
+      "payload_hash": "048dbf5f85857fcdf9d6b7d26e149f12532a800f3aa4e96ad1462b7dd5916d3a"
     }
   }
 }
