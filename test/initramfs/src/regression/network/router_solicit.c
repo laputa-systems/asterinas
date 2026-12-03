@@ -119,8 +119,10 @@ static int wait_router_message(int raw, int seconds, unsigned char type)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    int duplicate = argc == 2 && strcmp(argv[1], "--duplicate-linklocal") == 0;
+    CHECK(argc == 1 || duplicate);
     int control = socket(AF_INET, SOCK_DGRAM, 0);
     CHECK(control >= 0 && select_fixture(control));
     unsigned index = if_nametoindex(fixture_name);
@@ -137,6 +139,13 @@ int main(void)
     CHECK(bind(raw, (struct sockaddr *)&binding, sizeof(binding)) == 0);
     restore_flags = 1;
     CHECK(set_flags(original_flags | IFF_UP) == 0);
+    if (duplicate) {
+        CHECK(wait_router_message(raw, 8, 133) == 0);
+        CHECK(set_flags(original_flags) == 0);
+        restore_flags = 0;
+        CHECK(close(raw) == 0 && close(control) == 0);
+        return 0;
+    }
     CHECK(wait_router_message(raw, 12, 133) == 1);
     CHECK(wait_router_message(raw, 8, 134) == 1);
     CHECK(set_flags(original_flags) == 0);
