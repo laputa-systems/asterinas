@@ -82,7 +82,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "03857def9813b8bab0ca78718c9f59f63f08b6b2b395810e9a70be5e68fc674c",
-    "source_tree_sha256": "65e94153c6bf54182366caf687d1f1d75f192c322e62ce678843474a16ef79e9"
+    "source_tree_sha256": "54a7465c34aa21b12a35a27436b14e1050e86aa33171c70249f7d974bb88cf2f"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -110,7 +110,7 @@
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
       "test/qualification/qualcore/initramfs.py": "50f32a4d01ba8d2b82c9bc6b3b6785aa4dc78d303fab20b4fc7e03f8eafe7494",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "a728788d4b0639090c1c8811c9167827e60047d6d519f7a4032cb64a19177ee3",
+      "test/qualification/qualcore/lock.py": "1584fb70750d47754fe0ffc92fb74796599cdc4859c2c2e25543451e90744117",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
@@ -148,11 +148,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "670ea46793976859e10b7dd5d02a01cceee29f84e810e2534dbee20276278ac4",
+    "apps_initramfs_sha256": "537136201cf2363d7ce0e9fd54ae0c8378f800dbedc76080c8778f5c49ce764a",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "d49d6f7bca093e66e2efa05bdf01425068a43714c9bf955371350a38f27bbcb0",
+    "binary_sha256": "5defe7344d14885f6a0b26456591e7a6acc6bf43a40aa61edbbd4b14c39d0a87",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "e95e9958efc0cbee24e2ec146025236b3afc23b4e81548d68d9694f868074a62",
+    "initramfs_sha256": "6ea86ff62fd6a53514d4ed45111553aea365f4edd9794ca88b7109e07c242bd0",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -174,13 +174,15 @@
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
       "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f",
+      "unix.c": "ec02138732bb2d847bf30d628e2c09341eb65686fa46a122060fe7cf8ae64285",
+      "unix.h": "ea4bf5dc30c2135811088480f8204d9386e11d2972ae66a60eef41b443b186a5",
       "vfs-path.c": "658821aee3ce758071df487353417bb79d07700ad81499c2cd0087f9df762b7b",
       "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"
     },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "3389f2f4511a472ae69380ad4065cba6e3e517e88b3ef7244906e0986c36e113",
+    "nix_sha256": "0ad14d13228e20088f8e23c50e72fca6444671f7e62f4226927dce95063874f6",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "b8a9583e7f236da922d06d3f607668272907979cae38856c3e5515e3327adf8c"
+    "source_sha256": "f9efe9f61da5ef7b7b628383886d5d677b4bac999a69b0bcf5f9e28adeb9b2b8"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1840,6 +1842,76 @@
       "manifest_hash": "90d7b213c4cf6edc09f3df1eaffeb7070a61e42983b17a9d7f1cc6e2888ed022",
       "normalization_rules": [],
       "payload_hash": "de1c80cfc39ddba9846808aeffe9f8118239d5ac1190fa7bd0479b32a8d21fb9"
+    },
+    "n0-unix": {
+      "case_ids": [
+        "unix.stream",
+        "unix.datagram",
+        "unix.seqpacket",
+        "unix.credentials",
+        "unix.rights-lifetime",
+        "unix.fd-limit"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.stream",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.datagram",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.seqpacket",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.credentials",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.rights-lifetime",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.fd-limit",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "cc581c415ea1dca790a3f282b128bccfa04c5da874f535ae63199b3b0c0398a8",
+      "normalization_rules": [],
+      "payload_hash": "0d357c5b26434c714a65adcf16b24df643613533c131d7f60bf91fdaffcf3954"
     },
     "pilot-ext2": {
       "case_ids": [

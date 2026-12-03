@@ -27,6 +27,7 @@ LOCKED_PROFILES = (
     "c0-apps",
     "c1-mm",
     "n0-inet",
+    "n0-unix",
     "s0-errors",
     "s0-block",
     "s0-persistence",

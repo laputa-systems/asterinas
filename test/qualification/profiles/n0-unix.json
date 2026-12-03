@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "name": "n0-unix",
+  "inherits": [],
+  "cases": [
+    "unix.stream",
+    "unix.datagram",
+    "unix.seqpacket",
+    "unix.credentials",
+    "unix.rights-lifetime",
+    "unix.fd-limit"
+  ],
+  "excludes": []
+}
