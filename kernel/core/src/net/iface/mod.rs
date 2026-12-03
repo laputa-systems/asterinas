@@ -5,6 +5,7 @@ pub(super) mod config_ipv6;
 mod ext;
 mod init;
 mod poll;
+mod router_solicit;
 mod sched;
 
 pub(super) use init::{init, iter_all_ifaces, network_registry};
