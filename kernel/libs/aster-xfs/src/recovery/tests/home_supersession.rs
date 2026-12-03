@@ -8,12 +8,13 @@ use super::std::{
     sync::Mutex,
 };
 
-use alloc::vec::Vec;
+use alloc::{collections::BTreeMap, vec::Vec};
 
 use super::Image;
 use super::super::{
-    BlockReader, Error, PreparedReplay, ReverseMapReplay, SECTOR_SIZE, Staged, Superblock,
-    be32, be64, checksum, log, prepare_replay, prepare_rmap_append, read_log, rmap, stage_transactions,
+    BlockReader, Error, PreparedReplay, ReverseMapReplay, RmapHomeDevice, SECTOR_SIZE, Staged, Superblock,
+    be32, be64, checksum, log, prepare_replay, prepare_rmap_append, prepare_rmap_home, read_log,
+    rmap, rmap_home, stage_transactions,
 };
 
 fn replay_with_final_rmap(
@@ -222,4 +223,210 @@ fn durable_full_rmap_redo_supersedes_partial_updates_after_every_home_cut() {
     assert!(clean.writes().next().is_none());
     assert!(clean.checkpoint().is_none());
     export(output.as_deref(), "checkpointed.xfs", &dirty, &durable);
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum HomeEvent {
+    Write(u64),
+    Flush,
+}
+
+struct HomeDevice<'a> {
+    base: &'a Staged<'a, Image>,
+    durable: BTreeMap<u64, [u8; SECTOR_SIZE]>,
+    cache: BTreeMap<u64, [u8; SECTOR_SIZE]>,
+    events: Vec<HomeEvent>,
+    fail: Option<usize>,
+    unsupported: Option<u64>,
+}
+
+impl<'a> HomeDevice<'a> {
+    fn new(base: &'a Staged<'a, Image>) -> Self {
+        Self {
+            base, durable: BTreeMap::new(), cache: BTreeMap::new(),
+            events: Vec::new(), fail: None, unsupported: None,
+        }
+    }
+
+    fn event(&mut self, event: HomeEvent) -> Result<(), Error> {
+        let index = self.events.len();
+        self.events.push(event);
+        if self.fail == Some(index) { Err(Error::Io) } else { Ok(()) }
+    }
+
+    fn crash(&mut self, persisted: usize) {
+        for (index, (offset, bytes)) in core::mem::take(&mut self.cache).into_iter().enumerate() {
+            if persisted & (1 << index) != 0 {
+                self.durable.insert(offset, bytes);
+            }
+        }
+        self.events.clear();
+        self.fail = None;
+    }
+}
+
+impl BlockReader for HomeDevice<'_> {
+    fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+        let mut output = self.base.read_at(offset, len)?;
+        let end = offset.checked_add(len as u64)?;
+        for (&start, bytes) in self.durable.iter().chain(&self.cache) {
+            let begin = offset.max(start);
+            let stop = end.min(start + SECTOR_SIZE as u64);
+            if begin < stop {
+                output[(begin - offset) as usize..(stop - offset) as usize]
+                    .copy_from_slice(&bytes[(begin - start) as usize..(stop - start) as usize]);
+            }
+        }
+        Some(output)
+    }
+}
+
+impl RmapHomeDevice for HomeDevice<'_> {
+    fn supports_atomic_sector(&self, offset: u64) -> bool {
+        offset.is_multiple_of(SECTOR_SIZE as u64) && self.unsupported != Some(offset)
+    }
+
+    fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; SECTOR_SIZE]) -> Result<(), Error> {
+        self.cache.insert(offset, *bytes);
+        self.event(HomeEvent::Write(offset))
+    }
+
+    fn flush(&mut self) -> Result<(), Error> {
+        self.event(HomeEvent::Flush)?;
+        self.durable.append(&mut self.cache);
+        Ok(())
+    }
+}
+
+fn published_log<'a>(image: &'a Image, superblock: &'a Superblock, home: u64) -> Staged<'a, Image> {
+    let append = prepare_rmap_append(image, home).unwrap();
+    let mut writes: BTreeMap<_, _> = append.payload_writes()
+        .map(|(offset, payload)| (offset / SECTOR_SIZE as u64, payload.to_vec())).collect();
+    let (offset, header) = append.publication_header();
+    writes.insert(offset / SECTOR_SIZE as u64, header.to_vec());
+    Staged { source: image, superblock, writes }
+}
+
+#[test]
+#[ignore = "requires the Linux-produced fragmented dirty XFS image"]
+fn orders_rmap_home_publication_across_write_and_flush_failures() {
+    use HomeEvent::{Flush, Write};
+
+    let dirty = PathBuf::from(env::var_os("XFS_EXTFREE_FIXTURE").unwrap());
+    let output = env::var_os("XFS_HOME_PUBLICATION_OUTPUT").map(PathBuf::from);
+    let image = Image(Mutex::new(File::open(&dirty).unwrap()));
+    let superblock = Superblock::decode(&image.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
+    let home = 40 * SECTOR_SIZE as u64;
+    let body_first = home + SECTOR_SIZE as u64;
+    let body_second = body_first + SECTOR_SIZE as u64;
+    let published = published_log(&image, &superblock, home);
+    let reference = replay_with_final_rmap(&superblock, &published).unwrap();
+    let reference_view = Staged { source: &published, superblock: &superblock, writes: reference.writes };
+    let expected_block = reference_view.read_at(home, log::RECOVERY_BUFFER_BYTES).unwrap();
+    let events = [Write(body_first), Write(body_second), Flush, Write(home), Flush];
+
+    let mut complete = HomeDevice::new(&published);
+    prepare_rmap_home(&mut complete).unwrap().publish().unwrap();
+    assert_eq!(complete.events, events);
+    assert_eq!(complete.read_at(home, expected_block.len()).unwrap(), expected_block);
+    assert_eq!(complete.durable.len(), 3);
+
+    let mut unsupported = HomeDevice::new(&published);
+    unsupported.unsupported = Some(home);
+    assert!(matches!(prepare_rmap_home(&mut unsupported), Err(Error::Unsupported)));
+    assert!(unsupported.events.is_empty());
+    assert!(unsupported.cache.is_empty());
+
+    for (failure, _) in events.iter().enumerate() {
+        let mut probe = HomeDevice::new(&published);
+        probe.fail = Some(failure);
+        assert_eq!(prepare_rmap_home(&mut probe).unwrap().publish(), Err(Error::Io));
+        assert_eq!(probe.events, events[..=failure]);
+        let choices = 1 << probe.cache.len();
+
+        for persisted in 0..choices {
+            let mut interrupted = HomeDevice::new(&published);
+            interrupted.fail = Some(failure);
+            assert_eq!(prepare_rmap_home(&mut interrupted).unwrap().publish(), Err(Error::Io));
+            interrupted.crash(persisted);
+            if failure == 2 && persisted == 1 && output.is_some() {
+                let mut writes = published.writes.clone();
+                for (&offset, bytes) in &interrupted.durable {
+                    writes.insert(offset / SECTOR_SIZE as u64, bytes.to_vec());
+                }
+                let cut = Staged { source: &image, superblock: &superblock, writes };
+                export(output.as_deref(), "body-flush-failed.xfs", &dirty, &cut);
+            }
+            prepare_rmap_home(&mut interrupted).unwrap().publish().unwrap();
+            assert_eq!(interrupted.durable, complete.durable, "failure {failure}, persisted {persisted:#b}");
+            assert!(interrupted.cache.is_empty());
+        }
+
+        probe.events.clear();
+        probe.fail = None;
+        prepare_rmap_home(&mut probe).unwrap().publish().unwrap();
+        assert_eq!(probe.durable, complete.durable, "cache-visible retry after failure {failure}");
+        assert!(probe.cache.is_empty());
+        if failure == 2 {
+            assert_eq!(probe.events, [Flush, Write(home), Flush]);
+        } else if failure >= 3 {
+            assert_eq!(probe.events, [Flush]);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the Linux-produced fragmented and extent-free XFS logs"]
+fn rejects_unproven_rmap_home_redo_before_writing() {
+    let image = Image(Mutex::new(File::open(env::var_os("XFS_EXTFREE_FIXTURE").unwrap()).unwrap()));
+    let superblock = Superblock::decode(&image.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
+    let home = 40 * SECTOR_SIZE as u64;
+    let published = published_log(&image, &superblock, home);
+    let mut device = HomeDevice::new(&published);
+    let reference = replay_with_final_rmap(&superblock, &published).unwrap();
+    let reference_view = Staged { source: &published, superblock: &superblock, writes: reference.writes };
+    let canonical = reference_view.read_at(home, log::RECOVERY_BUFFER_BYTES).unwrap();
+    let old = image.read_at(home, canonical.len()).unwrap();
+    let target = home..home + canonical.len() as u64;
+    let raw = read_log(&superblock, &published, superblock.fsb_offset(superblock.log_start).unwrap()).unwrap();
+    let mut original = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
+    assert_eq!(rmap_home::verify_history(&superblock, &original, &target, &old, &canonical), Ok(()));
+    let earliest = original.iter().find(|transaction| transaction.items.iter().any(|item| {
+        log::decode_buffer_item(item).is_ok_and(|buffer| buffer.block == 40)
+    })).unwrap().lsn;
+    let mut newer_home = old.clone();
+    newer_home[24..32].copy_from_slice(&earliest.to_be_bytes());
+    assert_eq!(rmap_home::verify_history(&superblock, &original, &target, &newer_home, &canonical), Err(Error::Unsupported));
+
+    device.cache.insert(home, canonical[..SECTOR_SIZE].try_into().unwrap());
+    assert!(matches!(prepare_rmap_home(&mut device), Err(Error::Unsupported)));
+    assert!(device.events.is_empty());
+
+    let mut changed = canonical.clone();
+    changed[7 * SECTOR_SIZE] ^= 1;
+    assert_eq!(rmap_home::verify_history(&superblock, &original, &target, &old, &changed), Err(Error::Unsupported));
+
+    let efi = Image(Mutex::new(File::open(env::var_os("XFS_EFI_FIXTURE").unwrap()).unwrap()));
+    let efi_raw = read_log(&superblock, &efi, superblock.fsb_offset(superblock.log_start).unwrap()).unwrap();
+    let efi_transactions = log::transactions(&efi_raw, &superblock.filesystem_uuid).unwrap();
+    let intent = efi_transactions.into_iter().flat_map(|tx| tx.items)
+        .find(|item| item.regions[0].starts_with(&0x1240u16.to_le_bytes())).unwrap();
+    original[0].items.push(intent);
+    assert_eq!(rmap_home::verify_history(&superblock, &original, &target, &canonical, &canonical), Err(Error::Unsupported));
+
+    original[0].items.pop();
+    for cancel in [false, true] {
+        let mut transactions = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
+        let buffer = transactions.iter_mut().flat_map(|tx| &mut tx.items).find(|item| {
+            log::decode_buffer_item(item).is_ok_and(|buffer| buffer.block == 40)
+        }).unwrap();
+        if cancel {
+            buffer.regions.truncate(1);
+            buffer.regions[0][2..4].copy_from_slice(&1u16.to_le_bytes());
+            buffer.regions[0][4..6].copy_from_slice(&2u16.to_le_bytes());
+        } else {
+            buffer.regions[0][8..16].copy_from_slice(&39u64.to_le_bytes());
+        }
+        assert_eq!(rmap_home::verify_history(&superblock, &transactions, &target, &old, &canonical), Err(Error::Unsupported));
+    }
 }

@@ -715,7 +715,7 @@ pub fn buffer_cancellations(
     Ok(dispositions)
 }
 
-fn inode_creation_buffers(superblock: &crate::Superblock, item: &LogItem) -> Result<Vec<(u64, usize)>, Error> {
+pub(super) fn inode_creation_buffers(superblock: &crate::Superblock, item: &LogItem) -> Result<Vec<(u64, usize)>, Error> {
     let format = item.regions.first().ok_or(Error::Corrupt)?;
     if item.regions.len() != 1 || format.len() != 28 || format[2..4] != 1u16.to_le_bytes() {
         return Err(Error::Corrupt);

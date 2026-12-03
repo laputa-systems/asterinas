@@ -8,6 +8,10 @@ use crate::{
 };
 
 mod rmap;
+mod rmap_home;
+
+#[doc(inline)]
+pub use rmap_home::{PreparedRmapHome, RmapHomeDevice, prepare_rmap_home};
 
 const SECTOR_SIZE: usize = 512;
 const MAX_STAGED_BYTES: usize = 128 * 1024 * 1024;
@@ -103,15 +107,8 @@ impl PreparedRmapAppend {
 pub fn prepare_rmap_append(
     reader: &impl BlockReader, home_offset: u64,
 ) -> Result<PreparedRmapAppend, Error> {
-    let sector = reader.read_at(0, SECTOR_SIZE).ok_or(Error::Io)?;
-    let superblock = Superblock::decode(&sector, crate::MountMode::ReadOnly)?;
-    if usize::from(superblock.sector_size) != SECTOR_SIZE
-        || !matches!((sector[193], be16(&sector, 194)?), (0, 0) | (9, 512))
-        || !matches!(be32(&sector, 196)?, 0 | 1 | 512)
-        || superblock.block_size as usize != log::RECOVERY_BUFFER_BYTES
-        || !superblock.rmapbt
-        || !home_offset.is_multiple_of(u64::from(superblock.block_size))
-    {
+    let superblock = rmap_recovery_superblock(reader)?;
+    if !home_offset.is_multiple_of(u64::from(superblock.block_size)) {
         return Err(Error::Unsupported);
     }
     let log_offset = superblock.fsb_offset(superblock.log_start)?;
@@ -131,6 +128,20 @@ pub fn prepare_rmap_append(
     let append = log::prepare_full_btree_append(&raw, &superblock.filesystem_uuid, home_sector, &image)?;
     let offset = log_offset.checked_add((append.head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
     Ok(PreparedRmapAppend { offset, header: append.header, payload: append.payload })
+}
+
+fn rmap_recovery_superblock(reader: &impl BlockReader) -> Result<Superblock, Error> {
+    let sector = reader.read_at(0, SECTOR_SIZE).ok_or(Error::Io)?;
+    let superblock = Superblock::decode(&sector, crate::MountMode::ReadOnly)?;
+    if usize::from(superblock.sector_size) != SECTOR_SIZE
+        || !matches!((sector[193], be16(&sector, 194)?), (0, 0) | (9, 512))
+        || !matches!(be32(&sector, 196)?, 0 | 1 | 512)
+        || superblock.block_size as usize != log::RECOVERY_BUFFER_BYTES
+        || !superblock.rmapbt
+    {
+        return Err(Error::Unsupported);
+    }
+    Ok(superblock)
 }
 
 struct Staged<'a, R> {
