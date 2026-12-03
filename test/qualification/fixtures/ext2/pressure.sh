@@ -4,7 +4,13 @@ set -eu
 tools=$1
 image=$2
 staging=$(mktemp -d)
-trap 'rm -rf "$staging"' EXIT
+output_tmp=
+cleanup() {
+    rm -rf "$staging"
+    if [ -n "$output_tmp" ]; then rm -f "$output_tmp"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 export LC_ALL=C SOURCE_DATE_EPOCH=0 E2FSPROGS_FAKE_TIME=1
 printf 'lc06-adapter\n' > "$staging/marker.txt"
 head -c 33554432 /dev/zero | tr '\000' P > "$staging/pressure.bin"
@@ -25,5 +31,7 @@ for name in marker.txt pressure.bin victim.bin; do
     done
 done
 "$tools/e2fsck" -fn "$staging/image"
-cp "$staging/image" "$image.tmp"
-mv "$image.tmp" "$image"
+output_tmp=$(mktemp "${image}.tmp.XXXXXXXX")
+cp "$staging/image" "$output_tmp"
+chmod 644 "$output_tmp"
+mv "$output_tmp" "$image"

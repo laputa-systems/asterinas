@@ -169,13 +169,21 @@ static bool grow_pressure(int control, unsigned char batches) {
 
 static bool reap_worker(pid_t child) {
     const int checks = WORKER_REPLY_MS / 10;
-    for (int attempt = 0; attempt < 2 * checks; attempt++) {
-        int status;
+    int status;
+    for (int attempt = 0; attempt < checks; attempt++) {
         pid_t result = waitpid(child, &status, WNOHANG);
-        if (result == child) return attempt < checks && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-        if (result < 0 && errno != EINTR) return false;
-        if (attempt == checks - 1) kill(child, SIGKILL);
+        if (result == child) return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        if (result < 0 && errno != EINTR) {
+            perror("reclaim-pressure: waitpid");
+            return false;
+        }
         usleep(10000);
+    }
+    if (kill(child, SIGKILL) < 0 && errno != ESRCH) perror("reclaim-pressure: kill");
+    while (waitpid(child, &status, 0) < 0) {
+        if (errno == EINTR) continue;
+        perror("reclaim-pressure: waitpid after deadline");
+        break;
     }
     return false;
 }
