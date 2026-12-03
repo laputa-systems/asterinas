@@ -842,9 +842,22 @@ pub(crate) fn validate_extent_intent(item: &LogItem) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn validate_reverse_map_intent(
+pub(super) enum ReverseMapIntent {
+    Unmap { id: u64, extents: Vec<ReverseMapUnmap> },
+    Done { id: u64 },
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub(super) struct ReverseMapUnmap {
+    pub(super) owner: u64,
+    pub(super) start: u64,
+    pub(super) blocks: u64,
+    pub(super) file_block: u64,
+}
+
+pub(super) fn decode_reverse_map_intent(
     superblock: &crate::Superblock, item: &LogItem,
-) -> Result<(), Error> {
+) -> Result<ReverseMapIntent, Error> {
     const HEADER_BYTES: usize = 16;
     const EXTENT_BYTES: usize = 32;
     const UNMAP_DATA_EXTENT: u32 = 3;
@@ -859,8 +872,9 @@ pub(crate) fn validate_reverse_map_intent(
     if header[2..4] != 1u16.to_le_bytes() {
         return Err(Error::Corrupt);
     }
+    let id = u64::from_le_bytes(header[8..16].try_into().map_err(|_| Error::Corrupt)?);
     if kind == 0x1241 {
-        return if format.len() == HEADER_BYTES { Ok(()) } else { Err(Error::Corrupt) };
+        return if format.len() == HEADER_BYTES { Ok(ReverseMapIntent::Done { id }) } else { Err(Error::Corrupt) };
     }
     let count = u32::from_le_bytes(header[4..8].try_into().map_err(|_| Error::Corrupt)?);
     let count = usize::try_from(count).map_err(|_| Error::Corrupt)?;
@@ -872,6 +886,7 @@ pub(crate) fn validate_reverse_map_intent(
     let block_size = u64::from(superblock.block_size);
     let ag_bytes = block_size * u64::from(superblock.ag_blocks);
     let static_blocks_end = metadata_bytes.div_ceil(block_size) * block_size;
+    let mut unmaps = Vec::with_capacity(count);
     for extent in extents {
         let read_u64 = |offset| -> Result<u64, Error> {
             Ok(u64::from_le_bytes(extent[offset..offset + 8].try_into().map_err(|_| Error::Corrupt)?))
@@ -897,8 +912,9 @@ pub(crate) fn validate_reverse_map_intent(
         {
             return Err(Error::Corrupt);
         }
+        unmaps.push(ReverseMapUnmap { owner, start, blocks: length, file_block });
     }
-    Ok(())
+    Ok(ReverseMapIntent::Unmap { id, extents: unmaps })
 }
 
 /// Reads committed transactions from a validated log in commit order.

@@ -7,6 +7,8 @@ use crate::{
     log::{self, BufferAction, ReplayDisposition},
 };
 
+mod rmap;
+
 const SECTOR_SIZE: usize = 512;
 const MAX_STAGED_BYTES: usize = 128 * 1024 * 1024;
 const MAX_STAGED_SECTORS: usize = MAX_STAGED_BYTES / SECTOR_SIZE;
@@ -198,9 +200,22 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
     stage_replay(superblock, reader, ReverseMapReplay::Refuse)
 }
 
+/// Checks completed written-data unmaps using each done transaction's staged
+/// reverse-map state before and after replay. Requires at least one matching
+/// intent and done pair and a single reverse-map root leaf per affected group.
+/// The caller must keep the device unchanged while validation runs.
+///
+/// # Errors
+/// Returns an error for unsupported intent or tree shapes, mismatched mappings,
+/// invalid metadata, or I/O failure.
+pub fn validate_rmap_unmaps(superblock: &Superblock, reader: &impl BlockReader) -> Result<(), Error> {
+    stage_replay(superblock, reader, ReverseMapReplay::ValidateUnmaps).map(|_| ())
+}
+
 #[derive(PartialEq, Eq)]
 enum ReverseMapReplay {
     Refuse,
+    ValidateUnmaps,
     #[cfg(test)]
     CompareWithLinux,
 }
@@ -211,6 +226,7 @@ fn stage_replay(
     reverse_map_replay: ReverseMapReplay,
 ) -> Result<PreparedReplay, Error> {
     match superblock.check_clean_log(reader) {
+        Ok(()) if reverse_map_replay == ReverseMapReplay::ValidateUnmaps => return Err(Error::Unsupported),
         Ok(()) => return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), restartable: BTreeSet::new(), checkpoint: None }),
         Err(Error::NeedsRecovery) => {},
         Err(error) => return Err(error),
@@ -241,19 +257,38 @@ fn stage_log(
     raw: &[u8],
 ) -> Result<PreparedReplay, Error> {
     let Some((head, checkpoint)) = log::prepare_clean_checkpoint(raw, &superblock.filesystem_uuid)? else {
+        if reverse_map_replay == ReverseMapReplay::ValidateUnmaps {
+            return Err(Error::Unsupported);
+        }
         return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), restartable: BTreeSet::new(), checkpoint: None });
     };
     let checkpoint_offset = log_offset.checked_add((head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
     let transactions = log::transactions(raw, &superblock.filesystem_uuid)?;
-    log::ensure_completed_intents(&transactions)?;
-    let dispositions = log::buffer_cancellations(&transactions, superblock)?;
+    stage_transactions(superblock, reader, reverse_map_replay, &transactions, (checkpoint_offset, checkpoint))
+}
+
+fn stage_transactions(
+    superblock: &Superblock,
+    reader: &impl BlockReader,
+    reverse_map_replay: ReverseMapReplay,
+    transactions: &[log::Transaction],
+    checkpoint: (u64, [u8; 1024]),
+) -> Result<PreparedReplay, Error> {
+    log::ensure_completed_intents(transactions)?;
+    let dispositions = log::buffer_cancellations(transactions, superblock)?;
     let mut staged = Staged { source: reader, superblock, writes: BTreeMap::new() };
     let mut objects = BTreeSet::new();
     let mut updated_bmap_blocks = BTreeSet::new();
     let mut attr_blocks = BTreeMap::<u64, Vec<u64>>::new();
     let mut attr_objects = BTreeSet::new();
     let mut updated_inodes = BTreeSet::new();
+    let mut unmap_validation = (reverse_map_replay == ReverseMapReplay::ValidateUnmaps)
+        .then(rmap::UnmapValidation::default);
     for (transaction, row) in transactions.iter().zip(dispositions) {
+        let completed_unmaps = match &mut unmap_validation {
+            Some(validation) => validation.before_transaction(superblock, &staged, transaction)?,
+            None => Vec::new(),
+        };
         for (item, disposition) in transaction.items.iter().zip(&row) {
             if *disposition != ReplayDisposition::Apply { continue; }
             let kind = u16::from_le_bytes(item.regions[0][..2].try_into().map_err(|_| Error::Corrupt)?);
@@ -293,7 +328,9 @@ fn stage_log(
                     if reverse_map_replay == ReverseMapReplay::Refuse {
                         return Err(Error::Unsupported);
                     }
-                    log::validate_reverse_map_intent(superblock, item)?;
+                    if reverse_map_replay != ReverseMapReplay::ValidateUnmaps {
+                        log::decode_reverse_map_intent(superblock, item)?;
+                    }
                 }
                 0x123b => {},
                 _ => return Err(Error::Unsupported),
@@ -310,6 +347,12 @@ fn stage_log(
             let bytes = log::prepare_inode_update(superblock, item, &old, transaction.lsn)?;
             staged.stage(offset, &bytes)?;
         }
+        for proof in completed_unmaps {
+            proof.verify(superblock, &staged, transaction.lsn)?;
+        }
+    }
+    if let Some(validation) = unmap_validation {
+        validation.finish()?;
     }
     validate_recovery_state(superblock, &staged)?;
     for (owner, fsb) in updated_bmap_blocks {
@@ -336,7 +379,7 @@ fn stage_log(
     stage_counters(superblock, &mut staged)?;
     objects.insert((0, usize::from(superblock.sector_size)));
     superblock.read_root(&staged)?;
-    Ok(PreparedReplay { writes: staged.writes, objects, restartable: attr_objects, checkpoint: Some((checkpoint_offset, checkpoint)) })
+    Ok(PreparedReplay { writes: staged.writes, objects, restartable: attr_objects, checkpoint: Some(checkpoint) })
 }
 
 fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'_, R>) -> Result<(), Error> {
@@ -674,11 +717,11 @@ mod tests {
                         done += 1;
                     }
                 } else if kind == 0x1240 {
-                    log::validate_reverse_map_intent(&superblock, item).unwrap();
+                    log::decode_reverse_map_intent(&superblock, item).unwrap();
                     first_reverse_map_intent.get_or_insert(index);
                     rui += 1;
                 } else if kind == 0x1241 {
-                    log::validate_reverse_map_intent(&superblock, item).unwrap();
+                    log::decode_reverse_map_intent(&superblock, item).unwrap();
                     rud += 1;
                 }
             }
@@ -696,6 +739,7 @@ mod tests {
         let recovered_path = std::env::var("XFS_EFI_LINUX_RECOVERED").unwrap();
         let linux = Image(Mutex::new(File::open(recovered_path).unwrap()));
         assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
+        assert_eq!(validate_rmap_unmaps(&superblock, &image), Ok(()));
         let plan = stage_replay(&superblock, &image, ReverseMapReplay::CompareWithLinux).unwrap();
         assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
         for (offset, bytes) in plan.writes().filter(|(offset, _)| *offset != 0) {
@@ -734,6 +778,7 @@ mod tests {
             prepare_replay(&superblock, &pending_checkpoint),
             Err(Error::Unsupported)
         ));
+        assert_eq!(validate_rmap_unmaps(&superblock, &pending_checkpoint), Err(Error::Unsupported));
         let recovered = Superblock::decode(&linux.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let root = recovered.read_root(&linux).unwrap();
         let entries = recovered.read_dir(&linux, &root).unwrap();
@@ -743,6 +788,51 @@ mod tests {
         let spacer = recovered.read_inode(&linux, spacer.inode).unwrap();
         assert!(spacer.size >= 128 * 4096);
         assert_eq!(recovered.read_file(&linux, &spacer, 127 * 4096, 1).unwrap(), [1]);
+    }
+
+    #[test]
+    #[ignore = "requires a Linux-produced extent-free intent and done log"]
+    fn refuses_mismatched_reverse_map_unmaps_in_linux_transactions() {
+        let path = std::env::var("XFS_EFI_FIXTURE").unwrap();
+        let image = Image(Mutex::new(File::open(path).unwrap()));
+        let superblock = Superblock::decode(&image.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let raw = read_log(&superblock, &image, log_offset).unwrap();
+        let uuid = &superblock.filesystem_uuid;
+        let (head, checkpoint) = log::prepare_clean_checkpoint(&raw, uuid).unwrap().unwrap();
+        let checkpoint = (log_offset + (head * SECTOR_SIZE) as u64, checkpoint);
+
+        let changes = [
+            (16, 137u64.to_le_bytes().to_vec(), "owner"),
+            (24, 91u64.to_le_bytes().to_vec(), "physical start"),
+            (32, 33u64.to_le_bytes().to_vec(), "logical offset"),
+            (40, 31u32.to_le_bytes().to_vec(), "fewer blocks than removed"),
+            (44, (3u32 | (1 << 29)).to_le_bytes().to_vec(), "unwritten flag"),
+            (44, 4u32.to_le_bytes().to_vec(), "shared unmap"),
+        ];
+        for (at, changed, field) in changes {
+            let mut transactions = log::transactions(&raw, uuid).unwrap();
+            let rui = transactions.iter_mut().flat_map(|tx| tx.items.iter_mut())
+                .find(|item| item.regions[0].starts_with(&0x1240u16.to_le_bytes())).unwrap();
+            rui.regions[0][at..at + changed.len()].copy_from_slice(&changed);
+            let result = stage_transactions(
+                &superblock, &image, ReverseMapReplay::ValidateUnmaps, &transactions, checkpoint,
+            );
+            assert!(matches!(result, Err(Error::Unsupported)), "mismatched {field}");
+        }
+
+        let mut transactions = log::transactions(&raw, uuid).unwrap();
+        let (transaction, position) = transactions.iter_mut().find_map(|tx| {
+            let position = tx.items.iter()
+                .position(|item| item.regions[0].starts_with(&0x1240u16.to_le_bytes()))?;
+            Some((tx, position))
+        }).unwrap();
+        transaction.items.remove(position);
+        assert_eq!(log::ensure_completed_intents(&transactions), Ok(()));
+        assert!(matches!(
+            stage_transactions(&superblock, &image, ReverseMapReplay::ValidateUnmaps, &transactions, checkpoint),
+            Err(Error::Unsupported)
+        ), "done item without its intent");
     }
 
     #[test]
