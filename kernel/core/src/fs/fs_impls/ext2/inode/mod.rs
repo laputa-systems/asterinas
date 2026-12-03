@@ -471,6 +471,7 @@ struct InodeInner {
     desc: Dirty<InodeDesc>,
     /// Type-specific payload stored in ext2's overloaded `i_block` area.
     payload: InodePayload,
+    buffered_writeback: crate::vm::page_cache::BufferedWriteback,
     tmpfile_linkable: bool,
 }
 
@@ -497,6 +498,7 @@ impl InodeInner {
         Self {
             desc: inode_desc,
             payload,
+            buffered_writeback: Default::default(),
             tmpfile_linkable: false,
         }
     }
