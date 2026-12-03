@@ -1,7 +1,9 @@
 # ctrs guest-kernel compatibility inventory
 
 This is the source inventory for the [ctrs compatibility campaign](roadmap.md#ctrs-compatibility).
-The inventory records source evidence and proposed proofs. Discovery is active for CC-01 and CC-13A.
+The inventory records source evidence and proposed proofs.
+The roadmap's current Status governs execution; the dated source rows below retain their original scope.
+The 2026-12-03 XFS-first direction supersedes the active ext4 integration plan.
 
 ## Audited inputs and evidence
 
@@ -22,6 +24,31 @@ The initial source review did not run ctrs on Asterinas.
 BCTL-84's report used a debug x86 build of fork `388bb192`; its browser-oriented 29-pass/14-fail table
 and 12 blocked zygote checks are historical, not current ctrs or ARM64 evidence.
 User/PID namespaces and seccomp now have implementations; do not carry their old absence forward.
+
+## XFS-first direction, 2026-12-03
+
+The owner paused Asterinas ext4 implementation and made writable XFS plus git-build CoW worktrees the primary storage target.
+The [XFS worktree contract](xfs-worktrees.md) records the current audit at
+Asterinas `fc079137d270656f0b13e31e151c059decb6a7a5`,
+ctrs `22c6795271a915c86bd754e3211d822113085fb5` and
+git-build `d67bfd2959086a52096295a5192e7f0c6ee284c7`.
+No runtime was executed for this priority change.
+
+- Current XFS is read-only with scoped log recovery; FICLONE has no working backend.
+  Reflink-enabled fixture bits and successful recovery are not writable or CoW qualification.
+- Git's Linux fast path requires XFS visible through statfs and donor/destination on the same device.
+  Use a direct guest XFS mount or XFS-backed named volume; an overlayfs root or Mac virtiofs bind does not meet that check.
+- Current XFS recovery also requires atomic 512-byte home writes and a 1024-byte checkpoint.
+  The current NVMe adapter supplies that capability; virtio block does not.
+  XF-14 must bridge the actual device contract before VZ promotion.
+- Current ctrs mounts ext4, reads ext4 geometry and uses the ext4 growth ioctl.
+  CC-06's unchanged-agent ext4 path is paused.
+  CC-06X separately defines an opt-in XFS data-disk or dedicated-volume mode and its lifecycle.
+  Qualify that consumer change first on Linux, then compare identical new host/agent artifacts on Linux/XFS and Asterinas/XFS.
+- Preserve all ext4 source, recorded failures and Linux rollback state.
+  Existing ext4 inventory rows remain historical requirements, not automatic XFS passes or active implementation instructions.
+  The current ctrs Linux guest is 7.3.7 and protocol is 12; the November 28 assets and D1–D3 summary are historical.
+  Re-pin deployed artifacts and the independent Docker reference before new runs.
 
 ## Discovery findings
 
@@ -75,7 +102,7 @@ that native backend is not an Asterinas VM runner.
 | Container | `clone3` into mount/PID/UTS/IPC/cgroup and usually network namespaces, plus a cgroup fd; `pivot_root` and `execve` | Atomic placement, isolation, lifetime, reaping and credentials; no default `CLONE_NEWUSER` at this ctrs pin |
 | Image store | OCI blobs over vsock, unpacked by the agent | overlayfs, xattrs/capabilities, hard links, symlinks and whiteouts |
 | Network | Hand-built rtnetlink and nf_tables messages | Per-container network namespaces, bridges/veth, routing, filtering/NAT/conntrack and vsock |
-| Data disk | Exact ext4 template with layers, volumes and container roots | Its feature set, mount options, optional online growth and declared durability contract |
+| Data disk | Historical/current ctrs ext4 mode; proposed CC-06X XFS mode with explicit format and geometry | Qualify the selected exact format, mount/growth and recovery contract; current ext4-specific agent does not accept an XFS image unchanged |
 | Mac shares | VZ virtiofs plus host notifications forwarded by ctrs | Correct contents, ownership, permissions, inotify and bounded resource lifetime |
 | Workloads | Native ARM64 musl/glibc OCI images, BuildKit and developer services | Their exercised Linux ABI, including multithreading; translated amd64 is a separate gate |
 
@@ -86,7 +113,9 @@ Sources: ctrs `AGENTS.md`, `crates/ctrs-vmm/src/apple.rs`,
 
 1. **Kernel substitution:** identical ctrs host and per-architecture `ctrs-init` artifacts
    on the accepted, patched ctrs Linux guest versus Asterinas.
-   This identifies kernel and platform differences.
+   For the planned XFS mode, qualify the ctrs consumer change on Linux first,
+   then use the same XFS format and host/agent artifacts on both kernels.
+   This identifies kernel and platform differences without conflating them with a filesystem-mode change.
 2. **Docker compatibility:** those user-visible ctrs workflows versus a pinned Docker Engine 29
    with its default containerd image store on qualified Linux,
    with the relevant macOS boundary checked on the same Mac.
