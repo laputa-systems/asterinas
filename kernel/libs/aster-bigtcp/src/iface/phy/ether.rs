@@ -87,7 +87,7 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
     }
 
     fn mtu(&self) -> usize {
-        self.driver.with(|device| device.mtu())
+        self.common.ip_mtu()
     }
 
     fn flush_neighbors(&self) {
@@ -106,7 +106,7 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
         if frame.len() < HEADER_LEN {
             return Err(LinkSendError::TooShort);
         }
-        if frame.len() > self.driver.with(|device| device.mtu()) + HEADER_LEN {
+        if frame.len() > self.common.ip_mtu() + HEADER_LEN {
             return Err(LinkSendError::TooLong);
         }
 

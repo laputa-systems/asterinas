@@ -12,7 +12,7 @@ use super::{
     LinkTap, IpTap,
 };
 use crate::{
-    errors::{AddressTableFull, BindError, LinkSendError, RouteTableFull},
+    errors::{AddressTableFull, BindError, InvalidMtu, LinkSendError, RouteTableFull},
     ext::Ext,
 };
 
@@ -75,6 +75,30 @@ impl<E: Ext> dyn Iface<E> {
     ) -> Result<BoundTcpPort<E>, BindError> {
         let common = self.common();
         common.bind_tcp(self.clone(), config)
+    }
+
+    /// Returns the largest IP MTU supported by the interface device.
+    pub fn max_mtu(&self) -> usize {
+        self.common().max_ip_mtu()
+    }
+
+    /// Returns whether the MTU fits within the Ethernet device limits.
+    pub fn supports_mtu(&self, mtu: usize) -> bool {
+        const ETHERNET_MIN_MTU: usize = 68;
+        self.type_() == InterfaceType::ETHER && (ETHERNET_MIN_MTU..=self.max_mtu()).contains(&mtu)
+    }
+
+    /// Changes the IP MTU if it fits within the Ethernet device limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InvalidMtu` when the interface cannot use the requested value.
+    pub fn set_mtu(&self, mtu: usize) -> Result<(), InvalidMtu> {
+        if !self.supports_mtu(mtu) {
+            return Err(InvalidMtu);
+        }
+        self.common().set_ip_mtu(mtu);
+        Ok(())
     }
 
     /// Returns the interface index.
