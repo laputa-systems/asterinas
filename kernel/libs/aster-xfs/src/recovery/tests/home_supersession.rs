@@ -12,8 +12,9 @@ use alloc::{collections::BTreeMap, vec::Vec};
 
 use super::Image;
 use super::super::{
-    BlockReader, Error, PreparedReplay, ReverseMapReplay, RmapHomeDevice, SECTOR_SIZE, Staged, Superblock,
+    BlockReader, Error, PreparedReplay, ReverseMapReplay, RmapHomeDevice, RmapRecoveryDevice, SECTOR_SIZE, Staged, Superblock,
     be32, be64, checksum, log, prepare_replay, prepare_rmap_append, prepare_rmap_home, read_log,
+    recover_rmap_unmaps,
     rmap, rmap_home, stage_replay, stage_transactions,
 };
 
@@ -228,23 +229,27 @@ fn durable_full_rmap_redo_supersedes_partial_updates_after_every_home_cut() {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum HomeEvent {
     Write(u64),
+    Checkpoint(u64),
     Flush,
 }
 
 struct HomeDevice<'a> {
-    base: &'a Staged<'a, Image>,
+    base: &'a dyn BlockReader,
     durable: BTreeMap<u64, [u8; SECTOR_SIZE]>,
     cache: BTreeMap<u64, [u8; SECTOR_SIZE]>,
     events: Vec<HomeEvent>,
     fail: Option<usize>,
     unsupported: Option<u64>,
+    checkpoint_supported: bool,
+    pending_checkpoint: bool,
 }
 
 impl<'a> HomeDevice<'a> {
-    fn new(base: &'a Staged<'a, Image>) -> Self {
+    fn new(base: &'a dyn BlockReader) -> Self {
         Self {
             base, durable: BTreeMap::new(), cache: BTreeMap::new(),
-            events: Vec::new(), fail: None, unsupported: None,
+            events: Vec::new(), fail: None, unsupported: None, checkpoint_supported: true,
+            pending_checkpoint: false,
         }
     }
 
@@ -255,6 +260,11 @@ impl<'a> HomeDevice<'a> {
     }
 
     fn crash(&mut self, persisted: usize) {
+        if self.pending_checkpoint {
+            assert_eq!(self.cache.len(), 2);
+            assert!(persisted == 0 || persisted == 3);
+            self.pending_checkpoint = false;
+        }
         for (index, (offset, bytes)) in core::mem::take(&mut self.cache).into_iter().enumerate() {
             if persisted & (1 << index) != 0 {
                 self.durable.insert(offset, bytes);
@@ -294,7 +304,23 @@ impl RmapHomeDevice for HomeDevice<'_> {
     fn flush(&mut self) -> Result<(), Error> {
         self.event(HomeEvent::Flush)?;
         self.durable.append(&mut self.cache);
+        self.pending_checkpoint = false;
         Ok(())
+    }
+}
+
+impl RmapRecoveryDevice for HomeDevice<'_> {
+    fn supports_atomic_checkpoint(&self, offset: u64) -> bool {
+        self.checkpoint_supported && offset.is_multiple_of(SECTOR_SIZE as u64)
+    }
+
+    fn write_atomic_checkpoint(&mut self, offset: u64, bytes: &[u8; 1024]) -> Result<(), Error> {
+        assert!(self.cache.is_empty());
+        for (index, sector) in bytes.as_chunks::<SECTOR_SIZE>().0.iter().enumerate() {
+            self.cache.insert(offset + index as u64 * SECTOR_SIZE as u64, *sector);
+        }
+        self.pending_checkpoint = true;
+        self.event(HomeEvent::Checkpoint(offset))
     }
 }
 
@@ -543,4 +569,125 @@ fn proves_completed_rmap_unmaps_after_ordered_home_cuts() {
         let cut = Staged { source: &image, superblock: &superblock, writes };
         export(output.as_deref(), "rui-body-flush-failed.xfs", &dirty, &cut);
     }
+}
+
+#[test]
+#[ignore = "requires Linux-produced fragmented RUI and recovered XFS images"]
+fn coordinates_completed_rmap_recovery_through_the_clean_checkpoint() {
+    use HomeEvent::{Checkpoint, Flush, Write};
+
+    let dirty = PathBuf::from(env::var_os("XFS_EFI_FIXTURE").unwrap());
+    let linux = Image(Mutex::new(File::open(env::var_os("XFS_EFI_LINUX_RECOVERED").unwrap()).unwrap()));
+    let image = Image(Mutex::new(File::open(&dirty).unwrap()));
+    let superblock = Superblock::decode(&image.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
+    let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+    let home = rmap::read_root(&superblock, &image, 0).unwrap().offset;
+    let before = stage_replay(&superblock, &image, ReverseMapReplay::ValidateUnmaps).unwrap();
+    assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
+
+    let mut complete = HomeDevice::new(&image);
+    recover_rmap_unmaps(&mut complete).unwrap();
+    assert!(complete.cache.is_empty());
+
+    let mut old_raw = read_log(&superblock, &image, log_offset).unwrap();
+    let log::LogState::NeedsReplay { head, .. } = log::discover(&old_raw, &superblock.filesystem_uuid).unwrap() else {
+        panic!("expected dirty fixture");
+    };
+    let append_header = log_offset + head as u64 * SECTOR_SIZE as u64;
+    let checkpoint = append_header + 10 * SECTOR_SIZE as u64;
+    let prefix = complete.events[..17].to_vec();
+    let mut expected_prefix: Vec<_> = (1..=9).map(|index| Write(append_header + index * 512)).collect();
+    expected_prefix.extend([
+        Flush, Write(append_header), Flush, Write(home + 512), Write(home + 1024), Flush, Write(home), Flush,
+    ]);
+    assert_eq!(prefix, expected_prefix);
+    assert_eq!(complete.events[complete.events.len() - 3..], [Flush, Checkpoint(checkpoint), Flush]);
+    let unrelated = &complete.events[17..complete.events.len() - 3];
+    assert!(!unrelated.is_empty());
+    assert!(unrelated.iter().all(|event| matches!(event, Write(offset) if *offset < log_offset
+        && !(home..home + 4096).contains(offset))));
+
+    let current = Superblock::decode(&complete.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
+    let clean = prepare_replay(&current, &complete).unwrap();
+    assert!(clean.checkpoint().is_none() && clean.writes().next().is_none());
+    for (offset, _) in before.writes() {
+        let mut recovered = complete.read_at(offset, SECTOR_SIZE).unwrap();
+        let mut expected = linux.read_at(offset, SECTOR_SIZE).unwrap();
+        match offset {
+            0 => {
+                assert_eq!(&recovered[176..178], &[0; 2]);
+                assert_eq!(&expected[176..178], &[0; 2]);
+                for quota_inode in [160, 168, 232] {
+                    assert_eq!(be64(&recovered, quota_inode), Ok(0));
+                    assert_eq!(be64(&expected, quota_inode), Ok(u64::MAX));
+                    expected[quota_inode..quota_inode + 8].fill(0);
+                }
+                for range in [224..228, 240..248] {
+                    recovered[range.clone()].fill(0);
+                    expected[range].fill(0);
+                }
+            }
+            offset if offset == home => {
+                for range in [24..32, 52..56] {
+                    recovered[range.clone()].fill(0);
+                    expected[range].fill(0);
+                }
+            }
+            _ => {}
+        }
+        assert_eq!(recovered, expected, "home sector {}", offset / 512);
+    }
+
+    let mut unsupported = HomeDevice::new(&image);
+    unsupported.checkpoint_supported = false;
+    assert_eq!(recover_rmap_unmaps(&mut unsupported), Err(Error::Unsupported));
+    assert!(unsupported.events.is_empty() && unsupported.cache.is_empty());
+    let mut unsupported = HomeDevice::new(&image);
+    unsupported.unsupported = Some(match unrelated[0] { Write(offset) => offset, _ => unreachable!() });
+    assert_eq!(recover_rmap_unmaps(&mut unsupported), Err(Error::Unsupported));
+    assert!(unsupported.events.is_empty() && unsupported.cache.is_empty());
+
+    let output = env::var_os("XFS_RUI_COORDINATOR_OUTPUT").map(PathBuf::from);
+    for (failure, persisted) in [
+        (9, 0b101101011), (10, 0), (10, 1), (11, 1), (14, 1), (15, 1),
+        (17, 1), (complete.events.len() - 3, 1), (complete.events.len() - 2, 0),
+        (complete.events.len() - 2, 3), (complete.events.len() - 1, 3),
+    ] {
+        let mut cut = HomeDevice::new(&image);
+        cut.fail = Some(failure);
+        assert_eq!(recover_rmap_unmaps(&mut cut), Err(Error::Io), "cut at {failure}");
+        assert_eq!(cut.events, complete.events[..=failure]);
+        cut.crash(persisted);
+        if failure == 17 {
+            let view = Staged {
+                source: &image, superblock: &superblock,
+                writes: cut.durable.iter().map(|(&offset, bytes)| (offset / 512, bytes.to_vec())).collect(),
+            };
+            export(output.as_deref(), "rui-unrelated-home-cut.xfs", &dirty, &view);
+        }
+        recover_rmap_unmaps(&mut cut).unwrap_or_else(|err| panic!("restart after {failure} ({persisted:#b}): {err:?}"));
+        assert_eq!(cut.durable, complete.durable, "restart after {failure} with {persisted:#b} durable");
+    }
+
+    let mut pending = HomeDevice::new(&image);
+    pending.fail = Some(complete.events.len() - 1);
+    assert_eq!(recover_rmap_unmaps(&mut pending), Err(Error::Io));
+    assert!(pending.pending_checkpoint);
+    pending.fail = None;
+    pending.events.clear();
+    recover_rmap_unmaps(&mut pending).unwrap();
+    assert_eq!(pending.durable, complete.durable);
+    assert_eq!(pending.events, [Flush]);
+
+    let view = Staged {
+        source: &image, superblock: &superblock,
+        writes: complete.durable.iter().map(|(&offset, bytes)| (offset / 512, bytes.to_vec())).collect(),
+    };
+    export(output.as_deref(), "rui-coordinator-checkpointed.xfs", &dirty, &view);
+
+    let checkpoint_index = ((checkpoint - log_offset) / SECTOR_SIZE as u64) as usize;
+    let log_bytes = complete.read_at(log_offset, old_raw.len()).unwrap();
+    let end = (checkpoint_index + 2) * SECTOR_SIZE;
+    old_raw[head * SECTOR_SIZE..end].copy_from_slice(&log_bytes[head * SECTOR_SIZE..end]);
+    assert_eq!(old_raw, log_bytes);
 }

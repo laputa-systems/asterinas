@@ -11,7 +11,9 @@ mod rmap;
 mod rmap_home;
 
 #[doc(inline)]
-pub use rmap_home::{PreparedRmapHome, RmapHomeDevice, prepare_rmap_home};
+pub use rmap_home::{
+    PreparedRmapHome, RmapHomeDevice, RmapRecoveryDevice, prepare_rmap_home, recover_rmap_unmaps,
+};
 
 const SECTOR_SIZE: usize = 512;
 const MAX_STAGED_BYTES: usize = 128 * 1024 * 1024;
