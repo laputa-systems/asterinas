@@ -110,6 +110,13 @@ pub(crate) struct CachePageMeta {
 }
 
 impl CachePageMeta {
+    /// Checks eligibility while the VMO and frame are exclusively owned.
+    pub(super) fn is_idle_clean(&self) -> bool {
+        self.state.load(Ordering::Acquire).is_up_to_date()
+            && !self.lock.load(Ordering::Acquire)
+            && !self.is_writing_back.load(Ordering::Acquire)
+    }
+
     pub(super) fn new(kind: PageKind, state: PageState) -> Self {
         match kind {
             PageKind::Anonymous => {}

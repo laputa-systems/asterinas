@@ -129,7 +129,7 @@ mod vmo;
 pub(crate) use cache_page::{
     CachePage, CachePageExt, CachePageMeta, LockedCachePage, PageKind, resident_page_counts,
 };
-pub(crate) use reclaim::init as init_reclaim;
+pub(crate) use reclaim::reclaim_under_pressure;
 pub use vmo::Vmo;
 pub(crate) use vmo::{VmoCommitError, VmoFlags, VmoMapMode, VmoOptions};
 
