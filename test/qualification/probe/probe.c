@@ -46,6 +46,7 @@
 #include "sync.h"
 #include "clocks.h"
 #include "diag.h"
+#include "identity.h"
 #include "inet.h"
 #include "reclaim.h"
 #include "unix.h"
@@ -3670,6 +3671,7 @@ static void emit_apps_observation(void *context, const struct apps_observation *
 int main(int argc, char **argv) {
     int helper = lifecycle_exec_helper(argc, argv);
     if (helper < 0) helper = locks_notify_exec_helper(argc, argv);
+    if (helper < 0) helper = identity_exec_helper(argc, argv);
     if (helper >= 0) {
         return helper;
     }
@@ -3809,11 +3811,17 @@ int main(int argc, char **argv) {
         run_mounted_case(reclaim_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (locks_notify_is_case(active_case_id)) {
         run_mounted_case(locks_notify_run, run_id, nonce, manifest_hash, payload_hash);
-    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id) || memory_is_case(active_case_id) || inet_is_case(active_case_id) || clocks_is_case(active_case_id) || diag_is_case(active_case_id) || unix_is_case(active_case_id)) {
+    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) ||
+               apps_is_case(active_case_id) || memory_is_case(active_case_id) ||
+               inet_is_case(active_case_id) || clocks_is_case(active_case_id) ||
+               diag_is_case(active_case_id) || unix_is_case(active_case_id) ||
+               strcmp(active_case_id, IDENTITY_CASE_ID) == 0) {
         struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true, "ok"};
         struct probe_result result;
         if (apps_is_case(active_case_id)) {
             result = apps_run(active_case_id, emit_apps_observation, &stream);
+        } else if (strcmp(active_case_id, IDENTITY_CASE_ID) == 0) {
+            result = identity_run("/init", emit_probe_observation, &stream);
         } else if (memory_is_case(active_case_id)) {
             stream.integer_assertion = "value";
             result = memory_run(active_case_id, emit_probe_observation, &stream);
