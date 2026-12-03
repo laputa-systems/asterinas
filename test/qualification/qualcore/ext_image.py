@@ -3,13 +3,40 @@
 import base64
 import json
 import re
+import shutil
 import subprocess
+import uuid
 from pathlib import Path
 
 from .filecopy import copy_file
 from .evidence import EvidenceBundle
 from .lock import DEV_IMAGE
 from .util import sha256_bytes
+
+
+class InspectionContainer:
+    def __init__(self) -> None:
+        self.name = "qual-ext4-inspect-" + uuid.uuid4().hex
+        self.pending = False
+
+    def run(self, command: list[str]) -> subprocess.CompletedProcess[bytes]:
+        self.pending = True
+        try:
+            result = subprocess.run(command, capture_output=True, check=False, timeout=120)
+        except BaseException as error:
+            try:
+                cleanup = subprocess.run(
+                    ["docker", "rm", "-f", self.name], capture_output=True, check=False, timeout=15,
+                )
+                stderr = cleanup.stderr.decode("utf-8", errors="replace").strip()
+                if cleanup.returncode != 0 and "no such container" not in stderr.lower():
+                    raise RuntimeError(f"container removal exited {cleanup.returncode}: {stderr}")
+                self.pending = False
+            except BaseException as cleanup_error:
+                error.add_note(f"inspection container {self.name} cleanup failed: {cleanup_error}")
+            raise
+        self.pending = False
+        return result
 
 
 def inspect_ext_image(
@@ -27,15 +54,16 @@ def inspect_ext_image(
     ):
         clone = inspection / f"{tool}.img"
         copy_file(image, clone)
+        container = InspectionContainer()
         command = [
-            "docker", "run", "--rm", "-v", f"{repo}:/root/asterinas:ro",
+            "docker", "run", "--rm", "--name", container.name, "-v", f"{repo}:/root/asterinas:ro",
             "-v", "asterinas-qualification-nix:/nix", "-w", "/root/asterinas", DEV_IMAGE,
             "sh", "-ceu",
             'result=$(nix-build --no-out-link test/qualification/adapter/e2fsprogs.nix); '
             'printf "e2fsprogs=%s\\n" "$result" >&2; tool=$1; shift; exec "$result/bin/$tool" "$@"',
             "inspection", tool, *args, str(clone.relative_to(repo)),
         ]
-        result = subprocess.run(command, capture_output=True, check=False, timeout=120)
+        result = container.run(command)
         tools.append({
             "argv": command,
             "returncode": result.returncode,
@@ -62,44 +90,55 @@ def inspect_ext_directory(
     scratch = inspection / "output"
     scratch.mkdir()
     clone = inspection / "inspection.img"
-    copy_file(image, clone)
-    commands = (
-        ("dumpe2fs", ["-h"]),
-        ("e2fsck", ["-fn"]),
-        ("debugfs", ["-R", "cat /marker.txt"]),
-        ("debugfs", ["-R", "stat /subdir"]),
-        ("debugfs", ["-R", "stat /subdir/data.txt"]),
-        ("debugfs", ["-R", "stat /renamed.txt"]),
-        ("debugfs", ["-R", "cat /subdir/data.txt"]),
-    )
-    tools: list[dict[str, object]] = []
-    results: list[subprocess.CompletedProcess[bytes]] = []
-    for tool, args in commands:
-        shell = (
-            'result=$(nix-build --no-out-link test/qualification/adapter/e2fsprogs.nix); '
-            'printf "e2fsprogs=%s\\n" "$result" >&2; tool=$1; shift; '
+    container: InspectionContainer | None = None
+    try:
+        copy_file(image, clone)
+        commands = (
+            ("dumpe2fs", ["-h"]),
+            ("e2fsck", ["-fn"]),
+            ("debugfs", ["-R", "cat /marker.txt"]),
+            ("debugfs", ["-R", "stat /subdir"]),
+            ("debugfs", ["-R", "stat /subdir/data.txt"]),
+            ("debugfs", ["-R", "stat /renamed.txt"]),
+            ("debugfs", ["-R", "cat /subdir/data.txt"]),
         )
-        if tool == "debugfs":
-            shell += (
-                'output=$(mktemp /inspection-work/output.XXXXXX); trap \'rm "$output"\' 0; '
-                'ulimit -f 16; "$result/bin/$tool" "$@" >"$output"; head -c 4097 "$output"'
+        tools: list[dict[str, object]] = []
+        results: list[subprocess.CompletedProcess[bytes]] = []
+        for tool, args in commands:
+            shell = (
+                'result=$(nix-build --no-out-link test/qualification/adapter/e2fsprogs.nix); '
+                'printf "e2fsprogs=%s\\n" "$result" >&2; tool=$1; shift; '
             )
-        else:
-            shell += 'exec "$result/bin/$tool" "$@"'
-        command = [
-            "docker", "run", "--rm", "-v", f"{repo}:/root/asterinas:ro",
-            "-v", f"{clone}:/inspection.img:ro", "-v", f"{scratch}:/inspection-work",
-            "-v", "asterinas-qualification-nix:/nix",
-            "-w", "/root/asterinas", DEV_IMAGE, "sh", "-ceu", shell,
-            "inspection", tool, *args, "/inspection.img",
-        ]
-        result = subprocess.run(command, capture_output=True, check=False, timeout=120)
-        tools.append({
-            "argv": command, "returncode": result.returncode,
-            "stdout_base64": base64.b64encode(result.stdout).decode("ascii"),
-            "stderr": result.stderr.decode("utf-8", errors="replace"),
-        })
-        results.append(result)
+            if tool == "debugfs":
+                shell += (
+                    'output=$(mktemp /inspection-work/output.XXXXXX); trap \'rm "$output"\' 0; '
+                    'ulimit -f 16; "$result/bin/$tool" "$@" >"$output"; head -c 4097 "$output"'
+                )
+            else:
+                shell += 'exec "$result/bin/$tool" "$@"'
+            container = InspectionContainer()
+            command = [
+                "docker", "run", "--rm", "--name", container.name, "-v", f"{repo}:/root/asterinas:ro",
+                "-v", f"{clone}:/inspection.img:ro", "-v", f"{scratch}:/inspection-work",
+                "-v", "asterinas-qualification-nix:/nix",
+                "-w", "/root/asterinas", DEV_IMAGE, "sh", "-ceu", shell,
+                "inspection", tool, *args, "/inspection.img",
+            ]
+            result = container.run(command)
+            tools.append({
+                "argv": command, "returncode": result.returncode,
+                "stdout_base64": base64.b64encode(result.stdout).decode("ascii"),
+                "stderr": result.stderr.decode("utf-8", errors="replace"),
+            })
+            results.append(result)
+    except BaseException as error:
+        if container is None or not container.pending:
+            try:
+                shutil.rmtree(scratch)
+            except OSError as cleanup_error:
+                error.add_note(f"inspection scratch cleanup failed: {cleanup_error}")
+        raise
+    shutil.rmtree(scratch)
     bundle.register_artifact(
         f"{label}/inspection.json", (json.dumps({"image_sha256": image_hash, "tools": tools}, indent=2) + "\n").encode(),
     )

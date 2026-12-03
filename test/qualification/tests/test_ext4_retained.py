@@ -35,7 +35,8 @@ class Ext4RetainedTest(unittest.TestCase):
         completed = [CompletedProcess([], 0, stdout, b"") for stdout in (
             b"geometry", b"clean", b"marker", b"directory", b"original", b"alias", b"contents",
         )]
-        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.copy_file") as copy, \
+        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.shutil.rmtree"), \
+             patch("qualcore.ext_image.copy_file") as copy, \
              patch("qualcore.ext_image.subprocess.run", side_effect=completed) as run:
             status, outputs = inspect_ext_directory(Path("/repo"), bundle, "check", Path("/repo/source.img"))
         self.assertEqual(status, 0)
@@ -59,7 +60,102 @@ class Ext4RetainedTest(unittest.TestCase):
         bundle.work_dir = Path("/repo/work")
         bundle.register_file.return_value = {"sha256": "producer-hash"}
         completed = [CompletedProcess([], 0, b"x" * (4097 if index == 2 else 1), b"") for index in range(7)]
-        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.copy_file"), \
+        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.shutil.rmtree"), \
+             patch("qualcore.ext_image.copy_file"), \
              patch("qualcore.ext_image.subprocess.run", side_effect=completed):
             with self.assertRaisesRegex(ValueError, "exceeds 4096"):
                 inspect_ext_directory(Path("/repo"), bundle, "check", Path("/repo/source.img"))
+
+    def test_timeout_removes_container_before_scratch(self) -> None:
+        from pathlib import Path
+        from subprocess import CompletedProcess, TimeoutExpired
+        from unittest.mock import Mock, patch
+
+        from qualcore.ext_image import inspect_ext_directory
+
+        bundle = Mock()
+        bundle.work_dir = Path("/repo/work")
+        bundle.register_file.return_value = {"sha256": "producer-hash"}
+        events = []
+
+        def run(command: list[str], **kwargs: object) -> CompletedProcess[bytes]:
+            if command[1] == "run":
+                events.append(("run", command[command.index("--name") + 1]))
+                raise TimeoutExpired(command, 120)
+            events.append(("remove", command[-1]))
+            return CompletedProcess(command, 0, b"", b"")
+
+        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.copy_file"), \
+             patch("qualcore.ext_image.subprocess.run", side_effect=run), \
+             patch("qualcore.ext_image.shutil.rmtree", side_effect=lambda path: events.append(("scratch", str(path)))):
+            with self.assertRaises(TimeoutExpired):
+                inspect_ext_directory(Path("/repo"), bundle, "check", Path("/repo/source.img"))
+        self.assertEqual(events[0][0], "run")
+        self.assertEqual(events[1], ("remove", events[0][1]))
+        self.assertEqual(events[2], ("scratch", "/repo/work/check/output"))
+
+    def test_cleanup_failure_preserves_timeout_and_live_scratch(self) -> None:
+        from pathlib import Path
+        from subprocess import CompletedProcess, TimeoutExpired
+        from unittest.mock import Mock, patch
+
+        from qualcore.ext_image import inspect_ext_directory
+
+        bundle = Mock()
+        bundle.work_dir = Path("/repo/work")
+        bundle.register_file.return_value = {"sha256": "producer-hash"}
+        timeout = TimeoutExpired(["docker", "run"], 120)
+        failure = CompletedProcess(["docker", "rm"], 1, b"", b"daemon unavailable")
+        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.copy_file"), \
+             patch("qualcore.ext_image.subprocess.run", side_effect=[timeout, failure]), \
+             patch("qualcore.ext_image.shutil.rmtree") as remove_scratch:
+            with self.assertRaises(TimeoutExpired) as caught:
+                inspect_ext_directory(Path("/repo"), bundle, "check", Path("/repo/source.img"))
+        self.assertIs(caught.exception, timeout)
+        self.assertTrue(any("daemon unavailable" in note for note in timeout.__notes__))
+        remove_scratch.assert_not_called()
+
+    def test_original_image_inspection_removes_timed_out_container(self) -> None:
+        from pathlib import Path
+        from subprocess import CompletedProcess, TimeoutExpired
+        from unittest.mock import Mock, patch
+
+        from qualcore.ext_image import inspect_ext_image
+
+        bundle = Mock()
+        bundle.work_dir = Path("/repo/work")
+        bundle.register_file.return_value = {"sha256": "producer-hash"}
+        events = []
+
+        def run(command: list[str], **kwargs: object) -> CompletedProcess[bytes]:
+            if command[1] == "run":
+                events.append(("run", command[command.index("--name") + 1]))
+                raise TimeoutExpired(command, 120)
+            events.append(("remove", command[-1]))
+            return CompletedProcess(command, 0, b"", b"")
+
+        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.copy_file"), \
+             patch("qualcore.ext_image.subprocess.run", side_effect=run):
+            with self.assertRaises(TimeoutExpired):
+                inspect_ext_image(Path("/repo"), bundle, "check", Path("/repo/source.img"))
+        self.assertEqual(events[1], ("remove", events[0][1]))
+
+    def test_cancellation_removes_owned_container(self) -> None:
+        from pathlib import Path
+        from subprocess import CompletedProcess
+        from unittest.mock import Mock, patch
+
+        from qualcore.ext_image import inspect_ext_directory
+
+        bundle = Mock()
+        bundle.work_dir = Path("/repo/work")
+        bundle.register_file.return_value = {"sha256": "producer-hash"}
+        stopped = CompletedProcess(["docker", "rm"], 0, b"", b"")
+        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.copy_file"), \
+             patch("qualcore.ext_image.subprocess.run", side_effect=[KeyboardInterrupt(), stopped]) as run, \
+             patch("qualcore.ext_image.shutil.rmtree") as remove_scratch:
+            with self.assertRaises(KeyboardInterrupt):
+                inspect_ext_directory(Path("/repo"), bundle, "check", Path("/repo/source.img"))
+        command = run.call_args_list[0].args[0]
+        self.assertEqual(run.call_args_list[1].args[0][-1], command[command.index("--name") + 1])
+        remove_scratch.assert_called_once_with(Path("/repo/work/check/output"))
