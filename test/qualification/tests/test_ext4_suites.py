@@ -17,6 +17,7 @@ class NativeReportsTest(unittest.TestCase):
         self.assertEqual(read_suite_reports(passing, "pjdfstest", selection)[1], [])
         for stream in (passing + passing, passing[:-8],
                        report("mkdir/00.t", "1..1\nok 1\n"),
+                       report("mkdir/00.t", "1..2\nok 1\nnot ok 2 # TODO\n"),
                        report("mkdir/00.t", "1..2\nok 1\nok 2 # SKIP\n")):
             with self.subTest(stream=stream):
                 self.assertTrue(read_suite_reports(stream, "pjdfstest", selection)[1])

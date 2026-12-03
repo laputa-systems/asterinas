@@ -8,6 +8,8 @@ from .xfstests import parse_xfstests_report
 
 
 def read_suite_reports(console: str, suite: str, selection: Mapping[str, int]) -> tuple[dict[str, bytes], list[str]]:
+    if suite not in {"pjdfstest", "xfstests"} or not selection:
+        raise ValueError(f"invalid native suite selection: {suite}")
     expected = set(selection) if suite == "pjdfstest" else {"xunit"}
     reports: dict[str, bytes] = {}
     diagnostics: list[str] = []
@@ -39,13 +41,11 @@ def read_suite_reports(console: str, suite: str, selection: Mapping[str, int]) -
             numbers = [(i,) for i in range(1, selection[name] + 1)]
             tap = parse_tap_report(data, expected_numbers=numbers)
             diagnostics.extend(f"{name}: {message}" for message in tap.diagnostics)
-            if tap.failures or tap.skipped or tap.bailout or tap.tests != len(numbers):
+            if tap.bailout or tap.tests != len(numbers) or any(case.outcome != "passed" for case in tap.numbered_cases.values()):
                 diagnostics.append(f"{name}: expected {len(numbers)} passing TAP assertions")
-        elif suite == "xfstests":
+        else:
             xunit = parse_xfstests_report(data, selection)
             diagnostics.extend(xunit.diagnostics)
             if xunit.failures or xunit.skipped:
                 diagnostics.append("xfstests reported failed or skipped cases")
-        else:
-            raise ValueError(f"unsupported filesystem suite: {suite}")
     return reports, diagnostics
