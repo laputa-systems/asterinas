@@ -16,7 +16,7 @@
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
     "pressure_disk_path": "target/qualification/inputs/cache/adapter-pressure.ext2",
-    "pressure_disk_sha256": "6912e8af59b545ca2e545859383b210f2c822688cb4ef25f79a9fdc4f26ad712",
+    "pressure_disk_sha256": "b0798af40a759279957be035b11ba24e9444494e3e215bf033d3cbf61eeffed6",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
     "recovery_disk_sha256": "3b90e928966b3c22f233f13dbd85df23a51ee1397e70c97a3b1d8c5c0933a555",
     "serial": "qual-lc06-adapter",
@@ -84,7 +84,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "bdaa59d62017e1e6a3e986b846e859c1a4d68eefb2ad6b6b4951360e2168414a",
-    "source_tree_sha256": "b045b89f1610ec7b8c66a0353c7ddf045cf46806b053e0b15d4ba6783bea17ae"
+    "source_tree_sha256": "b19ec01fd31b2736d8d8a5b4bb07680686d78817fc30bd139dd2a01f94ca9365"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -110,17 +110,18 @@
       "test/qualification/qualcore/filecopy.py": "e9876db5af25667983c9ba3a4e0024c7dd98ae5c80d0456b44ee7a9d419a3ef2",
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
-      "test/qualification/qualcore/initramfs.py": "50f32a4d01ba8d2b82c9bc6b3b6785aa4dc78d303fab20b4fc7e03f8eafe7494",
+      "test/qualification/qualcore/initramfs.py": "da2c5609f14199f8d8037001174bc804cbe8371190475bac80a8459eac6fcf16",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "c37583c8fc8506ab7ec7a6af0728e097030f75c29e1f995ce7637ba84a6df17e",
+      "test/qualification/qualcore/lock.py": "0f76ad9e97c9fea72a97c595739de5ecc1faf27d5c8d0bfea39b8db23ac45b65",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
-      "test/qualification/qualcore/qemu.py": "ea0835aa202afa52abed21d25900e23d1debacafaf67593d27c25c66c9097a86",
+      "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
+      "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "13660ee32e66b8edec91803b22b53b9bba76c2c3db2d87e28af55a902a77009a",
+      "test/qualification/qualcore/runner.py": "51b806fc0879d91ed64cd6fc93eb32c2373e7667d42316d389d6b94680ab1241",
       "test/qualification/qualcore/selftest.py": "b40549b0cc9f97671c1c0843e52fc872ddbf9afc731df72148e0804ef7f794a0",
-      "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
+      "test/qualification/qualcore/supervisor.py": "fcacb66c8d5fd4ae08cd61a986bf2e90392c0430cb63a808729e57eecf5e333e",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
@@ -150,17 +151,21 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "377e8e681733c8a8992ea25d1b20a6b7340fdc61e67108d3702f0ff2616b1ee9",
+    "apps_initramfs_sha256": "c01593132d5aab0b8a19fc27c4bac9e4e3d98fcedb5e473817d48a8555aaf3ec",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "f1ad4c213c0dc2976a0bd7cf55f41a792d4b1193155d6007ec6301f6ed2606eb",
+    "binary_sha256": "1df5a92ab3c0c1805fbee0b35758b6bad517650986682bb38d62c94bb45f7f4d",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "3724bdf1b2c4f154761a7d9255beb9136680a33ebde1f1e25acb5b80336b3725",
+    "initramfs_sha256": "d38c9ab849c7ef0cc992dabe12a08f7797fb3b6bdd8a67fbf61627af500202c3",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
       "apps.c": "96708fc58b32f59470e7214da9fe63ab9d425cffb98ca18379b0e8e02e93f108",
       "apps.h": "b9f510dbe2f8996356ee6144f950541d8e73544e4e5c328f493b39329689dfbc",
       "apps_failure_test.c": "30cc04898a15d4e7562e721c495b5dbb6b21ae2c4e807a503eb265ee1e3a3b95",
+      "clocks.c": "e1f071303540597fda338e01d48f6f43fc3a609ab895df712ea2a553ce383a0d",
+      "clocks.h": "29bccd42c3133e4fec0fd5b4a088c9bff33f7e04651511f9dada0796e735fea3",
+      "diag.c": "a6fbaecdc5121341f815cc3ddc6d37921ac1f5f21d4b36471ab6c86c4b29bba0",
+      "diag.h": "18e83163fe0023868c3fa55792149666c80a0023d5ef3950e6139bd88f6ec591",
       "ext4-batch-init.c": "511fbf0f05bd7913120ad378ca1581f6c548e40c43f4167a826f134521532e91",
       "ext4-batch-smoke.c": "5bf0ade1fbca0f519f4ccd3434ef5da25a03d1e593c20755ad242487c9028471",
       "inet.c": "0f3c0ac6c75c29c97ac576ac5db0dcfe69c261074ddc545c802fa2a934f386de",
@@ -173,18 +178,20 @@
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
-      "reclaim.c": "34be9f69773fc3c2b11af4f55540870a0dbf7cf15e49f64552910b7a85be7126",
+      "reclaim.c": "60a4f8551cc3b433edf9a8d889070a310b60a76d180e778811f5d491da437032",
       "reclaim.h": "d8e76ed42ecca9016d7cba6b929862e258f12e02e0e451ede6796233e8b0e25f",
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
       "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f",
+      "unix.c": "ad7b26d72b70e05f1cc6f935f17d022746a6d023d9800f08e3e4f895951e7994",
+      "unix.h": "ea4bf5dc30c2135811088480f8204d9386e11d2972ae66a60eef41b443b186a5",
       "vfs-path.c": "658821aee3ce758071df487353417bb79d07700ad81499c2cd0087f9df762b7b",
       "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"
     },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "a0864405ccf715b979c44a47a2c4e0de8124b5dac58233f3ecc152fe177b643c",
+    "nix_sha256": "932f5d5e01ae0ec54464185551d3a2da4cccd31197beedcacc1b1d450ed950cd",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "cca0348a0ce7b020339e2c212d065b70251779f08ebcaebf6065d9b1e65a7d7b"
+    "source_sha256": "398af962c992e8f681d3e7b81fcccf29304584ca621c189c81dacc2e5b336942"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1023,6 +1030,46 @@
       "normalization_rules": [],
       "payload_hash": "029cde1b4debd3224737a37e61f2992e661351f08915000bc8779a03782c974a"
     },
+    "d0-diag": {
+      "case_ids": [
+        "diag.devices",
+        "diag.sysctls",
+        "diag.kmsg"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc37-diag-r1",
+          "deadline_seconds": 60.0,
+          "id": "diag.devices",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc37-diag-r1",
+          "deadline_seconds": 60.0,
+          "id": "diag.sysctls",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc37-diag-r1",
+          "deadline_seconds": 60.0,
+          "id": "diag.kmsg",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "b39c920126f60ac5a15ef23dc2f0f3e7741443ee33ea95923bc0f02066e6cb1a",
+      "normalization_rules": [],
+      "payload_hash": "5d7d7b718af6d3b7916ee06b89215a2221df99f5bed57e1645d271ea3aaec9cc"
+    },
     "effects": {
       "case_ids": [
         "effects.clone",
@@ -1767,7 +1814,7 @@
       "cases": [
         {
           "artifacts": [],
-          "contract_revision": "lc31-reclaim-pressure-r3",
+          "contract_revision": "lc31-reclaim-pressure-r5",
           "deadline_seconds": 90.0,
           "id": "memory.ext2-clean-page-pressure",
           "validators": [
@@ -1777,9 +1824,9 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "121deb2a4f578b9c708b087b71b4a0cc701a2f8668edad0cdb9bf694a55fd63b",
+      "manifest_hash": "667505b91146605384f9b83031c4a441278948af5b1506128fca9a52d6e457c2",
       "normalization_rules": [],
-      "payload_hash": "8c29ff80da4c00eb0cf9458e48c0fd2f710a88582e4e1c75c9effd590c550f6b"
+      "payload_hash": "d35deedc563da7cea35139c6d0eb7eaf26e3427ea4c7631e02ccec75ec931d07"
     },
     "n0-inet": {
       "case_ids": [
@@ -1865,6 +1912,149 @@
       "manifest_hash": "90d7b213c4cf6edc09f3df1eaffeb7070a61e42983b17a9d7f1cc6e2888ed022",
       "normalization_rules": [],
       "payload_hash": "de1c80cfc39ddba9846808aeffe9f8118239d5ac1190fa7bd0479b32a8d21fb9"
+    },
+    "n0-unix": {
+      "case_ids": [
+        "unix.stream",
+        "unix.datagram",
+        "unix.seqpacket",
+        "unix.credentials",
+        "unix.rights-lifetime",
+        "unix.fd-limit"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.stream",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.datagram",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.seqpacket",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.credentials",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.rights-lifetime",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc34-unix-r1",
+          "deadline_seconds": 60.0,
+          "id": "unix.fd-limit",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "cc581c415ea1dca790a3f282b128bccfa04c5da874f535ae63199b3b0c0398a8",
+      "normalization_rules": [],
+      "payload_hash": "0d357c5b26434c714a65adcf16b24df643613533c131d7f60bf91fdaffcf3954"
+    },
+    "n1-time": {
+      "case_ids": [
+        "time.readings",
+        "time.vdso",
+        "time.step",
+        "time.devices",
+        "time.pause-resume",
+        "time.adjust"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc36-time-r1",
+          "deadline_seconds": 60.0,
+          "id": "time.readings",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc36-time-r1",
+          "deadline_seconds": 60.0,
+          "id": "time.vdso",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc36-time-r1",
+          "deadline_seconds": 60.0,
+          "id": "time.step",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc36-time-r1",
+          "deadline_seconds": 60.0,
+          "id": "time.devices",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc36-time-r1",
+          "deadline_seconds": 60.0,
+          "host_artifacts": [
+            "qmp-pause.json"
+          ],
+          "id": "time.pause-resume",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc36-time-r1",
+          "deadline_seconds": 60.0,
+          "id": "time.adjust",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "ba17991db7a66659da137dfffad9bcd1cd3799228ab9a23c55aaaf1f5b7793e6",
+      "normalization_rules": [],
+      "payload_hash": "cf15d1e1f6b8e96a6f48e04831c938ebc0e105601736dc4a37e3a087ae1e4a93"
     },
     "pilot-ext2": {
       "case_ids": [
