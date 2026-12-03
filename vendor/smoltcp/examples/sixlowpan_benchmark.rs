@@ -18,7 +18,7 @@
 //!
 //!
 //! # Setup
-//!    
+//!
 //!     modprobe mac802154_hwsim
 //!
 //!     ip link set wpan0 down
