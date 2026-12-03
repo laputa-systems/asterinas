@@ -80,7 +80,7 @@ pub(super) fn get_ephemeral_endpoint_on(
             };
             addresses.iter().filter(eligible).max_by_key(|address| {
                 let local = address.cidr().address();
-                (local == destination, !address.deprecated(), (local.to_bits() ^ destination.to_bits()).leading_zeros())
+                ipv6_source_rank(local, address.deprecated(), destination)
             })
                 .map(|address| IpAddress::Ipv6(address.cidr().address()))
                 .ok_or_else(|| errno!(EADDRNOTAVAIL, "the route output iface has no IPv6 address"))?
@@ -88,6 +88,28 @@ pub(super) fn get_ephemeral_endpoint_on(
     };
 
     Ok(IpEndpoint::new(source, 0))
+}
+
+fn ipv6_source_rank(local: Ipv6Address, deprecated: bool, destination: Ipv6Address) -> (bool, bool, u32) {
+    (local == destination, !deprecated, (local.to_bits() ^ destination.to_bits()).leading_zeros())
+}
+
+#[cfg(ktest)]
+mod tests {
+    use aster_bigtcp::wire::Ipv6Address;
+    use ostd::prelude::ktest;
+
+    use super::ipv6_source_rank;
+
+    #[ktest]
+    fn ipv6_source_prefers_exact_and_non_deprecated_addresses() {
+        let destination = Ipv6Address::new(0xfd37, 0, 0, 0, 0, 0, 0, 4);
+        let nearby = Ipv6Address::new(0xfd37, 0, 0, 0, 0, 0, 0, 5);
+        let distant = Ipv6Address::new(0xfd38, 0, 0, 0, 0, 0, 0, 1);
+        assert!(ipv6_source_rank(destination, true, destination) > ipv6_source_rank(nearby, false, destination));
+        assert!(ipv6_source_rank(distant, false, destination) > ipv6_source_rank(nearby, true, destination));
+        assert!(ipv6_source_rank(nearby, false, destination) > ipv6_source_rank(distant, false, destination));
+    }
 }
 
 /// Maps an unspecified `connect` destination to the loopback address.
