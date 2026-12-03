@@ -17,7 +17,7 @@ from .accounting import CaseOutcome, RoleResult, reconcile
 from .adapter import validate_blklogwrites
 from .compare import compare_value, verify_comparison_claim
 from .evidence import EvidenceBundle
-from .ext_image import inspect_ext_image, retained_directory_failures, verify_pinned_replay
+from .ext_image import inspect_ext_directory, inspect_ext_image, retained_directory_failures, verify_pinned_replay
 from .inet_retransmission import InetRetransmissionError, InetRetransmissionFixture
 from .lock import (
     CACHE_DIR,
@@ -590,8 +590,9 @@ def execute_backend(
     image_failures = [f"producer image: {failure}" for failure in producer.image_failures] if producer else []
     read_marker = "e2fsprogs-marker-readback" in case.validators
     read_xattr = "e2fsprogs-xattr-readback" in case.validators
+    read_directory = "e2fsprogs-dir-readback" in case.validators
     if (
-        (read_marker or read_xattr) and execution.adapter_disk is not None
+        (read_marker or read_xattr) and not read_directory and execution.adapter_disk is not None
         and execution.result.outcome == "exit" and execution.result.exit_code == 0
         and execution.result.teardown_state == "verified-empty" and not storage_diagnostics
         and not diagnostics and final_status == "pass"
@@ -607,26 +608,17 @@ def execute_backend(
         if read_xattr and data != b"retained":
             image_failures.append("e2fsprogs readback of user.test on /xattr.txt differed from the contract")
     if (
-        "e2fsprogs-dir-readback" in case.validators and execution.adapter_disk is not None
+        read_directory and execution.adapter_disk is not None
         and execution.result.outcome == "exit" and execution.result.exit_code == 0
         and execution.result.teardown_state == "verified-empty" and not storage_diagnostics
         and not diagnostics and final_status == "pass"
     ):
-        outputs = []
-        for name, command in (
-            ("directory", "stat /subdir"),
-            ("original", "stat /subdir/data.txt"),
-            ("alias", "stat /renamed.txt"),
-            ("contents", "cat /subdir/data.txt"),
-        ):
-            fsck_status, data = inspect_ext_image(
-                repo, bundle, f"{label}-retained-{name}", execution.adapter_disk.image,
-                debugfs_command=command,
-            )
-            if fsck_status != 0:
-                image_failures.append(f"e2fsck -fn rejected the output image (exit {fsck_status})")
-            outputs.append(data)
-        image_failures.extend(retained_directory_failures(outputs[0], outputs[1], outputs[2], outputs[3]))
+        fsck_status, outputs = inspect_ext_directory(repo, bundle, f"{label}-retained", execution.adapter_disk.image)
+        if fsck_status != 0:
+            image_failures.append(f"e2fsck -fn rejected the output image (exit {fsck_status})")
+        if read_marker and base64.b64encode(outputs[0]).decode("ascii") != case.payload["e2fsprogs_marker_base64"]:
+            image_failures.append("e2fsprogs readback of /marker.txt differed from the contract")
+        image_failures.extend(retained_directory_failures(outputs[1], outputs[2], outputs[3], outputs[4]))
     return BackendEvidence(
         label=label,
         stream_run_id=stream_run_id,
