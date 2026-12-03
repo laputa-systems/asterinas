@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from fixtures import xfs
+from fixtures.sector_delta import parse_xfdelta
 from qualcore.persistence import parse_records, reconstruct_after_flush
 
 HERE = Path(__file__).resolve().parent / "xfs-dirty"
@@ -19,6 +20,8 @@ ATTR_LOG_SHA256 = "e9f8f299ec8b0d0307d2a46d8d15f4829da0c54e78f34aa5ecb8ccb480c54
 ATTR_IMAGE_SHA256 = "ae5724e4aa4661eb077dbb916e7e6926e9266f597bd8023ac2d15d8781337fd5"
 EFI_LOG_SHA256 = "0559b623007f4773f325ff17e6f048bc3254a2332b84124a33ec138ecd302953"
 EFI_IMAGE_SHA256 = "0d339c928dadee6c40faa7033f499e1e040d88223224a9821f1c013b304a75c7"
+RUI_HOME_CUT_DELTA_SHA256 = "f3a4059292daeb034472af186652918363de1a80997f3fb3776ca6fc17d2aadc"
+RUI_HOME_CUT_IMAGE_SHA256 = "64efd0dce5f104e418ff6c91072044a6b1087dfbe075f40c2ac26de09cedea2c"
 FRAGMENTED_LOG_SHA256 = "f1be59051a48afc4b553c1a9bd39bfc761024a0bb3ad6c628fd1e371de041f0c"
 FRAGMENTED_IMAGE_SHA256 = "278d931bef08da6f31c46a4949c3bac041c3b054e2966fc3c2bc8c21caeb0f83"
 
@@ -112,3 +115,45 @@ def ensure_efi(clean: Path, output: Path) -> None:
         materialize_efi(clean, output)
     if xfs.sha256(output) != EFI_IMAGE_SHA256:
         raise ValueError("cached XFS extent-free image hash mismatch")
+
+
+def materialize_rui_home_cut(efi: Path, output: Path) -> None:
+    """Apply the pinned RUI home-sector persistence delta to the Linux EFI image."""
+    if efi.stat().st_size != xfs.SIZE or xfs.sha256(efi) != EFI_IMAGE_SHA256:
+        raise ValueError("XFS RUI home-cut source does not match the pinned EFI image")
+    delta = lzma.decompress((HERE / "rui-home-cut.delta.xz").read_bytes())
+    if hashlib.sha256(delta).hexdigest() != RUI_HOME_CUT_DELTA_SHA256:
+        raise ValueError("XFS RUI home-cut delta hash mismatch")
+    records = parse_xfdelta(delta, xfs.SIZE)
+    sectors = [sector for sector, _ in records]
+    if sectors != [41, *range(329287, 329297)]:
+        raise ValueError("unexpected XFS RUI home-cut sector set")
+
+    descriptor, name = tempfile.mkstemp(prefix=".xfs-rui-cut-", dir=output.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w+b") as destination, efi.open("rb") as source:
+            while chunk := source.read(1024 * 1024):
+                destination.write(chunk)
+            for sector, data in records:
+                destination.seek(sector * 512)
+                destination.write(data)
+            destination.flush()
+            os.fsync(destination.fileno())
+        if xfs.sha256(temporary) != RUI_HOME_CUT_IMAGE_SHA256:
+            raise ValueError("reconstructed XFS RUI home-cut image hash mismatch")
+        try:
+            os.link(temporary, output)
+        except FileExistsError:
+            if xfs.sha256(output) != RUI_HOME_CUT_IMAGE_SHA256:
+                raise ValueError("concurrently published XFS RUI home-cut image hash mismatch")
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def ensure_rui_home_cut(efi: Path, output: Path) -> None:
+    """Create the old-header RUI home cut, rejecting a modified cache entry."""
+    if not output.exists():
+        materialize_rui_home_cut(efi, output)
+    if xfs.sha256(output) != RUI_HOME_CUT_IMAGE_SHA256:
+        raise ValueError("cached XFS RUI home-cut image hash mismatch")

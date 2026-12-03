@@ -3862,7 +3862,8 @@ int main(int argc, char **argv) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-marker") == 0) {
         run_xfs_recovery_case(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strcmp(active_case_id, "xfs.recover-rmap-unmaps") == 0) {
+    } else if (strcmp(active_case_id, "xfs.recover-rmap-unmaps") == 0 ||
+               strcmp(active_case_id, "xfs.recover-rui-first-home-sector") == 0) {
         run_xfs_rmap_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0) {
         run_xfs_attribute_recovery_case(run_id, nonce, manifest_hash, payload_hash);
