@@ -192,23 +192,58 @@ finish:
     return complete && workers_reaped ? 0 : 1;
 }
 
-static bool reap_child(pid_t child, bool terminate, int *status) {
-    const struct timespec pause = {.tv_nsec = 10000000};
-    for (int phase = 0; phase < 2; phase++) {
-        if (terminate || phase == 1) {
-            int sent;
-            do { sent = kill(child, SIGKILL); } while (sent < 0 && errno == EINTR);
-            if (sent < 0 && errno != ESRCH) return false;
-        }
-        for (int attempt = 0; attempt < (phase == 0 && !terminate ? 300 : 100); attempt++) {
-            pid_t waited = waitpid(child, status, WNOHANG);
-            if (waited == child) return true;
-            if (waited < 0 && errno != EINTR) return false;
-            nanosleep(&pause, NULL);
-        }
-        terminate = true;
+enum child_wait { CHILD_REAPED, CHILD_ABSENT, CHILD_TIMEOUT, CHILD_WAIT_ERROR };
+
+static enum child_wait wait_for_child(pid_t child, int *status, long seconds) {
+    struct timespec start;
+    if (clock_gettime(CLOCK_MONOTONIC, &start)) return CHILD_WAIT_ERROR;
+    long long deadline = (long long)start.tv_sec * 1000000000 + start.tv_nsec + seconds * 1000000000LL;
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGCHLD);
+    for (;;) {
+        pid_t waited = waitpid(child, status, WNOHANG);
+        if (waited == child) return CHILD_REAPED;
+        if (waited < 0 && errno == ECHILD) return CHILD_ABSENT;
+        if (waited < 0 && errno != EINTR) return CHILD_WAIT_ERROR;
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now)) return CHILD_WAIT_ERROR;
+        long long remaining = deadline - ((long long)now.tv_sec * 1000000000 + now.tv_nsec);
+        if (remaining <= 0) return CHILD_TIMEOUT;
+        struct timespec timeout = {.tv_sec = remaining / 1000000000, .tv_nsec = remaining % 1000000000};
+        int signal_number = sigtimedwait(&mask, NULL, &timeout);
+        if (signal_number < 0 && errno == EAGAIN) return CHILD_TIMEOUT;
+        if (signal_number < 0 && errno != EINTR) return CHILD_WAIT_ERROR;
     }
-    return false;
+}
+
+static bool reap_child(pid_t child, bool terminate, int *status) {
+    if (!terminate) {
+        enum child_wait waited = wait_for_child(child, status, 3);
+        if (waited == CHILD_REAPED) return true;
+        if (waited == CHILD_ABSENT) return false;
+    }
+    int sent;
+    do { sent = kill(child, SIGKILL); } while (sent < 0 && errno == EINTR);
+    if (sent < 0 && errno != ESRCH) {
+        fprintf(stderr, "tty: could not terminate child %ld: %s\n", (long)child, strerror(errno));
+        return false;
+    }
+    enum child_wait waited = wait_for_child(child, status, 1);
+    if (waited == CHILD_REAPED) return true;
+    if (waited != CHILD_WAIT_ERROR) return false;
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGCHLD);
+    for (int attempt = 0; attempt < 2; attempt++) {
+        pid_t found = waitpid(child, status, WNOHANG);
+        if (found == child) return true;
+        if (found < 0 && errno != EINTR) return false;
+        struct timespec timeout = {.tv_sec = 1};
+        int signal_number = sigtimedwait(&mask, NULL, &timeout);
+        if (signal_number < 0 && errno != EINTR && errno != EAGAIN) return false;
+    }
+    return waitpid(child, status, WNOHANG) == child;
 }
 
 static struct probe_result tty_job_run(probe_emit_fn emit, void *context) {
@@ -218,13 +253,18 @@ static struct probe_result tty_job_run(probe_emit_fn emit, void *context) {
                            "same-size-set", "same-size-quiet", "workers-reaped", "child-reaped"};
     bool checks[15] = {false};
     int master = -1, reports[2] = {-1, -1}, control[2] = {-1, -1};
-    bool directory = false, mounted = false, complete = false, sigpipe_changed = false;
+    bool directory = false, mounted = false, complete = false, sigpipe_changed = false, sigchld_blocked = false;
     pid_t foreground_group = -1;
+    sigset_t sigchld, old_mask;
+    sigemptyset(&sigchld);
+    sigaddset(&sigchld, SIGCHLD);
     struct sigaction old_sigpipe, ignore_sigpipe = {.sa_handler = SIG_IGN};
     sigemptyset(&ignore_sigpipe.sa_mask);
     pid_t child = -1;
     if (sigaction(SIGPIPE, &ignore_sigpipe, &old_sigpipe)) goto finish;
     sigpipe_changed = true;
+    if (sigprocmask(SIG_BLOCK, &sigchld, &old_mask)) goto finish;
+    sigchld_blocked = true;
     if (mkdir("/mnt", 0755) && errno != EEXIST) goto finish;
     if (mkdir(MOUNT_POINT, 0755)) goto finish;
     directory = true;
@@ -277,6 +317,7 @@ finish:
     if (master >= 0 && close(master)) result.error = PROBE_WORKER_FAILED;
     if (mounted && umount(MOUNT_POINT)) result.error = PROBE_WORKER_FAILED;
     if (directory && rmdir(MOUNT_POINT)) result.error = PROBE_WORKER_FAILED;
+    if (sigchld_blocked && sigprocmask(SIG_SETMASK, &old_mask, NULL)) result.error = PROBE_WORKER_FAILED;
     if (sigpipe_changed && sigaction(SIGPIPE, &old_sigpipe, NULL)) result.error = PROBE_WORKER_FAILED;
     for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++)
         observe(&result, emit, context, names[i], checks[i]);

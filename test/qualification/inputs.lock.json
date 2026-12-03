@@ -84,7 +84,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "bec08e32b052f84eabcee39ccafad7192de9858fadcd6bd62270dcf657268c21",
-    "source_tree_sha256": "bb1f1e22a9dfd12be2b8b516c97735abb046b65b305c8954088eb3a46a9f2a52"
+    "source_tree_sha256": "c8c20f3262f2e402298c3604cfcb1850cba2d8071173eb4cc0ca5f84e6137652"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -151,11 +151,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "4a224d63e8c14fa35d84ff48a4b84d91eaf73e21efb5c1d0c1437cedcac75542",
+    "apps_initramfs_sha256": "3479d1deeb711e5d0d35480840d19e2d9b71275ec27890d6048a690ca8c43c03",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "093264046d1407c655f269ccb13c12c587d152f32dc3235d12d732aa742fb0cd",
+    "binary_sha256": "a4a6fe095aef565909cc2855ebabc669fbb5279f1d2397d7b3aca83ac32dc4ca",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "555aa4c17081e904778656507f757c20621df0cfeb1b1297df9a03c8d45ab6ac",
+    "initramfs_sha256": "af1b70d12bfe54fae68a3e0e321125f0a74957be33a1f69d4d12a89b3c72c66f",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -186,7 +186,7 @@
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
       "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f",
-      "tty.c": "0dcb178e807909f3be95ae30f7b0e29aaa20c594f0ff6788aeb7791a6349dda8",
+      "tty.c": "400dec208e7a532979a07da0ba2033dfe4c276144e624a99d09dd82f6aeccf6c",
       "tty.h": "4153b92c2803f34ec8bf241f81394701994c779c1657caab32786d971b21487a",
       "unix.c": "ad7b26d72b70e05f1cc6f935f17d022746a6d023d9800f08e3e4f895951e7994",
       "unix.h": "ea4bf5dc30c2135811088480f8204d9386e11d2972ae66a60eef41b443b186a5",
