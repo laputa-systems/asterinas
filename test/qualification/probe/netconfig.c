@@ -99,7 +99,18 @@ static int dump_find(int fd, unsigned short type, unsigned char family, match_fn
         if (length < 0) return -1;
         for (struct nlmsghdr *header = (struct nlmsghdr *)buffer; NLMSG_OK(header, length); header = NLMSG_NEXT(header, length)) {
             if (header->nlmsg_seq != TEST_SEQUENCE) continue;
-            if (header->nlmsg_type == NLMSG_DONE) { done = true; break; }
+            if (header->nlmsg_flags & NLM_F_DUMP_INTR) return -1;
+            if (header->nlmsg_type == NLMSG_DONE) {
+                size_t payload = NLMSG_PAYLOAD(header, 0);
+                if (payload) {
+                    int status;
+                    if (payload < sizeof(status)) return -1;
+                    memcpy(&status, NLMSG_DATA(header), sizeof(status));
+                    if (status != 0) return -1;
+                }
+                done = true;
+                break;
+            }
             if (header->nlmsg_type == NLMSG_ERROR) return -1;
             if (match(header, wanted)) found = true;
         }
@@ -310,19 +321,30 @@ cleanup:
 }
 
 struct neighbor_match { unsigned index; struct in_addr address; const unsigned char *mac; };
+struct neighbor_dump { const struct neighbor_match *entry; unsigned *records; };
 static bool match_neighbor(struct nlmsghdr *header, const void *argument) {
-    const struct neighbor_match *wanted = argument;
+    const struct neighbor_dump *dump = argument;
+    const struct neighbor_match *wanted = dump->entry;
     if (header->nlmsg_type != RTM_NEWNEIGH || header->nlmsg_len < NLMSG_LENGTH(sizeof(struct ndmsg))) return false;
     struct ndmsg *neighbor = NLMSG_DATA(header);
     if (neighbor->ndm_family != AF_INET || neighbor->ndm_ifindex != (int)wanted->index) return false;
-    if (wanted->mac && !(neighbor->ndm_state & NUD_PERMANENT)) return false;
     int length = NLMSG_PAYLOAD(header, sizeof(*neighbor));
     bool address = false, mac = false;
     for (struct rtattr *attr = (struct rtattr *)((char *)neighbor + NLMSG_ALIGN(sizeof(*neighbor))); RTA_OK(attr, length); attr = RTA_NEXT(attr, length)) {
         if (attr->rta_type == NDA_DST && RTA_PAYLOAD(attr) == sizeof(wanted->address) && !memcmp(RTA_DATA(attr), &wanted->address, sizeof(wanted->address))) address = true;
         if (wanted->mac && attr->rta_type == NDA_LLADDR && RTA_PAYLOAD(attr) == ETH_ALEN && !memcmp(RTA_DATA(attr), wanted->mac, ETH_ALEN)) mac = true;
     }
-    return address && (!wanted->mac || mac);
+    if (!address) return false;
+    ++*dump->records;
+    return !wanted->mac || (mac && neighbor->ndm_state == NUD_PERMANENT);
+}
+
+static bool neighbor_dump_matches(int fd, const struct neighbor_match *entry) {
+    unsigned records = 0;
+    const struct neighbor_dump dump = {.entry = entry, .records = &records};
+    int found = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &dump);
+    if (entry->mac) return found == 1 && records == 1;
+    return found == 0 && records == 0;
 }
 
 static int change_neighbor(int fd, unsigned short type, unsigned short flags, const struct neighbor_match *entry) {
@@ -344,17 +366,17 @@ static void neighbor_case(long *values) {
     if (inet_pton(AF_INET, "198.18.35.4", &entry.address) != 1) goto cleanup;
     values[0] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_EXCL, &entry) == 0;
     if (!values[0]) goto cleanup;
-    values[1] = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &entry) == 1;
+    values[1] = neighbor_dump_matches(fd, &entry);
     entry.mac = replacement_mac;
     values[2] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_CREATE | NLM_F_EXCL, &entry) == -EEXIST;
     entry.mac = initial_mac;
-    values[3] = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &entry) == 1;
+    values[3] = neighbor_dump_matches(fd, &entry);
     entry.mac = replacement_mac;
     values[4] = change_neighbor(fd, RTM_NEWNEIGH, NLM_F_REPLACE, &entry) == 0;
-    values[5] = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &entry) == 1;
+    values[5] = neighbor_dump_matches(fd, &entry);
     entry.mac = NULL;
     values[6] = change_neighbor(fd, RTM_DELNEIGH, 0, &entry) == 0;
-    values[7] = dump_find(fd, RTM_GETNEIGH, AF_INET, match_neighbor, &entry) == 0;
+    values[7] = neighbor_dump_matches(fd, &entry);
 cleanup:
     if (fd >= 0) close(fd);
 }
