@@ -297,6 +297,10 @@ def selftest_main() -> int:
         and not compare_value("integer", {"nonnegative": True}, True, "invariant").matched
         and not compare_value("integer", {"nonnegative": 1}, 7, "invariant").matched
         and not compare_value("integer", {"nonnegative": True, "at_most": 9}, 7, "invariant").matched
+        and compare_value("integer", {"one_of": [3, 7]}, 7, "invariant").matched
+        and not compare_value("integer", {"one_of": [3, 7]}, 5, "invariant").matched
+        and not compare_value("integer", {"one_of": [1]}, True, "invariant").matched
+        and not compare_value("integer", {"one_of": []}, 7, "invariant").matched
     )
     if normalized_match and invariant_match:
         checks.append("normalized and invariant comparator primitives match valid values")

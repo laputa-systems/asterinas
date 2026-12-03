@@ -55,6 +55,7 @@ LOCKED_PROFILES = (
     "xfs-recovery",
     "xfs-recovery-refusal",
     "xfs-read-write-refusal",
+    "xfs-journal",
     "corpus-smoke",
 )
 LOCK_PATH = Path("test/qualification/inputs.lock.json")
@@ -134,9 +135,8 @@ def build_asterinas(repo: Path) -> None:
         "osdk_root=target/qualification/inputs/cache/osdk-root; "
         "osdk=$osdk_root/bin/cargo-osdk; "
         "OSDK_LOCAL_DEV=1 cargo install cargo-osdk --path osdk --root \"$osdk_root\" --force >/dev/null; "
-        "for suffix in '' '-rw'; do "
-        "features=pvh_boot; "
-        "if [ -n \"$suffix\" ]; then features=$features,ext4_rw_experimental; fi; "
+        "for suffix in '' '-rw' '-xfs-rw'; do "
+        "case $suffix in -rw) features=pvh_boot,ext4_rw_experimental;; -xfs-rw) features=pvh_boot,xfs_rw_experimental;; *) features=pvh_boot;; esac; "
         "cd kernel; "
         "CARGO_INCREMENTAL=0 OSDK_TARGET_ARCH=x86_64 /root/asterinas/$osdk osdk build --boot-method=vmm-direct --strip-elf --features=\"$features\" "
         "--kcmd-args=loglevel=error --kcmd-args=earlycon --kcmd-args=console=ttyS0 >/dev/null; "
@@ -676,6 +676,8 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "kernel_sha256": _sha256_file(repo / CACHE_DIR / "asterinas-kernel"),
             "rw_kernel_path": str(CACHE_DIR / "asterinas-kernel-rw"),
             "rw_kernel_sha256": _sha256_file(repo / CACHE_DIR / "asterinas-kernel-rw"),
+            "xfs_rw_kernel_path": str(CACHE_DIR / "asterinas-kernel-xfs-rw"),
+            "xfs_rw_kernel_sha256": _sha256_file(repo / CACHE_DIR / "asterinas-kernel-xfs-rw"),
             "source_tree_sha256": asterinas_source_tree_hash(repo),
         },
         "selections": {
@@ -837,6 +839,8 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("asterinas_build", "kernel_sha256"),
         ("asterinas_build", "rw_kernel_path"),
         ("asterinas_build", "rw_kernel_sha256"),
+        ("asterinas_build", "xfs_rw_kernel_path"),
+        ("asterinas_build", "xfs_rw_kernel_sha256"),
         ("asterinas_build", "source_tree_sha256"),
     ) + tuple(
         ("selections", name, field)
@@ -1058,12 +1062,15 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
 
     asterinas_kernel = repo / asterinas_build["kernel_path"]
     rw_kernel = repo / asterinas_build["rw_kernel_path"]
-    if (not asterinas_kernel.exists() or not rw_kernel.exists()) and build_missing and not failures:
+    xfs_rw_kernel = repo / asterinas_build["xfs_rw_kernel_path"]
+    if not all(path.exists() for path in (asterinas_kernel, rw_kernel, xfs_rw_kernel)) and build_missing and not failures:
         build_asterinas(repo)
     _check_file_hash(repo, asterinas_build["kernel_path"], asterinas_build["kernel_sha256"], "Asterinas kernel", failures, checked)
     _check_file_hash(repo, asterinas_build["rw_kernel_path"], asterinas_build["rw_kernel_sha256"], "Asterinas experimental ext4 kernel", failures, checked)
-    if asterinas_build["kernel_sha256"] == asterinas_build["rw_kernel_sha256"]:
-        failures.append("default and experimental Asterinas kernels have identical hashes")
+    _check_file_hash(repo, asterinas_build["xfs_rw_kernel_path"], asterinas_build["xfs_rw_kernel_sha256"], "Asterinas experimental XFS kernel", failures, checked)
+    kernel_hashes = {asterinas_build[name] for name in ("kernel_sha256", "rw_kernel_sha256", "xfs_rw_kernel_sha256")}
+    if len(kernel_hashes) != 3:
+        failures.append("default and experimental Asterinas kernels do not have distinct hashes")
 
     for profile_name in LOCKED_PROFILES:
         _verify_selection(repo, lock, profile_name, failures, checked)

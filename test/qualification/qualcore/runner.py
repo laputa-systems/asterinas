@@ -10,7 +10,7 @@ import time
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .filecopy import copy_file
 from .accounting import CaseOutcome, RoleResult, reconcile
@@ -30,7 +30,7 @@ from .lock import (
     write_effective_lock,
 )
 from .manifest import CaseSpec, Selection, load_case_index, load_profile
-from .persistence import reconstruct_after_flush
+from .persistence import crash_cuts, reconstruct_after_flush, reconstruct_cut
 from .qemu import VmExclusion, qemu_version, resolve_qemu_path, run_qemu
 from .supervisor import Supervisor
 from .results import ResultContext, ingest_result_stream, make_result_line
@@ -57,6 +57,13 @@ class BackendEvidence:
 
 class RunFailure(Exception):
     pass
+
+
+ASTERINAS_KERNELS = {
+    None: "asterinas-kernel",
+    "ext4_rw_experimental": "asterinas-kernel-rw",
+    "xfs_rw_experimental": "asterinas-kernel-xfs-rw",
+}
 
 
 @dataclass(frozen=True)
@@ -116,6 +123,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         "linux-config": document["linux"]["config_sha256"],
         "asterinas-kernel": document["asterinas_build"]["kernel_sha256"],
         "asterinas-kernel-rw": document["asterinas_build"]["rw_kernel_sha256"],
+        "asterinas-kernel-xfs-rw": document["asterinas_build"]["xfs_rw_kernel_sha256"],
         "initramfs.cpio": document["probe"][f"{initramfs_key}_sha256"],
         "probe": document["probe"]["binary_sha256"],
         "probe-input.txt": document["probe"]["input_payload_sha256"],
@@ -260,6 +268,7 @@ def copy_run_inputs(
         "linux-config": repo / "test/qualification/linux/config",
         "asterinas-kernel": repo / CACHE_DIR / "asterinas-kernel",
         "asterinas-kernel-rw": repo / CACHE_DIR / "asterinas-kernel-rw",
+        "asterinas-kernel-xfs-rw": repo / CACHE_DIR / "asterinas-kernel-xfs-rw",
         "initramfs.cpio": repo / snapshot.initramfs_path,
         "probe": repo / CACHE_DIR / "probe",
         "probe-input.txt": repo / "test/qualification/probe/input.txt",
@@ -414,6 +423,8 @@ def _runtime_evidence(outcome: str, exit_code: int | None) -> tuple[str | None, 
         return "panic", "PANIC"
     if outcome in {"timeout", "hang"}:
         return "timeout", "TIMEOUT"
+    if outcome == "power-cut" and exit_code == -signal.SIGKILL:
+        return None, None
     if outcome != "exit" or exit_code != 0:
         return "harness-error", "HARNESS_ERROR"
     return None, None
@@ -432,6 +443,7 @@ def execute_backend(
     case: CaseSpec | None = None,
     backend: str = "linux",
     producer: BackendEvidence | None = None,
+    crash_image: tuple[Path, str] | None = None,
 ) -> BackendEvidence:
     stream_run_id = f"{bundle.run_id}-{label}"
     nonce = secrets.token_hex(16)
@@ -445,11 +457,10 @@ def execute_backend(
     adapter_enabled = bool(case.payload.get("adapter")) and not termination_control
     kernel_name = "linux-bzImage"
     if backend == "asterinas":
-        kernel_name = (
-            "asterinas-kernel-rw"
-            if case.payload.get("features") == "ext4_rw_experimental"
-            else "asterinas-kernel"
-        )
+        features = case.payload.get("features")
+        if features not in ASTERINAS_KERNELS:
+            raise RunFailure(f"no locked Asterinas kernel provides features {features!r}")
+        kernel_name = ASTERINAS_KERNELS[features]
     used_inputs = {name: inputs[name] for name in (kernel_name, "initramfs.cpio", "linux-config", "inputs.lock.json")}
     adapter_image = None
     if adapter_enabled and control != "missing-device":
@@ -471,6 +482,12 @@ def execute_backend(
             f"{label}/producer-image.json",
             (json.dumps({"producer_run_id": producer.stream_run_id, **artifact}, indent=2) + "\n").encode(),
         )
+    if crash_image is not None:
+        image, digest = crash_image
+        if not adapter_enabled or producer is not None:
+            raise RunFailure("crash-cut images replace the adapter disk of a storage case")
+        adapter_image = image
+        input_failures.extend(verify_copied_input_hashes({"crash-cut image": image}, {"crash-cut image": digest}))
     if input_failures:
         raise RunFailure("backend inputs changed before use: " + "; ".join(input_failures))
 
@@ -543,7 +560,11 @@ def execute_backend(
             inject_flush_eio=bool(case.payload.get("inject_flush_eio")),
             inject_stalled_write=bool(case.payload.get("inject_stalled_write")),
             kernel_kind=backend,
-            power_cut_on_result=acknowledged if control == "persistence-cut" else None,
+            power_cut_on_result=(
+                acknowledged
+                if control == "persistence-cut" or case.payload.get("power_cut_on_acknowledgment")
+                else None
+            ),
             network_args_override=network_args_override,
             pause_when_waiting=pause_waiting if case.payload.get("qmp_pause_resume") else None,
         )
@@ -893,6 +914,72 @@ def _case_label(prefix: str, case_id: str) -> str:
     return f"{prefix}-" + "".join(character if character.isalnum() else "-" for character in case_id)
 
 
+def run_crash_cut_case(
+    bundle: EvidenceBundle,
+    selection: Selection,
+    inputs: dict[str, Path],
+    case: CaseSpec,
+    producer: BackendEvidence,
+    candidate: str,
+    execute: Callable[[str, str, tuple[Path, str]], BackendEvidence],
+) -> tuple[CaseOutcome, dict[str, tuple[BackendEvidence, BackendEvidence]]]:
+    """Recovers each selected flush-delimited cut of a producer's write log on both kernels.
+
+    `crash_cut_flushes` selects cuts by the number of completed flushes they
+    follow, so a contract can separate states before and after the flush that
+    acknowledges an update.
+    """
+    producer_case = selection.case_map[case.payload["crash_cuts_of"]]
+    artifact = bundle.registry.get(f"{producer.label}/blklogwrites.log")
+    if artifact is None:
+        raise RunFailure(f"crash cuts require the write log of {producer.label}")
+    log = bundle.root / artifact["path"]
+    if sha256_bytes(log.read_bytes()) != artifact["sha256"]:
+        raise RunFailure(f"write log of {producer.label} changed before replay")
+    seed = inputs[producer_case.payload["disk_image"]]
+    try:
+        cuts = crash_cuts(log)
+    except ValueError as error:
+        return CaseOutcome(case.case_id, "FAIL", reason=f"producer write log is outside the crash model: {error}"), {}
+    bounds = case.payload["crash_cut_flushes"]
+    if (
+        not isinstance(bounds, dict) or not bounds or not set(bounds) <= {"at_least", "at_most"}
+        or any(type(value) is not int or value < 0 for value in bounds.values())
+    ):
+        raise RunFailure(f"invalid crash-cut flush bounds {bounds!r}")
+    selected = [
+        cut for flushes, cut in enumerate(cuts)
+        if bounds.get("at_least", 0) <= flushes <= bounds.get("at_most", len(cuts))
+    ]
+    if not selected:
+        return CaseOutcome(
+            case.case_id, "FAIL", reason=f"producer write log has no cuts within {bounds} flushes: {cuts}",
+        ), {}
+    evidence: dict[str, tuple[BackendEvidence, BackendEvidence]] = {}
+    outcomes: list[tuple[int, CaseOutcome]] = []
+    for cut in selected:
+        key = f"{case.case_id}@cut{cut}"
+        image = bundle.work_dir / f"{_case_label('crash', key)}.img"
+        reconstruct_cut(seed, log, image, cut)
+        digest = sha256_bytes(image.read_bytes())
+        bundle.register_artifact(
+            f"{_case_label('crash', key)}.json",
+            (json.dumps({"producer": producer.stream_run_id, "write_log": artifact["sha256"], "cut": cut,
+                         "cuts": cuts, "image_sha256": digest}, indent=2) + "\n").encode(),
+        )
+        reference = execute(_case_label("reference", key), "linux", (image, digest))
+        recovered = execute(_case_label("candidate", key), candidate, (image, digest))
+        evidence[key] = (reference, recovered)
+        outcomes.append((cut, evaluate_case(case, reference, recovered)))
+    for cut, outcome in outcomes:
+        if outcome.disposition != "PASS":
+            return CaseOutcome(case.case_id, outcome.disposition, outcome.results, f"cut {cut}: {outcome.reason}"), evidence
+    return CaseOutcome(
+        case.case_id, "PASS", outcomes[-1][1].results,
+        f"crash cuts {selected} of {cuts} recovered on both kernels and match the contract",
+    ), evidence
+
+
 def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool = False) -> int:
     if profile_name == "xfs-read-write-refusal":
         print("HARNESS_ERROR xfs-read-write-refusal is candidate-only; use check-xfs-read-write-refusal.py", file=sys.stderr)
@@ -922,6 +1009,29 @@ def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool 
         state.effective_lock_hash = effective_lock_hash
         with VmExclusion(repo / "target/qualification/vm.lock"):
             for case in selection.cases:
+                cut_producer = case.payload.get("crash_cuts_of")
+                if cut_producer is not None:
+                    producer = state.candidate_evidence.get(cut_producer)
+                    if producer is None or _backend_role(producer)[0] != "pass" or evidence_compromise(producer):
+                        state.outcomes[case.case_id] = CaseOutcome(
+                            case.case_id, "NOT_RUN", reason=f"missing usable producer evidence: {cut_producer}",
+                        )
+                        continue
+
+                    def execute_cut(label: str, backend: str, image: tuple[Path, str], case: CaseSpec = case) -> BackendEvidence:
+                        return execute_backend(
+                            repo, bundle, inputs, snapshot, selection, label,
+                            case=case, backend=backend, crash_image=image,
+                        )
+
+                    outcome, cut_evidence = run_crash_cut_case(
+                        bundle, selection, inputs, case, producer, candidate, execute_cut,
+                    )
+                    for key, (reference_evidence, candidate_evidence) in cut_evidence.items():
+                        state.reference_evidence[key] = reference_evidence
+                        state.candidate_evidence[key] = candidate_evidence
+                    state.outcomes[case.case_id] = outcome
+                    continue
                 producer_case = case.payload.get("readback_of")
                 reference_producer = None
                 candidate_producer = None
