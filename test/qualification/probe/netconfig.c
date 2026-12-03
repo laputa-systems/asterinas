@@ -12,6 +12,7 @@
 #include <net/if.h>
 #include <poll.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -103,6 +104,40 @@ static int dump_find(int fd, unsigned short type, unsigned char family, match_fn
         }
     }
     return done ? (int)found : -1;
+}
+
+struct fixture_interface { unsigned index; char name[IFNAMSIZ]; };
+
+static bool match_fixture_interface(struct nlmsghdr *header, const void *argument) {
+    struct fixture_interface *fixture = (struct fixture_interface *)argument;
+    const unsigned char expected_mac[] = {0x52, 0x54, 0, 0x6c, 0x06, 0x01};
+    if (header->nlmsg_type != RTM_NEWLINK || header->nlmsg_len < NLMSG_LENGTH(sizeof(struct ifinfomsg))) return false;
+    struct ifinfomsg *link = NLMSG_DATA(header);
+    bool mac_matches = false, name_found = false;
+    char name[IFNAMSIZ] = {0};
+    int length = IFLA_PAYLOAD(header);
+    for (struct rtattr *attr = IFLA_RTA(link); RTA_OK(attr, length); attr = RTA_NEXT(attr, length)) {
+        if (attr->rta_type == IFLA_ADDRESS && RTA_PAYLOAD(attr) == sizeof(expected_mac) && !memcmp(RTA_DATA(attr), expected_mac, sizeof(expected_mac))) mac_matches = true;
+        if (attr->rta_type == IFLA_IFNAME && RTA_PAYLOAD(attr) > 0 && RTA_PAYLOAD(attr) <= sizeof(name) &&
+            ((const char *)RTA_DATA(attr))[RTA_PAYLOAD(attr) - 1] == 0) {
+            memcpy(name, RTA_DATA(attr), RTA_PAYLOAD(attr));
+            name_found = true;
+        }
+    }
+    if (!mac_matches || !name_found || link->ifi_index <= 0) return false;
+    fixture->index = (unsigned)link->ifi_index;
+    memcpy(fixture->name, name, sizeof(name));
+    return true;
+}
+
+static bool fixture_interface(struct fixture_interface *fixture) {
+    memset(fixture, 0, sizeof(*fixture));
+    int fd = netlink_open(0);
+    if (fd < 0) { fprintf(stderr, "netconfig: open link dump: %d\n", errno); return false; }
+    int found = dump_find(fd, RTM_GETLINK, AF_UNSPEC, match_fixture_interface, fixture);
+    close(fd);
+    if (found != 1) fprintf(stderr, "netconfig: fixture MAC link dump result: %d\n", found);
+    return found == 1;
 }
 
 static bool match_link(struct nlmsghdr *header, const void *wanted) {
@@ -290,8 +325,10 @@ static bool match_neighbor(struct nlmsghdr *header, const void *argument) {
 
 static void neighbor_case(long *values) {
     int fd = netlink_open(0);
-    struct neighbor_match wanted = {.index = if_nametoindex("eth0"), .mac = {2, 0, 0, 0, 35, 4}};
-    if (fd < 0 || !wanted.index || inet_pton(AF_INET, "198.18.35.4", &wanted.address) != 1) goto cleanup;
+    struct fixture_interface fixture;
+    if (fd < 0 || !fixture_interface(&fixture)) goto cleanup;
+    struct neighbor_match wanted = {.index = fixture.index, .mac = {2, 0, 0, 0, 35, 4}};
+    if ( inet_pton(AF_INET, "198.18.35.4", &wanted.address) != 1) goto cleanup;
     struct ndmsg body = {.ndm_family = AF_INET, .ndm_ifindex = (int)wanted.index, .ndm_state = NUD_PERMANENT};
     struct request request;
     init_request(&request, RTM_NEWNEIGH, NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL, &body, sizeof(body));
@@ -310,10 +347,12 @@ cleanup:
 }
 
 static void mtu_case(long *values) {
+    struct fixture_interface fixture;
+    if (!fixture_interface(&fixture)) return;
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return;
     struct ifreq request = {0};
-    memcpy(request.ifr_name, "eth0", sizeof("eth0"));
+    memcpy(request.ifr_name, fixture.name, sizeof(request.ifr_name));
     if (ioctl(fd, SIOCGIFMTU, &request)) { close(fd); return; }
     int original = request.ifr_mtu;
     request.ifr_mtu = 1400;
@@ -366,10 +405,11 @@ static bool match_ra_route(struct nlmsghdr *header, const void *argument) {
 
 static void discovery_case(long *values) {
     int control = socket(AF_INET, SOCK_DGRAM, 0), fd = netlink_open(0);
-    unsigned index = if_nametoindex("eth0");
-    if (control < 0 || fd < 0 || !index) goto cleanup;
+    struct fixture_interface fixture;
+    if (control < 0 || fd < 0 || !fixture_interface(&fixture)) goto cleanup;
+    unsigned index = fixture.index;
     struct ifreq request = {0};
-    memcpy(request.ifr_name, "eth0", sizeof("eth0"));
+    memcpy(request.ifr_name, fixture.name, sizeof(request.ifr_name));
     if (ioctl(control, SIOCGIFFLAGS, &request)) goto cleanup;
     short original = request.ifr_flags;
     request.ifr_flags |= IFF_UP;
