@@ -194,6 +194,14 @@ finish:
 
 enum child_wait { CHILD_REAPED, CHILD_ABSENT, CHILD_TIMEOUT, CHILD_WAIT_ERROR };
 
+static enum child_wait final_child_status(pid_t child, int *status) {
+    pid_t waited = waitpid(child, status, WNOHANG);
+    if (waited == child) return CHILD_REAPED;
+    if (waited == 0) return CHILD_TIMEOUT;
+    if (errno == ECHILD) return CHILD_ABSENT;
+    return CHILD_WAIT_ERROR;
+}
+
 static enum child_wait wait_for_child(pid_t child, int *status, long seconds) {
     struct timespec start;
     if (clock_gettime(CLOCK_MONOTONIC, &start)) return CHILD_WAIT_ERROR;
@@ -209,10 +217,10 @@ static enum child_wait wait_for_child(pid_t child, int *status, long seconds) {
         struct timespec now;
         if (clock_gettime(CLOCK_MONOTONIC, &now)) return CHILD_WAIT_ERROR;
         long long remaining = deadline - ((long long)now.tv_sec * 1000000000 + now.tv_nsec);
-        if (remaining <= 0) return CHILD_TIMEOUT;
+        if (remaining <= 0) return final_child_status(child, status);
         struct timespec timeout = {.tv_sec = remaining / 1000000000, .tv_nsec = remaining % 1000000000};
         int signal_number = sigtimedwait(&mask, NULL, &timeout);
-        if (signal_number < 0 && errno == EAGAIN) return CHILD_TIMEOUT;
+        if (signal_number < 0 && errno == EAGAIN) return final_child_status(child, status);
         if (signal_number < 0 && errno != EINTR) return CHILD_WAIT_ERROR;
     }
 }
@@ -243,7 +251,7 @@ static bool reap_child(pid_t child, bool terminate, int *status) {
         int signal_number = sigtimedwait(&mask, NULL, &timeout);
         if (signal_number < 0 && errno != EINTR && errno != EAGAIN) return false;
     }
-    return waitpid(child, status, WNOHANG) == child;
+    return final_child_status(child, status) == CHILD_REAPED;
 }
 
 static struct probe_result tty_job_run(probe_emit_fn emit, void *context) {
