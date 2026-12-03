@@ -307,9 +307,21 @@ impl<D: TtyDriver> Tty<D> {
                 cmd.write(&winsize)?;
             }
             cmd @ SetWinSize => {
-                let winsize = cmd.read()?;
+                use crate::process::signal::{constants::SIGWINCH, signals::kernel::KernelSignal};
 
-                self.ldisc.lock().set_window_size(winsize);
+                let winsize = cmd.read()?;
+                let changed = {
+                    let mut ldisc = self.ldisc.lock();
+                    if ldisc.window_size() == winsize {
+                        false
+                    } else {
+                        ldisc.set_window_size(winsize);
+                        true
+                    }
+                };
+                if changed && let Some(foreground) = self.job_control.foreground() {
+                    foreground.broadcast_signal(KernelSignal::new(SIGWINCH));
+                }
             }
             cmd @ GetNumBytesToRead => {
                 if self.tty_flags.is_other_closed() {
