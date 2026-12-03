@@ -6,10 +6,7 @@ use aster_block::{
     bio::{BioDirection, BioSegment, BioStatus},
     id::{Bid, Sid},
 };
-use aster_xfs::{
-    BlockReader, Error,
-    recovery::{RmapHomeDevice, RmapRecoveryDevice},
-};
+use aster_xfs::{AtomicSectorDevice, BlockReader, Error, recovery::RmapRecoveryDevice};
 use ostd::mm::io::util::HasVmReaderWriter;
 
 use crate::prelude::*;
@@ -65,7 +62,7 @@ impl BlockReader for RecoveryDevice<'_> {
     }
 }
 
-impl RmapHomeDevice for RecoveryDevice<'_> {
+impl AtomicSectorDevice for RecoveryDevice<'_> {
     fn supports_atomic_sector(&self, offset: u64) -> bool {
         self.supports_atomic(offset, 1)
     }

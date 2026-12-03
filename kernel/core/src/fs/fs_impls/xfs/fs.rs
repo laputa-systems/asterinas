@@ -1,53 +1,113 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus, id::Sid};
-use aster_xfs::{BlockReader, Superblock, recovery::{prepare_replay, recover_rmap_unmaps}};
+use aster_xfs::{
+    BlockReader, Superblock, Timestamp,
+    journal::{Journal, JournalError},
+    recovery::{prepare_replay, recover_rmap_unmaps},
+};
 
 use super::{device::{DeviceReader, RecoveryDevice}, inode::XfsInode};
 use crate::{
     fs::{utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode}},
     prelude::*,
+    time::FileTime,
 };
 
 pub(super) struct Xfs {
     device: Arc<dyn BlockDevice>,
     superblock: Superblock,
     root: Arc<XfsInode>,
+    inodes: Mutex<BTreeMap<u64, Weak<XfsInode>>>,
+    journal: Option<Mutex<Journal>>,
     events: FsEventSubscriberStats,
-    _access: BlockAccessGuard,
+    access: BlockAccessGuard,
 }
 
 impl Xfs {
     pub(super) fn open(device: Arc<dyn BlockDevice>, flags: FsFlags) -> Result<Arc<Self>> {
-        let mut access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
         let reader = DeviceReader(device.clone());
-        let mut superblock = read_superblock(&reader)?;
-        if !flags.contains(FsFlags::RDONLY) {
-            validate_allocation_groups(&superblock, &reader)?;
-            return Err(errno!(EROFS, "xfs mounts are read-only"));
-        }
-        let needs_exclusive = match prepare_replay(&superblock, &reader) {
-            Ok(replay) => replay.checkpoint().is_some(),
-            Err(aster_xfs::Error::Unsupported) => true,
-            Err(error) => return Err(format_error(error)),
+        let (access, superblock, journal) = if flags.contains(FsFlags::RDONLY) {
+            let (access, superblock) = open_read_only(&device, &reader)?;
+            (access, superblock, None)
+        } else {
+            let (access, superblock, journal) = open_writable(&device, &reader)?;
+            (access, superblock, Some(Mutex::new(journal)))
         };
-        if needs_exclusive {
-            drop(access);
-            access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Exclusive)?;
-            superblock = recover_exclusively(&reader, &access)?;
-        }
-        validate_allocation_groups(&superblock, &reader)?;
         let root = superblock.read_root(&reader).map_err(format_error)?;
-        Ok(Arc::new_cyclic(|weak| Self {
-            root: Arc::new(XfsInode::new(weak.clone(), root)),
-            device, superblock, events: FsEventSubscriberStats::new(), _access: access,
+        Ok(Arc::new_cyclic(|weak| {
+            let number = root.number;
+            let root = Arc::new(XfsInode::new(weak.clone(), root));
+            let inodes = Mutex::new(BTreeMap::from([(number, Arc::downgrade(&root))]));
+            Self { root, inodes, journal, device, superblock, events: FsEventSubscriberStats::new(), access }
         }))
+    }
+
+    pub(super) fn inodes(&self) -> &Mutex<BTreeMap<u64, Weak<XfsInode>>> { &self.inodes }
+
+    /// Durably changes an inode's permission bits and change time.
+    ///
+    /// `apply` updates the in-memory inode whenever the change will survive,
+    /// including when publication fails after its log record became durable.
+    pub(super) fn set_mode(&self, inode: u64, permissions: u16, ctime: FileTime, apply: impl FnOnce()) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let time = Timestamp { seconds: ctime.sec(), nanoseconds: ctime.nsec() };
+        let reader = self.reader();
+        let result = journal.set_mode(&mut RecoveryDevice::new(&reader, &self.access), inode, permissions, time);
+        if matches!(result, Ok(()) | Err(JournalError::Interrupted { committed: true })) {
+            apply();
+        }
+        result.map_err(journal_error)
+    }
+
+    /// Fails after a failed publication shut the journal down.
+    pub(super) fn check_running(&self) -> Result<()> {
+        if self.journal.as_ref().is_some_and(|journal| journal.lock().is_shut_down()) {
+            return Err(errno!(EIO, "xfs shut down after a failed metadata write"));
+        }
+        Ok(())
     }
 
     pub(super) fn device(&self) -> &Arc<dyn BlockDevice> { &self.device }
     pub(super) fn reader(&self) -> DeviceReader { DeviceReader(self.device.clone()) }
     pub(super) fn format(&self) -> &Superblock { &self.superblock }
     pub(super) fn block_size(&self) -> usize { self.superblock.block_size() as usize }
+}
+
+fn open_read_only(device: &Arc<dyn BlockDevice>, reader: &DeviceReader) -> Result<(BlockAccessGuard, Superblock)> {
+    let access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
+    let superblock = read_superblock(reader)?;
+    let needs_exclusive = match prepare_replay(&superblock, reader) {
+        Ok(replay) => replay.checkpoint().is_some(),
+        Err(aster_xfs::Error::Unsupported) => true,
+        Err(error) => return Err(format_error(error)),
+    };
+    let (access, superblock) = if needs_exclusive {
+        drop(access);
+        let access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Exclusive)?;
+        let superblock = recover_exclusively(reader, &access)?;
+        (access, superblock)
+    } else {
+        (access, superblock)
+    };
+    validate_allocation_groups(&superblock, reader)?;
+    Ok((access, superblock))
+}
+
+fn open_writable(device: &Arc<dyn BlockDevice>, reader: &DeviceReader) -> Result<(BlockAccessGuard, Superblock, Journal)> {
+    let writer = cfg!(feature = "xfs_rw_experimental");
+    let access = BlockAccessGuard::acquire(device.as_ref(), if writer { BlockAccess::Exclusive } else { BlockAccess::Shared })?;
+    let superblock = read_superblock(reader)?;
+    validate_allocation_groups(&superblock, reader)?;
+    if !writer {
+        return Err(errno!(EROFS, "xfs mounts are read-only"));
+    }
+    Journal::admit(&RecoveryDevice::new(reader, &access)).map_err(writer_error)?;
+    let superblock = recover_exclusively(reader, &access)?;
+    validate_allocation_groups(&superblock, reader)?;
+    let journal = Journal::open(&RecoveryDevice::new(reader, &access)).map_err(writer_error)?;
+    Ok((access, superblock, journal))
 }
 
 fn validate_allocation_groups(superblock: &Superblock, reader: &DeviceReader) -> Result<()> {
@@ -115,9 +175,26 @@ fn format_error(error: aster_xfs::Error) -> Error {
     }
 }
 
+fn writer_error(error: aster_xfs::Error) -> Error {
+    match error {
+        aster_xfs::Error::Unsupported => errno!(EOPNOTSUPP, "xfs writer does not support this filesystem or device"),
+        error => format_error(error),
+    }
+}
+
+fn journal_error(error: JournalError) -> Error {
+    match error {
+        JournalError::Refused(error) => writer_error(error),
+        JournalError::ShutDown | JournalError::Interrupted { .. } => {
+            errno!(EIO, "xfs shut down after a failed metadata write")
+        }
+    }
+}
+
 impl FileSystem for Xfs {
     fn name(&self) -> &'static str { "xfs" }
     fn sync(&self) -> Result<()> {
+        self.check_running()?;
         if self.device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed to flush block device")); }
         Ok(())
     }
@@ -131,6 +208,6 @@ impl FileSystem for Xfs {
         }
     }
     fn max_name_len(&self) -> usize { NAME_MAX }
-    fn flags(&self) -> FsFlags { FsFlags::RDONLY }
+    fn flags(&self) -> FsFlags { if self.journal.is_some() { FsFlags::empty() } else { FsFlags::RDONLY } }
     fn fs_event_subscriber_stats(&self) -> &FsEventSubscriberStats { &self.events }
 }

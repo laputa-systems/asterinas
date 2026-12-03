@@ -7,7 +7,7 @@ use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
 use super::fs::Xfs;
 use crate::{
     fs::{
-        file::{InodeMode, InodeType, StatusFlags},
+        file::{InodeMode, InodeType, StatusFlags, SyncMode},
         utils::DirentVisitor,
         vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
     },
@@ -21,11 +21,18 @@ use crate::{
 pub(super) struct XfsInode {
     fs: Weak<Xfs>,
     raw: aster_xfs::Inode,
+    attributes: SpinLock<Attributes>,
     entries: Mutex<Option<Arc<Vec<aster_xfs::DirEntry>>>>,
     mapping: Option<Arc<aster_xfs::FileMapping>>,
     cache: Option<PageCache>,
     _backend: Option<Arc<XfsPageBackend>>,
     extension: Extension,
+}
+
+#[derive(Clone, Copy)]
+struct Attributes {
+    mode: u16,
+    ctime: FileTime,
 }
 
 struct XfsPageBackend {
@@ -53,23 +60,37 @@ impl PageCacheBackend for XfsPageBackend {
 
 impl XfsInode {
     pub(super) fn new(fs: Weak<Xfs>, raw: aster_xfs::Inode) -> Self {
-        Self { fs, raw, entries: Mutex::new(None), mapping: None, cache: None, _backend: None, extension: Extension::new() }
+        let attributes = SpinLock::new(Attributes { mode: raw.mode, ctime: Self::file_time(raw.ctime) });
+        Self { fs, raw, attributes, entries: Mutex::new(None), mapping: None, cache: None, _backend: None, extension: Extension::new() }
     }
 
     fn load(fs: &Arc<Xfs>, number: u64) -> Result<Arc<dyn Inode>> {
+        if let Some(inode) = fs.inodes().lock().get(&number).and_then(Weak::upgrade) {
+            return Ok(inode);
+        }
         let raw = fs.format().read_inode(&fs.reader(), number).map_err(|_| errno!(EIO))?;
-        let mut inode = Self::new(Arc::downgrade(fs), raw);
-        if inode.type_() == InodeType::File {
-            let size = usize::try_from(inode.raw.size).map_err(|_| errno!(EOVERFLOW))?;
+        let mut file = None;
+        if InodeType::from_raw_mode(raw.mode).ok() == Some(InodeType::File) {
+            let size = usize::try_from(raw.size).map_err(|_| errno!(EOVERFLOW))?;
             let size = size.checked_add(PAGE_SIZE - 1).ok_or_else(|| errno!(EOVERFLOW))? / PAGE_SIZE * PAGE_SIZE;
-            let mapping = Arc::new(fs.format().file_mapping(&fs.reader(), &inode.raw).map_err(|_| errno!(EIO))?);
-            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), raw: inode.raw.clone(), mapping: mapping.clone() });
-            inode.mapping = Some(mapping);
+            let mapping = Arc::new(fs.format().file_mapping(&fs.reader(), &raw).map_err(|_| errno!(EIO))?);
+            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), raw: raw.clone(), mapping: mapping.clone() });
             let weak: Weak<dyn PageCacheBackend> = Arc::downgrade(&backend) as _;
-            inode.cache = Some(PageCache::new_with_backend(size, weak)?);
+            file = Some((mapping, PageCache::new_with_backend(size, weak)?, backend));
+        }
+        let mut inodes = fs.inodes().lock();
+        if let Some(inode) = inodes.get(&number).and_then(Weak::upgrade) {
+            return Ok(inode);
+        }
+        let mut inode = Self::new(Arc::downgrade(fs), raw);
+        if let Some((mapping, cache, backend)) = file {
+            inode.mapping = Some(mapping);
+            inode.cache = Some(cache);
             inode._backend = Some(backend);
         }
-        Ok(Arc::new(inode))
+        let inode = Arc::new(inode);
+        inodes.insert(number, Arc::downgrade(&inode));
+        Ok(inode)
     }
 
     fn filesystem(&self) -> Result<Arc<Xfs>> {
@@ -161,6 +182,16 @@ impl XfsInode {
     }
 }
 
+impl Drop for XfsInode {
+    fn drop(&mut self) {
+        let Some(fs) = self.fs.upgrade() else { return };
+        let mut inodes = fs.inodes().lock();
+        if inodes.get(&self.raw.number).is_some_and(|entry| entry.strong_count() == 0) {
+            inodes.remove(&self.raw.number);
+        }
+    }
+}
+
 impl FileOps for XfsInode {
     fn read_at(&self, offset: usize, writer: &mut VmWriter, _flags: StatusFlags) -> Result<usize> {
         if self.type_() == InodeType::Dir { return Err(errno!(EISDIR)); }
@@ -226,8 +257,14 @@ impl Inode for XfsInode {
     }
     fn ino(&self) -> u64 { self.raw.number }
     fn type_(&self) -> InodeType { InodeType::from_raw_mode(self.raw.mode).unwrap_or(InodeType::Unknown) }
-    fn mode(&self) -> Result<InodeMode> { Ok(InodeMode::from_bits_truncate(self.raw.mode)) }
-    fn set_mode(&self, _dentry: &Dentry, _mode: InodeMode) -> Result<()> { Err(errno!(EROFS)) }
+    fn mode(&self) -> Result<InodeMode> { Ok(InodeMode::from_bits_truncate(self.attributes.lock().mode)) }
+    fn set_mode(&self, _dentry: &Dentry, mode: InodeMode) -> Result<()> {
+        let permissions = mode.bits() & 0o7777;
+        let ctime = FileTime::now();
+        self.filesystem()?.set_mode(self.raw.number, permissions, ctime, || {
+            *self.attributes.lock() = Attributes { mode: (self.raw.mode & 0o170000) | permissions, ctime };
+        })
+    }
     fn owner(&self) -> Result<Uid> { Ok(Uid::new(self.raw.uid)) }
     fn set_owner(&self, _dentry: &Dentry, _uid: Uid) -> Result<()> { Err(errno!(EROFS)) }
     fn group(&self) -> Result<Gid> { Ok(Gid::new(self.raw.gid)) }
@@ -236,8 +273,9 @@ impl Inode for XfsInode {
     fn set_atime(&self, _dentry: &Dentry, _time: FileTime) {}
     fn mtime(&self) -> FileTime { Self::file_time(self.raw.mtime) }
     fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) {}
-    fn ctime(&self) -> FileTime { Self::file_time(self.raw.ctime) }
+    fn ctime(&self) -> FileTime { self.attributes.lock().ctime }
     fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) {}
+    fn sync(&self, _mode: SyncMode) -> Result<()> { self.filesystem()?.check_running() }
     fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Data) }
     fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Hole) }
     fn page_cache(&self) -> Option<Arc<Vmo>> { self.cache.as_ref().map(|cache| cache.clone_vmo()) }

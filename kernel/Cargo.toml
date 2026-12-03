@@ -24,6 +24,7 @@ ext4_rw_experimental = ["aster-core/ext4_rw_experimental"]
 cvm_guest = ["aster-core/cvm_guest"]
 pvh_boot = ["aster-core/pvh_boot"]
 riscv_sv39_mode = ["aster-core/riscv_sv39_mode"]
+xfs_rw_experimental = ["aster-core/xfs_rw_experimental"]
 
 [lints]
 workspace = true
