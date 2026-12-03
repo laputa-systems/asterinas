@@ -242,3 +242,14 @@ fn read_root_leaf(
     }
     Ok(RootLeaf { root, lsn, records })
 }
+
+#[cfg(test)]
+pub(super) fn verify_redo_leaf(
+    superblock: &Superblock, reader: &impl BlockReader, agno: u32, root: u32, lsn: u64,
+) -> Result<(), Error> {
+    let leaf = read_root_leaf(superblock, reader, agno)?;
+    if leaf.root != root || leaf.lsn != lsn {
+        return Err(Error::Unsupported);
+    }
+    Ok(())
+}

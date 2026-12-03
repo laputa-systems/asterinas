@@ -520,6 +520,8 @@ fn validate_refcount_tree(
 mod tests {
     extern crate std;
 
+    mod home_supersession;
+
     use std::{fs::File, io::{Read, Seek, SeekFrom}, sync::Mutex};
 
     use super::*;
