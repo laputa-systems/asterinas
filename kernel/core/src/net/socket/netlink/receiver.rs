@@ -190,7 +190,7 @@ mod tests {
         second.wake();
         assert_eq!(observer.0.load(Ordering::Relaxed), IoEvents::IN.bits() as usize);
         for expected in [1, 2] {
-            assert_eq!(queue.lock().dequeue_if(|message| Ok((true, *message))).unwrap(), expected);
+            assert_eq!(queue.lock().dequeue_if(|message, _length| Ok((true, *message))).unwrap(), expected);
         }
         first.wake();
         assert!(queue.lock().is_empty());
