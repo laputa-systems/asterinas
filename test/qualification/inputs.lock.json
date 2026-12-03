@@ -77,14 +77,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "1491994dfd21144beebddf199fd6a900ef9499d8d4f63ed2bc363a3c18d2fc73",
+    "kernel_sha256": "145d79582c1c0c0b16bd75d776eb7eb845d766f529f26989fa8dfc67b6101b5d",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "22884f04eb88af02e30600ab9b1a9197a5d0a648399a68559da59e5137e1336e",
-    "source_tree_sha256": "8358b1a552a1fe92b45d0e9e4d61f3431ce1b75d1e7f942ab23d1afcefebf6c1"
+    "rw_kernel_sha256": "3852bf1f3bf695676c89c784164541da68c6476115d7eaff532f8e1c132f1b05",
+    "source_tree_sha256": "052f47279eccc137db11ff60830f9b20c4dccd2e2bc47ed12ce78f46ffec9242"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -151,11 +151,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "09bc7629dcadda0ac3480a2a7064e5ca131910edfab20406a283110983b45ba5",
+    "apps_initramfs_sha256": "86e298f6e5f8fa0c3ea850cb5e6245371cf6849daf629595193baabd4c92b71a",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "dc2dc13942aed2cbf5adf92900d54458dccd6a4821239bb60c27406a866d0737",
+    "binary_sha256": "e9ee7510a8178f246fcbcb015453d0c4a24c9891e4e256078700d40d3217f517",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "088d73aaedccff3ec4790e846b10e5ea5beed8dd534ad3abc2bfacdd5e987652",
+    "initramfs_sha256": "8a7a5a7afd3990c7f8f66b308471f77156b9b20beaf6be6719b1a531960e12fa",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -188,7 +188,7 @@
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
       "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f",
-      "tty.c": "f4085699aa8097fece48db574e9f61fbc0806ba1de53906346f6493474f8e546",
+      "tty.c": "6be12200cadd889266da504e87078455a2a01428fa9bbe8aefad9b87f5410d76",
       "tty.h": "4153b92c2803f34ec8bf241f81394701994c779c1657caab32786d971b21487a",
       "unix.c": "ad7b26d72b70e05f1cc6f935f17d022746a6d023d9800f08e3e4f895951e7994",
       "unix.h": "ea4bf5dc30c2135811088480f8204d9386e11d2972ae66a60eef41b443b186a5",
@@ -1079,7 +1079,9 @@
     },
     "d0-tty": {
       "case_ids": [
-        "tty.pty"
+        "tty.pty",
+        "tty.job-control",
+        "tty.permissions"
       ],
       "cases": [
         {
@@ -1090,12 +1092,30 @@
           "validators": [
             "reference-contract"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc47-job-control-r1",
+          "deadline_seconds": 60.0,
+          "id": "tty.job-control",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc47-pty-permissions-r1",
+          "deadline_seconds": 60.0,
+          "id": "tty.permissions",
+          "validators": [
+            "reference-contract"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "60250ce06c5e31539db8ea5f3408d6cea85d70521ad028ec58694db9a02918c3",
+      "manifest_hash": "f4b5c6ac0e49cca9c2ba769a6ad41d2dc9e701adb946cf283219cd7670ede7a0",
       "normalization_rules": [],
-      "payload_hash": "466d0865025e64a7a9274bde109f9dba823097626c07dc4d693e21b925409f61"
+      "payload_hash": "dac5988de7eab1891ab3041c7946931052769fc1dead42124cf3c7eb89047b93"
     },
     "effects": {
       "case_ids": [
