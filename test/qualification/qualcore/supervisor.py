@@ -208,6 +208,7 @@ class Supervisor:
         silence_timeout: float | None = None,
         process_tree_interval: float = 0.05,
         should_cut_power: Callable[[], bool] | None = None,
+        poll_guest: Callable[[], None] | None = None,
     ) -> SupervisedResult:
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a finite positive number")
@@ -450,6 +451,8 @@ class Supervisor:
                     outcome = stop_reason[0]
                     _stop_group(process, pgid)
                     break
+                if poll_guest is not None and process.poll() is None:
+                    poll_guest()
                 if should_cut_power is not None and process.poll() is None and should_cut_power():
                     if _signal_group(pgid, signal.SIGKILL):
                         outcome = "power-cut"
