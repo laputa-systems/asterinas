@@ -466,7 +466,7 @@ def execute_backend(
     elif fixture_name == "isolated-ipv6-router":
         network_args_override = (
             "-netdev", "user,id=net0,restrict=on,ipv6=on,ipv6-net=fec0::/64",
-            "-device", "virtio-net-pci,netdev=net0,mac=52:54:00:6c:06:01",
+            "-device", "virtio-net-pci,netdev=net0,mac=52:54:00:6c:06:01,disable-legacy=on,disable-modern=off",
         )
     elif fixture_name is not None:
         raise RunFailure(f"unknown network fixture: {fixture_name!r}")
