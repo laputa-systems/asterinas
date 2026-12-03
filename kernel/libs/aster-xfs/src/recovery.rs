@@ -290,6 +290,13 @@ fn stage_transactions(
 ) -> Result<PreparedReplay, Error> {
     log::ensure_completed_intents(transactions)?;
     let dispositions = log::buffer_cancellations(transactions, superblock)?;
+    if reverse_map_replay == ReverseMapReplay::Refuse
+        && transactions.iter().flat_map(|transaction| &transaction.items).any(|item| {
+            matches!(item.regions[0].get(..2), Some([0x40 | 0x41, 0x12]))
+        })
+    {
+        return Err(Error::Unsupported);
+    }
     let mut staged = Staged { source: reader, superblock, writes: BTreeMap::new() };
     let mut objects = BTreeSet::new();
     let mut updated_bmap_blocks = BTreeSet::new();
@@ -339,9 +346,6 @@ fn stage_transactions(
                 }
                 0x1236 | 0x1237 => log::validate_extent_intent(item)?,
                 0x1240 | 0x1241 => {
-                    if reverse_map_replay == ReverseMapReplay::Refuse {
-                        return Err(Error::Unsupported);
-                    }
                     if reverse_map_replay != ReverseMapReplay::ValidateUnmaps {
                         log::decode_reverse_map_intent(superblock, item)?;
                     }

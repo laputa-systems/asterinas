@@ -658,6 +658,9 @@ fn coordinates_completed_rmap_recovery_through_the_clean_checkpoint() {
         assert_eq!(recover_rmap_unmaps(&mut cut), Err(Error::Io), "cut at {failure}");
         assert_eq!(cut.events, complete.events[..=failure]);
         cut.crash(persisted);
+        if failure == 14 {
+            assert!(matches!(prepare_replay(&superblock, &cut), Err(Error::Unsupported)));
+        }
         if failure == 17 {
             let view = Staged {
                 source: &image, superblock: &superblock,
