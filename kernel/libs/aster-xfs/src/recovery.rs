@@ -115,13 +115,29 @@ impl<R: BlockReader> Staged<'_, R> {
 /// B-tree buffers, inode initialization, and inode updates without owner changes.
 /// Replayed B-map buffers must be reachable from the owner's data fork. Complete
 /// attribute blocks require a single transaction and a validated owner tree.
-/// Supported deferred intents are completed extent frees and completed unmaps
-/// of unshared, written data extents. Inode-buffer items and plans over 128 MiB
-/// are unsupported. Callers must keep the device quiescent while using the plan.
+/// Completed extent frees are supported. Reverse-map intents are refused
+/// pending validation of the replayed mappings. Inode-buffer items and plans
+/// over 128 MiB are unsupported. Callers must keep the device quiescent while
+/// using the plan.
 ///
 /// # Errors
 /// Returns an error for invalid metadata, unsupported recovery items, or I/O failure.
 pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Result<PreparedReplay, Error> {
+    stage_replay(superblock, reader, ReverseMapReplay::Refuse)
+}
+
+#[derive(PartialEq, Eq)]
+enum ReverseMapReplay {
+    Refuse,
+    #[cfg(test)]
+    CompareWithLinux,
+}
+
+fn stage_replay(
+    superblock: &Superblock,
+    reader: &impl BlockReader,
+    reverse_map_replay: ReverseMapReplay,
+) -> Result<PreparedReplay, Error> {
     match superblock.check_clean_log(reader) {
         Ok(()) => return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), restartable: BTreeSet::new(), checkpoint: None }),
         Err(Error::NeedsRecovery) => {},
@@ -180,7 +196,12 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
                     }
                 }
                 0x1236 | 0x1237 => log::validate_extent_intent(item)?,
-                0x1240 | 0x1241 => log::validate_reverse_map_intent(superblock, item)?,
+                0x1240 | 0x1241 => {
+                    if reverse_map_replay == ReverseMapReplay::Refuse {
+                        return Err(Error::Unsupported);
+                    }
+                    log::validate_reverse_map_intent(superblock, item)?;
+                }
                 0x123b => {},
                 _ => return Err(Error::Unsupported),
             }
@@ -526,7 +547,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires Linux-produced extent-free intent and done log"]
-    fn prepares_completed_linux_extent_intents_and_refuses_multi_sector_replay() {
+    fn stages_linux_reverse_map_intents_without_enabling_publication() {
         let image = Image(Mutex::new(File::open(std::env::var("XFS_EFI_FIXTURE").unwrap()).unwrap()));
         let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let offset = superblock.fsb_offset(superblock.log_start).unwrap();
@@ -581,7 +602,8 @@ mod tests {
         }
         let recovered_path = std::env::var("XFS_EFI_LINUX_RECOVERED").unwrap();
         let linux = Image(Mutex::new(File::open(recovered_path).unwrap()));
-        let plan = prepare_replay(&superblock, &image).unwrap();
+        assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
+        let plan = stage_replay(&superblock, &image, ReverseMapReplay::CompareWithLinux).unwrap();
         assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
         for (offset, bytes) in plan.writes().filter(|(offset, _)| *offset != 0) {
             assert_eq!(bytes, linux.read_at(offset, bytes.len()).unwrap(), "Linux home sector at {offset}");
@@ -598,6 +620,26 @@ mod tests {
             }
         }
         assert_eq!(changed_sectors, [40, 41, 42], "reverse-map home sectors");
+
+        let mut pending_checkpoint = Staged {
+            source: &image,
+            superblock: &superblock,
+            writes: plan.writes,
+        };
+        assert!(pending_checkpoint.writes.remove(&0).is_some());
+        let pending_plan = stage_replay(
+            &superblock,
+            &pending_checkpoint,
+            ReverseMapReplay::CompareWithLinux,
+        )
+        .unwrap();
+        let pending_writes = pending_plan.atomic_home_writes(&pending_checkpoint).unwrap();
+        assert_eq!(pending_writes.len(), 1);
+        assert_eq!(pending_writes[0].0, 0);
+        assert!(matches!(
+            prepare_replay(&superblock, &pending_checkpoint),
+            Err(Error::Unsupported)
+        ));
         let recovered = Superblock::decode(&linux.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let root = recovered.read_root(&linux).unwrap();
         let entries = recovered.read_dir(&linux, &root).unwrap();
