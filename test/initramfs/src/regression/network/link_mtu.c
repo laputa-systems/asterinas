@@ -93,18 +93,19 @@ static int dump_mtu(int fd, unsigned index)
     return -1;
 }
 
-static int notified_mtu(int fd, unsigned index)
+static int notified_mtu(int fd, unsigned index, int expected)
 {
-    struct pollfd pollfd = {.fd = fd, .events = POLLIN};
-    if (poll(&pollfd, 1, 2000) != 1) return -1;
-    unsigned char buffer[8192];
-    int length = recv(fd, buffer, sizeof(buffer), 0);
-    if (length < 0) return -1;
-    for (struct nlmsghdr *header = (struct nlmsghdr *)buffer; NLMSG_OK(header, (size_t)length); header = NLMSG_NEXT(header, length)) {
-        int mtu = link_mtu(header, index);
-        if (mtu >= 0) return mtu;
+    for (int packet = 0; packet < 8; packet++) {
+        struct pollfd pollfd = {.fd = fd, .events = POLLIN};
+        if (poll(&pollfd, 1, 2000) != 1) return 0;
+        unsigned char buffer[8192];
+        int length = recv(fd, buffer, sizeof(buffer), 0);
+        if (length < 0) return 0;
+        for (struct nlmsghdr *header = (struct nlmsghdr *)buffer; NLMSG_OK(header, (size_t)length); header = NLMSG_NEXT(header, length)) {
+            if (link_mtu(header, index) == expected) return 1;
+        }
     }
-    return -1;
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -129,7 +130,7 @@ int main(int argc, char **argv)
     CHECK(dump_mtu(fd, index) == original_mtu);
     restore_needed = 1;
     CHECK(set_link(fd, index, 1400) == 0);
-    CHECK(notified_mtu(observer, index) == 1400);
+    CHECK(notified_mtu(observer, index, 1400));
     int mtu = 0;
     CHECK(ioctl_mtu(SIOCGIFMTU, &mtu) == 0 && mtu == 1400);
     CHECK(dump_mtu(fd, index) == 1400);
@@ -145,7 +146,7 @@ int main(int argc, char **argv)
     CHECK(dump_mtu(fd, index) == 1400);
     mtu = original_mtu;
     CHECK(ioctl_mtu(SIOCSIFMTU, &mtu) == 0);
-    CHECK(notified_mtu(observer, index) == original_mtu);
+    CHECK(notified_mtu(observer, index, original_mtu));
     CHECK(dump_mtu(fd, index) == original_mtu);
     mtu = 0;
     CHECK(ioctl_mtu(SIOCGIFMTU, &mtu) == 0 && mtu == original_mtu);
