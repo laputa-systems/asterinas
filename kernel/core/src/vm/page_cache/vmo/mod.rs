@@ -1023,7 +1023,6 @@ impl<'a> BackedVmo<'a> {
                 let Some(locked) = page.try_lock() else {
                     continue;
                 };
-                // The cache and this local handle are the only known references.
                 if locked.state().is_up_to_date()
                     && !locked.is_writing_back()
                     && locked.reference_count() == 2
@@ -1036,7 +1035,6 @@ impl<'a> BackedVmo<'a> {
                 }
                 locked
             };
-            // Unlock and release the frames after dropping the array spinlock.
             drop(removed);
         }
     }

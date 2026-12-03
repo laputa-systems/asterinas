@@ -122,8 +122,6 @@ int main(int argc, char **argv)
         munmap(mapping, (size_t)page * 3);
         goto out;
     }
-    // An unmapped page may retain references until an RCU grace period ends.
-    // Retry briefly for observation, without imposing a grace-period deadline.
     unsigned int attempts = 0;
     while (((resident[1] | resident[2]) & 1) && attempts < 100) {
         if (munmap(mapping, (size_t)page * 3)) goto out;
