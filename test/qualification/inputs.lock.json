@@ -91,14 +91,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "8b98bc64735d154963f70372b6f9ce4a3f0da000e8cbfbb61773e496e76e0492",
+    "kernel_sha256": "0e57f777af6a04c325d708dbf782ea1bbf9db633c65c693f028ee95b59996a30",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "5800d8671864138df643cb43914f85c0a4b2cf0512882658c69d6fd0cf3c89fe",
-    "source_tree_sha256": "d64ce4f7569d1f28dfe79ba96e9475ac9ee12f91301f76ac8ead1690ad039e8d"
+    "rw_kernel_sha256": "f3898d7c647b7c89732e57bb151c0ada75f284a19573f23f947a9e73cdd6853e",
+    "source_tree_sha256": "72e8de6a824076c9f18c2c13150c5dfe672b653d38363a6057896dad0faf6d50"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -165,15 +165,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "f632f479a2faaa856efca0f9fb158742826eed61f2c6c002b5a9caaed33b8575",
+    "binary_sha256": "c89d0bb55fd56bd983a2b4e5587737db8f935128ed725f343e66c3e9b711fa1c",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "89dd0d8b0216fceac0565fbf79b5f4518299d18c6a208ed81bcfdc1d82afe06f",
+    "initramfs_sha256": "44d20619d4f60e59e9a128143b8d5222031faf7bc2e95c22cd855b1876f972f1",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "acad635897e5bb4d91c96044450cfbdbbf47e312f68424582c089abdbdb2ba76"
+    "source_sha256": "35df12c7e21aa060e0a599d160eb2cf87e0a3eb9c9d578e924541c5b51fcbb4b"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1707,7 +1707,7 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "xfs-read-r1",
+          "contract_revision": "xfs-read-sparse-r2",
           "deadline_seconds": 900.0,
           "id": "xfs.read-sparse",
           "validators": [
@@ -1752,7 +1752,7 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "e7756a031645365208752b3dc8af968670f70de512818897d6b561c50650c349",
+      "manifest_hash": "0e9fef8d99cac000cf8d2a05fe6d8e23335f7abb602f033e73a54cd59a7c2d26",
       "normalization_rules": [],
       "payload_hash": "c7d1aa737d06160c93cba7b837d583f7ea6ac56ad367d3beae4acbdec26636ed"
     },
