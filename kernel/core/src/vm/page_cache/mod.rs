@@ -125,6 +125,7 @@ mod reclaim;
 #[cfg(ktest)]
 mod tests;
 mod vmo;
+mod writeback;
 
 pub(crate) use cache_page::{
     CachePage, CachePageExt, CachePageMeta, LockedCachePage, PageKind, resident_page_counts,
@@ -132,6 +133,7 @@ pub(crate) use cache_page::{
 pub(crate) use reclaim::reclaim_under_pressure;
 pub use vmo::Vmo;
 pub(crate) use vmo::{VmoCommitError, VmoFlags, VmoMapMode, VmoOptions};
+pub(crate) use writeback::BufferedWriteback;
 
 /// The page cache for a file-like object.
 ///

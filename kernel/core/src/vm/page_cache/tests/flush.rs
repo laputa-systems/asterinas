@@ -13,8 +13,56 @@ use super::base::{self, IoCompletion, IoKind, MockPageCacheBackend, WriteSubmiss
 use crate::{
     prelude::*,
     thread::kernel_thread::ThreadOptions,
-    vm::page_cache::{CachePageExt, PageCache, VmoMapMode},
+    vm::page_cache::{BufferedWriteback, CachePageExt, PageCache, VmoMapMode},
 };
+
+#[ktest]
+fn buffered_admission_waits_for_the_oldest_batch_before_copying_more() {
+    const BATCH: usize = BufferedWriteback::BATCH_PAGES;
+    const LIMIT: usize = BufferedWriteback::DIRTY_PAGES;
+    let backend = MockPageCacheBackend::new(LIMIT + 1);
+    let cache = Arc::new(base::new_backend_page_cache(&backend, LIMIT + 1));
+    let mut writeback = BufferedWriteback::default();
+    let payload = vec![0x25; BATCH * PAGE_SIZE];
+    for start in (0..LIMIT * PAGE_SIZE).step_by(payload.len()) {
+        writeback
+            .admit(&cache, start..start + payload.len(), None)
+            .unwrap();
+        cache.write_bytes(start, &payload).unwrap();
+    }
+    assert_eq!(backend.write_count(0), 0);
+    backend.set_completion(IoKind::Write, IoCompletion::Deferred);
+    let writer = {
+        let cache = cache.clone();
+        ThreadOptions::new(move || {
+            let start = LIMIT * PAGE_SIZE;
+            writeback.admit(&cache, start..start + PAGE_SIZE, None).unwrap();
+            cache.write_bytes(start, &[0x38]).unwrap();
+        })
+        .spawn()
+    };
+
+    backend.wait_for_deferred_bios(IoKind::Write, BATCH);
+    assert_eq!(cache.clone_vmo().nr_committed_pages(), LIMIT);
+    assert_eq!(backend.write_count(BATCH), 0);
+    let (redirtied, mode) = cache
+        .clone_vmo()
+        .try_commit_page((BATCH - 1) * PAGE_SIZE, VmoMapMode::SharedWrite)
+        .unwrap();
+    assert_eq!(mode, VmoMapMode::SharedWrite);
+    redirtied.write_bytes(0, &[0x67; PAGE_SIZE]).unwrap();
+    for _ in 1..BATCH {
+        assert!(backend.complete_next_deferred_bio(IoKind::Write, true));
+    }
+    assert_eq!(cache.clone_vmo().nr_committed_pages(), LIMIT);
+    assert!(backend.complete_next_deferred_bio(IoKind::Write, true));
+    writer.join();
+
+    assert_eq!(cache.clone_vmo().nr_committed_pages(), LIMIT + 1);
+    assert_eq!(backend.persisted_page_bytes(0), vec![0x25; PAGE_SIZE]);
+    assert_eq!(backend.persisted_page_bytes(BATCH), vec![0; PAGE_SIZE]);
+    assert!(redirtied.state().is_dirty());
+}
 
 /// Checks that finishing a write leaves any newer changes to the page dirty.
 /// The next flush must write those changes to the backend.
