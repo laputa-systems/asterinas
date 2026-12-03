@@ -49,6 +49,10 @@
         "path": "target/qualification/inputs/xfs/dirty-cut.xfs",
         "sha256": "10e39098670b763084fb578236321fe9acdf844df8bd51c2ebbce500e146001e"
       },
+      "xfs-efi-cut.xfs": {
+        "path": "target/qualification/inputs/xfs/efi-cut.xfs",
+        "sha256": "0d339c928dadee6c40faa7033f499e1e040d88223224a9821f1c013b304a75c7"
+      },
       "xfs-fragmented.xfs": {
         "path": "target/qualification/inputs/xfs/fragmented.xfs",
         "sha256": "2ed56b9e31527200540d7b0664d7c38f3db9331949cefbf6dafc69980345504d"
@@ -87,14 +91,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "7313aaff006826f92a39774d7bf0a3ef628208ad657fe40af3fac9e007d8ca85",
+    "kernel_sha256": "8b98bc64735d154963f70372b6f9ce4a3f0da000e8cbfbb61773e496e76e0492",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "b452e62c479b9c85e089a4bbf5a587d1f5476774dd73e485000bce9c81e3021c",
-    "source_tree_sha256": "9324cc395982022a1566fb87c50901cdf566c2635cea565d2f6e328004c87f02"
+    "rw_kernel_sha256": "5800d8671864138df643cb43914f85c0a4b2cf0512882658c69d6fd0cf3c89fe",
+    "source_tree_sha256": "d64ce4f7569d1f28dfe79ba96e9475ac9ee12f91301f76ac8ead1690ad039e8d"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -121,13 +125,13 @@
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/initramfs.py": "dc2f9dc9319a5a4ce779559e4e05eeee50e283d0a81a431eb9497b97322a9186",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "2bddadbb867cc507c9e01dc82d429bcea74d4af6792163813317ccadb26b9e0b",
+      "test/qualification/qualcore/lock.py": "9645438c7bfd1cc3f97f2e63b6fc65b1b8b73a960b13e2d4d20bd67ba403b591",
       "test/qualification/qualcore/manifest.py": "f42f69a27af74187e9feeed2914b4db2039d1737bcc71d5abdba58ffd9222e20",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "b51e670478e8f66d37bdcfa5e858e8971668ad7af96bfe98f850c086d79b8f1d",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "1db560857a0d8ce622554cfae81e2e312eedd79f65e4d87999407706e71f4b66",
+      "test/qualification/qualcore/runner.py": "d004da0ddb2747909fb58f5525016506044a4f6c055249b6067e5328b214b9d8",
       "test/qualification/qualcore/selftest.py": "7f447ef6a3c65b86a5b7d38043a12d47d4c2ea3bc74d55b2e76f5b4b54aa3ec5",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
@@ -136,7 +140,7 @@
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
       "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
       "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",
-      "test/qualification/replay-xfs-unlinked-refusal.py": "a802a657f954b6b793c21790947721de6c3cc2ad80da0577f46e637f84c845b2",
+      "test/qualification/replay-xfs-unlinked-refusal.py": "d0c1e0693bd18d252f211e19f30ab16995d86f0f5af4ea68614086194be97bae",
       "test/qualification/run.py": "3cfc9b1bfa3682952065a1a2d85d8d8903f5328a8d8a2e4c1032a189337c4dc7",
       "test/qualification/test_tap.py": "e06387c79b254cc2dd889b05219d886cb8c1d0ff676bad038262add697b8eb4f",
       "test/qualification/tests/test_conformance_reports.py": "809bccbcbaad47c9d0134e1bdcf6fe201c40b8a8c7880c73279fe3f376fe95de",
@@ -161,15 +165,15 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "5cfad87b61dd618b079718c95e8c954eeba0a1772f4581b3cad555537ffb32ca",
+    "binary_sha256": "f632f479a2faaa856efca0f9fb158742826eed61f2c6c002b5a9caaed33b8575",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "339cc421fa8b0577c63a99b5cdfcffc1371ae4ee25d6b98bef42aae844c46ee6",
+    "initramfs_sha256": "89dd0d8b0216fceac0565fbf79b5f4518299d18c6a208ed81bcfdc1d82afe06f",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "78a10cbb52b66b1dbf4d1d943064c9ce52fbd230b37164e0478cb073644035bf",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "2c5ede4478d6a4b6ea957e948ad573fb6d75ba5c4ca406390a28ec05b7c5681b"
+    "source_sha256": "acad635897e5bb4d91c96044450cfbdbbf47e312f68424582c089abdbdb2ba76"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1775,7 +1779,8 @@
     "xfs-recovery": {
       "case_ids": [
         "xfs.recover-marker",
-        "xfs.recover-attributes"
+        "xfs.recover-attributes",
+        "xfs.recover-rmap-unmaps"
       ],
       "cases": [
         {
@@ -1797,21 +1802,36 @@
             "reference-contract",
             "xfsprogs-repair"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-recover-rmap-unmaps-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.recover-rmap-unmaps",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
         }
       ],
       "excluded": [
+        {
+          "case": "xfs.refuse-rmap-nonatomic",
+          "reason": "D5: Linux recovers on virtio. Asterinas requires atomic writes and uses the locked candidate-only refusal check."
+        },
         {
           "case": "xfs.refuse-unlinked",
           "reason": "D5: Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08. Run the locked candidate-only refusal check."
         }
       ],
-      "manifest_hash": "bce224cc5628c568a99eb510c72a789358a2ff29a8aaf4bca01d8324cfb6077f",
+      "manifest_hash": "9109e26fe0f5fd11285c41bd2f03e3bdf16c97da3ee6088a7bd3f9001dd7cef8",
       "normalization_rules": [],
-      "payload_hash": "fcfe84f6f9a1ac6369d0173aac7744437a9bb439ecf7a6ae42b0d805969399aa"
+      "payload_hash": "5e9267c06a28c9f1f37e1c1b7dc4014c7968e5be89e320a0f57d97c88922d5a1"
     },
     "xfs-recovery-refusal": {
       "case_ids": [
-        "xfs.refuse-unlinked"
+        "xfs.refuse-unlinked",
+        "xfs.refuse-rmap-nonatomic"
       ],
       "cases": [
         {
@@ -1822,12 +1842,21 @@
           "validators": [
             "reference-contract"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-refuse-rmap-nonatomic-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.refuse-rmap-nonatomic",
+          "validators": [
+            "reference-contract"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "8189f22513077b5a09763ff25f6bc7844a8fa232dd2f77ab78eb4beff077b66e",
+      "manifest_hash": "8743347a91610668517f5cf5f0fc5da366e83bf9f9ea533a19c70cf595915b6d",
       "normalization_rules": [],
-      "payload_hash": "cd1a597047226f74bb1e84e4aed9725021e6e9513adcbbdaec8e14fe572f225f"
+      "payload_hash": "048dbf5f85857fcdf9d6b7d26e149f12532a800f3aa4e96ad1462b7dd5916d3a"
     }
   }
 }
