@@ -77,14 +77,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "7e2d009a90b440c284425870a570f32ee2850702c5591c8937bd182713d4b3ee",
+    "kernel_sha256": "59b115a1509a9a403913016085f35ecb43ecd90fd9c534d9f8289b55aa6ea9d6",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "56a025a67eaa0806bf070a5c6440ab78ee43e6d893f01a194f18039d94d5c302",
-    "source_tree_sha256": "47762362a5605a26182ee3124f03690af98b54630e890920bdec2819dff8f72b"
+    "rw_kernel_sha256": "84726bdec765939bfdd27cc92a2d2a51f7cf09d6747fa4975b3889cfb3c5a0e2",
+    "source_tree_sha256": "a82ad0fc4dd8320589f97860fce9ed538f4afce26ffbd09d9b27ff1e73c64ea4"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -106,7 +106,7 @@
       "test/qualification/qualcore/corpus.py": "503c976412fcb5b3614aa6c704f70cb3882e6492fde5af9e7cece9bf4a061968",
       "test/qualification/qualcore/errors.py": "9fb4c7c408a263abf815ac5032ce5923e473e23c7874231fb355001cf7f7d6e4",
       "test/qualification/qualcore/evidence.py": "176fed2f176d0adf669ad57c0062566555fc102c9b1e52f7c869d88d5eb58063",
-      "test/qualification/qualcore/ext_image.py": "13c5956d175dd3837ab368fa515572b3dbbaca906d07f8485d30009f6971f97b",
+      "test/qualification/qualcore/ext_image.py": "eb7f9d1fbd2a66cc6415660492d718bcf353473fc0eb5699ad446ef02266f1b9",
       "test/qualification/qualcore/filecopy.py": "e9876db5af25667983c9ba3a4e0024c7dd98ae5c80d0456b44ee7a9d419a3ef2",
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
@@ -119,7 +119,7 @@
       "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "51b806fc0879d91ed64cd6fc93eb32c2373e7667d42316d389d6b94680ab1241",
+      "test/qualification/qualcore/runner.py": "8e5613cedd5da389c9a4c0ad42e2afc071e46b68bca262f86384708987d5274b",
       "test/qualification/qualcore/selftest.py": "b40549b0cc9f97671c1c0843e52fc872ddbf9afc731df72148e0804ef7f794a0",
       "test/qualification/qualcore/supervisor.py": "fcacb66c8d5fd4ae08cd61a986bf2e90392c0430cb63a808729e57eecf5e333e",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
@@ -151,11 +151,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "39125b9e8cab05b8b2d9f0675cc2699a4fc28d056a259986886d316a98709865",
+    "apps_initramfs_sha256": "f3a4a7f04e8c134939a8ece069bf78b9894c448e99893eb94876d59a30b2eb80",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "127ebb09c6c19bf11da6bd422740dbe71bb8c7973b693799f54e7be8df7d7b4e",
+    "binary_sha256": "5f447091057e9a64ae3863a6ee5ba3bdd3a53d75f9d96e7cd4fc5962231bc94f",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "27e2441d5f92a19f13dd5f7558e4f75a4d78863ad49269f42b2b390c41e12e5e",
+    "initramfs_sha256": "c528d7791333e94bbc763b2a2c8b905a8dc8ad8651c938b09d1a4435b9839b68",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -191,7 +191,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "932f5d5e01ae0ec54464185551d3a2da4cccd31197beedcacc1b1d450ed950cd",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "398af962c992e8f681d3e7b81fcccf29304584ca621c189c81dacc2e5b336942"
+    "source_sha256": "7609875dc40522a92207c0f5d3356e61c6156805b8a779f045481617fbba4338"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1220,6 +1220,7 @@
     "ext4-dir": {
       "case_ids": [
         "ext4.dir",
+        "ext4.readback-dir",
         "ext4.dir-growth",
         "ext4.dir-rmdir",
         "ext4.dir-links",
@@ -1235,12 +1236,22 @@
       "cases": [
         {
           "artifacts": [],
-          "contract_revision": "lc21-ext4-dir-r2",
+          "contract_revision": "lc21-ext4-dir-r3",
           "deadline_seconds": 60.0,
           "id": "ext4.dir",
           "validators": [
             "reference-contract",
-            "e2fsprogs-marker-readback"
+            "e2fsprogs-marker-readback",
+            "e2fsprogs-dir-readback"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc25a-ext4-dir-readback-r1",
+          "deadline_seconds": 60.0,
+          "id": "ext4.readback-dir",
+          "validators": [
+            "reference-contract"
           ]
         },
         {
@@ -1355,9 +1366,9 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "4a2e961e2506339179fe1a0da219a63648a054925b7461d5ce76fe23c289c0b6",
+      "manifest_hash": "0fd5fd7f4910d8aaf2035798e4c546d076c613354d19c2cc21365445117bd2d3",
       "normalization_rules": [],
-      "payload_hash": "0a3bd24b144972b816c358df018b82b1a40ede8db7d7df59f91faeb6163a650f"
+      "payload_hash": "dd94175bbe20258ce1e006c9efd26a6ef15f95c52ff44712225c5f56ae5250d5"
     },
     "ext4-durability": {
       "case_ids": [
@@ -1768,7 +1779,8 @@
     },
     "ext4-xattr": {
       "case_ids": [
-        "ext4.xattr"
+        "ext4.xattr",
+        "ext4.readback-xattr"
       ],
       "cases": [
         {
@@ -1780,12 +1792,21 @@
             "reference-contract",
             "e2fsprogs-xattr-readback"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "lc25a-ext4-xattr-readback-r1",
+          "deadline_seconds": 60.0,
+          "id": "ext4.readback-xattr",
+          "validators": [
+            "reference-contract"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "2a3963ea198bb6956fdabb23b0b29a2f462da46ea8063b7043198f9eee79a6f6",
+      "manifest_hash": "804b8a626adfe1f9d76b90c8a010fbee346fa6aca1d97a520e1610f7602ef18c",
       "normalization_rules": [],
-      "payload_hash": "336e9d8c8debbff649ba478c6fcd0c6fc502236ddeffda9f1ca65b995c347f01"
+      "payload_hash": "7bdf7ad97f7c6bf495585a7ebd6881c0bb7afee05c4415de22b7fc7c8c87c52c"
     },
     "lc02-selftest": {
       "case_ids": [
