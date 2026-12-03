@@ -20,7 +20,8 @@ enum {
     CHILD_GID = 2102,
     GROUP_COUNT = 2,
     CHILD_DEADLINE_MS = 8000,
-    REAP_DEADLINE_MS = 1000,
+    REAP_ATTEMPTS = 100,
+    KILL_ATTEMPTS = 3,
 };
 
 static const gid_t child_groups[GROUP_COUNT] = {3101, 3102};
@@ -160,20 +161,48 @@ static bool receive_report(int fd, struct child_report *report, long long deadli
 
 enum reap_result {
     CHILD_REAPED,
+    CHILD_ABSENT,
+    CHILD_PENDING,
     WAIT_FAILED,
     WAIT_EXPIRED,
 };
 
+static const struct timespec reap_pause = {.tv_nsec = 10000000};
+
+static enum reap_result reap_once(pid_t child, int *status) {
+    pid_t waited = waitpid(child, status, WNOHANG);
+    if (waited == child) return CHILD_REAPED;
+    if (waited == 0 || (waited < 0 && errno == EINTR)) return CHILD_PENDING;
+    return errno == ECHILD ? CHILD_ABSENT : WAIT_FAILED;
+}
+
 static enum reap_result reap_until(pid_t child, int *status, long long deadline) {
-    const struct timespec pause = {.tv_nsec = 10000000};
     for (;;) {
-        pid_t waited = waitpid(child, status, WNOHANG);
-        if (waited == child) return CHILD_REAPED;
-        if (waited < 0 && errno != EINTR) return WAIT_FAILED;
+        enum reap_result result = reap_once(child, status);
+        if (result != CHILD_PENDING) return result;
         long long now = now_ms();
         if (now < 0 || now >= deadline) return WAIT_EXPIRED;
-        if (nanosleep(&pause, NULL) != 0 && errno != EINTR) return WAIT_EXPIRED;
+        if (nanosleep(&reap_pause, NULL) != 0 && errno != EINTR) return WAIT_FAILED;
     }
+}
+
+static enum reap_result terminate_and_reap(pid_t child, int *status) {
+    int signal_error = 0;
+    for (int attempt = 0; attempt < KILL_ATTEMPTS; attempt++) {
+        signal_error = kill(child, SIGKILL) == 0 ? 0 : errno;
+        if (signal_error != EINTR) break;
+    }
+    if (signal_error != 0 && signal_error != ESRCH) {
+        fprintf(stderr, "identity: could not terminate child %ld: %s\n",
+                (long)child, strerror(signal_error));
+    }
+
+    for (int attempt = 0; attempt < REAP_ATTEMPTS; attempt++) {
+        enum reap_result result = reap_once(child, status);
+        if (result != CHILD_PENDING) return result;
+        nanosleep(&reap_pause, NULL);
+    }
+    return WAIT_EXPIRED;
 }
 
 static void check(probe_emit_fn emit, void *context, const char *name, bool passed) {
@@ -225,10 +254,8 @@ struct probe_result identity_run(const char *self_path, probe_emit_fn emit, void
     int status;
     enum reap_result child_wait = reap_until(child, &status, deadline);
     bool normal_exit = child_wait == CHILD_REAPED;
-    if (child_wait == WAIT_EXPIRED) {
-        kill(child, SIGKILL);
-        long long reap_start = now_ms();
-        child_wait = reap_start < 0 ? WAIT_FAILED : reap_until(child, &status, reap_start + REAP_DEADLINE_MS);
+    if (child_wait == WAIT_EXPIRED || child_wait == WAIT_FAILED) {
+        child_wait = terminate_and_reap(child, &status);
     }
     close(reports[0]);
     bool parent_descriptor_intact = fcntl(marker, F_GETFD) == FD_CLOEXEC;
