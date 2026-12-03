@@ -359,7 +359,10 @@ impl InodeInner {
         let old_size = self.file_size();
 
         let mut this = DropGuard::new(self, |this| this.rollback_write(old_size, end));
-        this.prepare_write(fs, offset, end)?;
+        let covered_blocks = this.prepare_write(fs, offset, end)?;
+        if covered_blocks < write_len / BLOCK_SIZE {
+            return Err(errno!(ENOSPC, "no space for direct write"));
+        }
 
         let discard_start_bytes = offset.min(old_size);
         let discard_end_bytes = end.min(old_size);
