@@ -54,7 +54,7 @@ impl Default for CInputFlags {
 /// The output flags; `c_oflags` bits in Linux.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Pod)]
-pub(super) struct COutputFlags(u32);
+pub(crate) struct COutputFlags(u32);
 
 bitflags! {
     impl COutputFlags: u32 {
@@ -395,6 +395,10 @@ impl CTermios {
     /// Returns the input flags.
     pub(crate) fn input_flags(&self) -> &CInputFlags {
         &self.c_iflags
+    }
+
+    pub(crate) fn output_flags(&self) -> COutputFlags {
+        self.c_oflags
     }
 
     /// Returns the local flags.

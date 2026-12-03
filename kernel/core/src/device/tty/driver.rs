@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use crate::{
-    device::tty::{Tty, termio::CTermios},
+    device::tty::{Tty, termio::{COutputFlags, CTermios}},
     fs::{devtmpfs::DevtmpfsNodeMeta, file::PerOpenFileOps},
     prelude::*,
     util::ioctl::RawIoctl,
@@ -33,7 +33,7 @@ pub(crate) trait TtyDriver: Send + Sync + 'static {
     ///
     /// This method returns the number of bytes pushed or fails with an error if no bytes can be
     /// pushed.
-    fn push_output(&self, chs: &[u8]) -> Result<usize>;
+    fn push_output(&self, chs: &[u8], output_flags: COutputFlags) -> Result<usize>;
 
     /// Returns a callback function that echoes input characters to the output buffer.
     ///

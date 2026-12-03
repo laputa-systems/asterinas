@@ -47,6 +47,7 @@
 #include "clocks.h"
 #include "diag.h"
 #include "identity.h"
+#include "tty.h"
 #include "inet.h"
 #include "reclaim.h"
 #include "unix.h"
@@ -3815,13 +3816,16 @@ int main(int argc, char **argv) {
                apps_is_case(active_case_id) || memory_is_case(active_case_id) ||
                inet_is_case(active_case_id) || clocks_is_case(active_case_id) ||
                diag_is_case(active_case_id) || unix_is_case(active_case_id) ||
-               strcmp(active_case_id, IDENTITY_CASE_ID) == 0) {
+               strcmp(active_case_id, IDENTITY_CASE_ID) == 0 || tty_is_case(active_case_id)) {
         struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true, "ok"};
         struct probe_result result;
         if (apps_is_case(active_case_id)) {
             result = apps_run(active_case_id, emit_apps_observation, &stream);
         } else if (strcmp(active_case_id, IDENTITY_CASE_ID) == 0) {
             result = identity_run("/init", emit_probe_observation, &stream);
+        } else if (tty_is_case(active_case_id)) {
+            stream.integer_assertion = "value";
+            result = tty_run(active_case_id, emit_probe_observation, &stream);
         } else if (memory_is_case(active_case_id)) {
             stream.integer_assertion = "value";
             result = memory_run(active_case_id, emit_probe_observation, &stream);

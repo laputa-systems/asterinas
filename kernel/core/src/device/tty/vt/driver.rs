@@ -14,7 +14,7 @@ use crate::{
         Device,
         tty::{
             CFontOp, Tty, TtyDriver,
-            termio::CTermios,
+            termio::{COutputFlags, CTermios},
             vt::{
                 VtIndex,
                 c_types::{CVtMode, ReleaseDisplayType},
@@ -105,7 +105,7 @@ impl TtyDriver for VtDriver {
         Ok(Box::new(VtFile::new(tty)?))
     }
 
-    fn push_output(&self, chs: &[u8]) -> Result<usize> {
+    fn push_output(&self, chs: &[u8], _output_flags: COutputFlags) -> Result<usize> {
         self.console.send(chs);
         Ok(chs.len())
     }

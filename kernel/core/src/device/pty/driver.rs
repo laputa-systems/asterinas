@@ -6,7 +6,7 @@ use crate::{
         pty::packet::{PacketCtrl, PacketStatus},
         tty::{
             Tty, TtyDriver, TtyFlags,
-            termio::{CCtrlCharId, CInputFlags, CLocalFlags, CTermios},
+            termio::{CCtrlCharId, CInputFlags, CLocalFlags, COutputFlags, CTermios},
         },
     },
     dispatch_ioctl,
@@ -120,17 +120,17 @@ impl TtyDriver for PtyDriver {
         Ok(Box::new(PtySlaveFile::new(tty)?))
     }
 
-    fn push_output(&self, chs: &[u8]) -> Result<usize> {
+    fn push_output(&self, chs: &[u8], output_flags: COutputFlags) -> Result<usize> {
         let mut output = self.output.lock();
 
         let mut len = 0;
         for ch in chs {
-            // TODO: This is termios-specific behavior and should be part of the TTY implementation
-            // instead of the TTY driver implementation. See the ONLCR flag for more details.
-            if *ch == b'\n' && output.capacity() - output.len() >= 2 {
+            let expand_newline = *ch == b'\n'
+                && output_flags.contains(COutputFlags::OPOST | COutputFlags::ONLCR);
+            if expand_newline && output.capacity() - output.len() >= 2 {
                 output.push(b'\r').unwrap();
                 output.push(b'\n').unwrap();
-            } else if *ch != b'\n' && !output.is_full() {
+            } else if !expand_newline && !output.is_full() {
                 output.push(*ch).unwrap();
             } else if len == 0 {
                 return Err(errno!(EAGAIN, "the output buffer is full"));

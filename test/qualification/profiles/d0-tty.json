@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "d0-tty",
+  "inherits": [],
+  "cases": ["tty.pty"],
+  "excludes": []
+}

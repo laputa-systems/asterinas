@@ -216,11 +216,12 @@ impl<D: TtyDriver> Tty<D> {
 
         // TODO: Add support for timeout.
         let is_nonblocking = status_flags.contains(StatusFlags::O_NONBLOCK);
+        let output_flags = self.ldisc.lock().termios().output_flags();
         let len = if is_nonblocking {
-            self.driver.push_output(&buf[..write_len])?
+            self.driver.push_output(&buf[..write_len], output_flags)?
         } else {
             self.wait_events(IoEvents::OUT, None, || {
-                self.driver.push_output(&buf[..write_len])
+                self.driver.push_output(&buf[..write_len], output_flags)
             })?
         };
         self.pollee.invalidate();

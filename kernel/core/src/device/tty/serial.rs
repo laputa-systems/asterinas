@@ -10,7 +10,7 @@ use super::{Tty, TtyDriver};
 use crate::{
     device::{
         registry::char,
-        tty::{file::TtyFile, termio::CTermios},
+        tty::{file::TtyFile, termio::{COutputFlags, CTermios}},
     },
     fs::{devtmpfs::DevtmpfsNodeMeta, file::PerOpenFileOps},
     prelude::*,
@@ -38,7 +38,7 @@ impl TtyDriver for SerialDriver {
         Ok(Box::new(TtyFile::new(tty)))
     }
 
-    fn push_output(&self, chs: &[u8]) -> Result<usize> {
+    fn push_output(&self, chs: &[u8], _output_flags: COutputFlags) -> Result<usize> {
         self.console.send(chs);
         Ok(chs.len())
     }
