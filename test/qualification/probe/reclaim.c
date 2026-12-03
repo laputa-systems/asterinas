@@ -58,7 +58,11 @@ static bool seed_cache(int fd) {
     for (size_t page = 0; page < FILE_PAGES; page++) {
         fill_page(buffer, page);
         if (!transfer_data(fd, buffer, sizeof(buffer), true)) return false;
+        if ((page + 1) % (FILE_PAGES / 4) == 0) {
+            fprintf(stderr, "reclaim-pressure: victim written %zu MiB\n", (page + 1) * PAGE_BYTES / MIB);
+        }
     }
+    fputs("reclaim-pressure: syncing victim\n", stderr);
     return fsync(fd) == 0;
 }
 
@@ -214,6 +218,8 @@ static bool refill_recovered_capacity(int pressure_fd, unsigned char *buffer) {
 
 static void drive_pressure(int victim_fd, int pressure_fd, int control, struct pressure_outcome *outcome) {
     if (!grow_anonymous_pressure(control, outcome)) return;
+    fprintf(stderr, "reclaim-pressure: held anonymous memory %d MiB, reading pressure file\n",
+            outcome->batches * BATCH_BYTES / MIB);
 
     struct timespec start;
     if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) return;
@@ -231,6 +237,10 @@ static void drive_pressure(int victim_fd, int pressure_fd, int control, struct p
         free_kib = free_memory_kib();
         if (free_kib < 0) return;
         if (free_kib <= LOW_FREE_KIB) {
+            if (outcome->lowest_free_kib == 0) {
+                fprintf(stderr, "reclaim-pressure: first low sample free-kib=%ld pressure-file-mib=%zu\n",
+                        free_kib, outcome->pressure_bytes / MIB);
+            }
             if (outcome->lowest_free_kib == 0 || free_kib < outcome->lowest_free_kib) {
                 outcome->lowest_free_kib = free_kib;
             }
@@ -324,7 +334,11 @@ struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit
         return (struct vfs_path_result){0, VFS_PATH_SETUP_FAILED};
     }
 
-    int warm_pages = seed_cache(fd) ? resident_file_pages(fd, 0, FILE_BYTES) : -1;
+    fputs("reclaim-pressure: writing victim\n", stderr);
+    bool seeded = seed_cache(fd);
+    fprintf(stderr, "reclaim-pressure: victim sync completed=%d\n", seeded);
+    int warm_pages = seeded ? resident_file_pages(fd, 0, FILE_BYTES) : -1;
+    fprintf(stderr, "reclaim-pressure: initially resident victim pages=%d\n", warm_pages);
     bool cache_warmed = warm_pages == FILE_PAGES;
     struct pressure_outcome outcome = { .resident_under_pressure = -1 };
     if (cache_warmed) outcome = run_pressure(fd, pressure_fd);
@@ -332,6 +346,7 @@ struct vfs_path_result reclaim_run(const char *mount_root, vfs_path_emit_fn emit
     bool pressure_reached = outcome.batches > 0 && outcome.pressure_bytes > 0 && outcome.lowest_free_kib > 0;
     bool clean_pages_evicted = pressure_reached && outcome.resident_under_pressure >= 0 &&
                                warm_pages - outcome.resident_under_pressure >= MIN_EVICTED_PAGES;
+    fprintf(stderr, "reclaim-pressure: worker reaped successfully=%d\n", outcome.worker_reaped_successfully);
     bool file_preserved = outcome.worker_reaped_successfully && check_file(fd);
     bool cleaned_up = close(pressure_fd) == 0;
     cleaned_up = close(fd) == 0 && cleaned_up;
