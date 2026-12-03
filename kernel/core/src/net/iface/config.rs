@@ -213,6 +213,11 @@ pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
         iface.set_administratively_up(up);
         let changes = sync(iface, &addresses);
         if was_up == up {
+            let in_flight = (!up).then(|| super::router_solicit::in_flight_generation(iface)).flatten();
+            drop(addresses);
+            if let Some(generation) = in_flight {
+                super::router_solicit::wait_generation(&generation);
+            }
             return;
         }
 
@@ -224,9 +229,12 @@ pub(in crate::net) fn set_administratively_up(iface: &Arc<Iface>, up: bool) {
             events.extend(route_added_events(changes.added));
         }
         let wake = enqueue_network_events(events);
-        super::router_solicit::link_changed(iface, up);
+        let in_flight = super::router_solicit::link_changed(iface, up);
         drop(addresses);
         wake();
+        if let Some(generation) = in_flight {
+            super::router_solicit::wait_generation(&generation);
+        }
         return;
     }
 }
