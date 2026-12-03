@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 
 use aster_block::bio::BioCompleteFn;
 
-use self::block_ptr_tree::ResolvedBlockRange;
+use self::block_ptr_tree::{AllocationMode, ResolvedBlockRange};
 pub(super) use self::block_ptr_tree::{BlockPtrTree, RawBlockPtrs};
 use super::io_range::{IoRange, IoRangeIter};
 use crate::{
@@ -112,40 +112,20 @@ impl InodeBlockManager {
         end_block: usize,
     ) -> Result<usize> {
         let fs = self.fs()?;
-        let mut tree = self.block_ptr_tree.write();
-        let mut current_block = start_block;
-        let mut enospc = None;
-        while current_block < end_block {
-            let iblock = Iblock::try_from(current_block)
-                .map_err(|_| errno!(EINVAL, "logical block number overflow"))?;
-            let remaining = u32::try_from(end_block - current_block)
-                .map_err(|_| errno!(EINVAL, "block range length overflow"))?;
+        self.block_ptr_tree.write().allocate_range(
+            &fs,
+            start_block..end_block,
+            AllocationMode::Partial,
+        )
+    }
 
-            let block_range = match tree.resolve_block_range(&fs, iblock, remaining) {
-                Ok(range) => range,
-                Err(error) if error.error() == Errno::ENOSPC => {
-                    enospc = Some(error);
-                    break;
-                }
-                Err(error) => return Err(error),
-            };
-            match block_range {
-                ResolvedBlockRange::Existing(range) => {
-                    debug_assert!(!range.is_empty());
-                    current_block += range.len();
-                }
-                ResolvedBlockRange::NewlyAllocated(range) => {
-                    debug_assert!(!range.is_empty());
-                    current_block += range.len();
-                }
-            }
-        }
-        if current_block == start_block {
-            if let Some(error) = enospc {
-                return Err(error);
-            }
-        }
-        Ok(current_block - start_block)
+    /// Allocates a complete logical block range. On failure, preserves its prior layout.
+    pub(super) fn allocate_full_range(&self, range: Range<usize>) -> Result<()> {
+        let fs = self.fs()?;
+        self.block_ptr_tree
+            .write()
+            .allocate_range(&fs, range, AllocationMode::Full)?;
+        Ok(())
     }
 
     /// Updates the cached page-cache capacity bound.

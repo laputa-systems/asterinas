@@ -125,6 +125,7 @@ mod reclaim;
 #[cfg(ktest)]
 mod tests;
 mod vmo;
+mod writeback;
 
 pub(crate) use cache_page::{
     CachePage, CachePageExt, CachePageMeta, LockedCachePage, PageKind, resident_page_counts,
@@ -132,6 +133,7 @@ pub(crate) use cache_page::{
 pub(crate) use reclaim::reclaim_under_pressure;
 pub use vmo::Vmo;
 pub(crate) use vmo::{VmoCommitError, VmoFlags, VmoMapMode, VmoOptions};
+pub(crate) use writeback::BufferedWriteback;
 
 /// The page cache for a file-like object.
 ///
@@ -430,6 +432,11 @@ impl PageCache {
     /// the target range.
     pub(crate) fn fill_zeros(&self, range: Range<usize>) -> Result<()> {
         self.with_vmo(|vmo| vmo.fill_zeros(range))
+    }
+
+    /// Advances the reader over visible bytes, including a short copy before an error.
+    pub(crate) fn write_with_progress(&self, offset: usize, reader: &mut VmReader) -> Result<()> {
+        self.with_vmo(|vmo| vmo.write_with_progress(offset, reader))
     }
 }
 

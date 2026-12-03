@@ -226,6 +226,12 @@ enum CommitMode {
     Overwrite,
 }
 
+#[derive(Clone, Copy)]
+enum FaultedOverwrite {
+    Discard,
+    Preserve,
+}
+
 impl CommitMode {
     fn skips_backend_read(self) -> bool {
         matches!(self, Self::Overwrite)
@@ -691,6 +697,20 @@ impl Vmo {
 
     /// Writes data from `reader` into the VMO at `offset`.
     pub(crate) fn write(&self, offset: usize, reader: &mut VmReader) -> Result<()> {
+        self.write_impl(offset, reader, FaultedOverwrite::Discard)
+    }
+
+    /// Advances the reader only over bytes made visible in the VMO, even on error.
+    pub(super) fn write_with_progress(&self, offset: usize, reader: &mut VmReader) -> Result<()> {
+        self.write_impl(offset, reader, FaultedOverwrite::Preserve)
+    }
+
+    fn write_impl(
+        &self,
+        offset: usize,
+        reader: &mut VmReader,
+        faulted_overwrite: FaultedOverwrite,
+    ) -> Result<()> {
         let write_len = reader.remain().min(self.size().saturating_sub(offset));
         if write_len == 0 {
             return Ok(());
@@ -699,10 +719,13 @@ impl Vmo {
 
         let write_range = offset..write_end;
         let mut page_offset = offset % PAGE_SIZE;
-        let mut page_batch = Vec::with_capacity(min(
-            write_range.len().div_ceil(PAGE_SIZE),
-            Self::PAGE_BATCH_CAPACITY,
-        ));
+        let mut page_batch = Vec::new();
+        page_batch
+            .try_reserve_exact(min(
+                write_range.len().div_ceil(PAGE_SIZE),
+                Self::PAGE_BATCH_CAPACITY,
+            ))
+            .map_err(|_| errno!(ENOMEM, "cannot allocate a page batch"))?;
 
         if !self.has_backend() {
             return self.write_anonymous_pages(
@@ -722,6 +745,7 @@ impl Vmo {
                 reader,
                 CommitMode::Read,
                 &mut page_batch,
+                faulted_overwrite,
             );
         }
 
@@ -737,6 +761,7 @@ impl Vmo {
                 reader,
                 CommitMode::Read,
                 &mut page_batch,
+                faulted_overwrite,
             )?;
         }
         if up_align_start != down_align_end {
@@ -747,6 +772,7 @@ impl Vmo {
                 reader,
                 CommitMode::Overwrite,
                 &mut page_batch,
+                faulted_overwrite,
             )?;
         }
         if down_align_end != write_range.end {
@@ -757,6 +783,7 @@ impl Vmo {
                 reader,
                 CommitMode::Read,
                 &mut page_batch,
+                faulted_overwrite,
             )?;
         }
 
@@ -772,15 +799,29 @@ impl Vmo {
             return Err(errno!(EINVAL, "the range to fill exceeds the VMO size"));
         }
 
-        static ZERO_PAGE: [u8; PAGE_SIZE] = [0; PAGE_SIZE];
-
+        // Shrinking after a short write must be able to clear the resident EOF tail
+        // without allocating a page batch.
         let mut current_offset = range.start;
         while current_offset < range.end {
-            let page_remaining = PAGE_SIZE - current_offset % PAGE_SIZE;
-            let write_len = (range.end - current_offset).min(page_remaining);
-            let mut reader = VmReader::from(&ZERO_PAGE[..write_len]).to_fallible();
-
-            self.write(current_offset, &mut reader)?;
+            let page_idx = current_offset / PAGE_SIZE;
+            let page_offset = current_offset % PAGE_SIZE;
+            let write_len = (range.end - current_offset).min(PAGE_SIZE - page_offset);
+            let commit_mode = if write_len == PAGE_SIZE {
+                CommitMode::Overwrite
+            } else {
+                CommitMode::Read
+            };
+            let page = self.commit_on_internal(page_idx, commit_mode)?;
+            if self.has_backend() {
+                let locked_page = page.lock();
+                if locked_page.state().is_evicted() {
+                    continue;
+                }
+                locked_page.writer().skip(page_offset).fill_zeros(write_len);
+                locked_page.set_dirty();
+            } else {
+                page.writer().skip(page_offset).fill_zeros(write_len);
+            }
             current_offset += write_len;
         }
 
@@ -833,6 +874,7 @@ impl Vmo {
         reader: &mut VmReader,
         commit_mode: CommitMode,
         page_batch: &mut Vec<(usize, CachePage)>,
+        faulted_overwrite: FaultedOverwrite,
     ) -> Result<()> {
         let page_idx_range = get_page_idx_range(range);
         let mut current_idx = page_idx_range.start;
@@ -854,6 +896,9 @@ impl Vmo {
                     continue;
                 }
 
+                let uninitialized_source = (matches!(faulted_overwrite, FaultedOverwrite::Preserve)
+                    && state.is_uninit())
+                .then(|| reader.clone());
                 let written_size = match locked_page
                     .writer()
                     .skip(*page_offset)
@@ -861,8 +906,14 @@ impl Vmo {
                 {
                     Ok(written_size) => written_size,
                     Err((err, written_size)) => {
-                        // If the page is not initialized, keep it as it is on a partial write.
-                        if written_size > 0 && state.is_up_to_date() {
+                        if let Some(source) = uninitialized_source {
+                            *reader = source;
+                            if written_size > 0 {
+                                debug_assert_eq!(*page_offset, 0);
+                                self.restore_faulted_overwrite(idx, locked_page, written_size)?;
+                                reader.skip(written_size);
+                            }
+                        } else if written_size > 0 && state.is_up_to_date() {
                             locked_page.set_dirty();
                         }
                         return Err(Error::from(err));
@@ -879,6 +930,33 @@ impl Vmo {
             current_idx = next_idx;
         }
 
+        Ok(())
+    }
+
+    /// Restores the original suffix after a fault on a cold full-page overwrite.
+    fn restore_faulted_overwrite(
+        &self,
+        idx: usize,
+        locked_page: LockedCachePage,
+        written_size: usize,
+    ) -> Result<()> {
+        use ostd::mm::VmIo;
+
+        let mut prefix = Vec::new();
+        prefix
+            .try_reserve_exact(written_size)
+            .map_err(|_| errno!(ENOMEM, "cannot keep a faulted write prefix"))?;
+        prefix.resize(written_size, 0);
+        locked_page.read_bytes(0, &mut prefix)?;
+
+        let page = locked_page.deref().clone();
+        self.as_backed_vmo()
+            .expect("a cold overwrite must have a page cache backend")
+            .backend
+            .read_page(idx, locked_page)?;
+        let locked_page = page.lock();
+        locked_page.write_bytes(0, &prefix)?;
+        locked_page.set_dirty();
         Ok(())
     }
 

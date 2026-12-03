@@ -1,0 +1,197 @@
+{
+  "cases": [
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT2_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "memory",
+      "artifacts": [],
+      "budget_bytes": 131072,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "lc31-dirty-writeback-r1",
+      "deadline_seconds": 90,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "ext2",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "original-bytes",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "buffered-writes-complete",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "backing-bytes-before-sync",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "file-sync-complete",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "backing-bytes-after-sync",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "file-bytes-after-sync",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        },
+        {
+          "id": "descriptors-closed",
+          "assertions": [
+            {
+              "expected": 1,
+              "id": "value",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ]
+        }
+      ],
+      "id": "memory.ext2-dirty-writeback",
+      "item": "LC-31",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "disk_serial": "qual-lc06-adapter",
+        "disk_image": "adapter-pressure.ext2",
+        "disk_size_bytes": 50331648,
+        "filesystem": "ext2",
+        "mount_point": "/mnt/qualification"
+      },
+      "procedure": "On the serial-selected ext2 disk, verify all original file bytes both through the file and through independently mapped backing blocks. Keep the buffered file descriptor open across four 128 KiB writes to this preallocated file. Within 45 seconds after the writes return, observe the full replacement pattern of the first 128 KiB directly on the backing device, before any explicit sync or direct I/O on the file. Then fsync the file and verify all 512 KiB of replacement bytes through both the backing device and the regular file.",
+      "replay": "python3 test/qualification/run.py run --profile m0-reclaim --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "dirty-writeback-r1",
+        "upstream": "asterinas-qualification-ext2-dirty-writeback"
+      },
+      "validators": [
+        "reference-contract",
+        "blklogwrites-log"
+      ]
+    }
+  ],
+  "schema": 1
+}

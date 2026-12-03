@@ -65,6 +65,7 @@ pub(super) struct Ext2MemoryDisk {
     segment: Segment<()>,
     flush_count: AtomicUsize,
     fail_flush: AtomicBool,
+    reject_write_sector: AtomicUsize,
 }
 
 impl Ext2MemoryDisk {
@@ -78,11 +79,17 @@ impl Ext2MemoryDisk {
             segment,
             flush_count: AtomicUsize::new(0),
             fail_flush: AtomicBool::new(false),
+            reject_write_sector: AtomicUsize::new(usize::MAX),
         }
     }
 
     pub(super) fn segment(&self) -> &Segment<()> {
         &self.segment
+    }
+
+    pub(super) fn reject_next_write_at(&self, bid: u32) {
+        let sector = Bid::new(bid.into()).to_offset() / SECTOR_SIZE;
+        self.reject_write_sector.store(sector, Ordering::Relaxed);
     }
 
     pub(super) fn write_super_block(&self, raw: &RawSuperBlock) {
@@ -117,6 +124,19 @@ impl BlockDevice for Ext2MemoryDisk {
             };
             bio.complete(status);
             return Ok(());
+        }
+        if bio.type_() == BioType::Write
+            && self
+                .reject_write_sector
+                .compare_exchange(
+                    bio.sid_range().start.to_raw() as usize,
+                    usize::MAX,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                )
+                .is_ok()
+        {
+            return Err(BioEnqueueError::Refused);
         }
 
         let mut cur_device_ofs = bio.sid_range().start.to_raw() as usize * SECTOR_SIZE;

@@ -5,6 +5,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+struct mounted_volume {
+    const char *root;
+    const char *device_path;
+};
+
 struct vfs_path_observation {
     const char *subtest;
     const char *assertion;
@@ -27,6 +32,6 @@ struct vfs_path_result {
 };
 
 bool vfs_path_is_case(const char *case_id);
-struct vfs_path_result vfs_path_run(const char *mount_root, vfs_path_emit_fn emit, void *context);
+struct vfs_path_result vfs_path_run(struct mounted_volume volume, vfs_path_emit_fn emit, void *context);
 
 #endif

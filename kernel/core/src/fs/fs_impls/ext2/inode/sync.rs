@@ -108,19 +108,15 @@ impl InodeInner {
         Ok(())
     }
 
-    fn sync_data_pages(&self) -> Result<()> {
+    fn sync_data_pages(&mut self) -> Result<()> {
         let file_size = self.file_size();
-        if file_size == 0 {
-            return Ok(());
+        if file_size != 0
+            && let Some(page_cache) = self.payload.page_cache()
+        {
+            page_cache.flush_range(0..file_size)?;
         }
-
-        // Flush dirty data pages in [0, file_size) and wait for completion.
-        match &self.payload {
-            super::InodePayload::DataBacked { page_cache, .. } => {
-                page_cache.flush_range(0..file_size)
-            }
-            _ => Ok(()),
-        }
+        self.buffered_writeback.clear();
+        Ok(())
     }
 
     fn sync_indirect_blocks(&self) -> Result<()> {

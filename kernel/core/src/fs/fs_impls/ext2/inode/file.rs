@@ -20,6 +20,7 @@ use crate::{
         vfs::inode::FallocMode,
     },
     util::ReadWithLen,
+    vm::page_cache::BufferedWriteback,
 };
 
 enum ExtentKind {
@@ -103,7 +104,11 @@ impl Inode {
 
         let fs = self.fs()?;
         let mut inner = self.inner.write();
-        inner.write_at(&fs, offset, reader)
+        if self.type_ == InodeType::File {
+            inner.write_buffered(&fs, offset, reader)
+        } else {
+            inner.write_at(&fs, offset, reader)
+        }
     }
 
     /// Direct-I/O read path.
@@ -227,6 +232,60 @@ impl Inode {
 }
 
 impl InodeInner {
+    /// Admits bounded batches under the same inode write lock as a regular buffered write.
+    fn write_buffered(
+        &mut self,
+        fs: &Ext2,
+        offset: usize,
+        reader: &mut VmReader,
+    ) -> Result<usize> {
+        let end = offset
+            .checked_add(reader.remain())
+            .ok_or_else(|| errno!(EINVAL, "write range overflow"))?;
+        if end > self.file_size() {
+            self.ensure_size_within_limit(fs, end)?;
+        }
+
+        let mut written = 0;
+        while offset + written < end {
+            let start = offset + written;
+            let page_start = start.align_down(PAGE_SIZE);
+            let old_size = self.file_size();
+            // Extending across a hole can also modify a disjoint partial EOF page.
+            let tail = (old_size < page_start && !old_size.is_multiple_of(PAGE_SIZE))
+                .then(|| old_size.align_down(PAGE_SIZE)..old_size.align_up(PAGE_SIZE));
+            let batch_pages = BufferedWriteback::BATCH_PAGES - usize::from(tail.is_some());
+            let batch_end = end.min(page_start + batch_pages * PAGE_SIZE);
+            let range = page_start..batch_end.align_up(PAGE_SIZE);
+            let requested = batch_end - start;
+
+            let page_cache = self
+                .payload
+                .page_cache()
+                .expect("regular inode must have a page cache");
+            let result = self
+                .buffered_writeback
+                .admit(page_cache, range, tail)
+                .and_then(|()| {
+                    let mut batch = reader.clone();
+                    batch.limit(requested);
+                    self.write_at(fs, start, &mut batch)
+                });
+            match result {
+                Ok(count) => {
+                    reader.skip(count);
+                    written += count;
+                    if count < requested {
+                        break;
+                    }
+                }
+                Err(_) if written > 0 => break,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(written)
+    }
+
     /// Prepares the inode for a write spanning `[offset, end)`.
     ///
     /// Expands the page cache if `end > file_size`, zeroes partial block
@@ -300,6 +359,8 @@ impl InodeInner {
             .ok_or_else(|| errno!(EINVAL, "write range overflow"))?;
         let old_size = self.file_size();
 
+        // Keep demand reclaim from detaching the retained EOF page before rollback.
+        let _cache_vmo = (end > old_size).then(|| self.page_cache().clone_vmo());
         let mut this = DropGuard::new(self, |this| this.rollback_write(old_size, end));
         let allocated_blocks = this.prepare_write(fs, offset, end)?;
         let writable = (allocated_blocks * BLOCK_SIZE)
@@ -308,19 +369,30 @@ impl InodeInner {
         if writable == 0 {
             return Err(errno!(ENOSPC, "no space for write"));
         }
-        if writable < write_len {
-            this.resize_page_cache(offset + writable, end)?;
+        let writable_end = old_size.max(offset + writable);
+        if end > writable_end {
+            this.resize_page_cache(writable_end, end)?;
         }
         reader.limit(writable);
-        this.page_cache().write(offset, reader)?;
+        let copy_result = this.page_cache().write_with_progress(offset, reader);
+        let written = writable - reader.remain();
+        if written == 0 {
+            copy_result?;
+            return Ok(0);
+        }
 
         let this = DropGuard::dismiss(this);
+        let new_size = old_size.max(offset + written);
+        if written < writable {
+            // The original range was reserved for this copy. Release only the
+            // extension beyond the accepted data, keeping the old file intact.
+            this.rollback_write(new_size, writable_end);
+        }
         this.set_mtime_ctime(utils::now());
-        let new_size = offset + writable;
         if new_size > old_size {
             this.set_file_size(new_size);
         }
-        Ok(writable)
+        Ok(written)
     }
 
     /// Reads file data directly after flushing overlapping cached pages.
@@ -358,8 +430,16 @@ impl InodeInner {
             .ok_or_else(|| errno!(EINVAL, "write range overflow"))?;
         let old_size = self.file_size();
 
+        if end > old_size {
+            self.ensure_size_within_limit(fs, end)?;
+        }
+        self.block_manager()?
+            .allocate_full_range(offset / BLOCK_SIZE..end / BLOCK_SIZE)?;
+
         let mut this = DropGuard::new(self, |this| this.rollback_write(old_size, end));
-        this.prepare_write(fs, offset, end)?;
+        if end > old_size {
+            this.resize_page_cache(end, old_size)?;
+        }
 
         let discard_start_bytes = offset.min(old_size);
         let discard_end_bytes = end.min(old_size);
@@ -440,9 +520,6 @@ impl InodeInner {
                     fs.write_blocks_async(device_range.start, bio_segment, None, &mut io_batch)?;
                 }
                 IoRange::Hole(_) => {
-                    // `prepare_write` preallocates all blocks in the write range.
-                    // Encountering a hole here therefore indicates a bug.
-                    //
                     // TODO: Consider removing preallocation and falling back to
                     // buffered I/O on holes, as Linux does.
                     return Err(errno!(EIO, "unexpected hole in direct write path"));
@@ -522,6 +599,120 @@ mod test {
     };
 
     #[ktest]
+    fn buffered_write_admission_writes_old_data_before_explicit_sync() {
+        clocks::init_for_ktest();
+        let f = Ext2FixtureBuilder::new(2, 256)
+            .with_free_blocks(80, 80)
+            .with_free_inodes(1000, 1000)
+            .build()
+            .unwrap();
+        let file = create_file(&f.root(), "buffered-writeback");
+        let page_count = BufferedWriteback::DIRTY_PAGES + 1;
+        let payload = vec![0x71; page_count * PAGE_SIZE];
+        let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+        assert_eq!(file.write_at(0, &mut reader).unwrap(), payload.len());
+
+        let inner = file.inner.read();
+        let blocks = inner.block_manager().unwrap();
+        let first = blocks.lookup_block(0).unwrap().unwrap();
+        let last = blocks
+            .lookup_block((page_count - 1) as Iblock)
+            .unwrap()
+            .unwrap();
+        let mut bytes = vec![0; PAGE_SIZE];
+        f.disk.segment()
+            .read_bytes(first as usize * BLOCK_SIZE, &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, vec![0x71; PAGE_SIZE]);
+        f.disk.segment()
+            .read_bytes(last as usize * BLOCK_SIZE, &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, vec![0; PAGE_SIZE]);
+    }
+
+    #[ktest]
+    fn adjacent_buffered_writes_flush_one_bounded_batch() {
+        clocks::init_for_ktest();
+        let f = Ext2FixtureBuilder::new(2, 256)
+            .with_free_blocks(80, 80)
+            .with_free_inodes(1000, 1000)
+            .build()
+            .unwrap();
+        let file = create_file(&f.root(), "adjacent-buffered-writes");
+        let pages_per_write = 4;
+        let page_count = BufferedWriteback::DIRTY_PAGES + pages_per_write;
+        let payload = vec![0x71; pages_per_write * PAGE_SIZE];
+        for page in (0..page_count).step_by(pages_per_write) {
+            let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+            assert_eq!(
+                file.write_at(page * PAGE_SIZE, &mut reader).unwrap(),
+                payload.len()
+            );
+        }
+
+        let inner = file.inner.read();
+        let blocks = inner.block_manager().unwrap();
+        let mut bytes = vec![0; PAGE_SIZE];
+        for (page, expected) in [
+            (0, 0x71),
+            (BufferedWriteback::BATCH_PAGES - 1, 0x71),
+            (BufferedWriteback::BATCH_PAGES, 0),
+            (page_count - 1, 0),
+        ] {
+            let block = blocks.lookup_block(page as Iblock).unwrap().unwrap();
+            f.disk
+                .segment()
+                .read_bytes(block as usize * BLOCK_SIZE, &mut bytes)
+                .unwrap();
+            assert!(bytes.iter().all(|&byte| byte == expected), "page {page}");
+        }
+    }
+
+    #[ktest]
+    fn buffered_writeback_rejection_returns_short_count_and_keeps_dirty_data() {
+        clocks::init_for_ktest();
+        let f = Ext2FixtureBuilder::new(2, 256)
+            .with_free_blocks(80, 80)
+            .with_free_inodes(1000, 1000)
+            .build()
+            .unwrap();
+        let file = create_file(&f.root(), "writeback-rejected");
+        let admitted = BufferedWriteback::DIRTY_PAGES * PAGE_SIZE;
+        file.fallocate(FallocMode::AllocateKeepSize, 0, admitted + PAGE_SIZE)
+            .unwrap();
+        let first = file
+            .inner
+            .read()
+            .block_manager()
+            .unwrap()
+            .lookup_block(0)
+            .unwrap()
+            .unwrap();
+        let disk_offset = first as usize * BLOCK_SIZE;
+        f.disk.reject_next_write_at(first);
+
+        let payload = vec![0x92; admitted + PAGE_SIZE];
+        let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+        assert_eq!(file.write_at(0, &mut reader).unwrap(), admitted);
+        assert_eq!(reader.remain(), PAGE_SIZE);
+        assert_eq!(file.file_size(), admitted);
+        let retained_error = file.writeback_error().unwrap();
+        assert!(retained_error.0 > 0);
+
+        let mut bytes = vec![0; PAGE_SIZE];
+        f.disk.segment().read_bytes(disk_offset, &mut bytes).unwrap();
+        assert_eq!(bytes, vec![0; PAGE_SIZE]);
+        let mut writer = VmWriter::from(bytes.as_mut_slice()).to_fallible();
+        assert_eq!(file.read_at(0, &mut writer).unwrap(), PAGE_SIZE);
+        assert_eq!(bytes, vec![0x92; PAGE_SIZE]);
+        assert_eq!(file.write_at(admitted, &mut reader).unwrap(), PAGE_SIZE);
+        f.disk.segment().read_bytes(disk_offset, &mut bytes).unwrap();
+        assert_eq!(bytes, vec![0x92; PAGE_SIZE]);
+        file.sync_data().unwrap();
+        assert_eq!(file.writeback_error(), Some(retained_error));
+    }
+
+    #[ktest]
     fn file_write_enospc_rollback() {
         clocks::init_for_ktest();
 
@@ -554,6 +745,73 @@ mod test {
         let mut writer = VmWriter::from(readback.as_mut_slice()).to_fallible();
         file.read_direct_at(0, &mut writer).unwrap();
         assert_eq!(readback, base_data);
+    }
+
+    #[ktest]
+    fn direct_enospc_preserves_sparse_layout_and_keep_size() {
+        clocks::init_for_ktest();
+
+        for (keep_block, free_blocks) in [(14, 4), (12 + BLOCK_SIZE / size_of::<u32>(), 6)] {
+            let f = Ext2FixtureBuilder::new(1, 256)
+                .with_free_blocks(u32::from(free_blocks), free_blocks)
+                .with_free_inodes(1000, 1000)
+                .build()
+                .unwrap();
+            let file = create_file(&f.root(), "direct-sparse");
+            let base_data = vec![0x44; BLOCK_SIZE];
+            let mut reader = VmReader::from(base_data.as_slice()).to_fallible();
+            file.write_direct_at(11 * BLOCK_SIZE, &mut reader).unwrap();
+            let old_size = 13 * BLOCK_SIZE;
+            file.resize(old_size).unwrap();
+            file.fallocate(
+                FallocMode::AllocateKeepSize,
+                keep_block * BLOCK_SIZE,
+                BLOCK_SIZE,
+            )
+            .unwrap();
+            let (old_blocks, old_reservation) = {
+                let inner = file.inner.read();
+                let blocks = inner.block_manager().unwrap();
+                let reservation = blocks.lookup_block(keep_block as Iblock).unwrap().unwrap();
+                assert_eq!(blocks.lookup_block(12).unwrap(), None);
+                (blocks.raw_block_ptrs(), reservation)
+            };
+            let free_before = f.ext2.super_block().free_blocks_count();
+            assert!(free_before > 0);
+
+            let payload = vec![0x66; 6 * BLOCK_SIZE];
+            let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+            assert_errno!(
+                file.write_direct_at(11 * BLOCK_SIZE, &mut reader),
+                Errno::ENOSPC
+            );
+
+            assert_eq!(reader.remain(), payload.len());
+            assert_eq!(file.file_size(), old_size);
+            assert_eq!(f.ext2.super_block().free_blocks_count(), free_before);
+            {
+                let inner = file.inner.read();
+                let blocks = inner.block_manager().unwrap();
+                assert_eq!(blocks.lookup_block(12).unwrap(), None);
+                assert_eq!(
+                    blocks.lookup_block(keep_block as Iblock).unwrap(),
+                    Some(old_reservation)
+                );
+                assert_eq!(
+                    blocks.raw_block_ptrs().sector_count,
+                    old_blocks.sector_count
+                );
+                assert_eq!(blocks.raw_block_ptrs().block_ptrs, old_blocks.block_ptrs);
+            }
+            let mut readback = vec![0xff; 2 * BLOCK_SIZE];
+            let mut writer = VmWriter::from(readback.as_mut_slice()).to_fallible();
+            assert_eq!(
+                file.read_direct_at(11 * BLOCK_SIZE, &mut writer).unwrap(),
+                readback.len()
+            );
+            assert_eq!(&readback[..BLOCK_SIZE], base_data.as_slice());
+            assert!(readback[BLOCK_SIZE..].iter().all(|byte| *byte == 0));
+        }
     }
 
     #[ktest]
