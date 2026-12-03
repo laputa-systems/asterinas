@@ -15,6 +15,8 @@
     "ext4_disk_sha256": "d8ef232b6c3536fc80f0c0d5fd8b46cca6852e453bda185d80d6fe204e0f5ca8",
     "multigroup_disk_path": "target/qualification/inputs/cache/adapter-multigroup.ext4",
     "multigroup_disk_sha256": "fdb24f9d52b07841a59ed244d9bfc3932ca3af1b327a4a7399c10be9f0d0185b",
+    "pressure_disk_path": "target/qualification/inputs/cache/adapter-pressure.ext2",
+    "pressure_disk_sha256": "6912e8af59b545ca2e545859383b210f2c822688cb4ef25f79a9fdc4f26ad712",
     "recovery_disk_path": "target/qualification/inputs/cache/adapter-recovery.ext4",
     "recovery_disk_sha256": "3b90e928966b3c22f233f13dbd85df23a51ee1397e70c97a3b1d8c5c0933a555",
     "serial": "qual-lc06-adapter",
@@ -75,14 +77,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "d888d99ebd1da43541153eb6fd0cec11f8ec9011a090bb4267efde1cbd5c25a6",
+    "kernel_sha256": "d56e61412718283b2b9f0c771da4f18639095f132563de18665a70d30e3d1535",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "03857def9813b8bab0ca78718c9f59f63f08b6b2b395810e9a70be5e68fc674c",
-    "source_tree_sha256": "8394f91967652977d3e41814e0c6230cd99b1aeffe638549976e77b21ebcd0cd"
+    "rw_kernel_sha256": "bdaa59d62017e1e6a3e986b846e859c1a4d68eefb2ad6b6b4951360e2168414a",
+    "source_tree_sha256": "b045b89f1610ec7b8c66a0353c7ddf045cf46806b053e0b15d4ba6783bea17ae"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -110,13 +112,13 @@
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
       "test/qualification/qualcore/initramfs.py": "50f32a4d01ba8d2b82c9bc6b3b6785aa4dc78d303fab20b4fc7e03f8eafe7494",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "b53fa776d433110405502f46bbb3a6da3dd498194dc0471616456029bc427288",
+      "test/qualification/qualcore/lock.py": "c37583c8fc8506ab7ec7a6af0728e097030f75c29e1f995ce7637ba84a6df17e",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
-      "test/qualification/qualcore/qemu.py": "c39c118750b13ccb70d227909c2ee5ff1906a9ad90fc60a26917fba3ed7384cf",
+      "test/qualification/qualcore/qemu.py": "ea0835aa202afa52abed21d25900e23d1debacafaf67593d27c25c66c9097a86",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "46b844a67e67fb0a8735925efab40e1edd38ffed820161ada50b39710355583b",
+      "test/qualification/qualcore/runner.py": "13660ee32e66b8edec91803b22b53b9bba76c2c3db2d87e28af55a902a77009a",
       "test/qualification/qualcore/selftest.py": "b40549b0cc9f97671c1c0843e52fc872ddbf9afc731df72148e0804ef7f794a0",
       "test/qualification/qualcore/supervisor.py": "1d8da6a6b4889f09eabd6d94fe7f4aca4fb42d702d73124df23dc4833e8fa4b4",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
@@ -148,11 +150,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "58e25e90a92c03d86b90f34032b114e2a585c4e3548607c526a49e2c59085685",
+    "apps_initramfs_sha256": "377e8e681733c8a8992ea25d1b20a6b7340fdc61e67108d3702f0ff2616b1ee9",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "7a2dc50178dbc56410249c0ca74cb4139b601de10410e5c15a9ecfa7188f1738",
+    "binary_sha256": "f1ad4c213c0dc2976a0bd7cf55f41a792d4b1193155d6007ec6301f6ed2606eb",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "b5f3ac6f5b4b15759adaa459782cc2e3f2330ade4d7ac2bc2bb15acb19539047",
+    "initramfs_sha256": "3724bdf1b2c4f154761a7d9255beb9136680a33ebde1f1e25acb5b80336b3725",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -171,7 +173,7 @@
       "memory.c": "8cda84f7631ec0ba7ceaaa88f39088472e882c014643bd497da25a1118ad2537",
       "memory.h": "82d1761a25aa401d552f8a372290fa72042ee9eda06bd116e38215154a0d6a76",
       "observations.h": "bc2bfddbd1fb3222fbc04aead5fc4149c79035d57c01b9a0df73ad1a0c56119a",
-      "reclaim.c": "cbcc5dd1ab2dfaffd5a8d5fb509ebf85cdae2c7badcd3061c74505505d335b3c",
+      "reclaim.c": "34be9f69773fc3c2b11af4f55540870a0dbf7cf15e49f64552910b7a85be7126",
       "reclaim.h": "d8e76ed42ecca9016d7cba6b929862e258f12e02e0e451ede6796233e8b0e25f",
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
@@ -1765,7 +1767,7 @@
       "cases": [
         {
           "artifacts": [],
-          "contract_revision": "lc31-reclaim-pressure-r1",
+          "contract_revision": "lc31-reclaim-pressure-r3",
           "deadline_seconds": 90.0,
           "id": "memory.ext2-clean-page-pressure",
           "validators": [
@@ -1775,9 +1777,9 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "9e5951799d45f67a0571dfa32411c675427b6fa85c7c339eab1058299b9624ea",
+      "manifest_hash": "121deb2a4f578b9c708b087b71b4a0cc701a2f8668edad0cdb9bf694a55fd63b",
       "normalization_rules": [],
-      "payload_hash": "f0ccc2ca8331d228745ee956df43ee54ea05d558c25996e33e0599e271d6733c"
+      "payload_hash": "8c29ff80da4c00eb0cf9458e48c0fd2f710a88582e4e1c75c9effd590c550f6b"
     },
     "n0-inet": {
       "case_ids": [
