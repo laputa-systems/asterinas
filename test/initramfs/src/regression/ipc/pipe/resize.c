@@ -70,6 +70,18 @@ static int exercise(int read_fd, int write_fd, int page_size) {
     CHECK(capacity(read_fd) == page_size);
     CHECK(fcntl(write_fd, F_SETPIPE_SZ, -1) == -1 && errno == EINVAL);
     CHECK(capacity(read_fd) == page_size);
+
+    CHECK(fcntl(write_fd, F_SETPIPE_SZ, page_size * 2) == page_size * 2);
+    memset(input, 'a', (size_t)page_size);
+    CHECK(write(write_fd, input, (size_t)page_size) == page_size);
+    CHECK(write(write_fd, "b", 1) == 1);
+    CHECK(read(read_fd, output, (size_t)page_size - 1) == page_size - 1);
+    CHECK(!memcmp(input, output, (size_t)page_size - 1));
+    CHECK(fcntl(read_fd, F_SETPIPE_SZ, page_size) == -1 && errno == EBUSY);
+    CHECK(capacity(write_fd) == page_size * 2);
+    CHECK(read(read_fd, output, 1) == 1 && output[0] == 'a');
+    CHECK(fcntl(write_fd, F_SETPIPE_SZ, page_size) == page_size);
+    CHECK(read(read_fd, output, 1) == 1 && output[0] == 'b');
     status = 0;
 out:
     if (epoll_fd >= 0 && close(epoll_fd)) status = 1;
