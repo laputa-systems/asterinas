@@ -84,7 +84,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "a8d04ed996d30302d61d389a8230610d23487c14feed51103b4d6cb29d6bb63d",
-    "source_tree_sha256": "19a9831d32180d8ee0049054d6c95b5bf123eebfb75a0d7c582b5544f18e5573"
+    "source_tree_sha256": "a4e1c28f31b0938f1e0be0c92f754f90b33bf99a74a3be674bde113c1c839582"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
