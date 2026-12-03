@@ -19,6 +19,7 @@ from .compare import compare_value, verify_comparison_claim
 from .evidence import EvidenceBundle
 from .ext_image import inspect_ext_directory, inspect_ext_image, retained_directory_failures, verify_pinned_replay
 from .inet_retransmission import InetRetransmissionError, InetRetransmissionFixture
+from .xfs_image import inspect_xfs_image
 from .lock import (
     CACHE_DIR,
     LOCK_PATH,
@@ -284,6 +285,14 @@ def copy_run_inputs(
         if any(case_id.startswith("xfs.") for case_id in snapshot.case_ids):
             names = {"clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"}
             names.update(case_id.removeprefix("xfs.read-") for case_id in snapshot.case_ids if case_id.startswith("xfs.read-"))
+            if "xfs.recover-marker" in snapshot.case_ids:
+                names.add("dirty-cut")
+            if "xfs.recover-attributes" in snapshot.case_ids:
+                names.add("attr-cut")
+            if "xfs.recover-rmap-unmaps" in snapshot.case_ids or "xfs.refuse-rmap-nonatomic" in snapshot.case_ids:
+                names.add("efi-cut")
+            if "xfs.refuse-unlinked" in snapshot.case_ids:
+                names.add("unlinked")
             for name in names:
                 sources[f"xfs-{name}.xfs"] = repo / "target/qualification/inputs/xfs" / f"{name}.xfs"
     copied: dict[str, Path] = {}
@@ -622,6 +631,15 @@ def execute_backend(
         if read_marker and base64.b64encode(outputs[0]).decode("ascii") != case.payload["e2fsprogs_marker_base64"]:
             image_failures.append("e2fsprogs readback of /marker.txt differed from the contract")
         image_failures.extend(retained_directory_failures(outputs[1], outputs[2], outputs[3], outputs[4]))
+    if (
+        "xfsprogs-repair" in case.validators and execution.adapter_disk is not None
+        and execution.result.outcome == "exit" and execution.result.exit_code == 0
+        and execution.result.teardown_state == "verified-empty" and not storage_diagnostics
+        and not diagnostics and final_status == "pass"
+    ):
+        status = inspect_xfs_image(repo, bundle, f"{label}-xfs-repair", execution.adapter_disk.image)
+        if status != 0:
+            image_failures.append(f"xfs_repair -n rejected the output image (exit {status})")
     return BackendEvidence(
         label=label,
         stream_run_id=stream_run_id,
@@ -870,6 +888,9 @@ def _case_label(prefix: str, case_id: str) -> str:
 
 
 def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool = False) -> int:
+    if profile_name == "xfs-read-write-refusal":
+        print("HARNESS_ERROR xfs-read-write-refusal is candidate-only; use check-xfs-read-write-refusal.py", file=sys.stderr)
+        return 2
     if candidate not in {"linux", "asterinas"}:
         print(f"HARNESS_ERROR unsupported candidate {candidate!r}; supported candidates are linux and asterinas", file=sys.stderr)
         return 2

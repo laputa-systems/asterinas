@@ -52,6 +52,9 @@ LOCKED_PROFILES = (
     "effects",
     "xfs-policy",
     "xfs-read",
+    "xfs-recovery",
+    "xfs-recovery-refusal",
+    "xfs-read-write-refusal",
     "corpus-smoke",
 )
 LOCK_PATH = Path("test/qualification/inputs.lock.json")
@@ -319,7 +322,8 @@ def repository_policy() -> dict[str, str]:
 
 
 def harness_file_paths(repo: Path) -> list[str]:
-    paths = [repo / "test/qualification/run.py"]
+    paths = [repo / "test/qualification/run.py", repo / "test/qualification/replay-xfs-unlinked-refusal.py",
+             repo / "test/qualification/check-xfs-read-write-refusal.py"]
     paths.extend(sorted((repo / "test/qualification/qualcore").glob("*.py")))
     paths.extend(repo / relative for relative in CORPUS_CONTROL_PATHS)
     return sorted({str(path.relative_to(repo)) for path in paths})
@@ -546,7 +550,7 @@ def _probe_rebuild_required(repo: Path, probe_path: Path, dev_digest: str) -> bo
 
 
 def generate_lock(repo: Path) -> dict[str, Any]:
-    from fixtures import xfs
+    from fixtures import xfs, xfs_dirty
 
     linux_path = repo / "test/qualification/linux/bzImage"
     dev_digest = _docker_image_digest()
@@ -563,6 +567,11 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     expected_xfs = read_json_file(repo / xfs.MANIFEST_PATH)
     if generated_xfs != expected_xfs:
         raise LockError("XFS fixture manifest drift")
+    dirty_xfs = repo / xfs.FIXTURE_DIR / "dirty-cut.xfs"
+    xfs_dirty.ensure(repo / xfs.FIXTURE_DIR / "clean.xfs", dirty_xfs)
+    xfs_dirty.ensure_unlinked(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "unlinked.xfs")
+    xfs_dirty.ensure_attr(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "attr-cut.xfs")
+    xfs_dirty.ensure_efi(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "efi-cut.xfs")
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
@@ -603,6 +612,11 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "xfs_images": {
                 f"xfs-{entry['name']}.xfs": {"path": str(xfs.FIXTURE_DIR / f"{entry['name']}.xfs"), "sha256": entry["sha256"]}
                 for entry in generated_xfs["fixtures"] if entry["name"] in (*xfs.NAMES, *xfs.CORRUPTIONS)
+            } | {
+                "xfs-dirty-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "dirty-cut.xfs"), "sha256": xfs_dirty.IMAGE_SHA256},
+                "xfs-attr-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "attr-cut.xfs"), "sha256": xfs_dirty.ATTR_IMAGE_SHA256},
+                "xfs-efi-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "efi-cut.xfs"), "sha256": xfs_dirty.EFI_IMAGE_SHA256},
+                "xfs-unlinked.xfs": {"path": str(xfs.FIXTURE_DIR / "unlinked.xfs"), "sha256": xfs_dirty.UNLINKED_IMAGE_SHA256},
             },
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
@@ -837,7 +851,7 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
 
 
 def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool = True) -> tuple[str, ...]:
-    from fixtures import xfs
+    from fixtures import xfs, xfs_dirty
 
     _require_lock_shape(lock)
     failures: list[str] = []
@@ -966,6 +980,54 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
             failures.append(f"missing XFS image lock: {name}")
             continue
         _check_file_hash(repo, image["path"], image["sha256"], f"XFS {name} image", failures, checked)
+    dirty = adapter["xfs_images"].get("xfs-dirty-cut.xfs")
+    if not isinstance(dirty, dict) or dirty.get("sha256") != xfs_dirty.IMAGE_SHA256:
+        failures.append("missing or changed XFS dirty image lock")
+    else:
+        dirty_path = repo / dirty["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not dirty_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure(clean_path, dirty_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS dirty image: {error}")
+        _check_file_hash(repo, dirty["path"], dirty["sha256"], "XFS dirty image", failures, checked)
+    attr = adapter["xfs_images"].get("xfs-attr-cut.xfs")
+    if not isinstance(attr, dict) or attr.get("sha256") != xfs_dirty.ATTR_IMAGE_SHA256:
+        failures.append("missing or changed XFS attribute split image lock")
+    else:
+        attr_path = repo / attr["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not attr_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_attr(clean_path, attr_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS attribute split image: {error}")
+        _check_file_hash(repo, attr["path"], attr["sha256"], "XFS attribute split image", failures, checked)
+    unlinked = adapter["xfs_images"].get("xfs-unlinked.xfs")
+    if not isinstance(unlinked, dict) or unlinked.get("sha256") != xfs_dirty.UNLINKED_IMAGE_SHA256:
+        failures.append("missing or changed XFS open-unlinked image lock")
+    else:
+        unlinked_path = repo / unlinked["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not unlinked_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_unlinked(clean_path, unlinked_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS open-unlinked image: {error}")
+        _check_file_hash(repo, unlinked["path"], unlinked["sha256"], "XFS open-unlinked image", failures, checked)
+    efi = adapter["xfs_images"].get("xfs-efi-cut.xfs")
+    if not isinstance(efi, dict) or efi.get("sha256") != xfs_dirty.EFI_IMAGE_SHA256:
+        failures.append("missing or changed XFS extent-free image lock")
+    else:
+        efi_path = repo / efi["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not efi_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_efi(clean_path, efi_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS extent-free image: {error}")
+        _check_file_hash(repo, efi["path"], efi["sha256"], "XFS extent-free image", failures, checked)
     if adapter["serial"] != "qual-lc06-adapter":
         failures.append(f"adapter serial drift: {adapter['serial']!r}")
     else:
@@ -1005,6 +1067,71 @@ def verify_lock(repo: Path, build_missing: bool = True) -> LockVerification:
         repository=repository_provenance(repo),
         document=document,
     )
+
+
+def verify_paired_policy(repo: Path, copied_policy: Path, report: dict[str, Any], effective: Path) -> LockVerification:
+    """Bind a paired run's policy and effective lock to the current checkout.
+
+    This read-only check does not build or replace missing inputs.
+    """
+    document, current_hash = _load_lock(repo)
+    if _sha256_file(copied_policy) != current_hash or report["lock_hash"] != current_hash:
+        raise LockError("paired policy differs from the current checkout policy")
+    effective_bytes = effective.read_bytes()
+    if sha256_bytes(effective_bytes) != report["effective_lock_sha256"]:
+        raise LockError("paired effective lock differs from its report")
+    prior = parse_json(effective_bytes)
+    identity = repository_provenance(repo)
+    if prior["policy_lock_sha256"] != current_hash or prior["profile"] != "xfs-recovery" or prior["repository"] != identity:
+        raise LockError("paired effective lock differs from the current checkout identity")
+    selection = document["selections"]["xfs-recovery"]
+    if prior["selection"] != selection or (report["manifest_hash"], report["payload_hash"]) != (
+        selection["manifest_hash"], selection["payload_hash"],
+    ) or prior["input_hashes"] != report["input_hashes"] or prior["backend"] != report["backend_identity"]:
+        raise LockError("paired effective lock disagrees with its policy or report")
+    if asterinas_source_tree_hash(repo) != document["asterinas_build"]["source_tree_sha256"]:
+        raise LockError("current source tree differs from the pinned kernel source")
+    if _sha256_file(repo / LOCK_PATH) != current_hash:
+        raise LockError("current checkout policy changed during verification")
+    return LockVerification(current_hash, tuple(prior["checked_inputs"]) + (
+        "current paired policy", "current checkout identity", "current source tree",
+    ), identity, document)
+
+
+def require_passing_paired_selection(report: dict[str, Any], document: dict[str, Any]) -> None:
+    """Require a passing result for every case in the locked paired selection."""
+    selected = document["selections"]["xfs-recovery"]
+    case_ids = selected["case_ids"]
+    snapshot = report.get("selection_snapshot", {})
+    outcomes = report.get("outcomes", {})
+    backends = report.get("backends", {})
+    if (not case_ids or len(set(case_ids)) != len(case_ids)
+        or report.get("profile") != "xfs-recovery" or report.get("candidate") != "asterinas"
+        or report.get("run_errors") != [] or report.get("teardown_errors") != [] or report.get("accounting_diagnostics") != []
+        or report.get("selected_count") != len(case_ids) or report.get("dispositions") != {"PASS": len(case_ids)}
+        or snapshot.get("case_ids") != case_ids
+        or snapshot.get("manifest_hash") != selected["manifest_hash"]
+        or snapshot.get("payload_hash") != selected["payload_hash"]
+        or set(outcomes) != set(case_ids)
+        or any(outcomes[case_id].get("disposition") != "PASS" for case_id in case_ids)
+        or set(backends) != {"reference", "candidate"}
+        or any(set(backends[role]) != set(case_ids) for role in ("reference", "candidate"))
+        or any(
+            (evidence.get("execution_outcome"), evidence.get("exit_code"), evidence.get("teardown_state"),
+             evidence.get("final_status"), evidence.get("ingestion_diagnostics"),
+             evidence.get("storage_diagnostics"), evidence.get("image_failures"))
+            != ("exit", 0, "verified-empty", "pass", [], [], [])
+            for role in ("reference", "candidate") for evidence in backends[role].values()
+        )):
+        raise LockError("paired report does not pass the complete locked XFS recovery selection")
+
+
+def require_current_policy(repo: Path, copied_policy: Path, verification: LockVerification) -> None:
+    """Reject policy or checkout identity drift after the paired run was bound."""
+    if _sha256_file(repo / LOCK_PATH) != verification.lock_hash or _sha256_file(copied_policy) != verification.lock_hash:
+        raise LockError("paired policy changed after verification")
+    if repository_provenance(repo) != verification.repository:
+        raise LockError("checkout identity changed after verification")
 
 
 def effective_lock_bytes(

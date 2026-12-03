@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
-use aster_xfs::{BlockReader, Superblock};
+use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus, id::Sid};
+use aster_xfs::{BlockReader, Superblock, recovery::{prepare_replay, recover_rmap_unmaps}};
 
-use super::{device::DeviceReader, inode::XfsInode};
+use super::{device::{DeviceReader, RecoveryDevice}, inode::XfsInode};
 use crate::{
     fs::{utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode}},
     prelude::*,
@@ -19,15 +19,21 @@ pub(super) struct Xfs {
 
 impl Xfs {
     pub(super) fn open(device: Arc<dyn BlockDevice>, flags: FsFlags) -> Result<Arc<Self>> {
-        let access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
+        if !flags.contains(FsFlags::RDONLY) { return Err(errno!(EROFS, "xfs mounts are read-only")); }
+        let mut access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
         let reader = DeviceReader(device.clone());
-        let first = reader.read_at(0, 512).ok_or_else(|| errno!(EIO, "failed to read xfs superblock"))?;
-        if first.get(..4) != Some(b"XFSB") { return Err(errno!(EINVAL, "invalid xfs magic")); }
-        let sector = first.get(102..104).ok_or_else(|| errno!(EUCLEAN, "invalid xfs superblock"))?;
-        let sector_size = usize::from(u16::from_be_bytes([sector[0], sector[1]]));
-        if !(512..=32768).contains(&sector_size) || !sector_size.is_power_of_two() { return Err(errno!(EUCLEAN, "invalid xfs sector size")); }
-        let raw = reader.read_at(0, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs superblock"))?;
-        let superblock = Superblock::decode(&raw, aster_xfs::MountMode::ReadOnly).map_err(format_error)?;
+        let mut superblock = read_superblock(&reader)?;
+        let needs_exclusive = match prepare_replay(&superblock, &reader) {
+            Ok(replay) => replay.checkpoint().is_some(),
+            Err(aster_xfs::Error::Unsupported) => true,
+            Err(error) => return Err(format_error(error)),
+        };
+        if needs_exclusive {
+            drop(access);
+            access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Exclusive)?;
+            superblock = recover_exclusively(&reader, &access)?;
+        }
+        let sector_size = usize::from(superblock.sector_size());
         for agno in 0..superblock.ag_count() {
             let base = u64::from(agno) * u64::from(superblock.ag_blocks()) * u64::from(superblock.block_size());
             let sector = u64::from(superblock.sector_size());
@@ -36,8 +42,6 @@ impl Xfs {
             let agfl = reader.read_at(base + 3 * sector, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs agfl"))?;
             superblock.validate_ag(agno, &agf, &agi, &agfl).map_err(|_| errno!(EIO, "invalid xfs allocation group header"))?;
         }
-        if !flags.contains(FsFlags::RDONLY) { return Err(errno!(EROFS, "xfs mounts are read-only")); }
-        superblock.check_clean_log(&reader).map_err(format_error)?;
         let root = superblock.read_root(&reader).map_err(format_error)?;
         Ok(Arc::new_cyclic(|weak| Self {
             root: Arc::new(XfsInode::new(weak.clone(), root)),
@@ -49,6 +53,47 @@ impl Xfs {
     pub(super) fn reader(&self) -> DeviceReader { DeviceReader(self.device.clone()) }
     pub(super) fn format(&self) -> &Superblock { &self.superblock }
     pub(super) fn block_size(&self) -> usize { self.superblock.block_size() as usize }
+}
+
+fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Result<Superblock> {
+    let superblock = read_superblock(reader)?;
+    let replay = match prepare_replay(&superblock, reader) {
+        Ok(replay) => replay,
+        Err(aster_xfs::Error::Unsupported) => {
+            recover_rmap_unmaps(&mut RecoveryDevice::new(reader, access)).map_err(format_error)?;
+            return read_superblock(reader);
+        }
+        Err(error) => return Err(format_error(error)),
+    };
+    let Some((checkpoint_offset, checkpoint)) = replay.checkpoint() else {
+        return Ok(superblock);
+    };
+    let device = &reader.0;
+    let writes = replay.atomic_home_writes(reader).map_err(format_error)?;
+    let checkpoint_offset = usize::try_from(checkpoint_offset).map_err(|_| errno!(EINVAL, "invalid xfs checkpoint offset"))?;
+    if !device.supports_atomic_write(Sid::from_offset(checkpoint_offset), 2)
+        || writes.iter().any(|(offset, _)| usize::try_from(*offset).ok()
+            .is_none_or(|offset| !device.supports_atomic_write(Sid::from_offset(offset), 1))) {
+        return Err(errno!(EOPNOTSUPP, "device cannot atomically complete xfs recovery"));
+    }
+    for (offset, bytes) in writes {
+        let offset = usize::try_from(offset).map_err(|_| errno!(EINVAL, "invalid xfs home offset"))?;
+        device.write_atomic(offset, bytes).map_err(|_| errno!(EIO, "failed xfs recovery write"))?;
+    }
+    if device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed xfs recovery flush")); }
+    device.write_atomic(checkpoint_offset, checkpoint).map_err(|_| errno!(EIO, "failed xfs checkpoint"))?;
+    if device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed xfs checkpoint flush")); }
+    read_superblock(reader)
+}
+
+fn read_superblock(reader: &DeviceReader) -> Result<Superblock> {
+    let first = reader.read_at(0, 512).ok_or_else(|| errno!(EIO, "failed to read xfs superblock"))?;
+    if first.get(..4) != Some(b"XFSB") { return Err(errno!(EINVAL, "invalid xfs magic")); }
+    let sector = first.get(102..104).ok_or_else(|| errno!(EUCLEAN, "invalid xfs superblock"))?;
+    let sector_size = usize::from(u16::from_be_bytes([sector[0], sector[1]]));
+    if !(512..=32768).contains(&sector_size) || !sector_size.is_power_of_two() { return Err(errno!(EUCLEAN, "invalid xfs sector size")); }
+    let raw = reader.read_at(0, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs superblock"))?;
+    Superblock::decode(&raw, aster_xfs::MountMode::ReadOnly).map_err(format_error)
 }
 
 fn format_error(error: aster_xfs::Error) -> Error {
