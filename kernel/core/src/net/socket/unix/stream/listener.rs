@@ -10,7 +10,7 @@ use ostd::sync::WaitQueue;
 
 use super::{
     UnixStreamSocket,
-    connected::Connected,
+    connected::{Connected, ConnectionBuffers},
     init::Init,
     socket::{SHUT_READ_EVENTS, SHUT_WRITE_EVENTS},
 };
@@ -299,29 +299,26 @@ impl Backlog {
             ));
         }
 
-        let mut locked_incoming_conns = self.incoming_conns.lock();
-
-        let Some(incoming_conns) = &mut *locked_incoming_conns else {
-            return Err((
-                errno!(
-                    ECONNREFUSED,
-                    "the listening socket is shut down for reading",
-                ),
-                init,
-            ));
+        if let Err(error) = self.available_queue(&mut self.incoming_conns.lock()) {
+            return Err((error, init));
+        }
+        // Allocate outside the queue lock and check again before publishing the connection.
+        let buffers = match ConnectionBuffers::allocate() {
+            Ok(buffers) => buffers,
+            Err(error) => return Err((error, init)),
         };
 
-        if incoming_conns.len() >= self.backlog.load(Ordering::Relaxed) {
-            return Err((
-                errno!(
-                    EAGAIN,
-                    "the pending connection queue on the listening socket is full",
-                ),
-                init,
-            ));
+        let mut locked_incoming_conns = self.incoming_conns.lock();
+        let incoming_conns = match self.available_queue(&mut locked_incoming_conns) {
+            Ok(queue) => queue,
+            Err(error) => return Err((error, init)),
+        };
+        if incoming_conns.try_reserve(1).is_err() {
+            return Err((errno!(ENOMEM), init));
         }
 
         let (client_conn, server_conn) = init.into_connected(
+            buffers,
             self.addr.clone(),
             pollee,
             self.listener_cred.dup().restrict(),
@@ -335,6 +332,22 @@ impl Backlog {
         self.pollee.notify(IoEvents::IN);
 
         Ok(client_conn)
+    }
+
+    fn available_queue<'a>(
+        &self,
+        queue: &'a mut Option<VecDeque<Connected>>,
+    ) -> Result<&'a mut VecDeque<Connected>> {
+        let queue = queue.as_mut().ok_or_else(|| {
+            errno!(ECONNREFUSED, "the listening socket is shut down for reading")
+        })?;
+        if queue.len() >= self.backlog.load(Ordering::Relaxed) {
+            return Err(errno!(
+                EAGAIN,
+                "the pending connection queue on the listening socket is full",
+            ));
+        }
+        Ok(queue)
     }
 
     /// Blocks until the backlogs are free and the `try_connect` succeeds, or until interrupted.

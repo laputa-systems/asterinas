@@ -2,7 +2,8 @@
 
 use core::{
     num::Wrapping,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    ops::Range,
+    sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
 };
 
 use spin::Once;
@@ -18,10 +19,7 @@ use crate::{
     },
     prelude::*,
     process::signal::Pollee,
-    util::{
-        MultiRead, MultiWrite,
-        ring_buffer::{ProducerU8Ext, RbConsumer, RbProducer, RingBuffer, RingBufferU8Ext},
-    },
+    util::{MultiRead, MultiWrite, paged_buffer::PagedBuffer},
 };
 
 pub(super) struct Connected {
@@ -31,8 +29,24 @@ pub(super) struct Connected {
     inner: Endpoint<Inner>,
 }
 
-impl Connected {
-    pub(super) fn new_pair(
+pub(super) struct ConnectionBuffers {
+    outgoing: Arc<SocketBuffer>,
+    incoming: Arc<SocketBuffer>,
+}
+
+impl ConnectionBuffers {
+    pub(super) fn allocate() -> Result<Self> {
+        Self::allocate_with(|| PagedBuffer::new(UNIX_STREAM_DEFAULT_BUF_SIZE))
+    }
+
+    fn allocate_with(mut allocate: impl FnMut() -> Result<PagedBuffer>) -> Result<Self> {
+        let outgoing = SocketBuffer::new(allocate()?);
+        let incoming = SocketBuffer::new(allocate()?);
+        Ok(Self { outgoing, incoming })
+    }
+
+    pub(super) fn connect(
+        self,
         addr: Option<UnixSocketAddrBound>,
         peer_addr: Option<UnixSocketAddrBound>,
         state: EndpointState,
@@ -40,15 +54,12 @@ impl Connected {
         cred: SocketCred,
         peer_cred: SocketCred,
     ) -> (Connected, Connected) {
-        let (this_writer, peer_reader) = RingBuffer::new(UNIX_STREAM_DEFAULT_BUF_SIZE).split();
-        let (peer_writer, this_reader) = RingBuffer::new(UNIX_STREAM_DEFAULT_BUF_SIZE).split();
-
         let this_inner = Inner {
             addr: Once::new(),
             inode: AtomicU64::new(0),
             state,
-            reader: Mutex::new(this_reader),
-            writer: Mutex::new(this_writer),
+            reader: Mutex::new(self.incoming.clone()),
+            writer: Mutex::new(self.outgoing.clone()),
             all_aux: Mutex::new(VecDeque::new()),
             has_aux: AtomicBool::new(false),
             is_pass_cred: AtomicBool::new(false),
@@ -58,8 +69,8 @@ impl Connected {
             addr: Once::new(),
             inode: AtomicU64::new(0),
             state: peer_state,
-            reader: Mutex::new(peer_reader),
-            writer: Mutex::new(peer_writer),
+            reader: Mutex::new(self.outgoing),
+            writer: Mutex::new(self.incoming),
             all_aux: Mutex::new(VecDeque::new()),
             has_aux: AtomicBool::new(false),
             is_pass_cred: AtomicBool::new(false),
@@ -86,7 +97,9 @@ impl Connected {
 
         (this, peer)
     }
+}
 
+impl Connected {
     pub(super) fn set_inode(&self, inode: u64) {
         self.inner.this_end().inode.store(inode, Ordering::Relaxed);
     }
@@ -145,7 +158,7 @@ impl Connected {
         let this_end = self.inner.this_end();
         let peer_end = self.inner.peer_end();
 
-        let mut reader = this_end.reader.lock();
+        let reader = this_end.reader.lock();
         // `reader.len()` is an `Acquire` operation. So it can guarantee that the `has_aux`
         // check below sees the up-to-date value.
         let no_aux_len = reader.len();
@@ -158,7 +171,7 @@ impl Connected {
             let read_len = self.inner.read_with(|| {
                 let head = reader.head();
                 let copy_range = head..head + Wrapping(no_aux_len);
-                reader.ring_buffer().pick_fallible(copy_range, writer)
+                reader.peek(copy_range, writer)
             })?;
             if behavior.will_consume_data() {
                 reader.commit_read(read_len);
@@ -221,7 +234,7 @@ impl Connected {
             let read_res = if !is_empty && (aux_len > 0 || aux_front.is_none()) {
                 self.inner.read_with(|| {
                     let copy_range = read_start..read_start + Wrapping(aux_len);
-                    reader.ring_buffer().pick_fallible(copy_range, writer)
+                    reader.peek(copy_range, writer)
                 })
             } else {
                 Ok(0)
@@ -322,10 +335,10 @@ impl Connected {
 
         // Fast path: There are no auxiliary data to transmit.
         if aux_data.is_empty() && !is_seqpacket && !need_pass_cred {
-            let mut writer = this_end.writer.lock();
+            let writer = this_end.writer.lock();
             let write_len = self
                 .inner
-                .write_with(move || writer.write_fallible(reader))?;
+                .write_with(move || writer.write(reader))?;
             self.inner.notify_write();
             return Ok(write_len);
         }
@@ -338,13 +351,13 @@ impl Connected {
 
         // Write the payload bytes.
         let (write_start, write_res) = if !is_empty {
-            let mut writer = this_end.writer.lock();
+            let writer = this_end.writer.lock();
             let write_start = writer.tail();
             let write_res = self.inner.write_with(move || {
                 if is_seqpacket && writer.free_len() < reader.sum_lens() {
                     return Ok(0);
                 }
-                writer.write_fallible(reader)
+                writer.write(reader)
             });
             (write_start, write_res)
         } else {
@@ -439,8 +452,8 @@ struct Inner {
     inode: AtomicU64,
     state: EndpointState,
     // Lock order: `reader` -> `all_aux` & `all_aux` -> `writer`
-    reader: Mutex<RbConsumer<u8>>,
-    writer: Mutex<RbProducer<u8>>,
+    reader: Mutex<Arc<SocketBuffer>>,
+    writer: Mutex<Arc<SocketBuffer>>,
     all_aux: Mutex<VecDeque<RangedAuxiliaryData>>,
     has_aux: AtomicBool,
     is_pass_cred: AtomicBool,
@@ -453,6 +466,62 @@ impl AsRef<EndpointState> for Inner {
     }
 }
 
+/// Shared by one reader and one writer, each serialized by its own endpoint lock.
+struct SocketBuffer {
+    storage: PagedBuffer,
+    head: AtomicUsize,
+    tail: AtomicUsize,
+}
+
+impl SocketBuffer {
+    fn new(storage: PagedBuffer) -> Arc<Self> {
+        Arc::new(Self {
+            storage,
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+        })
+    }
+
+    fn head(&self) -> Wrapping<usize> {
+        Wrapping(self.head.load(Ordering::Acquire))
+    }
+
+    fn tail(&self) -> Wrapping<usize> {
+        Wrapping(self.tail.load(Ordering::Acquire))
+    }
+
+    fn len(&self) -> usize {
+        (self.tail() - self.head()).0
+    }
+
+    fn free_len(&self) -> usize {
+        self.storage.capacity() - self.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn is_full(&self) -> bool {
+        self.free_len() == 0
+    }
+
+    fn peek(&self, range: Range<Wrapping<usize>>, writer: &mut dyn MultiWrite) -> Result<usize> {
+        self.storage.read(range.start.0, (range.end - range.start).0, writer)
+    }
+
+    fn commit_read(&self, len: usize) {
+        self.head.store((self.head() + Wrapping(len)).0, Ordering::Release);
+    }
+
+    fn write(&self, reader: &mut dyn MultiRead) -> Result<usize> {
+        let tail = self.tail();
+        let len = self.storage.write(tail.0, self.free_len(), reader)?;
+        self.tail.store((tail + Wrapping(len)).0, Ordering::Release);
+        Ok(len)
+    }
+}
+
 struct RangedAuxiliaryData {
     data: AuxiliaryData,
     start: Wrapping<usize>, // inclusive
@@ -460,3 +529,56 @@ struct RangedAuxiliaryData {
 }
 
 pub(in crate::net) const UNIX_STREAM_DEFAULT_BUF_SIZE: usize = 65536;
+
+#[cfg(ktest)]
+mod test {
+    use ostd::{mm::FrameAllocOptions, prelude::*};
+
+    use super::*;
+
+    #[ktest]
+    fn socket_buffer_preserves_short_write_and_peek() {
+        let capacity = 2 * PAGE_SIZE;
+        let buffer = SocketBuffer::new(PagedBuffer::new(capacity).unwrap());
+        let input: Vec<u8> = (0..capacity + 17).map(|i| (i % 251) as u8).collect();
+        let mut output = vec![0; capacity + 17];
+        let mut reader = VmReader::from(input.as_slice()).to_fallible();
+
+        assert_eq!(buffer.write(&mut reader).unwrap(), capacity);
+        assert_eq!(buffer.write(&mut reader).unwrap(), 0);
+        assert!(buffer.is_full());
+        let range = buffer.head()..buffer.tail();
+        let mut writer = VmWriter::from(&mut output[..capacity - 12]).to_fallible();
+        assert_eq!(buffer.peek(range, &mut writer).unwrap(), capacity - 12);
+        assert_eq!(output[..capacity - 12], input[..capacity - 12]);
+        assert!(buffer.is_full());
+
+        buffer.commit_read(capacity - 12);
+        assert_eq!(buffer.write(&mut reader).unwrap(), 17);
+        let range = buffer.head()..buffer.tail();
+        let mut writer = VmWriter::from(output.as_mut_slice()).to_fallible();
+        assert_eq!(buffer.peek(range, &mut writer).unwrap(), 29);
+        assert_eq!(output[..29], input[capacity - 12..]);
+        buffer.commit_read(29);
+        assert!(buffer.is_empty());
+    }
+
+    #[ktest]
+    fn second_direction_allocation_failure_releases_pages() {
+        let frame = FrameAllocOptions::new().alloc_frame().unwrap();
+        let pages_per_direction = UNIX_STREAM_DEFAULT_BUF_SIZE / PAGE_SIZE;
+        let mut allocated = 0;
+        let result = ConnectionBuffers::allocate_with(|| {
+            PagedBuffer::new_with(UNIX_STREAM_DEFAULT_BUF_SIZE, || {
+                allocated += 1;
+                if allocated == pages_per_direction + 2 {
+                    return Err(errno!(ENOMEM));
+                }
+                Ok(frame.clone())
+            })
+        });
+        assert_eq!(result.err().unwrap().error(), Errno::ENOMEM);
+        assert_eq!(allocated, pages_per_direction + 2);
+        assert_eq!(frame.reference_count(), 1);
+    }
+}

@@ -5,10 +5,7 @@ use core::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use ostd::{
-    mm::{Frame, FrameAllocOptions, io::util::HasVmReaderWriter},
-    sync::WaitQueue,
-};
+use ostd::sync::WaitQueue;
 
 use super::quota::{PipeCaller, PipePages, UNPRIVILEGED_MAX_CAPACITY};
 use crate::{
@@ -28,7 +25,7 @@ use crate::{
             signals::user::{UserSignal, UserSignalKind},
         },
     },
-    util::{MultiRead, MultiWrite, ioctl::RawIoctl},
+    util::{MultiRead, MultiWrite, ioctl::RawIoctl, paged_buffer::PagedBuffer},
 };
 
 /// A handle for a pipe that implements `PerOpenFileOps`.
@@ -60,7 +57,7 @@ impl PipeHandle {
     }
 
     pub(in crate::fs) fn capacity(&self) -> usize {
-        self.inner.reader.buffer.lock().capacity
+        self.inner.reader.buffer.lock().storage.capacity()
     }
 
     pub(in crate::fs) fn set_capacity(&self, requested: u32) -> Result<usize> {
@@ -365,7 +362,7 @@ impl PipeObj {
         allocate: impl FnOnce(usize) -> Result<PipeBuffer>,
     ) -> Result<()> {
         let mut charged = self.charged_pages.lock();
-        let old_capacity = self.reader.buffer.lock().capacity;
+        let old_capacity = self.reader.buffer.lock().storage.capacity();
         if capacity == old_capacity {
             return Ok(());
         }
@@ -444,33 +441,22 @@ const PIPE_BUF: usize = 4096;
 const PIPE_BUF: usize = 2;
 
 struct PipeBuffer {
-    frames: Vec<Frame<()>>,
-    capacity: usize,
+    storage: PagedBuffer,
     head: AtomicUsize,
     tail: AtomicUsize,
 }
 
 impl PipeBuffer {
     fn new(capacity: usize) -> Result<Self> {
-        Self::new_with(capacity, || {
-            Ok(FrameAllocOptions::new().zeroed(false).alloc_frame()?)
-        })
+        Ok(Self::with_storage(PagedBuffer::new(capacity)?))
     }
 
-    fn new_with(capacity: usize, mut alloc_frame: impl FnMut() -> Result<Frame<()>>) -> Result<Self> {
-        debug_assert!(capacity.is_power_of_two());
-        let count = capacity.div_ceil(PAGE_SIZE);
-        let mut frames = Vec::new();
-        frames.try_reserve_exact(count).map_err(|_| errno!(ENOMEM))?;
-        for _ in 0..count {
-            frames.push(alloc_frame()?);
-        }
-        Ok(Self {
-            frames,
-            capacity,
+    fn with_storage(storage: PagedBuffer) -> Self {
+        Self {
+            storage,
             head: AtomicUsize::new(0),
             tail: AtomicUsize::new(0),
-        })
+        }
     }
 
     fn len(&self) -> usize {
@@ -480,31 +466,23 @@ impl PipeBuffer {
     }
 
     fn free_len(&self) -> usize {
-        self.capacity - self.len()
+        self.storage.capacity() - self.len()
     }
 
     fn copy_to(&self, destination: &Self) -> Result<()> {
-        let head = self.head.load(Ordering::Relaxed) % self.capacity;
+        let head = self.head.load(Ordering::Relaxed) % self.storage.capacity();
         let len = self.len();
         let new_head = if len == 0 { 0 } else { head % PAGE_SIZE };
-        if new_head + len > destination.capacity {
+        if new_head + len > destination.storage.capacity() {
             return Err(errno!(EBUSY, "pipe data occupies too many pages"));
         }
 
         let mut copied = 0;
         while copied < len {
-            let source_offset = (head + copied) % self.capacity;
+            let source_offset = (head + copied) % self.storage.capacity();
             let destination_offset = new_head + copied;
-            let source_page_offset = source_offset % PAGE_SIZE;
-            let destination_page_offset = destination_offset % PAGE_SIZE;
-            let chunk = (len - copied)
-                .min(self.capacity - source_offset)
-                .min(PAGE_SIZE - source_page_offset)
-                .min(PAGE_SIZE - destination_page_offset);
-            let mut source = self.frames[source_offset / PAGE_SIZE].reader();
-            source.skip(source_page_offset).limit(chunk);
-            let mut target = destination.frames[destination_offset / PAGE_SIZE].writer();
-            target.skip(destination_page_offset).limit(chunk);
+            let mut source = self.storage.reader(source_offset, len - copied);
+            let mut target = destination.storage.writer(destination_offset, len - copied);
             copied += target.write(&mut source);
         }
         destination.head.store(new_head, Ordering::Relaxed);
@@ -515,17 +493,7 @@ impl PipeBuffer {
     fn read(&self, writer: &mut VmWriter) -> Result<usize> {
         let head = self.head.load(Ordering::Acquire);
         let limit = self.len().min(writer.avail());
-        let mut copied = 0;
-        while copied < limit {
-            let offset = head.wrapping_add(copied) % self.capacity;
-            let page_offset = offset % PAGE_SIZE;
-            let chunk = (limit - copied)
-                .min(PAGE_SIZE - page_offset)
-                .min(self.capacity - offset);
-            let mut source = self.frames[offset / PAGE_SIZE].reader();
-            source.skip(page_offset).limit(chunk);
-            copied += writer.write(&mut source)?;
-        }
+        let copied = self.storage.read(head, limit, writer)?;
         self.head.store(head.wrapping_add(copied), Ordering::Release);
         Ok(copied)
     }
@@ -533,17 +501,7 @@ impl PipeBuffer {
     fn write(&self, reader: &mut VmReader) -> Result<usize> {
         let tail = self.tail.load(Ordering::Acquire);
         let limit = self.free_len().min(reader.remain());
-        let mut copied = 0;
-        while copied < limit {
-            let offset = tail.wrapping_add(copied) % self.capacity;
-            let page_offset = offset % PAGE_SIZE;
-            let chunk = (limit - copied)
-                .min(PAGE_SIZE - page_offset)
-                .min(self.capacity - offset);
-            let mut destination = self.frames[offset / PAGE_SIZE].writer();
-            destination.skip(page_offset).limit(chunk);
-            copied += reader.read(&mut destination)?;
-        }
+        let copied = self.storage.write(tail, limit, reader)?;
         self.tail.store(tail.wrapping_add(copied), Ordering::Release);
         Ok(copied)
     }
@@ -686,7 +644,7 @@ impl Pollable for PipeWriter {
 mod test {
     use core::sync::atomic::{self, AtomicBool};
 
-    use ostd::prelude::*;
+    use ostd::{mm::FrameAllocOptions, prelude::*};
 
     use super::*;
     use crate::{
@@ -750,7 +708,7 @@ mod test {
     fn failed_pipe_buffer_allocation_releases_frames() {
         let frame = FrameAllocOptions::new().alloc_frame().unwrap();
         let mut calls = 0;
-        let result = PipeBuffer::new_with(2 * PAGE_SIZE, || {
+        let result = PagedBuffer::new_with(2 * PAGE_SIZE, || {
             calls += 1;
             if calls == 1 {
                 Ok(frame.clone())
@@ -792,14 +750,15 @@ mod test {
         let frame = FrameAllocOptions::new().alloc_frame().unwrap();
         let mut calls = 0;
         let failure = pipe.resize_with(4 * PAGE_SIZE, PipeCaller::current(), |capacity| {
-            PipeBuffer::new_with(capacity, || {
+            let storage = PagedBuffer::new_with(capacity, || {
                 calls += 1;
                 if calls == 1 {
                     Ok(frame.clone())
                 } else {
                     Err(errno!(ENOMEM))
                 }
-            })
+            })?;
+            Ok(PipeBuffer::with_storage(storage))
         });
         assert_eq!(failure.unwrap_err().error(), Errno::ENOMEM);
         assert_eq!(frame.reference_count(), 1);

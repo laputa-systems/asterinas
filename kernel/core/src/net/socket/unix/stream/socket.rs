@@ -4,7 +4,7 @@ use aster_rights::ReadDupOp;
 use takeable::Takeable;
 
 use super::{
-    connected::Connected,
+    connected::{Connected, ConnectionBuffers},
     init::Init,
     listener::{Backlog, Listener, get_backlog},
 };
@@ -185,14 +185,18 @@ impl UnixStreamSocket {
         socket
     }
 
-    pub(crate) fn new_pair(is_nonblocking: bool, socket_type: SockType) -> (Arc<Self>, Arc<Self>) {
+    pub(crate) fn new_pair(
+        is_nonblocking: bool,
+        socket_type: SockType,
+    ) -> Result<(Arc<Self>, Arc<Self>)> {
         debug_assert!(
             socket_type == SockType::SOCK_STREAM || socket_type == SockType::SOCK_SEQPACKET
         );
 
+        let buffers = ConnectionBuffers::allocate()?;
         let cred = SocketCred::<ReadDupOp>::new_current();
 
-        let (conn_a, conn_b) = Connected::new_pair(
+        let (conn_a, conn_b) = buffers.connect(
             None,
             None,
             EndpointState::default(),
@@ -200,10 +204,10 @@ impl UnixStreamSocket {
             cred.dup().restrict(),
             cred.restrict(),
         );
-        (
+        Ok((
             Self::new_connected(conn_a, OptionSet::new(), is_nonblocking, socket_type),
             Self::new_connected(conn_b, OptionSet::new(), is_nonblocking, socket_type),
-        )
+        ))
     }
 
     pub(super) fn new_connected(

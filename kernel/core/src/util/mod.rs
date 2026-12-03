@@ -4,6 +4,7 @@ mod copy_compact;
 pub mod ioctl;
 mod iovec;
 pub(crate) mod net;
+pub(crate) mod paged_buffer;
 pub(crate) mod random;
 mod read_cstring;
 mod read_with_len;
