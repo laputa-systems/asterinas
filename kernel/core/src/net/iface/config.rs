@@ -8,7 +8,7 @@
 use core::time::Duration;
 
 use aster_bigtcp::{
-    iface::{InterfaceFlags, InterfaceName},
+    iface::{InterfaceFlags, InterfaceName, InterfaceType},
     wire::{Ipv4Address, Ipv4Cidr},
 };
 use spin::Once;
@@ -247,6 +247,33 @@ pub(in crate::net) fn change_flags(iface: &Arc<Iface>, requested: InterfaceFlags
         set_administratively_up(iface, requested.contains(InterfaceFlags::UP));
     }
     Ok(())
+}
+
+pub(in crate::net) fn validate_mtu(iface: &Arc<Iface>, mtu: usize) -> Result<()> {
+    if iface.mtu() == mtu {
+        return Ok(());
+    }
+    if iface.type_() != InterfaceType::ETHER {
+        return Err(errno!(EOPNOTSUPP, "changing this interface MTU is not supported"));
+    }
+    if !iface.supports_mtu(mtu) {
+        return Err(errno!(EINVAL, "the interface MTU is outside the supported range"));
+    }
+    Ok(())
+}
+
+pub(in crate::net) fn change_mtu(iface: &Arc<Iface>, mtu: usize) -> Result<()> {
+    validate_mtu(iface, mtu)?;
+    with_configuration_lock(|| {
+        if iface.mtu() != mtu {
+            iface.set_mtu(mtu).map_err(|_| errno!(EINVAL, "the interface MTU is outside the supported range"))?;
+            publish_network_events(vec![NetworkEvent::LinkChanged {
+                iface: iface.clone(),
+                changed_flags: InterfaceFlags::empty(),
+            }]);
+        }
+        Ok(())
+    })
 }
 
 pub(in crate::net) fn add_ipv4_rule(request: Ipv4RuleRequest, exclusive: bool, origin: RequestOrigin) -> Result<()> {

@@ -26,6 +26,18 @@ pub enum LinkSendError {
     NoMemory,
 }
 
+/// An error returned when a requested MTU is unsupported by an interface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidMtu;
+
+impl core::fmt::Display for InvalidMtu {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("the MTU is unsupported by the interface")
+    }
+}
+
+impl core::error::Error for InvalidMtu {}
+
 /// An error returned when an interface cannot hold the requested IPv4 addresses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AddressTableFull;

@@ -75,8 +75,7 @@ pub(super) fn do_get_link(
 
 /// Changes an existing link, as `do_setlink` does for `RTM_NEWLINK`.
 ///
-/// Only bringing a link up or down applies. A request to change the name, the hardware address,
-/// the MTU, the queue length or the link mode fails before anything changes.
+/// Changes to the MTU and the up flag are supported. Other changes fail before anything changes.
 ///
 /// Reference: `rtnl_newlink` in <https://elixir.bootlin.com/linux/v7.1/source/net/core/rtnetlink.c>.
 pub(super) fn do_new_link(request_segment: &LinkSegment) -> Result<()> {
@@ -115,27 +114,36 @@ pub(super) fn do_new_link(request_segment: &LinkSegment) -> Result<()> {
             LinkAttr::Address(address) => {
                 *address == iface.ethernet_addr().unwrap_or(UNSPECIFIED_LINK_ADDR)
             }
-            LinkAttr::Mtu(mtu) => *mtu as usize == iface.mtu(),
+            LinkAttr::Mtu(mtu) => {
+                config::validate_mtu(iface, *mtu as usize)?;
+                true
+            }
             LinkAttr::TxqLen(len) => *len == DEFAULT_TX_QUEUE_LEN,
             LinkAttr::LinkMode(mode) => *mode == 0,
             _ => true,
         };
         if !unchanged {
-            return Err(errno!(EOPNOTSUPP, "only the up flag of a link can be changed"));
+            return Err(errno!(EOPNOTSUPP, "this link attribute cannot be changed"));
         }
     }
 
     let flags = InterfaceFlags::from_bits_truncate(body.flags);
-    if flags.is_empty() && body.change == 0 {
-        return Ok(());
+    if !flags.is_empty() || body.change != 0 {
+        let requested = if body.change == 0 {
+            flags
+        } else {
+            let change = InterfaceFlags::from_bits_truncate(body.change);
+            (flags & change) | (iface.flags() - change)
+        };
+        config::change_flags(iface, requested)?;
     }
-    let requested = if body.change == 0 {
-        flags
-    } else {
-        let change = InterfaceFlags::from_bits_truncate(body.change);
-        (flags & change) | (iface.flags() - change)
-    };
-    config::change_flags(iface, requested)
+    if let Some(mtu) = attrs.iter().find_map(|attr| match attr {
+        LinkAttr::Mtu(mtu) => Some(*mtu),
+        _ => None,
+    }) {
+        config::change_mtu(iface, mtu as usize)?;
+    }
+    Ok(())
 }
 
 /// Whether a link message carries the link's counters.

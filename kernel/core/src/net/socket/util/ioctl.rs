@@ -38,6 +38,7 @@ mod ioctl_defs {
     pub(super) type SetIfNetmask    = ioc!(SIOCSIFNETMASK,  0x891C, InOutData<CIfReq>);
     pub(super) type GetIfMetric     = ioc!(SIOCGIFMETRIC,   0x891D, InOutData<CIfReq>);
     pub(super) type GetIfMtu        = ioc!(SIOCGIFMTU,      0x8921, InOutData<CIfReq>);
+    pub(super) type SetIfMtu        = ioc!(SIOCSIFMTU,      0x8922, InOutData<CIfReq>);
     pub(super) type GetIfHwAddr     = ioc!(SIOCGIFHWADDR,   0x8927, InOutData<CIfReq>);
     pub(super) type GetIfIndex      = ioc!(SIOCGIFINDEX,    0x8933, InOutData<CIfReq>);
     pub(super) type GetIfTxQueueLen = ioc!(SIOCGIFTXQLEN,   0x8942, InOutData<CIfReq>);
@@ -142,6 +143,15 @@ fn network_device_ioctl(raw_ioctl: RawIoctl) -> Result<i32> {
             let iface = ifreq.get_iface_by_name()?;
             ifreq.data = CIfReqData::new_mtu(iface.mtu() as i32);
             cmd.write(&ifreq)?;
+            Ok(0)
+        }
+        cmd @ SetIfMtu => {
+            check_current_privileged()?;
+            let ifreq = cmd.read()?;
+            let iface = ifreq.get_iface_by_name()?;
+            let mtu = usize::try_from(*ifreq.data.mtu())
+                .map_err(|_| errno!(EINVAL, "the interface MTU is negative"))?;
+            config::change_mtu(iface, mtu)?;
             Ok(0)
         }
         cmd @ GetIfHwAddr => {
