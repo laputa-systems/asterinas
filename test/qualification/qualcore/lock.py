@@ -939,7 +939,9 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     _check_file_hash(repo, probe["apps_initramfs_path"], probe["apps_initramfs_sha256"], "application workload initramfs", failures, checked)
 
     adapter_cache = repo / adapter["disk_path"]
-    if not adapter_cache.exists() and build_missing and not failures:
+    if build_missing and not failures and (
+        not adapter_cache.is_file() or not (repo / adapter["pressure_disk_path"]).is_file()
+    ):
         build_adapter_fixtures(repo)
     for path_key, hash_key, label in (
         ("disk_path", "disk_sha256", "adapter disk"),
