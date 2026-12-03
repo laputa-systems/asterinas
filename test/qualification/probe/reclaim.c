@@ -20,15 +20,17 @@ enum {
     KIB = 1024,
     MIB = KIB * KIB,
     PAGE_BYTES = 4 * KIB,
-    FILE_BYTES = 32 * MIB,
+    FILE_BYTES = 4 * MIB,
     FILE_PAGES = FILE_BYTES / PAGE_BYTES,
-    PRESSURE_FILE_BYTES = 128 * MIB,
+    PRESSURE_FILE_BYTES = 32 * MIB,
     BATCH_BYTES = 256 * KIB,
     BATCH_PAGES = BATCH_BYTES / PAGE_BYTES,
+    LOW_FREE_READ_BYTES = 64 * KIB,
     FAST_BATCHES = 16,
-    MAX_BATCHES = 96 * MIB / BATCH_BYTES,
+    MAX_BATCHES = 80 * MIB / BATCH_BYTES,
     LOW_FREE_KIB = 32 * KIB,
-    FREE_RESERVE_KIB = 6 * KIB,
+    ANONYMOUS_RESERVE_KIB = 14 * KIB,
+    LOW_FREE_READ_KIB = 12 * KIB,
     CACHE_READ_RESERVE_KIB = 2 * KIB,
     MIN_EVICTED_PAGES = 16,
     MIN_RECOVERED_KIB = 2 * BATCH_BYTES / KIB,
@@ -193,7 +195,7 @@ static bool grow_anonymous_pressure(int control, struct pressure_outcome *outcom
     while (outcome->batches < MAX_BATCHES) {
         long free_kib = free_memory_kib();
         if (free_kib < 0) return false;
-        long available_batches = (free_kib - LOW_FREE_KIB - FREE_RESERVE_KIB) / (BATCH_BYTES / KIB);
+        long available_batches = (free_kib - ANONYMOUS_RESERVE_KIB) / (BATCH_BYTES / KIB);
         if (available_batches < 1) break;
         int batches = FAST_BATCHES;
         if (batches > available_batches) batches = (int)available_batches;
@@ -227,12 +229,16 @@ static void drive_pressure(int victim_fd, int pressure_fd, int control, struct p
             now.tv_sec - start.tv_sec >= SUPERVISOR_SECONDS) return;
 
         long free_kib = free_memory_kib();
-        if (free_kib < CACHE_READ_RESERVE_KIB + BATCH_BYTES / KIB) return;
-        if (!read_all(pressure_fd, buffer, sizeof(buffer))) return;
-        outcome->pressure_bytes += sizeof(buffer);
+        size_t read_bytes = free_kib <= LOW_FREE_READ_KIB ? LOW_FREE_READ_BYTES : sizeof(buffer);
+        if (free_kib < CACHE_READ_RESERVE_KIB + (long)(read_bytes / KIB)) return;
+        if (read_bytes > PRESSURE_FILE_BYTES - MIB - outcome->pressure_bytes) {
+            read_bytes = PRESSURE_FILE_BYTES - MIB - outcome->pressure_bytes;
+        }
+        if (!read_all(pressure_fd, buffer, read_bytes)) return;
+        outcome->pressure_bytes += read_bytes;
         free_kib = free_memory_kib();
         if (free_kib < 0) return;
-        if (outcome->pressure_bytes == sizeof(buffer) ||
+        if (outcome->pressure_bytes == read_bytes ||
             outcome->pressure_bytes % LOG_PROGRESS_BYTES == 0) {
             fprintf(stderr, "reclaim-pressure: t-ms=%lld pressure-file-kib=%zu free-kib=%ld\n",
                     monotonic_milliseconds(), outcome->pressure_bytes / KIB, free_kib);
@@ -266,7 +272,7 @@ static struct pressure_outcome run_pressure(int victim_fd, int pressure_fd) {
         .initial_free_kib = free_memory_kib(),
         .resident_under_pressure = -1,
     };
-    if (outcome.initial_free_kib < 2 * LOW_FREE_KIB) return outcome;
+    if (outcome.initial_free_kib < 2 * ANONYMOUS_RESERVE_KIB) return outcome;
 
     int control[2];
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, control) != 0) return outcome;
