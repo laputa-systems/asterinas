@@ -4,6 +4,7 @@
   "inherits": [],
   "cases": [
     "ext4.dir",
+    "ext4.readback-dir",
     "ext4.dir-growth",
     "ext4.dir-rmdir",
     "ext4.dir-links",
