@@ -84,7 +84,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "84726bdec765939bfdd27cc92a2d2a51f7cf09d6747fa4975b3889cfb3c5a0e2",
-    "source_tree_sha256": "2099d2b3ff70be51b35a48a7d14cf962dfaedd16332ab201de65c6a3187913bf"
+    "source_tree_sha256": "3cb18cc9ff8ac56975f9710ed0b9e789c5ddb6e868cead6fbb5b664440f2d848"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -112,7 +112,7 @@
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
       "test/qualification/qualcore/initramfs.py": "da2c5609f14199f8d8037001174bc804cbe8371190475bac80a8459eac6fcf16",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
-      "test/qualification/qualcore/lock.py": "86953feb1a3f69660ebf056cfbcef4596ad239712a35a07db28d54e264ada7e4",
+      "test/qualification/qualcore/lock.py": "2aaf60ef5b805f320ce633c9bc9a292495e8d823eeca30740fcf82613e1a617e",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "cc61d2f8ac835ccf4ac2178019cfdcc979b8a7376a2582554ea18ed054d8e80b",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
@@ -151,11 +151,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "f3a4a7f04e8c134939a8ece069bf78b9894c448e99893eb94876d59a30b2eb80",
+    "apps_initramfs_sha256": "9ff655f061670a62783f203a71e060b8b8c98d0588e8525dbcec2dbbdbc23320",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "5f447091057e9a64ae3863a6ee5ba3bdd3a53d75f9d96e7cd4fc5962231bc94f",
+    "binary_sha256": "320251ab76b2b8ad7cc2fefe93c9ae879b81a8608faaf4d0be6d50490f84dd84",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "c528d7791333e94bbc763b2a2c8b905a8dc8ad8651c938b09d1a4435b9839b68",
+    "initramfs_sha256": "2d894239e6bef00a4be77432a34db6ef9c88ebd190a29968ad58860c63f6cb60",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -168,6 +168,9 @@
       "diag.h": "18e83163fe0023868c3fa55792149666c80a0023d5ef3950e6139bd88f6ec591",
       "ext4-batch-init.c": "511fbf0f05bd7913120ad378ca1581f6c548e40c43f4167a826f134521532e91",
       "ext4-batch-smoke.c": "5bf0ade1fbca0f519f4ccd3434ef5da25a03d1e593c20755ad242487c9028471",
+      "identity.c": "73473a33c0fb0c1df7fb8adbbca15f266ca90488550da10fef1e6ba3457410a6",
+      "identity.h": "abb939e75f6b79c1a94d98a365b1a0a3f61a39101ea90ad20d96b99be7b0d1eb",
+      "identity_failure_test.c": "b715d59fe3ea159c7b1b07768967a1bde0094072f61579b23155a55e81f9f7b9",
       "inet.c": "0f3c0ac6c75c29c97ac576ac5db0dcfe69c261074ddc545c802fa2a934f386de",
       "inet.h": "6e46ada029ee1d8396fda3fb62daf446b9ef148bb0669a8660de57c23319c941",
       "lifecycle.c": "17c4c14893f55b5455564821bc77036c50046c6d8dc602800d00e53c0032d08c",
@@ -189,9 +192,9 @@
       "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"
     },
     "nix_path": "test/qualification/probe/default.nix",
-    "nix_sha256": "932f5d5e01ae0ec54464185551d3a2da4cccd31197beedcacc1b1d450ed950cd",
+    "nix_sha256": "23cb34ef881e7424d55a3e60dc9092f63ea159eae13ea19811f72cfdc57b722a",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "7609875dc40522a92207c0f5d3356e61c6156805b8a779f045481617fbba4338"
+    "source_sha256": "3c2bd4fa1baf30ea5a1e17f371533c4ca062ead6f7289ac5146fbc3bcea0c4a9"
   },
   "python": {
     "minimum_version": "3.11"
@@ -2202,6 +2205,26 @@
       "manifest_hash": "bd6a2fd7833fd85f9f95bbc088cae8b5f07193f1d75c5ef5248913229a8a8cf3",
       "normalization_rules": [],
       "payload_hash": "54c32f4e7cc49f55c440ed3cd01de338a0093ab481c55fec4b5e22fccd24d37e"
+    },
+    "q0-creds": {
+      "case_ids": [
+        "credentials.fork-drop-and-exec"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "lc41-fork-drop-exec-r1",
+          "deadline_seconds": 60.0,
+          "id": "credentials.fork-drop-and-exec",
+          "validators": [
+            "reference-contract"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "ea18f823525c2b6250ad00149a12816d6106b65ec77993726e6515bfdce26183",
+      "normalization_rules": [],
+      "payload_hash": "3b41210b7cc6e519b176cd6773b89c9e52caeb6f9f25bb1d8512601243e16ec7"
     },
     "s0-block": {
       "case_ids": [

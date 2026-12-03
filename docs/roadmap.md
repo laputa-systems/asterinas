@@ -5,6 +5,7 @@ This is the single plan for this repository: all current and future work, and th
 ## Status
 
 - **Active.** LC-31 and LC-35 are in qualification. The ext4 inode-exhaustion timing gate still requires an idle host.
+- **LC-41:** The first `q0-creds` case checks all three user and group IDs, supplementary groups before and after an ordinary exec, parent credentials, descriptor independence and child reaping. Linux and Asterinas passed all 16 observations. Capability and privileged-exec transitions, ptrace, mount permissions and procfs visibility remain open.
 - **LC-36 and LC-37:** At `c8e1738ccf6c8`, Linux and Asterinas passed all six `n1-time` and all three `d0-diag` cases. QMP confirmed both guests paused and resumed with an armed timer. Each profile detected 147/147 controls.
 - **LC-34 and LC-35:** At `163775830fbbe`, Linux and Asterinas passed the six `n0-unix` cases and all 25 observations per guest. For LC-35, Linux passed all seven `n1-config` cases. On `integration/lc35-netcfg`, Asterinas passed the link dump, route mutation and dual-stack UDP. IPv6 addressing, discovery, neighbors and MTU remain open. Use the modern virtio transport for the isolated Ethernet fixture.
 - **LC-33:** `995b2b614d59b`. Linux and Asterinas passed all seven LC-33 network cases, including dropped-segment retransmission. The PVH builds and host tests passed. At a full receive buffer a scaled TCP window can retreat after rounding, while the receiver continues to honor the earlier advertised range.
