@@ -75,7 +75,8 @@ def materialize_efi(clean: Path, output: Path) -> None:
     """Reconstruct the retained Linux extent-free and reverse-map intent log.
 
     The original write stream is byte-identical; live regeneration is subject to
-    concurrent scheduling. The current replay path refuses the RUI/RUD family.
+    concurrent scheduling. The fixture requires a three-sector reverse-map
+    update that the current home write path refuses.
     """
     _materialize(clean, output, "linux-efi-writes.log.xz", EFI_LOG_SHA256, EFI_IMAGE_SHA256, None, 1043)
 

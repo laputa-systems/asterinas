@@ -842,6 +842,65 @@ pub(crate) fn validate_extent_intent(item: &LogItem) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn validate_reverse_map_intent(
+    superblock: &crate::Superblock, item: &LogItem,
+) -> Result<(), Error> {
+    const HEADER_BYTES: usize = 16;
+    const EXTENT_BYTES: usize = 32;
+    const UNMAP_DATA_EXTENT: u32 = 3;
+    const MAX_FILE_BLOCK: u64 = ((1 << 54) - 1) + ((1 << 21) - 1);
+
+    if !superblock.rmapbt {
+        return Err(Error::Corrupt);
+    }
+    let [format] = item.regions.as_slice() else { return Err(Error::Corrupt); };
+    let header = format.get(..HEADER_BYTES).ok_or(Error::Corrupt)?;
+    let kind = u16::from_le_bytes([header[0], header[1]]);
+    if header[2..4] != 1u16.to_le_bytes() {
+        return Err(Error::Corrupt);
+    }
+    if kind == 0x1241 {
+        return if format.len() == HEADER_BYTES { Ok(()) } else { Err(Error::Corrupt) };
+    }
+    let count = u32::from_le_bytes(header[4..8].try_into().map_err(|_| Error::Corrupt)?);
+    let count = usize::try_from(count).map_err(|_| Error::Corrupt)?;
+    let (extents, remainder) = format[HEADER_BYTES..].as_chunks::<EXTENT_BYTES>();
+    if kind != 0x1240 || count == 0 || count != extents.len() || !remainder.is_empty() {
+        return Err(Error::Corrupt);
+    }
+    let metadata_bytes = 4 * u64::from(superblock.sector_size);
+    let block_size = u64::from(superblock.block_size);
+    let ag_bytes = block_size * u64::from(superblock.ag_blocks);
+    let static_blocks_end = metadata_bytes.div_ceil(block_size) * block_size;
+    for extent in extents {
+        let read_u64 = |offset| -> Result<u64, Error> {
+            Ok(u64::from_le_bytes(extent[offset..offset + 8].try_into().map_err(|_| Error::Corrupt)?))
+        };
+        let read_u32 = |offset| -> Result<u32, Error> {
+            Ok(u32::from_le_bytes(extent[offset..offset + 4].try_into().map_err(|_| Error::Corrupt)?))
+        };
+        if read_u32(28)? != UNMAP_DATA_EXTENT {
+            return Err(Error::Unsupported);
+        }
+        let owner = read_u64(0)?;
+        let start = read_u64(8)?;
+        let file_block = read_u64(16)?;
+        let length = u64::from(read_u32(24)?);
+        let last_delta = length.checked_sub(1).ok_or(Error::Corrupt)?;
+        let last = start.checked_add(last_delta).ok_or(Error::Corrupt)?;
+        let owner_offset = superblock.fsb_offset(owner >> superblock.inodes_per_block_log)?;
+        let extent_offset = superblock.fsb_offset(start)?;
+        superblock.fsb_offset(last)?;
+        if owner_offset % ag_bytes < static_blocks_end || extent_offset % ag_bytes < static_blocks_end
+            || start >> superblock.ag_block_log != last >> superblock.ag_block_log
+            || file_block.checked_add(last_delta).is_none_or(|end| end > MAX_FILE_BLOCK)
+        {
+            return Err(Error::Corrupt);
+        }
+    }
+    Ok(())
+}
+
 /// Reads committed transactions from a validated log in commit order.
 ///
 /// # Errors

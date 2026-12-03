@@ -112,11 +112,12 @@ impl<R: BlockReader> Staged<'_, R> {
 /// Prepares recovery home writes from an exclusively held, unchanged device.
 ///
 /// The plan does not write or clear the log. It supports allocation-group and
-/// allocation-group and B-tree buffers, inode initialization, and inode updates without owner changes.
+/// B-tree buffers, inode initialization, and inode updates without owner changes.
 /// Replayed B-map buffers must be reachable from the owner's data fork. Complete
 /// attribute blocks require a single transaction and a validated owner tree.
-/// Deferred intents other than completed extent frees, inode-buffer items,
-/// and plans over 128 MiB are not yet supported. Callers must keep the device quiescent while using the plan.
+/// Supported deferred intents are completed extent frees and completed unmaps
+/// of unshared, written data extents. Inode-buffer items and plans over 128 MiB
+/// are unsupported. Callers must keep the device quiescent while using the plan.
 ///
 /// # Errors
 /// Returns an error for invalid metadata, unsupported recovery items, or I/O failure.
@@ -179,6 +180,7 @@ pub fn prepare_replay(superblock: &Superblock, reader: &impl BlockReader) -> Res
                     }
                 }
                 0x1236 | 0x1237 => log::validate_extent_intent(item)?,
+                0x1240 | 0x1241 => log::validate_reverse_map_intent(superblock, item)?,
                 0x123b => {},
                 _ => return Err(Error::Unsupported),
             }
@@ -524,7 +526,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires Linux-produced extent-free intent and done log"]
-    fn decodes_linux_extent_free_pairs_and_refuses_unsupported_recovery() {
+    fn prepares_completed_linux_extent_intents_and_refuses_multi_sector_replay() {
         let image = Image(Mutex::new(File::open(std::env::var("XFS_EFI_FIXTURE").unwrap()).unwrap()));
         let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let offset = superblock.fsb_offset(superblock.log_start).unwrap();
@@ -536,6 +538,7 @@ mod tests {
         let mut rui = 0;
         let mut rud = 0;
         let mut first_intent = None;
+        let mut first_reverse_map_intent = None;
         for (index, transaction) in transactions.iter().enumerate() {
             for item in &transaction.items {
                 let first = &item.regions[0];
@@ -556,16 +559,45 @@ mod tests {
                         assert_eq!(intents.remove(&id), Some((block, blocks)));
                         done += 1;
                     }
-                } else if kind == 0x1240 { rui += 1; }
-                else if kind == 0x1241 { rud += 1; }
+                } else if kind == 0x1240 {
+                    log::validate_reverse_map_intent(&superblock, item).unwrap();
+                    first_reverse_map_intent.get_or_insert(index);
+                    rui += 1;
+                } else if kind == 0x1241 {
+                    log::validate_reverse_map_intent(&superblock, item).unwrap();
+                    rud += 1;
+                }
             }
         }
         assert_eq!((done, rui, rud), (3, 2, 2));
         assert!(intents.is_empty());
         assert_eq!(log::ensure_completed_intents(&transactions), Ok(()));
-        assert_eq!(log::ensure_completed_intents(&transactions[..=first_intent.unwrap()]), Err(Error::Unsupported));
-        assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
-        let linux = Image(Mutex::new(File::open(std::env::var("XFS_EFI_LINUX_RECOVERED").unwrap()).unwrap()));
+        for index in [first_intent.unwrap(), first_reverse_map_intent.unwrap()] {
+            assert_eq!(
+                log::ensure_completed_intents(&transactions[..=index]),
+                Err(Error::Unsupported),
+                "unfinished intent at transaction {index}",
+            );
+        }
+        let recovered_path = std::env::var("XFS_EFI_LINUX_RECOVERED").unwrap();
+        let linux = Image(Mutex::new(File::open(recovered_path).unwrap()));
+        let plan = prepare_replay(&superblock, &image).unwrap();
+        assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
+        for (offset, bytes) in plan.writes().filter(|(offset, _)| *offset != 0) {
+            assert_eq!(bytes, linux.read_at(offset, bytes.len()).unwrap(), "Linux home sector at {offset}");
+        }
+        let original_agf = image.read_at(512, 512).unwrap();
+        let rmap_offset = u64::from(be32(&original_agf, 24).unwrap()) * u64::from(superblock.block_size);
+        let rmap_end = rmap_offset + u64::from(superblock.block_size);
+        let mut changed_sectors = Vec::new();
+        for (offset, bytes) in plan.writes() {
+            if (rmap_offset..rmap_end).contains(&offset)
+                && bytes != image.read_at(offset, bytes.len()).unwrap()
+            {
+                changed_sectors.push(offset / SECTOR_SIZE as u64);
+            }
+        }
+        assert_eq!(changed_sectors, [40, 41, 42], "reverse-map home sectors");
         let recovered = Superblock::decode(&linux.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let root = recovered.read_root(&linux).unwrap();
         let entries = recovered.read_dir(&linux, &root).unwrap();

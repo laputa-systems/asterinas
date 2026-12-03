@@ -79,6 +79,7 @@ pub struct Superblock {
     inode_alignment: u32,
     sparse_inode_alignment: u32,
     reflink: bool,
+    rmapbt: bool,
     dir_block_log: u8,
     ag_block_log: u8,
     ag_blocks: u32,
@@ -170,7 +171,8 @@ impl Superblock {
             return Err(Error::Unsupported);
         }
         if incompat & 0x10 != 0 { return Err(Error::NeedsRepair); }
-        if mode == MountMode::ReadWrite && be32(data, 212)? & !0xf != 0 { return Err(Error::Unsupported); }
+        let ro_compat = be32(data, 212)?;
+        if mode == MountMode::ReadWrite && ro_compat & !0xf != 0 { return Err(Error::Unsupported); }
         let block_size = be32(data, 4)?;
         let inode_size = be16(data, 104)?;
         let ag_blocks = be32(data, 84)?;
@@ -201,7 +203,7 @@ impl Superblock {
         if uuid == [0; 16] || filesystem_uuid == [0; 16] { return Err(Error::Corrupt); }
         let sb = Self {
             block_size, sector_size, inode_size, inodes_per_block_log, inode_alignment: be32(data, 180)?,
-            sparse_inode_alignment: be32(data, 228)?, reflink: be32(data, 212)? & 4 != 0, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
+            sparse_inode_alignment: be32(data, 228)?, reflink: ro_compat & 4 != 0, rmapbt: ro_compat & 2 != 0, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
             free_blocks: be64(data, 144)?, inode_count: be64(data, 128)?, free_inodes: be64(data, 136)?,
             root_inode: be64(data, 56)?, log_start: be64(data, 48)?, log_blocks: be32(data, 96)?, uuid, filesystem_uuid,
         };
