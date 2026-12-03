@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use core::sync::atomic::AtomicU32;
-use aster_bigtcp::{iface::BindPortConfig, socket::UdpSocket, wire::{IpAddress, IpEndpoint, Ipv4Address}};
+use aster_bigtcp::{iface::{BindPortConfig, UdpBindMode}, socket::UdpSocket, wire::{IpEndpoint}};
 
 use super::{bound::BoundDatagram, observer::DatagramObserver};
 use crate::{
@@ -29,6 +29,7 @@ impl UnboundDatagram {
 }
 
 pub(super) struct BindOptions {
+    pub(super) mode: UdpBindMode,
     pub(super) can_reuse: bool,
     pub(super) reuse_port: bool,
     pub(super) device: BoundDevice,
@@ -55,7 +56,7 @@ impl datagram_common::Unbound for UnboundDatagram {
             }
         }
         let config = BindPortConfig::new(*endpoint, options.can_reuse);
-        let reservation = network_registry().bind(config, device.map(|iface| iface.index()), options.reuse_port, self.owner.clone())?;
+        let reservation = network_registry().bind(config, options.mode, device.map(|iface| iface.index()), options.reuse_port, self.owner.clone())?;
         let bound_socket = UdpSocket::new_bind(reservation, DatagramObserver::new(pollee.clone()));
         bound_socket.set_inode(self.inode);
 
@@ -64,19 +65,18 @@ impl datagram_common::Unbound for UnboundDatagram {
 
     fn bind_ephemeral(
         &mut self,
-        _remote_endpoint: &Self::Endpoint,
+        remote_endpoint: &Self::Endpoint,
         pollee: &Pollee,
     ) -> Result<Self::Bound> {
-        let endpoint = IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED), 0);
-        self.bind(
-            &endpoint,
-            pollee,
-            BindOptions {
-                can_reuse: false,
-                reuse_port: false,
-                device: BoundDevice::NONE,
-            },
-        )
+        let endpoint = IpEndpoint::new(match remote_endpoint.addr {
+            aster_bigtcp::wire::IpAddress::Ipv4(_) => aster_bigtcp::wire::Ipv4Address::UNSPECIFIED.into(),
+            aster_bigtcp::wire::IpAddress::Ipv6(_) => aster_bigtcp::wire::Ipv6Address::UNSPECIFIED.into(),
+        }, 0);
+        let mode = match endpoint.addr {
+            aster_bigtcp::wire::IpAddress::Ipv4(_) => UdpBindMode::Ipv4,
+            aster_bigtcp::wire::IpAddress::Ipv6(_) => UdpBindMode::Ipv6Only,
+        };
+        self.bind(&endpoint, pollee, BindOptions { mode, can_reuse: false, reuse_port: false, device: BoundDevice::NONE })
     }
 
     fn check_io_events(&self) -> IoEvents {

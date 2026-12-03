@@ -53,8 +53,20 @@ pub struct UdpSnapshotCursor {
     last: u64,
 }
 
+/// Address families a UDP reservation can receive.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UdpBindMode {
+    /// An IPv4 reservation.
+    Ipv4,
+    /// An IPv6 reservation that excludes IPv4 traffic.
+    Ipv6Only,
+    /// An IPv6 reservation that also accepts IPv4-mapped traffic.
+    DualStack,
+}
+
 #[derive(Clone)]
 struct Binding {
+    mode: UdpBindMode,
     endpoint: IpEndpoint,
     device: Option<u32>,
     reuse: bool,
@@ -104,12 +116,15 @@ impl<E: Ext> NetworkRegistry<E> {
         self.local_ingress.lock().packets.get(&ifindex).is_some_and(|packets| !packets.is_empty())
     }
 
-    pub fn bind(self: &Arc<Self>, config: BindPortConfig, device: Option<u32>, reuse_port: bool, owner: Arc<AtomicU32>) -> Result<UdpReservation<E>, BindError> {
+    pub fn bind(self: &Arc<Self>, config: BindPortConfig, mode: UdpBindMode, device: Option<u32>, reuse_port: bool, owner: Arc<AtomicU32>) -> Result<UdpReservation<E>, BindError> {
         let mut state = self.state.lock();
         let addr = config.addr();
+        debug_assert!(matches!((addr, mode),
+            (IpAddress::Ipv4(_), UdpBindMode::Ipv4 | UdpBindMode::DualStack)
+            | (IpAddress::Ipv6(_), UdpBindMode::Ipv6Only | UdpBindMode::DualStack)));
         let reuse = config.can_reuse();
         let port = if let Some(port) = config.port() {
-            if state.conflicts(IpEndpoint::new(addr, port), device, reuse, reuse_port, &owner) {
+            if state.conflicts(IpEndpoint::new(addr, port), mode, device, reuse, reuse_port, &owner) {
                 return Err(BindError::InUse);
             }
             port
@@ -117,7 +132,7 @@ impl<E: Ext> NetworkRegistry<E> {
             let start = state.next_port;
             let mut port = start;
             loop {
-                if !state.conflicts(IpEndpoint::new(addr, port), device, false, false, &owner) {
+                if !state.conflicts(IpEndpoint::new(addr, port), mode, device, false, false, &owner) {
                     state.next_port = if port == EPHEMERAL_END { EPHEMERAL_START } else { port + 1 };
                     break port;
                 }
@@ -135,8 +150,8 @@ impl<E: Ext> NetworkRegistry<E> {
             }
         };
         let endpoint = IpEndpoint::new(addr, port);
-        state.bindings.insert(id, Binding { endpoint, device, reuse, reuse_port, owner: owner.clone() });
-        Ok(UdpReservation { registry: self.clone(), id, endpoint, device, owner,
+        state.bindings.insert(id, Binding { endpoint, mode, device, reuse, reuse_port, owner: owner.clone() });
+        Ok(UdpReservation { registry: self.clone(), id, endpoint, mode, device, owner, receive_address: SpinLock::new(None),
             reuse: AtomicBool::new(reuse), reuse_port: AtomicBool::new(reuse_port), released: AtomicBool::new(false) })
     }
 
@@ -233,11 +248,11 @@ impl<E: Ext> NetworkRegistry<E> {
 }
 
 impl<E: Ext> State<E> {
-    fn conflicts(&self, endpoint: IpEndpoint, device: Option<u32>, reuse: bool, reuse_port: bool, owner: &AtomicU32) -> bool {
+    fn conflicts(&self, endpoint: IpEndpoint, mode: UdpBindMode, device: Option<u32>, reuse: bool, reuse_port: bool, owner: &AtomicU32) -> bool {
         self.bindings.values().any(|binding| {
             binding.endpoint.port == endpoint.port
                 && devices_overlap(binding.device, device)
-                && addresses_overlap(binding.endpoint.addr, endpoint.addr)
+                && addresses_overlap(binding.endpoint.addr, binding.mode, endpoint.addr, mode)
                 && !(binding.reuse && reuse || binding.reuse_port && reuse_port
                     && binding.owner.load(Ordering::Acquire) == owner.load(Ordering::Acquire))
         })
@@ -248,9 +263,19 @@ fn devices_overlap(a: Option<u32>, b: Option<u32>) -> bool {
     a.is_none() || b.is_none() || a == b
 }
 
-fn addresses_overlap(a: IpAddress, b: IpAddress) -> bool {
+fn addresses_overlap(a: IpAddress, a_mode: UdpBindMode, b: IpAddress, b_mode: UdpBindMode) -> bool {
+    fn ipv4_address(address: IpAddress, mode: UdpBindMode) -> Option<Ipv4Address> {
+        match (address, mode) {
+            (IpAddress::Ipv4(address), UdpBindMode::Ipv4 | UdpBindMode::DualStack) => Some(address),
+            (IpAddress::Ipv6(address), UdpBindMode::DualStack) if address.is_unspecified() => Some(Ipv4Address::UNSPECIFIED),
+            (IpAddress::Ipv6(address), UdpBindMode::DualStack) => address.to_ipv4_mapped(),
+            _ => None,
+        }
+    }
+    if let (Some(a), Some(b)) = (ipv4_address(a, a_mode), ipv4_address(b, b_mode)) {
+        return a == b || a.is_unspecified() || b.is_unspecified();
+    }
     match (a, b) {
-        (IpAddress::Ipv4(a), IpAddress::Ipv4(b)) => a == b || a.is_unspecified() || b.is_unspecified(),
         (IpAddress::Ipv6(a), IpAddress::Ipv6(b)) => a == b || a.is_unspecified() || b.is_unspecified(),
         _ => false,
     }
@@ -260,8 +285,10 @@ pub struct UdpReservation<E: Ext> {
     registry: Arc<NetworkRegistry<E>>,
     id: u64,
     endpoint: IpEndpoint,
+    mode: UdpBindMode,
     device: Option<u32>,
     owner: Arc<AtomicU32>,
+    receive_address: SpinLock<Option<IpAddress>, BottomHalfDisabled>,
     reuse: AtomicBool,
     reuse_port: AtomicBool,
     released: AtomicBool,
@@ -270,15 +297,14 @@ pub struct UdpReservation<E: Ext> {
 impl<E: Ext> UdpReservation<E> {
     pub fn endpoint(&self) -> IpEndpoint { self.endpoint }
 
+    pub(crate) fn mode(&self) -> UdpBindMode { self.mode }
+
     pub(crate) fn receive_endpoint(&self) -> IpEndpoint {
-        self.registry.state.lock().bindings.get(&self.id)
-            .map_or(self.endpoint, |binding| binding.endpoint)
+        IpEndpoint::new(self.receive_address.lock().unwrap_or(self.endpoint.addr), self.endpoint.port)
     }
 
     pub(crate) fn set_receive_address(&self, address: IpAddress) {
-        if let Some(binding) = self.registry.state.lock().bindings.get_mut(&self.id) {
-            binding.endpoint.addr = address;
-        }
+        *self.receive_address.lock() = Some(address);
     }
 
     pub fn device(&self) -> Option<u32> { self.device }
@@ -335,6 +361,18 @@ mod test {
         type TcpEventObserver = ();
         type UdpEventObserver = ();
         fn wall_time_ns() -> u64 { 0 }
+    }
+
+    #[ktest]
+    fn udp_wildcard_reservations_respect_ipv6_only() {
+        use smoltcp::wire::Ipv6Address;
+        let v4 = IpAddress::Ipv4(Ipv4Address::UNSPECIFIED);
+        let v6 = IpAddress::Ipv6(Ipv6Address::UNSPECIFIED);
+        assert!(addresses_overlap(v4, UdpBindMode::Ipv4, v6, UdpBindMode::DualStack));
+        assert!(!addresses_overlap(v4, UdpBindMode::Ipv4, v6, UdpBindMode::Ipv6Only));
+        let mapped = IpAddress::Ipv6(Ipv4Address::LOCALHOST.to_ipv6_mapped());
+        let localhost = IpAddress::Ipv4(Ipv4Address::LOCALHOST);
+        assert!(addresses_overlap(mapped, UdpBindMode::DualStack, localhost, UdpBindMode::Ipv4));
     }
 
     #[ktest]

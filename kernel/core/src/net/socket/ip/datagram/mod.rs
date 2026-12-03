@@ -5,11 +5,11 @@ use core::{
     time::Duration,
 };
 
-use aster_bigtcp::{iface::InterfaceType, socket::UdpErrorOrigin, wire::{IpAddress, IpEndpoint, Ipv4Address}};
+use aster_bigtcp::{iface::{InterfaceType, UdpBindMode}, socket::UdpErrorOrigin, wire::{IpAddress, IpEndpoint, Ipv4Address}};
 use bound::{BoundDatagram, ReceivedMeta, TaggedSendArgs};
 use unbound::{BindOptions, UnboundDatagram};
 
-use super::{addr::UNSPECIFIED_LOCAL_ENDPOINT, ctrl_msg::IpControlMessage, ioctl::ipv4_ioctl};
+use super::{addr::IpAddressFamily, ctrl_msg::IpControlMessage, ioctl::ipv4_ioctl};
 use crate::{
     events::IoEvents,
     net::{
@@ -19,7 +19,7 @@ use crate::{
             Socket,
             ip::{
                 common::{get_ephemeral_endpoint_on, icmp_error_errno, map_unspecified_to_localhost},
-                options::{IpOptionSet, IpOptions, Mtu, MtuDiscover, PathMtuDiscovery, SetIpLevelOption},
+                options::{IpOptionSet, IpOptions, Mtu, MtuDiscover, PathMtuDiscovery, SetIpLevelOption, V6Only},
             },
             new_udp_socket_common,
             sockstat::{Counted, DATAGRAM_SOCKETS},
@@ -50,12 +50,15 @@ mod unbound;
 
 const SO_EE_ORIGIN_ICMP: u8 = 2;
 const IPV4_HEADER_LEN: usize = 20;
+const IPV6_HEADER_LEN: usize = 40;
 const UDP_HEADER_LEN: usize = 8;
 const IPV4_MAX_UDP_PAYLOAD: usize = u16::MAX as usize - IPV4_HEADER_LEN - UDP_HEADER_LEN;
+const IPV6_MAX_UDP_PAYLOAD: usize = u16::MAX as usize - UDP_HEADER_LEN;
 
 pub(crate) struct DatagramSocket {
     // Lock order: `inner` first, `options` second
     inner: RwMutex<Inner<UnboundDatagram, BoundDatagram>>,
+    family: IpAddressFamily,
     options: RwLock<OptionSet>,
     timeouts: SocketTimeouts,
     tx_timestamp_key: AtomicU32,
@@ -75,6 +78,7 @@ struct OptionSet {
     packet_options: Option<PacketOptions>,
     mark: u32,
     route_valid: bool,
+    v6_only: bool,
 }
 
 impl OptionSet {
@@ -90,6 +94,7 @@ impl OptionSet {
             packet_options: None,
             mark: 0,
             route_valid: false,
+            v6_only: false,
         }
     }
 }
@@ -158,12 +163,13 @@ impl DatagramSocket {
         origin.map(|origin| Error::from(network_error_errno(origin)))
     }
 
-    pub(crate) fn new(is_nonblocking: bool) -> Arc<Self> {
+    pub(crate) fn new(is_nonblocking: bool, family: IpAddressFamily) -> Arc<Self> {
         let credentials = current_thread!().as_posix_thread().unwrap().credentials();
         let (common, owner) = new_udp_socket_common(is_nonblocking, credentials.fsuid(), credentials.fsgid());
         let unbound_datagram = UnboundDatagram::new(owner, common.path().inode().ino());
         Arc::new(Self {
             inner: RwMutex::new(Inner::Unbound(unbound_datagram)),
+            family,
             options: RwLock::new(OptionSet::new()),
             timeouts: SocketTimeouts::new(),
             tx_timestamp_key: AtomicU32::new(0),
@@ -313,8 +319,11 @@ impl DatagramSocket {
         if let Some(error) = self.take_pending_error() {
             return Err(error);
         }
-        if reader.sum_lens() > IPV4_MAX_UDP_PAYLOAD {
-            return Err(errno!(EMSGSIZE, "the UDP datagram exceeds the IPv4 length limit"));
+        let destination = remote.copied().or_else(|| self.inner.read().peer_addr().copied());
+        let ipv6 = destination.is_some_and(|endpoint| matches!(endpoint.addr, IpAddress::Ipv6(_)));
+        let max_payload = if ipv6 { IPV6_MAX_UDP_PAYLOAD } else { IPV4_MAX_UDP_PAYLOAD };
+        if reader.sum_lens() > max_payload {
+            return Err(errno!(EMSGSIZE, "the UDP datagram exceeds the IP length limit"));
         }
         let tx_tag = self.next_tx_tag();
         let (tos, dont_route, mtu_discovery, packet_options, can_broadcast, mark, device, cached_route) = {
@@ -322,7 +331,7 @@ impl DatagramSocket {
             (options.ip.tos(), options.dont_route || flags.contains(SendFlags::MSG_DONTROUTE), options.mtu_discover, options.packet_options.clone(), options.socket.broadcast(), options.mark, options.device, remote.is_none() && options.route_valid)
         };
         let option_len = packet_options.as_ref().map_or(0, |options| options.bytes.len());
-        if reader.sum_lens() + option_len > IPV4_MAX_UDP_PAYLOAD {
+        if reader.sum_lens() + option_len > max_payload {
             return Err(errno!(EMSGSIZE, "IPv4 options and UDP datagram exceed the IPv4 length limit"));
         }
         let (sent_bytes, iface_to_poll) = select_remote_and_bind(
@@ -351,8 +360,9 @@ impl DatagramSocket {
                     PathMtuDiscovery::Do | PathMtuDiscovery::Want => path_mtu.mtu,
                     _ => iface.mtu(),
                 };
-                if matches!(mtu_discovery, PathMtuDiscovery::Do | PathMtuDiscovery::Probe | PathMtuDiscovery::Interface)
-                    && reader.sum_lens() + IPV4_HEADER_LEN + UDP_HEADER_LEN + option_len > mtu
+                let header_len = if ipv6 { IPV6_HEADER_LEN } else { IPV4_HEADER_LEN };
+                if (ipv6 || matches!(mtu_discovery, PathMtuDiscovery::Do | PathMtuDiscovery::Probe | PathMtuDiscovery::Interface))
+                    && reader.sum_lens() + header_len + UDP_HEADER_LEN + option_len > mtu
                 {
                     return Err(errno!(EMSGSIZE, "the UDP datagram exceeds the path MTU"));
                 }
@@ -362,6 +372,9 @@ impl DatagramSocket {
                 } else {
                     local.addr
                 };
+                if IpAddressFamily::from(source) != IpAddressFamily::from(remote_endpoint.addr) {
+                    return Err(errno!(EAFNOSUPPORT, "source and destination families differ"));
+                }
                 let fragmentation = match mtu_discovery {
                     PathMtuDiscovery::Dont => aster_bigtcp::socket::UdpFragmentation::Allow(path_mtu.mtu),
                     PathMtuDiscovery::Omit => aster_bigtcp::socket::UdpFragmentation::Allow(iface.mtu()),
@@ -386,14 +399,44 @@ impl DatagramSocket {
 }
 
 impl DatagramSocket {
+    fn endpoint(&self, address: SocketAddr) -> Result<IpEndpoint> {
+        let endpoint: IpEndpoint = address.try_into()?;
+        match (self.family, endpoint.addr) {
+            (IpAddressFamily::IPv4, IpAddress::Ipv4(_)) => Ok(endpoint),
+            (IpAddressFamily::IPv6, IpAddress::Ipv6(address)) => {
+                if let Some(mapped) = address.to_ipv4_mapped() {
+                    if self.options.read().v6_only { return Err(errno!(EAFNOSUPPORT, "IPv4-mapped address on an IPv6-only socket")); }
+                    return Ok(IpEndpoint::new(mapped.into(), endpoint.port));
+                }
+                Ok(endpoint)
+            }
+            _ => Err(errno!(EAFNOSUPPORT, "address family does not match socket")),
+        }
+    }
+
+    fn socket_address(&self, endpoint: IpEndpoint) -> SocketAddr {
+        match (self.family, endpoint.addr) {
+            (IpAddressFamily::IPv6, IpAddress::Ipv4(address)) => IpEndpoint::new(address.to_ipv6_mapped().into(), endpoint.port).into(),
+            _ => endpoint.into(),
+        }
+    }
+
+    fn bind_mode(&self, v6_only: bool) -> UdpBindMode {
+        match (self.family, v6_only) {
+            (IpAddressFamily::IPv4, _) => UdpBindMode::Ipv4,
+            (IpAddressFamily::IPv6, true) => UdpBindMode::Ipv6Only,
+            (IpAddressFamily::IPv6, false) => UdpBindMode::DualStack,
+        }
+    }
+
     fn bind_ephemeral(&self) -> Result<()> {
-        let (device, can_reuse, reuse_port) = {
+        let (device, can_reuse, reuse_port, mode) = {
             let options = self.options.read();
-            (options.device, options.socket.reuse_addr(), options.socket.reuse_port())
+            (options.device, options.socket.reuse_addr(), options.socket.reuse_port(), self.bind_mode(options.v6_only))
         };
         let mut inner = self.inner.write();
         if matches!(&*inner, Inner::Unbound(_)) {
-            inner.bind(&UNSPECIFIED_LOCAL_ENDPOINT, &self.pollee, BindOptions { can_reuse, reuse_port, device })?;
+            inner.bind(&self.family.unspecified_endpoint(), &self.pollee, BindOptions { mode, can_reuse, reuse_port, device })?;
         }
         if let Inner::Bound(bound) = &*inner {
             let options = self.options.read();
@@ -453,27 +496,23 @@ impl SocketPrivate for DatagramSocket {
     }
 
     fn protocol_ioctl(&self, raw_ioctl: RawIoctl) -> Result<i32> {
-        // Handle common IPv4/IPv6 ioctl commands.
-        // TODO: Handle IPv6 ioctls once UDP sockets support IPv6.
         ipv4_ioctl(raw_ioctl)
-
-        // Handle ioctl commands that require UDP-specific handling.
     }
 }
 
 impl Socket for DatagramSocket {
     fn bind(&self, socket_addr: SocketAddr) -> Result<()> {
-        let endpoint = socket_addr.try_into()?;
-        let (can_reuse, reuse_port, device) = {
+        let endpoint = self.endpoint(socket_addr)?;
+        let (can_reuse, reuse_port, device, mode) = {
             let options = self.options.read();
-            (options.socket.reuse_addr(), options.socket.reuse_port(), options.device)
+            (options.socket.reuse_addr(), options.socket.reuse_port(), options.device, self.bind_mode(options.v6_only))
         };
 
         let mut inner = self.inner.write();
         inner.bind(
             &endpoint,
             &self.pollee,
-            BindOptions { can_reuse, reuse_port, device },
+            BindOptions { mode, can_reuse, reuse_port, device },
         )?;
         if let Inner::Bound(bound) = &*inner {
             let options = self.options.read();
@@ -486,7 +525,7 @@ impl Socket for DatagramSocket {
     }
 
     fn connect(&self, socket_addr: SocketAddr) -> Result<()> {
-        let endpoint = map_unspecified_to_localhost(socket_addr.try_into()?);
+        let endpoint = map_unspecified_to_localhost(self.endpoint(socket_addr)?);
         let can_broadcast = {
             let mut options = self.options.write();
             options.route_valid = false;
@@ -527,9 +566,9 @@ impl Socket for DatagramSocket {
             .inner
             .read()
             .addr()
-            .unwrap_or(UNSPECIFIED_LOCAL_ENDPOINT);
+            .unwrap_or(self.family.unspecified_endpoint());
 
-        Ok(endpoint.into())
+        Ok(self.socket_address(endpoint))
     }
 
     fn peer_addr(&self) -> Result<SocketAddr> {
@@ -539,7 +578,7 @@ impl Socket for DatagramSocket {
             .peer_addr()
             .ok_or_else(|| errno!(ENOTCONN, "the socket is not connected"))?;
 
-        Ok(endpoint.into())
+        Ok(self.socket_address(endpoint))
     }
 
     fn sendmsg(
@@ -559,7 +598,7 @@ impl Socket for DatagramSocket {
         } = message_header;
 
         let endpoint = match addr {
-            Some(addr) => Some(addr.try_into()?),
+            Some(addr) => Some(self.endpoint(addr)?),
             None => None,
         };
 
@@ -606,13 +645,22 @@ impl Socket for DatagramSocket {
         };
 
         let control_messages = self.received_control_messages(&meta, ifindex);
-        let message_header = MessageHeader::new(Some(meta.remote.into()), control_messages);
+        let remote = match (self.family, meta.remote.addr) {
+            (IpAddressFamily::IPv6, IpAddress::Ipv4(address)) => IpEndpoint::new(address.to_ipv6_mapped().into(), meta.remote.port),
+            _ => meta.remote,
+        };
+        let message_header = MessageHeader::new(Some(remote.into()), control_messages);
 
         Ok((output, message_header))
     }
 
     fn get_option(&self, option: &mut dyn SocketOption) -> Result<()> {
         sock_option_mut!(match option {
+            v6_only @ V6Only => {
+                if self.family != IpAddressFamily::IPv6 { return Err(errno!(ENOPROTOOPT, "not an IPv6 socket")); }
+                v6_only.set(self.options.read().v6_only);
+                return Ok(());
+            }
             ip_options @ IpOptions => {
                 ip_options.set(self.options.read().packet_options.as_ref().map_or_else(Vec::new, |options| options.bytes.clone()));
                 return Ok(());
@@ -671,6 +719,13 @@ impl Socket for DatagramSocket {
 
     fn set_option(&self, option: &dyn SocketOption) -> Result<()> {
         sock_option_ref!(match option {
+            v6_only @ V6Only => {
+                if self.family != IpAddressFamily::IPv6 { return Err(errno!(ENOPROTOOPT, "not an IPv6 socket")); }
+                let inner = self.inner.read();
+                if matches!(&*inner, Inner::Bound(_)) { return Err(errno!(EINVAL, "socket is already bound")); }
+                self.options.write().v6_only = *v6_only.get().unwrap();
+                return Ok(());
+            }
             mark @ SocketMark => {
                 check_current_net_raw().or_else(|_| check_current_privileged())?;
                 let mark = *mark.get().unwrap();
