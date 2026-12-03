@@ -60,6 +60,7 @@ LOCKED_PROFILES = (
 LOCK_PATH = Path("test/qualification/inputs.lock.json")
 CACHE_DIR = Path("target/qualification/inputs/cache")
 DEV_IMAGE = "asterinas/dev:" + (Path(__file__).resolve().parents[3] / "DOCKER_IMAGE_VERSION").read_text().strip()
+BUILD_HOSTNAME = "asterinas-qualification-build"
 
 
 class LockError(Exception):
@@ -95,6 +96,8 @@ def _docker_build(repo: Path, script: str, description: str) -> None:
         "run",
         "--rm",
         "--privileged",
+        "--hostname",
+        BUILD_HOSTNAME,
         "-v",
         f"{repo}:/root/asterinas",
         "-v",
