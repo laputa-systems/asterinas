@@ -358,10 +358,15 @@ impl InodeInner {
             .ok_or_else(|| errno!(EINVAL, "write range overflow"))?;
         let old_size = self.file_size();
 
+        if end > old_size {
+            self.ensure_size_within_limit(fs, end)?;
+        }
+        self.block_manager()?
+            .allocate_full_range(offset / BLOCK_SIZE..end / BLOCK_SIZE)?;
+
         let mut this = DropGuard::new(self, |this| this.rollback_write(old_size, end));
-        let covered_blocks = this.prepare_write(fs, offset, end)?;
-        if covered_blocks < write_len / BLOCK_SIZE {
-            return Err(errno!(ENOSPC, "no space for direct write"));
+        if end > old_size {
+            this.resize_page_cache(end, old_size)?;
         }
 
         let discard_start_bytes = offset.min(old_size);
@@ -443,9 +448,6 @@ impl InodeInner {
                     fs.write_blocks_async(device_range.start, bio_segment, None, &mut io_batch)?;
                 }
                 IoRange::Hole(_) => {
-                    // `prepare_write` preallocates all blocks in the write range.
-                    // Encountering a hole here therefore indicates a bug.
-                    //
                     // TODO: Consider removing preallocation and falling back to
                     // buffered I/O on holes, as Linux does.
                     return Err(errno!(EIO, "unexpected hole in direct write path"));
@@ -557,6 +559,73 @@ mod test {
         let mut writer = VmWriter::from(readback.as_mut_slice()).to_fallible();
         file.read_direct_at(0, &mut writer).unwrap();
         assert_eq!(readback, base_data);
+    }
+
+    #[ktest]
+    fn direct_enospc_preserves_sparse_layout_and_keep_size() {
+        clocks::init_for_ktest();
+
+        for (keep_block, free_blocks) in [(14, 4), (12 + BLOCK_SIZE / size_of::<u32>(), 6)] {
+            let f = Ext2FixtureBuilder::new(1, 256)
+                .with_free_blocks(u32::from(free_blocks), free_blocks)
+                .with_free_inodes(1000, 1000)
+                .build()
+                .unwrap();
+            let file = create_file(&f.root(), "direct-sparse");
+            let base_data = vec![0x44; BLOCK_SIZE];
+            let mut reader = VmReader::from(base_data.as_slice()).to_fallible();
+            file.write_direct_at(11 * BLOCK_SIZE, &mut reader).unwrap();
+            let old_size = 13 * BLOCK_SIZE;
+            file.resize(old_size).unwrap();
+            file.fallocate(
+                FallocMode::AllocateKeepSize,
+                keep_block * BLOCK_SIZE,
+                BLOCK_SIZE,
+            )
+            .unwrap();
+            let (old_blocks, old_reservation) = {
+                let inner = file.inner.read();
+                let blocks = inner.block_manager().unwrap();
+                let reservation = blocks.lookup_block(keep_block as Iblock).unwrap().unwrap();
+                assert_eq!(blocks.lookup_block(12).unwrap(), None);
+                (blocks.raw_block_ptrs(), reservation)
+            };
+            let free_before = f.ext2.super_block().free_blocks_count();
+            assert!(free_before > 0);
+
+            let payload = vec![0x66; 6 * BLOCK_SIZE];
+            let mut reader = VmReader::from(payload.as_slice()).to_fallible();
+            assert_errno!(
+                file.write_direct_at(11 * BLOCK_SIZE, &mut reader),
+                Errno::ENOSPC
+            );
+
+            assert_eq!(reader.remain(), payload.len());
+            assert_eq!(file.file_size(), old_size);
+            assert_eq!(f.ext2.super_block().free_blocks_count(), free_before);
+            {
+                let inner = file.inner.read();
+                let blocks = inner.block_manager().unwrap();
+                assert_eq!(blocks.lookup_block(12).unwrap(), None);
+                assert_eq!(
+                    blocks.lookup_block(keep_block as Iblock).unwrap(),
+                    Some(old_reservation)
+                );
+                assert_eq!(
+                    blocks.raw_block_ptrs().sector_count,
+                    old_blocks.sector_count
+                );
+                assert_eq!(blocks.raw_block_ptrs().block_ptrs, old_blocks.block_ptrs);
+            }
+            let mut readback = vec![0xff; 2 * BLOCK_SIZE];
+            let mut writer = VmWriter::from(readback.as_mut_slice()).to_fallible();
+            assert_eq!(
+                file.read_direct_at(11 * BLOCK_SIZE, &mut writer).unwrap(),
+                readback.len()
+            );
+            assert_eq!(&readback[..BLOCK_SIZE], base_data.as_slice());
+            assert!(readback[BLOCK_SIZE..].iter().all(|byte| *byte == 0));
+        }
     }
 
     #[ktest]
