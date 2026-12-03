@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -37,7 +38,8 @@ static bool output_is(int master, int slave, const char *expected, size_t length
 }
 
 bool tty_is_case(const char *case_id) {
-    return strcmp(case_id, "tty.pty") == 0 || strcmp(case_id, "tty.job-control") == 0;
+    return strcmp(case_id, "tty.pty") == 0 || strcmp(case_id, "tty.job-control") == 0 ||
+           strcmp(case_id, "tty.permissions") == 0;
 }
 
 struct job_report {
@@ -332,10 +334,168 @@ finish:
     return result;
 }
 
+struct permission_report {
+    int ids;
+    int index;
+    int metadata;
+    int locked;
+    int locked_path;
+    int locked_peer;
+    int unlocked;
+    int owner_open;
+    int peer_open;
+};
+
+static int permission_owner(const char *options, int report_fd, int control_fd) {
+    struct permission_report report = {.index = -1};
+    if (setgroups(0, NULL) || setresgid(2102, 2102, 2102) || setresuid(2101, 2101, 2101)) return 1;
+    report.ids = getuid() == 2101 && geteuid() == 2101 && getgid() == 2102 && getegid() == 2102;
+    int master = open(MOUNT_POINT "/ptmx", O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (master < 0) return 1;
+    int index = -1;
+    if (ioctl(master, TIOCGPTN, &index)) { close(master); return 1; }
+    report.index = index;
+    char path[80];
+    int length = snprintf(path, sizeof(path), MOUNT_POINT "/%d", index);
+    if (length < 0 || (size_t)length >= sizeof(path)) { close(master); return 1; }
+    struct stat metadata = {0};
+    gid_t expected_gid = options ? 2202 : 2102;
+    mode_t expected_mode = options ? 0620 : 0600;
+    report.metadata = stat(path, &metadata) == 0 && S_ISCHR(metadata.st_mode) &&
+                      metadata.st_uid == 2101 && metadata.st_gid == expected_gid &&
+                      (metadata.st_mode & 07777) == expected_mode;
+    int locked = 0;
+    report.locked = ioctl(master, TIOCGPTLCK, &locked) == 0 && locked == 1;
+    errno = 0;
+    int slave = open(path, O_RDWR | O_NOCTTY | O_CLOEXEC);
+    report.locked_path = slave == -1 && errno == EIO;
+    if (slave >= 0) close(slave);
+    errno = 0;
+    int peer = ioctl(master, TIOCGPTPEER, O_RDWR | O_NOCTTY | O_CLOEXEC);
+    report.locked_peer = peer == -1 && errno == EIO;
+    if (peer >= 0) close(peer);
+    int unlock = 0;
+    report.unlocked = ioctl(master, TIOCSPTLCK, &unlock) == 0 &&
+                      ioctl(master, TIOCGPTLCK, &locked) == 0 && locked == 0;
+    slave = open(path, O_RDWR | O_NOCTTY | O_CLOEXEC);
+    report.owner_open = slave >= 0;
+    if (slave >= 0 && close(slave)) { close(master); return 1; }
+    peer = ioctl(master, TIOCGPTPEER, O_RDWR | O_NOCTTY | O_CLOEXEC);
+    report.peer_open = peer >= 0;
+    if (peer >= 0 && close(peer)) { close(master); return 1; }
+    bool sent = pipe_send(report_fd, &report, sizeof(report));
+    char command;
+    bool acknowledged = sent && pipe_receive(control_fd, &command, 1);
+    return close(master) == 0 && acknowledged ? 0 : 1;
+}
+
+static bool permission_open(const char *path, uid_t uid, gid_t gid, int flags, int expected_errno,
+                            struct probe_result *result) {
+    pid_t child = fork();
+    if (child == 0) {
+        if (setgroups(0, NULL) || setresgid(gid, gid, gid) || setresuid(uid, uid, uid)) _exit(2);
+        errno = 0;
+        int fd = open(path, flags | O_NOCTTY | O_CLOEXEC);
+        int error = errno;
+        bool passed = expected_errno == 0 ? fd >= 0 : fd < 0 && error == expected_errno;
+        if (fd >= 0 && close(fd)) passed = false;
+        _exit(passed ? 0 : 1);
+    }
+    if (child < 0) return false;
+    int status = 0;
+    bool reaped = reap_child(child, false, &status);
+    if (!reaped) result->error = PROBE_WORKER_FAILED;
+    return reaped && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static void permission_instance(bool configured, bool *checks, struct probe_result *result) {
+    const char *options = configured ? "newinstance,mode=0620,gid=2202,ptmxmode=0666" : "ptmxmode=0666";
+    int reports[2] = {-1, -1}, control[2] = {-1, -1};
+    pid_t owner = -1;
+    bool mounted = false, owner_complete = false;
+    if (mount("devpts", MOUNT_POINT, "devpts", 0, options)) goto finish;
+    mounted = checks[0] = true;
+    struct stat ptmx = {0};
+    checks[1] = stat(MOUNT_POINT "/ptmx", &ptmx) == 0 && S_ISCHR(ptmx.st_mode) && (ptmx.st_mode & 07777) == 0666;
+    if (pipe2(reports, O_CLOEXEC) || pipe2(control, O_CLOEXEC)) goto finish;
+    owner = fork();
+    if (owner == 0) {
+        close(reports[0]); close(control[1]);
+        _exit(permission_owner(configured ? options : NULL, reports[1], control[0]));
+    }
+    if (owner < 0) goto finish;
+    close(reports[1]); reports[1] = -1;
+    close(control[0]); control[0] = -1;
+    struct permission_report report = {.index = -1};
+    if (!pipe_receive(reports[0], &report, sizeof(report))) goto finish;
+    checks[2] = report.ids; checks[3] = report.metadata;
+    checks[4] = report.locked; checks[5] = report.locked_path; checks[6] = report.locked_peer;
+    checks[7] = report.unlocked; checks[8] = report.owner_open; checks[9] = report.peer_open;
+    char path[80];
+    int length = snprintf(path, sizeof(path), MOUNT_POINT "/%d", report.index);
+    if (length < 0 || (size_t)length >= sizeof(path)) goto finish;
+    if (configured) {
+        checks[10] = permission_open(path, 2103, 2202, O_WRONLY, 0, result);
+        checks[11] = permission_open(path, 2103, 2202, O_RDONLY, EACCES, result);
+        checks[12] = permission_open(path, 2104, 2104, O_WRONLY, EACCES, result);
+    }
+    owner_complete = pipe_send(control[1], "x", 1);
+finish:
+    if (control[1] >= 0 && close(control[1])) result->error = PROBE_WORKER_FAILED;
+    if (control[0] >= 0 && close(control[0])) result->error = PROBE_WORKER_FAILED;
+    if (reports[0] >= 0 && close(reports[0])) result->error = PROBE_WORKER_FAILED;
+    if (reports[1] >= 0 && close(reports[1])) result->error = PROBE_WORKER_FAILED;
+    if (owner > 0) {
+        int status = 0;
+        bool reaped = reap_child(owner, !owner_complete, &status);
+        checks[13] = owner_complete && reaped && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        if (!reaped) result->error = PROBE_WORKER_FAILED;
+    }
+    if (mounted) {
+        checks[14] = umount(MOUNT_POINT) == 0;
+        if (!checks[14]) result->error = PROBE_WORKER_FAILED;
+    }
+}
+
+static struct probe_result tty_permissions_run(probe_emit_fn emit, void *context) {
+    struct probe_result result = {0, PROBE_OK};
+    const char *names[] = {"configured-mount", "configured-ptmx-mode", "configured-opener-ids", "configured-slave-metadata",
+                           "initially-locked", "locked-path", "locked-peer", "unlock", "owner-open", "peer-open",
+                           "group-write", "group-read-denied", "other-write-denied", "configured-owner-reaped", "configured-unmount",
+                           "default-mount", "default-ptmx-mode", "default-opener-ids", "default-slave-metadata",
+                           "default-locked", "default-locked-path", "default-locked-peer", "default-unlock",
+                           "default-owner-open", "default-peer-open", "default-owner-reaped", "default-unmount"};
+    bool configured[15] = {false}, defaults[15] = {false};
+    bool directory = false, sigpipe_changed = false, sigchld_blocked = false;
+    sigset_t sigchld, old_mask;
+    sigemptyset(&sigchld); sigaddset(&sigchld, SIGCHLD);
+    struct sigaction old_sigpipe, ignore_sigpipe = {.sa_handler = SIG_IGN};
+    sigemptyset(&ignore_sigpipe.sa_mask);
+    if (sigaction(SIGPIPE, &ignore_sigpipe, &old_sigpipe)) goto finish;
+    sigpipe_changed = true;
+    if (sigprocmask(SIG_BLOCK, &sigchld, &old_mask)) goto finish;
+    sigchld_blocked = true;
+    if (mkdir("/mnt", 0755) && errno != EEXIST) goto finish;
+    if (mkdir(MOUNT_POINT, 0755)) goto finish;
+    directory = true;
+    permission_instance(true, configured, &result);
+    if (result.error == PROBE_OK) permission_instance(false, defaults, &result);
+finish:
+    if (directory && rmdir(MOUNT_POINT)) result.error = PROBE_WORKER_FAILED;
+    if (sigchld_blocked && sigprocmask(SIG_SETMASK, &old_mask, NULL)) result.error = PROBE_WORKER_FAILED;
+    if (sigpipe_changed && sigaction(SIGPIPE, &old_sigpipe, NULL)) result.error = PROBE_WORKER_FAILED;
+    for (size_t i = 0; i < 15; i++) observe(&result, emit, context, names[i], configured[i]);
+    for (size_t i = 0; i < 10; i++) observe(&result, emit, context, names[i + 15], defaults[i]);
+    observe(&result, emit, context, names[25], defaults[13]);
+    observe(&result, emit, context, names[26], defaults[14]);
+    return result;
+}
+
 struct probe_result tty_run(const char *case_id, probe_emit_fn emit, void *context) {
     struct probe_result result = {0, PROBE_OK};
     if (!tty_is_case(case_id)) return (struct probe_result){0, PROBE_UNKNOWN_CASE};
     if (!strcmp(case_id, "tty.job-control")) return tty_job_run(emit, context);
+    if (!strcmp(case_id, "tty.permissions")) return tty_permissions_run(emit, context);
     bool checks[14] = {false};
     const char *names[] = {"mount", "open-master", "open-slave", "canonical-config", "canonical-buffered",
                            "canonical-line", "output-onlcr", "output-no-onlcr", "output-no-opost", "raw-config", "raw-input",

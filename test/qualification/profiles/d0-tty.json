@@ -4,7 +4,8 @@
   "inherits": [],
   "cases": [
     "tty.pty",
-    "tty.job-control"
+    "tty.job-control",
+    "tty.permissions"
   ],
   "excludes": []
 }
