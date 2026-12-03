@@ -22,6 +22,7 @@ use crate::{
         iface::{
             Iface,
             config::{self, AddressSelector, InterfaceAddress, NewAddress, ipv4_addresses},
+            config_ipv6::{self, InterfaceIpv6Address},
             iter_all_ifaces,
         },
         socket::{
@@ -132,6 +133,7 @@ pub(super) fn do_new_addr(request_segment: &AddrSegment) -> Result<()> {
     check_current_privileged()?;
 
     let body = request_segment.body();
+    if body.family == CSocketAddrFamily::AF_INET6 as u8 { return new_ipv6_addr(request_segment); }
     require_ipv4(body)?;
 
     let request_flags = NewRequestFlags::from_bits_truncate(request_segment.header().flags);
@@ -221,6 +223,7 @@ pub(super) fn do_del_addr(request_segment: &AddrSegment) -> Result<()> {
     check_current_privileged()?;
 
     let body = request_segment.body();
+    if body.family == CSocketAddrFamily::AF_INET6 as u8 { return del_ipv6_addr(request_segment); }
     require_ipv4(body)?;
 
     let iface = iface_by_index(body.index)?;
@@ -259,6 +262,63 @@ pub(super) fn do_del_addr(request_segment: &AddrSegment) -> Result<()> {
     )
 }
 
+fn ipv6_address(request: &AddrSegment) -> Result<core::net::Ipv6Addr> {
+    let address = request.attrs().iter().find_map(|attr| match attr {
+        AddrAttr::Local(address) => Some(*address),
+        _ => None,
+    }).or_else(|| request.attrs().iter().find_map(|attr| match attr {
+        AddrAttr::Address(address) => Some(*address),
+        _ => None,
+    }));
+    match address {
+        Some(IpAddr::V6(address)) => Ok(address),
+        _ => Err(errno!(EINVAL, "the request has no IPv6 address")),
+    }
+}
+
+fn new_ipv6_addr(request: &AddrSegment) -> Result<()> {
+    let body = request.body();
+    if body.prefix_len > 128 { return Err(errno!(EINVAL, "the prefix length is invalid")); }
+    if body.prefix_len != 128 { return Err(errno!(EOPNOTSUPP, "IPv6 prefix routes are not supported")); }
+    let request_flags = NewRequestFlags::from_bits_truncate(request.header().flags);
+    if request_flags.contains(NewRequestFlags::REPLACE) { return Err(errno!(EOPNOTSUPP, "replacing an IPv6 address is not supported")); }
+    if request.attrs().iter().any(|attr| !matches!(attr, AddrAttr::Local(_) | AddrAttr::Address(_) | AddrAttr::Flags(_) | AddrAttr::CacheInfo(_))) {
+        return Err(errno!(EOPNOTSUPP, "the IPv6 address attribute is not supported"));
+    }
+    let local = ipv6_address(request)?;
+    if local.is_unspecified() || local.is_multicast() { return Err(errno!(EINVAL, "the IPv6 address is invalid")); }
+    if request.attrs().iter().any(|attr| matches!(attr, AddrAttr::Address(peer) if *peer != IpAddr::V6(local))) {
+        return Err(errno!(EOPNOTSUPP, "peer addresses are not supported"));
+    }
+    let flags = request.attrs().iter().find_map(|attr| match attr {
+        AddrAttr::Flags(flags) => Some(*flags), _ => None,
+    }).unwrap_or_else(|| AddrMessageFlags::from_bits_truncate(body.flags as u32));
+    if !(flags - AddrMessageFlags::NODAD - AddrMessageFlags::PERMANENT).is_empty() {
+        return Err(errno!(EOPNOTSUPP, "the IPv6 address flags are not supported"));
+    }
+    let iface = iface_by_index(body.index)?;
+    let no_dad = flags.contains(AddrMessageFlags::NODAD);
+    if iface.type_() != aster_bigtcp::iface::InterfaceType::LOOPBACK {
+        return Err(errno!(EOPNOTSUPP, "IPv6 Ethernet address configuration is not supported"));
+    }
+    let lifetime = request.attrs().iter().find_map(|attr| match attr {
+        AddrAttr::CacheInfo(info) => Some(*info), _ => None,
+    });
+    let (preferred, valid) = lifetime.map_or((u32::MAX, u32::MAX), |info| (info.preferred, info.valid));
+    config_ipv6::add(iface, Ipv6Cidr::new(local, body.prefix_len), preferred, valid, no_dad)
+}
+
+fn del_ipv6_addr(request: &AddrSegment) -> Result<()> {
+    let body = request.body();
+    if body.prefix_len > 128 { return Err(errno!(EINVAL, "the prefix length is invalid")); }
+    if body.prefix_len != 128 { return Err(errno!(EOPNOTSUPP, "IPv6 prefix routes are not supported")); }
+    let iface = iface_by_index(body.index)?;
+    if iface.type_() != aster_bigtcp::iface::InterfaceType::LOOPBACK {
+        return Err(errno!(EOPNOTSUPP, "IPv6 Ethernet address configuration is not supported"));
+    }
+    config_ipv6::remove(iface, ipv6_address(request)?, body.prefix_len)
+}
+
 fn require_ipv4(body: &CIfaddrMsg) -> Result<()> {
     if body.family != CSocketAddrFamily::AF_INET as u8 {
         return Err(errno!(
@@ -295,8 +355,8 @@ fn iface_to_new_addrs(
         );
     }
 
-    if dump_ipv6 && let Some(cidr) = iface.ipv6_cidr() {
-        addr_segments.push(ipv6_to_new_addr(request_header, iface, cidr));
+    if dump_ipv6 {
+        addr_segments.extend(config_ipv6::addresses(iface).iter().map(|address| ipv6_to_addr(request_header, CSegmentType::NEWADDR, address)));
     }
 
     addr_segments
@@ -360,46 +420,20 @@ pub(super) fn ipv4_to_addr(
     AddrSegment::new(addr_header(request_header, type_), body, attrs)
 }
 
-fn ipv6_to_new_addr(request_header: &CMsgSegHdr, iface: &Arc<Iface>, cidr: Ipv6Cidr) -> AddrSegment {
-    let address = cidr.address();
-    let scope = if address.is_loopback() {
-        RtScope::HOST
-    } else if address.is_unicast_link_local() {
-        RtScope::LINK
-    } else {
-        RtScope::UNIVERSE
-    };
-
-    let body = CIfaddrMsg {
-        family: CSocketAddrFamily::AF_INET6 as _,
-        prefix_len: cidr.prefix_len(),
-        flags: AddrMessageFlags::PERMANENT.bits() as u8,
-        scope: scope as u8,
-        index: iface.index(),
-    };
-
-    // Linux may report the following IPv6 address attributes, in order:
-    // `IFA_LOCAL`, `IFA_ADDRESS`, `IFA_RT_PRIORITY`, `IFA_CACHEINFO`,
-    // `IFA_FLAGS`, and `IFA_PROTO`.
-    // TODO: Support `IFA_RT_PRIORITY` and `IFA_CACHEINFO`.
-    // TODO: Support `IFA_PROTO` for non-loopback addresses.
-    // Reference: <https://elixir.bootlin.com/linux/v7.1/source/net/ipv6/addrconf.c>.
-    let mut attrs = vec![
-        // When a peer address is configured,
-        // `IFA_ADDRESS` is the peer address,
-        // and `IFA_LOCAL` is the local address.
-        // Otherwise, `IFA_ADDRESS` is the local address,
-        // and `IFA_LOCAL` is omitted.
-        // Since `Iface` does not support peer addresses,
-        // report only `IFA_ADDRESS` with the local address.
-        AddrAttr::Address(IpAddr::V6(address)),
-        AddrAttr::Flags(AddrMessageFlags::PERMANENT),
-    ];
-    if address.is_loopback() {
-        // Linux marks an IPv6 loopback address with `IFAPROT_KERNEL_LO`.
-        // Reference: <https://elixir.bootlin.com/linux/v7.1/source/net/ipv6/addrconf.c#L3289>.
-        attrs.push(AddrAttr::Protocol(AddrProtocol::KernelLoopback));
-    }
-
-    AddrSegment::new(addr_header(request_header, CSegmentType::NEWADDR), body, attrs)
+pub(super) fn ipv6_to_addr(request_header: &CMsgSegHdr, type_: CSegmentType, address: &InterfaceIpv6Address) -> AddrSegment {
+    let cidr = address.cidr();
+    let local = cidr.address();
+    let scope = if local.is_loopback() { RtScope::HOST } else if local.is_unicast_link_local() { RtScope::LINK } else { RtScope::UNIVERSE };
+    let mut flags = AddrMessageFlags::empty();
+    if address.valid_lifetime() == INFINITE_LIFETIME { flags |= AddrMessageFlags::PERMANENT; }
+    if address.deprecated() { flags |= AddrMessageFlags::DEPRECATED; }
+    if address.no_dad() { flags |= AddrMessageFlags::NODAD; }
+    let body = CIfaddrMsg { family: CSocketAddrFamily::AF_INET6 as _, prefix_len: cidr.prefix_len(),
+        flags: flags.bits() as u8, scope: scope as u8, index: address.iface().index() };
+    let mut attrs = vec![AddrAttr::Address(IpAddr::V6(local)), AddrAttr::CacheInfo(AddrCacheInfo {
+        preferred: address.preferred_lifetime(), valid: address.valid_lifetime(),
+        created: address.created_centiseconds(), updated: address.updated_centiseconds(),
+    }), AddrAttr::Flags(flags)];
+    if local.is_loopback() { attrs.push(AddrAttr::Protocol(AddrProtocol::KernelLoopback)); }
+    AddrSegment::new(addr_header(request_header, type_), body, attrs)
 }

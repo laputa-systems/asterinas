@@ -8,7 +8,7 @@ use aster_bigtcp::{
 
 use crate::{
     net::{
-        iface::{Iface, config, iter_all_ifaces},
+        iface::{Iface, config, config_ipv6, iter_all_ifaces},
         route,
         socket::util::check_port_privilege,
     },
@@ -71,10 +71,20 @@ pub(super) fn get_ephemeral_endpoint_on(
                     "the route output iface has no IPv4 address",
                 )
             })?,
-        IpAddress::Ipv6(_) => iface
-            .ipv6_cidr()
-            .map(|cidr| IpAddress::Ipv6(cidr.address()))
-            .ok_or_else(|| errno!(EADDRNOTAVAIL, "the route output iface has no IPv6 address",))?,
+        IpAddress::Ipv6(destination) => {
+            let addresses = config_ipv6::addresses(iface);
+            let eligible = |address: &&config_ipv6::InterfaceIpv6Address| {
+                let local = address.cidr().address();
+                local.is_unicast_link_local() == destination.is_unicast_link_local()
+                    && local.is_loopback() == destination.is_loopback()
+            };
+            addresses.iter().filter(eligible).max_by_key(|address| {
+                let local = address.cidr().address();
+                (local == destination, !address.deprecated(), (local.to_bits() ^ destination.to_bits()).leading_zeros())
+            })
+                .map(|address| IpAddress::Ipv6(address.cidr().address()))
+                .ok_or_else(|| errno!(EADDRNOTAVAIL, "the route output iface has no IPv6 address"))?
+        },
     };
 
     Ok(IpEndpoint::new(source, 0))

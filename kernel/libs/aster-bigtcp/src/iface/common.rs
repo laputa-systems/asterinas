@@ -309,6 +309,16 @@ impl<E: Ext> IfaceCommon<E> {
         self.interface.lock().ipv6_cidr()
     }
 
+    pub(super) fn ipv6_cidrs(&self) -> Vec<Ipv6Cidr> {
+        self.interface.lock().ipv6_cidrs()
+    }
+
+    pub(super) fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), AddressTableFull> {
+        self.interface.lock().set_ipv6_cidrs(cidrs)?;
+        self.network.clear_ipv6_path_mtu(self.index);
+        Ok(())
+    }
+
     pub(super) fn add_ip_tap(&self, tap: Arc<dyn IpTap>) { self.ip_taps.add(tap); }
     pub(super) fn remove_ip_tap(&self, tap: &Arc<dyn IpTap>) { self.ip_taps.remove(tap); }
 

@@ -140,9 +140,6 @@ impl<E: Ext> dyn Iface<E> {
         }
     }
 
-    // FIXME: Linux and smoltcp allow multiple IP CIDRs per interface, while the
-    // address-related APIs below only account for the first CIDR of each family.
-
     /// Gets the IPv4 CIDR of the iface, if any.
     pub fn ipv4_cidr(&self) -> Option<Ipv4Cidr> {
         self.common().ipv4_cidr()
@@ -173,6 +170,20 @@ impl<E: Ext> dyn Iface<E> {
     /// Gets the IPv6 CIDR of the iface, if any.
     pub fn ipv6_cidr(&self) -> Option<Ipv6Cidr> {
         self.common().ipv6_cidr()
+    }
+
+    /// Gets all IPv6 CIDRs assigned to the interface.
+    pub fn ipv6_cidrs(&self) -> Vec<Ipv6Cidr> {
+        self.common().ipv6_cidrs()
+    }
+
+    /// Replaces the IPv6 CIDRs assigned to the interface.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the combined IPv4 and IPv6 address table is full.
+    pub fn set_ipv6_cidrs(&self, cidrs: &[Ipv6Cidr]) -> Result<(), AddressTableFull> {
+        self.common().set_ipv6_cidrs(cidrs)
     }
 
     /// Gets the IPv4 broadcast address of the iface, if any.

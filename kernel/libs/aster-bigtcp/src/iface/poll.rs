@@ -911,9 +911,9 @@ impl<E: Ext> PollContext<'_, E> {
 
             let mut deferred = None;
 
-            let (cx, pending, fragments, reassembly, ipv4_cidrs) = self.iface.inner_mut();
+            let (cx, pending, fragments, reassembly, ipv4_cidrs, ipv6_cidrs) = self.iface.inner_mut();
             socket.dispatch(self.ifindex, cx, |cx, ip_repr, udp_repr, udp_payload, tos, next_hop, fragmentation, ipv4_options| {
-                let iface = PollableIfaceMut::new(cx, pending, fragments, reassembly, ipv4_cidrs);
+                let iface = PollableIfaceMut::new(cx, pending, fragments, reassembly, ipv4_cidrs, ipv6_cidrs);
                 let mut this = PollContext::new(PollContextArgs { iface, sockets: self.sockets, udp_sockets: self.udp_sockets, network_registry: self.network_registry, ip_taps: self.ip_taps, raw_ip_tx: self.raw_ip_tx, link_state: self.link_state, ifindex: self.ifindex, actions: &mut actions });
 
                 if ipv4_options.is_some() {

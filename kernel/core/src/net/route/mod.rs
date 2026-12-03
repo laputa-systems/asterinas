@@ -223,41 +223,26 @@ fn kernel_origin<A: RouteAddressFamily>(scope: RouteScope, preferred_source: A) 
 
 fn iface_ipv6_routes(iface: &Arc<Iface>) -> Vec<RouteEntry<Ipv6Address>> {
     let mut routes = Vec::new();
-
-    let Some(iface_cidr) = iface.ipv6_cidr() else {
-        return routes;
-    };
-
-    // Derive up to two routes from the interface's IPv6 configuration.
-    // The first covers its own address.
-    // For a non-loopback interface, the second covers its connected network.
-
-    // Add a local-table route for the interface's own address.
-    let entry = RouteEntry::new(
-        Ipv6Cidr::new(iface_cidr.address(), 128),
-        None,
-        iface.clone(),
-        RouteTableId::LOCAL,
-        RouteMetric::default(),
-        RouteType::Local,
-        RouteOrigin {
-            protocol: RouteProtocol::KERNEL,
-            scope: RouteScope::UNIVERSE,
-            preferred_source: None,
-        },
-    )
-    .unwrap();
-    routes.push(entry);
+    for cidr in iface.ipv6_cidrs() {
+        routes.push(RouteEntry::new(
+            Ipv6Cidr::new(cidr.address(), 128), None, iface.clone(), RouteTableId::LOCAL,
+            RouteMetric::default(), RouteType::Local, RouteOrigin {
+                protocol: RouteProtocol::KERNEL, scope: RouteScope::UNIVERSE, preferred_source: None,
+            },
+        ).unwrap());
+    }
     retain_routes_valid_while_down(iface, &mut routes);
-
-    // TODO: Add a main-table route for the connected network of a non-loopback interface.
-    // IPv6 doesn't seem to have a connected network(like `127.0.0.0/8` for IPv4)
-    // for the IPv6 loopback address (`::1`), which may need further confirmation.
-
-    // TODO: Import IPv6 routes from the interface's internal routing table
-    // once any are configured.
-
     routes
+}
+
+pub(super) fn sync_ipv6_iface_routes(iface: &Arc<Iface>) -> IfaceRouteChanges {
+    let up = iface.flags().contains(InterfaceFlags::UP);
+    let changes = IPV6_ROUTE_MANAGER.get().unwrap().write()
+        .replace_iface_routes(iface.index(), up, iface_ipv6_routes(iface));
+    IfaceRouteChanges {
+        removed: changes.removed.iter().map(entry_record).collect(),
+        added: changes.added.iter().map(entry_record).collect(),
+    }
 }
 
 /// How the routes the kernel derives for an interface changed.
@@ -298,11 +283,7 @@ pub(super) fn sync_iface_routes(
         publish_ipv4_poll_routes(&manager);
         changes
     };
-    IPV6_ROUTE_MANAGER
-        .get()
-        .unwrap()
-        .write()
-        .replace_iface_routes(iface.index(), up, iface_ipv6_routes(iface));
+    let ipv6_changes = sync_ipv6_iface_routes(iface);
 
     let mut removed: Vec<RouteRecord> = changes.removed.iter().map(entry_record).collect();
     removed.sort_by_key(|record| match record.type_ {
@@ -310,9 +291,12 @@ pub(super) fn sync_iface_routes(
         RouteType::Broadcast => 1,
         _ => 0,
     });
+    removed.extend(ipv6_changes.removed);
+    let mut added: Vec<_> = changes.added.iter().map(entry_record).collect();
+    added.extend(ipv6_changes.added);
     IfaceRouteChanges {
         removed,
-        added: changes.added.iter().map(entry_record).collect(),
+        added,
     }
 }
 
