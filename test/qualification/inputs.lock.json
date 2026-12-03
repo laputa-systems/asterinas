@@ -82,7 +82,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "03857def9813b8bab0ca78718c9f59f63f08b6b2b395810e9a70be5e68fc674c",
-    "source_tree_sha256": "54a7465c34aa21b12a35a27436b14e1050e86aa33171c70249f7d974bb88cf2f"
+    "source_tree_sha256": "d0382e1f1ae4db2bbe2a0940285e50893fa573b26d64fffede5e6896fb64b8eb"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -148,11 +148,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "537136201cf2363d7ce0e9fd54ae0c8378f800dbedc76080c8778f5c49ce764a",
+    "apps_initramfs_sha256": "80a42cf68abe1403b6e94a72abfda9ba684a5aafe4b7fae691a5999e4bc26c77",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "5defe7344d14885f6a0b26456591e7a6acc6bf43a40aa61edbbd4b14c39d0a87",
+    "binary_sha256": "45c65c7afbaa93e29401a22984269aa9a327925a05b963ae1d6859418e656737",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "6ea86ff62fd6a53514d4ed45111553aea365f4edd9794ca88b7109e07c242bd0",
+    "initramfs_sha256": "596e0557276c6a023ef783e17c98743c94f8d09edce1303197cc0b93de6e64d2",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -174,7 +174,7 @@
       "sync.c": "aebfb320838d4fc041fec13e336bcf049779517cfe8c61a0c6008557f5c6c175",
       "sync.h": "1f8e342171ca07af185a8c1900dc7c274a94ed16eddb44324c76eb9cf3bbaaef",
       "sync_failure_test.c": "44e8f23333e3653b0a81b9a92e5913bd401fdc6ae64f21205676cbc6be80a15f",
-      "unix.c": "ec02138732bb2d847bf30d628e2c09341eb65686fa46a122060fe7cf8ae64285",
+      "unix.c": "ad7b26d72b70e05f1cc6f935f17d022746a6d023d9800f08e3e4f895951e7994",
       "unix.h": "ea4bf5dc30c2135811088480f8204d9386e11d2972ae66a60eef41b443b186a5",
       "vfs-path.c": "658821aee3ce758071df487353417bb79d07700ad81499c2cd0087f9df762b7b",
       "vfs-path.h": "96db3209b81074d3fdd897ffb8a62633e08e1e71bc505709bfc64f001c3495ac"

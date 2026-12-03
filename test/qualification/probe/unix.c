@@ -106,7 +106,7 @@ static void rights_case(long *values) {
     if (socketpair(AF_UNIX, SOCK_DGRAM, 0, pair)) return;
     if (pipe2(pipefd, O_NONBLOCK)) { close(pair[0]); close(pair[1]); return; }
     values[0] = send_rights(pair[0], &pipefd[0], 1) == 1;
-    close(pipefd[0]);
+    bool sender_closed = close(pipefd[0]) == 0;
     int received[2] = {-1, -1}, flags = 0;
     int count = receive_rights(pair[1], received, 2, &flags);
     values[1] = count == 1 && !(flags & MSG_CTRUNC);
@@ -115,7 +115,7 @@ static void rights_case(long *values) {
         values[2] = descriptor_flags >= 0 && (descriptor_flags & FD_CLOEXEC) != 0;
         char data = 0;
         struct pollfd writer = {.fd = pipefd[1], .events = POLLOUT};
-        values[3] = poll(&writer, 1, 0) == 1 && !(writer.revents & POLLERR) &&
+        values[3] = sender_closed && poll(&writer, 1, 0) == 1 && !(writer.revents & POLLERR) &&
                     write(pipefd[1], "z", 1) == 1 && read(received[0], &data, 1) == 1 && data == 'z';
     }
     if (count > 0) for (int i = 0; i < count; i++) close(received[i]);

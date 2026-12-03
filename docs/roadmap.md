@@ -5,6 +5,7 @@ This is the single plan for this repository: all current and future work, and th
 ## Status
 
 - **Active.** LC-31 continues with automatic clean-page reclaim under memory pressure. Add its paired case to the planned `m0-reclaim` profile.
+- **LC-34:** Run `n0-unix` for six paired cases covering stream shutdown, datagram and seqpacket boundaries, credentials, descriptor lifetime after sender close and receiver descriptor limits. LC-35 follows with endpoint configuration.
 - **LC-33:** `995b2b614d59b`. Linux and Asterinas passed all seven LC-33 network cases, including dropped-segment retransmission. The PVH builds and host tests passed. At a full receive buffer a scaled TCP window can retreat after rounding, while the receiver continues to honor the earlier advertised range.
 - **LC-30:** `e10f2ebcd6db1` passed 113 subtests and 352 assertions on each guest. The older diagnostics on `integration/lc30-inotify` are available if notification state regresses.
 - **LC-31:** Ext2 handles signed `POSIX_FADV_DONTNEED` ranges with a scan of up to 64 page indices. The signed-range ext2 regression passed on Linux 6.18.65 and the integrated PVH kernel. Run the userspace regression as `fadvise /ext2` on a disposable ext2 mount. Reclaim requires exclusive VMO ownership and skips dirty, busy and referenced pages. Automatic reclaim, dirty writeback throttling, allocation-failure propagation and buffer growth remain open.
