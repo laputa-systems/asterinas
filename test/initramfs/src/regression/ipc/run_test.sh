@@ -2,7 +2,7 @@
 
 # SPDX-License-Identifier: MPL-2.0
 
-set -e
+set -eu
 
 ./futex/futex_requeue
 ./futex/futex_cmp_requeue
