@@ -44,6 +44,8 @@
 #include "apps.h"
 #include "lifecycle.h"
 #include "sync.h"
+#include "clocks.h"
+#include "diag.h"
 #include "inet.h"
 #include "netconfig.h"
 #include "unix.h"
@@ -3757,7 +3759,7 @@ int main(int argc, char **argv) {
         run_mounted_case(vfs_path_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (locks_notify_is_case(active_case_id)) {
         run_mounted_case(locks_notify_run, run_id, nonce, manifest_hash, payload_hash);
-    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id) || memory_is_case(active_case_id) || inet_is_case(active_case_id) || unix_is_case(active_case_id) || netconfig_is_case(active_case_id)) {
+    } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id) || memory_is_case(active_case_id) || inet_is_case(active_case_id) || clocks_is_case(active_case_id) || diag_is_case(active_case_id) || unix_is_case(active_case_id) || netconfig_is_case(active_case_id)) {
         struct probe_stream stream = {run_id, nonce, manifest_hash, payload_hash, true, "ok"};
         struct probe_result result;
         if (apps_is_case(active_case_id)) {
@@ -3765,6 +3767,12 @@ int main(int argc, char **argv) {
         } else if (memory_is_case(active_case_id)) {
             stream.integer_assertion = "value";
             result = memory_run(active_case_id, emit_probe_observation, &stream);
+        } else if (diag_is_case(active_case_id)) {
+            stream.integer_assertion = "value";
+            result = diag_run(active_case_id, emit_probe_observation, &stream);
+        } else if (clocks_is_case(active_case_id)) {
+            stream.integer_assertion = "value";
+            result = clocks_run(active_case_id, emit_probe_observation, &stream);
         } else if (unix_is_case(active_case_id)) {
             stream.integer_assertion = "value";
             result = unix_run(active_case_id, emit_probe_observation, &stream);

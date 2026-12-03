@@ -478,6 +478,16 @@ def execute_backend(
             max_age_seconds=300, now=time.time(),
         )
 
+    def pause_waiting(data: bytes) -> bool:
+        if not data.endswith(b"\n") or b'"pause-ready"' not in data:
+            return False
+        result = ingest_result_stream(data.decode("utf-8", errors="replace"), result_context())
+        values = _observed_values(result, case.case_id)
+        return (
+            result.categories() == {"missing-final-record"}
+            and values.get("pause-ready") == {"value": 1} and "pause-finished" not in values
+        )
+
     def acknowledged(data: bytes) -> bool:
         if not data.endswith(b"\n") or b'"kind":"final"' not in data:
             return False
@@ -523,6 +533,7 @@ def execute_backend(
             kernel_kind=backend,
             power_cut_on_result=acknowledged if control == "persistence-cut" else None,
             network_args_override=network_args_override,
+            pause_when_waiting=pause_waiting if case.payload.get("qmp_pause_resume") else None,
         )
     finally:
         if network_fixture is not None:
@@ -533,6 +544,11 @@ def execute_backend(
             )
             bundle.register_artifact(f"{label}/inet-frame-trace.jsonl", network_fixture.trace_bytes())
     assert_backend_snapshot(snapshot.qemu_path, snapshot)
+    if execution.pause_receipt is not None:
+        bundle.register_artifact(
+            f"{label}/qmp-pause.json",
+            (json.dumps(execution.pause_receipt, sort_keys=True) + "\n").encode(),
+        )
     if execution.adapter_disk is not None:
         bundle.register_file(f"{label}/adapter-disk.img", execution.adapter_disk.image)
     bundle.register_file(f"{label}/console.log", execution.console_log)

@@ -29,6 +29,8 @@ LOCKED_PROFILES = (
     "n0-inet",
     "n0-unix",
     "n1-config",
+    "n1-time",
+    "d0-diag",
     "s0-errors",
     "s0-block",
     "s0-persistence",
