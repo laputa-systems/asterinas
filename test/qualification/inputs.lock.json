@@ -100,7 +100,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "61f32548a9548fb79695ebb74db8642a03b5b96a203acd61c33b7e57f695b03a",
-    "source_tree_sha256": "aaaa4196169dd968751fbf98efda9cdbb6cd322e045b9c83f9bbd64d9fa5062a"
+    "source_tree_sha256": "fc2de178258650fa0e9f1b4acb48e106aab8db1715810fe2528b1f4ef1de417d"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -123,11 +123,12 @@
       "test/qualification/qualcore/corpus.py": "503c976412fcb5b3614aa6c704f70cb3882e6492fde5af9e7cece9bf4a061968",
       "test/qualification/qualcore/errors.py": "9fb4c7c408a263abf815ac5032ce5923e473e23c7874231fb355001cf7f7d6e4",
       "test/qualification/qualcore/evidence.py": "176fed2f176d0adf669ad57c0062566555fc102c9b1e52f7c869d88d5eb58063",
-      "test/qualification/qualcore/ext_image.py": "eb7f9d1fbd2a66cc6415660492d718bcf353473fc0eb5699ad446ef02266f1b9",
+      "test/qualification/qualcore/ext_image.py": "44eb3b86217f00077372e8b4cba17634ab586b38a010c5d7c82a81927a3730fe",
       "test/qualification/qualcore/filecopy.py": "e9876db5af25667983c9ba3a4e0024c7dd98ae5c80d0456b44ee7a9d419a3ef2",
       "test/qualification/qualcore/gtest.py": "96d493dc64cd51f93fae38697d97ba25ebc807e81e30b76ad170ba434805867e",
       "test/qualification/qualcore/inet_retransmission.py": "1021f2e0c210cdea59ef897f11f24a82e10e9b714b085d0fb8114280d83f8cf1",
       "test/qualification/qualcore/initramfs.py": "da2c5609f14199f8d8037001174bc804cbe8371190475bac80a8459eac6fcf16",
+      "test/qualification/qualcore/inspection_container.py": "8b5cbc533e86f073d0e7474f1ed19fdec2c38a0490e0288fa81bad7c19fd0c3e",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
       "test/qualification/qualcore/lock.py": "31c9c3485a77f9fb0b755f25e7a77af869dd2c45a4aed094b0fbc28105d9f598",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
@@ -141,7 +142,7 @@
       "test/qualification/qualcore/supervisor.py": "fcacb66c8d5fd4ae08cd61a986bf2e90392c0430cb63a808729e57eecf5e333e",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
-      "test/qualification/qualcore/xfs_image.py": "5024951f64e7a201b7ae92ad700febd854a1fc56b7e1e5399648f20b17f5ff1c",
+      "test/qualification/qualcore/xfs_image.py": "ad2bd2b411ba318bdb03dc87bcda683cc439cec0506e1f80ed95cd5d1f2828fa",
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
       "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
       "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",

@@ -5,38 +5,13 @@ import json
 import re
 import shutil
 import subprocess
-import uuid
 from pathlib import Path
 
 from .filecopy import copy_file
 from .evidence import EvidenceBundle
+from .inspection_container import InspectionContainer
 from .lock import DEV_IMAGE
 from .util import sha256_bytes
-
-
-class InspectionContainer:
-    def __init__(self) -> None:
-        self.name = "qual-ext4-inspect-" + uuid.uuid4().hex
-        self.pending = False
-
-    def run(self, command: list[str]) -> subprocess.CompletedProcess[bytes]:
-        self.pending = True
-        try:
-            result = subprocess.run(command, capture_output=True, check=False, timeout=120)
-        except BaseException as error:
-            try:
-                cleanup = subprocess.run(
-                    ["docker", "rm", "-f", self.name], capture_output=True, check=False, timeout=15,
-                )
-                stderr = cleanup.stderr.decode("utf-8", errors="replace").strip()
-                if cleanup.returncode != 0 and "no such container" not in stderr.lower():
-                    raise RuntimeError(f"container removal exited {cleanup.returncode}: {stderr}")
-                self.pending = False
-            except BaseException as cleanup_error:
-                error.add_note(f"inspection container {self.name} cleanup failed: {cleanup_error}")
-            raise
-        self.pending = False
-        return result
 
 
 def inspect_ext_image(

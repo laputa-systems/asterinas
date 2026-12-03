@@ -115,30 +115,36 @@ class Ext4RetainedTest(unittest.TestCase):
         self.assertTrue(any("daemon unavailable" in note for note in timeout.__notes__))
         remove_scratch.assert_not_called()
 
-    def test_original_image_inspection_removes_timed_out_container(self) -> None:
+    def test_image_inspection_removes_timed_out_container(self) -> None:
         from pathlib import Path
         from subprocess import CompletedProcess, TimeoutExpired
         from unittest.mock import Mock, patch
 
         from qualcore.ext_image import inspect_ext_image
+        from qualcore.xfs_image import inspect_xfs_image
 
         bundle = Mock()
         bundle.work_dir = Path("/repo/work")
         bundle.register_file.return_value = {"sha256": "producer-hash"}
-        events = []
 
         def run(command: list[str], **kwargs: object) -> CompletedProcess[bytes]:
             if command[1] == "run":
-                events.append(("run", command[command.index("--name") + 1]))
-                raise TimeoutExpired(command, 120)
-            events.append(("remove", command[-1]))
+                raise TimeoutExpired(command, kwargs["timeout"])
             return CompletedProcess(command, 0, b"", b"")
 
-        with patch.object(Path, "mkdir"), patch("qualcore.ext_image.copy_file"), \
-             patch("qualcore.ext_image.subprocess.run", side_effect=run):
-            with self.assertRaises(TimeoutExpired):
-                inspect_ext_image(Path("/repo"), bundle, "check", Path("/repo/source.img"))
-        self.assertEqual(events[1], ("remove", events[0][1]))
+        for inspect, module, timeout in (
+            (inspect_ext_image, "ext_image", 120),
+            (inspect_xfs_image, "xfs_image", 180),
+        ):
+            with self.subTest(module=module), patch.object(Path, "mkdir"), \
+                 patch(f"qualcore.{module}.copy_file"), \
+                 patch("qualcore.inspection_container.subprocess.run", side_effect=run) as execute:
+                with self.assertRaises(TimeoutExpired) as raised:
+                    inspect(Path("/repo"), bundle, "check", Path("/repo/source.img"))
+                self.assertEqual(raised.exception.timeout, timeout)
+                launched, removed = execute.call_args_list
+                command = launched.args[0]
+                self.assertEqual(removed.args[0], ["docker", "rm", "-f", command[command.index("--name") + 1]])
 
     def test_cancellation_removes_owned_container(self) -> None:
         from pathlib import Path
