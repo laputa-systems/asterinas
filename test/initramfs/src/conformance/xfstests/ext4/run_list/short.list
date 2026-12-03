@@ -1,0 +1,4 @@
+# File contents must survive repeated creation, copying, and removal.
+generic/001
+# Each hard-link addition and removal must update the inode link count.
+generic/002

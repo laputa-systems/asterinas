@@ -243,8 +243,8 @@ COMMON_QEMU_ARGS="\
 # Add xfstests drives when the selected file system needs block devices.
 if [ "$XFSTESTS_NEEDS_BLOCK_DEVICES" = "true" ]; then
     COMMON_QEMU_ARGS="$COMMON_QEMU_ARGS \
-    -drive if=none,format=raw,id=x3,file=./test/initramfs/build/xfstests_test.img \
-    -drive if=none,format=raw,id=x4,file=./test/initramfs/build/xfstests_scratch.img \
+    -drive if=none,format=raw,id=x3,file=./test/initramfs/build/${XFSTESTS_IMAGE_PREFIX:-xfstests}_test.img \
+    -drive if=none,format=raw,id=x4,file=./test/initramfs/build/${XFSTESTS_IMAGE_PREFIX:-xfstests}_scratch.img \
 "
 fi
 

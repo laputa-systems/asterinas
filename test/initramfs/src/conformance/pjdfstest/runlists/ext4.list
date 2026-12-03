@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+
+# Native cases for directory creation, file creation, hard links, rename,
+# removal and file size changes on the writable ext4 qualification image.
+mkdir/00.t
+open/00.t
+link/00.t
+rename/00.t
+unlink/00.t
+truncate/00.t

@@ -51,11 +51,12 @@ EXT2_IMAGE := $(BUILD_DIR)/ext2.img
 EXFAT_IMAGE := $(BUILD_DIR)/exfat.img
 LTP_DEV_IMAGE := $(BUILD_DIR)/ltp_dev.img
 SSD_IMAGE := $(BUILD_DIR)/nvme0n1.img
-XFSTESTS_TEST_IMAGE := $(BUILD_DIR)/xfstests_test.img
-XFSTESTS_SCRATCH_IMAGE := $(BUILD_DIR)/xfstests_scratch.img
 XFSTESTS_FS_TYPE ?= ext2
 XFSTESTS_DISK_SIZE ?= 12G
 include $(CUR_DIR)/src/conformance/xfstests/build_config.mk
+XFSTESTS_IMAGE_PREFIX ?= xfstests
+XFSTESTS_TEST_IMAGE := $(BUILD_DIR)/$(XFSTESTS_IMAGE_PREFIX)_test.img
+XFSTESTS_SCRATCH_IMAGE := $(BUILD_DIR)/$(XFSTESTS_IMAGE_PREFIX)_scratch.img
 
 # Include benchmark, if BENCHMARK is set.
 ifeq ($(BENCHMARK), none)

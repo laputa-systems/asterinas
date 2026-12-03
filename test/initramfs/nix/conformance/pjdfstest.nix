@@ -61,7 +61,7 @@ stdenv.mkDerivation rec {
     install -m 00644 ${conformanceSrc}/pjdfstest/conf $out/tests/conf
 
     mkdir -p $out/runlists
-    for fs in ramfs ext2; do
+    for fs in ramfs ext2 ext4; do
       install -m 00644 ${conformanceSrc}/pjdfstest/runlists/$fs.list $out/runlists/$fs.list
     done
     install -m 00755 ${conformanceSrc}/pjdfstest/run_pjdfstest_test.sh $out/run_pjdfstest_test.sh

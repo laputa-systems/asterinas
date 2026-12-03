@@ -30,6 +30,9 @@ elif [ "${CONFORMANCE_TEST_SUITE}" == "kselftest" ]; then
         exit 3
     fi
 elif [ "${CONFORMANCE_TEST_SUITE}" = "pjdfstest" ]; then
+    if [ "${PJDFSTEST_FS_TYPE:-ext2}" = ext4 ]; then
+        mkdir -p /ext4 && mount -t ext4 /dev/vdd /ext4 || exit 4
+    fi
     echo "Running pjdfstest..."
     if ! "${PJDFSTEST_DIR}/run_pjdfstest_test.sh"; then
         echo "Error: pjdfstest failed." >&2

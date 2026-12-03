@@ -30,6 +30,10 @@ Run these commands from the project root inside the Asterinas development contai
 # Run the default ext2 short list
 make run_kernel AUTO_TEST=conformance CONFORMANCE_TEST_SUITE=xfstests
 
+# Run the ext4 file-copy and link-count cases on separate test and scratch images
+make run_kernel AUTO_TEST=conformance CONFORMANCE_TEST_SUITE=xfstests \
+    XFSTESTS_FS_TYPE=ext4 FEATURES=ext4_rw_experimental
+
 # Run the tmpfs short list
 make run_kernel AUTO_TEST=conformance CONFORMANCE_TEST_SUITE=xfstests \
     XFSTESTS_FS_TYPE=tmpfs

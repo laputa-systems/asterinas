@@ -25,6 +25,14 @@ ext2)
 	fs=ext2
 	PJDFSTEST_WORKDIR=/ext2
 	;;
+ext4)
+	if ! awk '$2 == "/ext4" { mounts++; type = $3 } END { exit !(mounts == 1 && type == "ext4") }' /proc/self/mounts; then
+		echo "Error: pjdfstest requires an ext4 mount at /ext4." >&2
+		return 2
+	fi
+	fs=ext4
+	PJDFSTEST_WORKDIR=/ext4
+	;;
 ramfs)
 	if ! fs_type=$(stat -f -c %T /ramfs 2>/dev/null); then
 		echo "Error: cannot read the filesystem type of /ramfs" >&2
@@ -39,7 +47,7 @@ ramfs)
 	PJDFSTEST_WORKDIR=/ramfs
 	;;
 *)
-	echo "Error: unsupported PJDFSTEST_FS_TYPE '$PJDFSTEST_FS_TYPE' (supported: ext2, ramfs)" >&2
+	echo "Error: unsupported PJDFSTEST_FS_TYPE '$PJDFSTEST_FS_TYPE' (supported: ext2, ext4, ramfs)" >&2
 	return 1
 	;;
 esac
