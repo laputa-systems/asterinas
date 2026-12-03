@@ -121,6 +121,7 @@ use smallvec::SmallVec;
 use crate::prelude::*;
 
 mod cache_page;
+mod reclaim;
 #[cfg(ktest)]
 mod tests;
 mod vmo;
@@ -128,6 +129,7 @@ mod vmo;
 pub(crate) use cache_page::{
     CachePage, CachePageExt, CachePageMeta, LockedCachePage, PageKind, resident_page_counts,
 };
+pub(crate) use reclaim::reclaim_under_pressure;
 pub use vmo::Vmo;
 pub(crate) use vmo::{VmoCommitError, VmoFlags, VmoMapMode, VmoOptions};
 
@@ -159,7 +161,7 @@ pub(crate) use vmo::{VmoCommitError, VmoFlags, VmoMapMode, VmoOptions};
 /// `&mut self`, so a proper inode or file system lock must be obtained in
 /// advance.
 ///
-/// Reach for [`PageCache::as_vmo`] only when a lower-level consumer such as
+/// Reach for [`PageCache::clone_vmo`] only when a lower-level consumer such as
 /// memory mapping or page-fault code must operate on the underlying [`Vmo`]
 /// directly.
 /// Asynchronous writeback failures retained until a sync reports them.
@@ -187,7 +189,13 @@ impl WritebackErrors {
 }
 
 #[derive(Debug)]
-pub(crate) struct PageCache(Arc<Vmo>);
+pub(crate) struct PageCache(PageCacheVmo);
+
+#[derive(Debug)]
+enum PageCacheVmo {
+    Direct(Arc<Vmo>),
+    Reclaimable(reclaim::ReclaimableCache),
+}
 
 impl PageCache {
     /// Creates a page cache with a backend and the specified initial capacity
@@ -196,29 +204,53 @@ impl PageCache {
         size: usize,
         backend: Weak<dyn PageCacheBackend>,
     ) -> Result<Self> {
-        Ok(Self(VmoOptions::new_page_cache(size, backend).alloc()?))
+        Ok(Self(PageCacheVmo::Direct(
+            VmoOptions::new_page_cache(size, backend).alloc()?,
+        )))
+    }
+
+    /// Creates a backed cache whose idle clean pages may be dropped under memory pressure.
+    /// The backend must be able to reconstruct those pages without preparing for eviction.
+    pub(crate) fn new_with_reclaimable_backend(
+        size: usize,
+        backend: Weak<dyn PageCacheBackend>,
+    ) -> Result<Self> {
+        let vmo = VmoOptions::new_page_cache(size, backend).alloc()?;
+        Ok(Self(PageCacheVmo::Reclaimable(
+            reclaim::ReclaimableCache::new(vmo),
+        )))
     }
 
     /// Creates an anonymous page cache with the specified initial capacity in
     /// bytes.
     pub(crate) fn new_anon(size: usize) -> Result<Self> {
-        Ok(Self(VmoOptions::new_anon(size).alloc()?))
+        Ok(Self(PageCacheVmo::Direct(VmoOptions::new_anon(size).alloc()?)))
     }
 
     pub(crate) fn new_shared(size: usize) -> Result<Self> {
-        Ok(Self(
+        Ok(Self(PageCacheVmo::Direct(
             VmoOptions::new_shared(size).flags(VmoFlags::RESIZABLE).alloc()?,
-        ))
+        )))
     }
 
-    /// Returns the wrapped [`Vmo`].
-    pub(crate) fn as_vmo(&self) -> &Arc<Vmo> {
-        &self.0
+    /// Clones the wrapped [`Vmo`].
+    pub(crate) fn clone_vmo(&self) -> Arc<Vmo> {
+        match &self.0 {
+            PageCacheVmo::Direct(vmo) => vmo.clone(),
+            PageCacheVmo::Reclaimable(cache) => cache.clone_vmo(),
+        }
+    }
+
+    fn with_vmo<T>(&self, f: impl FnOnce(&Arc<Vmo>) -> T) -> T {
+        match &self.0 {
+            PageCacheVmo::Direct(vmo) => f(vmo),
+            PageCacheVmo::Reclaimable(cache) => f(&cache.clone_vmo()),
+        }
     }
 
     /// Returns the retained asynchronous writeback errors.
-    pub(crate) fn writeback_errors(&self) -> &Arc<WritebackErrors> {
-        self.0.writeback_errors()
+    pub(crate) fn writeback_errors(&self) -> Arc<WritebackErrors> {
+        self.with_vmo(|vmo| vmo.writeback_errors().clone())
     }
 
     /// Returns the current page-cache capacity in bytes.
@@ -226,7 +258,7 @@ impl PageCache {
     /// This size is page-aligned and may exceed the file size. The filesystem
     /// remains responsible for tracking EOF separately.
     pub(crate) fn size(&self) -> usize {
-        self.0.size()
+        self.with_vmo(|vmo| vmo.size())
     }
 
     /// Resizes the page-cache capacity to cover a new file size.
@@ -287,7 +319,7 @@ impl PageCache {
     /// assert_eq!(page_cache.size(), PAGE_SIZE);
     /// ```
     pub(crate) fn resize(&mut self, new_file_size: usize, old_file_size: usize) -> Result<()> {
-        let vmo = &self.0;
+        let vmo = self.clone_vmo();
         assert!(vmo.flags.contains(VmoFlags::RESIZABLE));
 
         if new_file_size < old_file_size && !new_file_size.is_multiple_of(PAGE_SIZE) {
@@ -338,11 +370,12 @@ impl PageCache {
     /// If the given range exceeds the current size of the page cache, only the pages within
     /// the valid range will be flushed.
     pub(crate) fn flush_range(&self, range: Range<usize>) -> Result<()> {
-        let Some(vmo) = self.0.as_backed_vmo() else {
-            return Ok(());
-        };
-
-        vmo.flush_dirty_pages(&range)
+        self.with_vmo(|vmo| {
+            let Some(vmo) = vmo.as_backed_vmo() else {
+                return Ok(());
+            };
+            vmo.flush_dirty_pages(&range)
+        })
     }
 
     /// Evicts clean pages within the specified range from the page cache.
@@ -353,11 +386,12 @@ impl PageCache {
     /// (e.g., before direct I/O operations).
     #[cfg_attr(not(ktest), expect(dead_code))]
     pub(crate) fn evict_range(&self, range: Range<usize>) -> Result<()> {
-        let Some(vmo) = self.0.as_backed_vmo() else {
-            return Ok(());
-        };
-
-        vmo.evict_up_to_date_pages(&range)
+        self.with_vmo(|vmo| {
+            let Some(vmo) = vmo.as_backed_vmo() else {
+                return Ok(());
+            };
+            vmo.evict_up_to_date_pages(&range)
+        })
     }
 
     /// Best-effort bounded eviction of clean pages from an unmapped backed cache.
@@ -365,11 +399,13 @@ impl PageCache {
     /// The filesystem must exclude buffered I/O, VMO cloning, and resize.
     /// A VMO held by a mapping or another consumer is left untouched.
     pub(crate) fn reclaim_clean_range(&mut self, range: Range<usize>) {
-        let Some(vmo) = Arc::get_mut(&mut self.0) else {
-            return;
-        };
-        if let Some(backed) = vmo.as_backed_vmo() {
-            backed.reclaim_clean_pages(&range);
+        match &mut self.0 {
+            PageCacheVmo::Direct(vmo) => {
+                if let Some(vmo) = Arc::get_mut(vmo) {
+                    vmo.reclaim_clean_pages(range);
+                }
+            }
+            PageCacheVmo::Reclaimable(cache) => cache.reclaim_clean_pages(range),
         }
     }
 
@@ -379,12 +415,13 @@ impl PageCache {
     /// bypass the page cache. It uses the same locking requirements as
     /// [`PageCache::flush_range`] and [`PageCache::evict_range`].
     pub(crate) fn invalidate_range(&self, range: Range<usize>) -> Result<()> {
-        let Some(vmo) = self.0.as_backed_vmo() else {
-            return Ok(());
-        };
-
-        vmo.flush_dirty_pages(&range)?;
-        vmo.evict_up_to_date_pages(&range)
+        self.with_vmo(|vmo| {
+            let Some(vmo) = vmo.as_backed_vmo() else {
+                return Ok(());
+            };
+            vmo.flush_dirty_pages(&range)?;
+            vmo.evict_up_to_date_pages(&range)
+        })
     }
 
     /// Fills the specified range of the page cache with zeros.
@@ -392,13 +429,13 @@ impl PageCache {
     /// Callers must hold the filesystem-level lock that serializes operations in
     /// the target range.
     pub(crate) fn fill_zeros(&self, range: Range<usize>) -> Result<()> {
-        self.0.fill_zeros(range)
+        self.with_vmo(|vmo| vmo.fill_zeros(range))
     }
 }
 
 impl VmIo for PageCache {
     fn read(&self, offset: usize, writer: &mut VmWriter) -> ostd::Result<()> {
-        self.0.read(offset, writer)?;
+        self.with_vmo(|vmo| vmo.read(offset, writer))?;
         Ok(())
     }
 
@@ -406,7 +443,7 @@ impl VmIo for PageCache {
     // inode lock. However, we need to fix the exfat code first, since it does
     // not hold the write lock when handling `write()`.
     fn write(&self, offset: usize, reader: &mut VmReader) -> ostd::Result<()> {
-        self.0.write(offset, reader)?;
+        self.with_vmo(|vmo| vmo.write(offset, reader))?;
         Ok(())
     }
 }

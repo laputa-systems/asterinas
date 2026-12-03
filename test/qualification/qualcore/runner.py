@@ -119,6 +119,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         "probe": document["probe"]["binary_sha256"],
         "probe-input.txt": document["probe"]["input_payload_sha256"],
         "inputs.lock.json": verification.lock_hash,
+        "adapter-pressure.ext2": document["adapter"]["pressure_disk_sha256"],
         "adapter-disk.ext2": document["adapter"]["disk_sha256"],
         "adapter-disk.ext4": document["adapter"]["ext4_disk_sha256"],
         "adapter-bad-root.ext4": document["adapter"]["bad_root_disk_sha256"],
@@ -278,6 +279,8 @@ def copy_run_inputs(
                 "adapter-wrong-filesystem.img": repo / CACHE_DIR / "adapter-wrong-filesystem.img",
             }
         )
+        if "memory.ext2-clean-page-pressure" in snapshot.case_ids:
+            sources["adapter-pressure.ext2"] = repo / CACHE_DIR / "adapter-pressure.ext2"
         if any(case_id.startswith("xfs.") for case_id in snapshot.case_ids):
             names = {"clean", "bad-superblock-crc", "bad-agf-magic", "unknown-incompat"}
             names.update(case_id.removeprefix("xfs.read-") for case_id in snapshot.case_ids if case_id.startswith("xfs.read-"))

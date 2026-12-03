@@ -1565,7 +1565,7 @@ impl Inode for ExfatInode {
     }
 
     fn page_cache(&self) -> Option<Arc<Vmo>> {
-        Some(self.inner.read().page_cache.as_vmo().clone())
+        Some(self.inner.read().page_cache.clone_vmo())
     }
 
     fn create(

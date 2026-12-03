@@ -25,7 +25,7 @@ fn shares_cold_read() {
     backend.set_persisted_page_bytes(0, &[0x6b; PAGE_SIZE]);
 
     let page_cache = base::new_backend_page_cache(&backend, 1);
-    let vmo = page_cache.as_vmo().clone();
+    let vmo = page_cache.clone_vmo();
     // The first page-fault style probe should report that backend I/O is
     // needed because the page has not been committed yet.
     assert!(matches!(
@@ -94,7 +94,7 @@ fn returns_read_errors() {
     backend.set_completion(IoKind::Read, IoCompletion::Deferred);
 
     let page_cache = base::new_backend_page_cache(&backend, 1);
-    let vmo = page_cache.as_vmo().clone();
+    let vmo = page_cache.clone_vmo();
     let first_error = Arc::new(Mutex::new(None::<Errno>));
     let second_error = Arc::new(Mutex::new(None::<Errno>));
 

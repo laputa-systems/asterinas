@@ -19,6 +19,7 @@ pub(super) fn handle_exception(ctx: &Context, user_ctx: &UserContext, exception:
     debug!("handle exception: {:#x?}", exception);
 
     if let Ok(page_fault_info) = PageFaultInfo::try_from(&exception) {
+        crate::vm::page_cache::reclaim_under_pressure();
         let user_space = ctx.user_space();
         let vmar = user_space.vmar();
         match handle_page_fault_from_vmar(vmar, &page_fault_info) {

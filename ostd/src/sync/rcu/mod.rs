@@ -28,6 +28,9 @@ use crate::{
 
 mod monitor;
 pub mod non_null;
+mod retire;
+
+pub use retire::RcuRemovalBatch;
 
 /// A Read-Copy Update (RCU) cell for sharing a pointer between threads.
 ///
@@ -534,13 +537,24 @@ impl<T: Send + 'static> Drop for RcuDrop<T> {
 pub(crate) unsafe fn finish_grace_period() {
     let rcu_monitor = RCU_MONITOR.get().unwrap();
     // SAFETY: The caller ensures safety.
-    unsafe {
-        rcu_monitor.finish_grace_period();
-    }
+    unsafe { rcu_monitor.finish_grace_period() };
+    // SAFETY: The caller also covers the reserved-removal grace period.
+    unsafe { retire::finish_grace_period() };
+}
+
+/// Records a quiescent CPU without invoking any deferred callbacks.
+///
+/// # Safety
+///
+/// The current CPU must be outside an RCU read-side critical section.
+pub(crate) unsafe fn record_quiescent_state() {
+    // SAFETY: The caller guarantees that the CPU is quiescent.
+    unsafe { retire::record_quiescent_state() };
 }
 
 static RCU_MONITOR: Once<RcuMonitor> = Once::new();
 
 pub(super) fn init() {
     RCU_MONITOR.call_once(RcuMonitor::new);
+    retire::init();
 }

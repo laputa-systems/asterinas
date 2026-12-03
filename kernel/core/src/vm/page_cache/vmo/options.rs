@@ -202,7 +202,7 @@ mod test {
         assert_eq!(resident_page_counts(), before);
 
         let mut cache = PageCache::new_shared(PAGE_SIZE).unwrap();
-        let retained = cache.as_vmo().commit_on_anonymous(0).unwrap();
+        let retained = cache.clone_vmo().commit_on_anonymous(0).unwrap();
         cache.resize(0, PAGE_SIZE).unwrap();
         drop(cache);
         assert_eq!(resident_page_counts(), (before.0, before.1 + 1));

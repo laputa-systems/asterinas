@@ -516,7 +516,7 @@ impl InodeInner {
     }
 
     fn page_cache_clone(&self) -> Option<Arc<Vmo>> {
-        self.payload.page_cache().map(PageCache::as_vmo).cloned()
+        self.payload.page_cache().map(PageCache::clone_vmo)
     }
 
     fn resize_page_cache(&mut self, new_size_bytes: usize, old_size_bytes: usize) -> Result<()> {
@@ -652,14 +652,16 @@ impl InodePayload {
             .saturating_sub(Self::xattr_sectors(inode_desc.file_acl));
         let raw_block_ptrs = RawBlockPtrs::new(data_sectors, inode_desc.block_ptrs);
         match inode_desc.type_ {
-            InodeType::File | InodeType::Dir => {
-                Self::new_data_backed(inode_desc.size as usize, raw_block_ptrs, fs)
-            }
             InodeType::SymLink if Self::is_fast_symlink(inode_desc) => Self::FastSymlink {
                 target: FastSymlinkTarget::new(inode_desc.block_ptrs),
             },
-            InodeType::SymLink => {
-                Self::new_data_backed(inode_desc.size as usize, raw_block_ptrs, fs)
+            InodeType::File | InodeType::Dir | InodeType::SymLink => {
+                Self::new_data_backed(
+                    inode_desc.size as usize,
+                    inode_desc.type_,
+                    raw_block_ptrs,
+                    fs,
+                )
             }
             InodeType::CharDevice | InodeType::BlockDevice => Self::Device {
                 device_id: raw_block_ptrs.read_device_id(),
@@ -668,7 +670,12 @@ impl InodePayload {
         }
     }
 
-    fn new_data_backed(size: usize, raw_block_ptrs: RawBlockPtrs, fs: Weak<Ext2>) -> Self {
+    fn new_data_backed(
+        size: usize,
+        type_: InodeType,
+        raw_block_ptrs: RawBlockPtrs,
+        fs: Weak<Ext2>,
+    ) -> Self {
         let page_cache_size = size.align_up(PAGE_SIZE);
         let page_count = page_cache_size / PAGE_SIZE;
         let block_ptr_tree = BlockPtrTree::new(raw_block_ptrs, fs.clone());
@@ -678,10 +685,12 @@ impl InodePayload {
             page_count,
         ));
         let page_cache_backend: Weak<dyn PageCacheBackend> = Arc::downgrade(&block_manager) as _;
-        // Keep page-cache capacity aligned with inode size so `npages`/VMO window
-        // and on-disk data extent stay consistent from mount time.
-        let page_cache = PageCache::new_with_backend(page_cache_size, page_cache_backend)
-            .expect("ext2 inode page cache allocation failed");
+        let page_cache = if type_ == InodeType::File {
+            PageCache::new_with_reclaimable_backend(page_cache_size, page_cache_backend)
+        } else {
+            PageCache::new_with_backend(page_cache_size, page_cache_backend)
+        }
+        .expect("ext2 inode page cache allocation failed");
 
         Self::DataBacked {
             page_cache,

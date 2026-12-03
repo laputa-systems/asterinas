@@ -48,6 +48,7 @@
 #include "diag.h"
 #include "inet.h"
 #include "netconfig.h"
+#include "reclaim.h"
 #include "unix.h"
 #include "locks-notify.h"
 #include "memory.h"
@@ -3805,6 +3806,8 @@ int main(int argc, char **argv) {
         run_ext2_enospc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (vfs_path_is_case(active_case_id)) {
         run_mounted_case(vfs_path_run, run_id, nonce, manifest_hash, payload_hash);
+    } else if (reclaim_is_case(active_case_id)) {
+        run_mounted_case(reclaim_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (locks_notify_is_case(active_case_id)) {
         run_mounted_case(locks_notify_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) || apps_is_case(active_case_id) || memory_is_case(active_case_id) || inet_is_case(active_case_id) || clocks_is_case(active_case_id) || diag_is_case(active_case_id) || unix_is_case(active_case_id) || netconfig_is_case(active_case_id)) {

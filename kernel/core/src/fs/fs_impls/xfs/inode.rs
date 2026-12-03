@@ -209,7 +209,7 @@ impl Inode for XfsInode {
     fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) {}
     fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, true) }
     fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, false) }
-    fn page_cache(&self) -> Option<Arc<Vmo>> { self.cache.as_ref().map(|cache| cache.as_vmo().clone()) }
+    fn page_cache(&self) -> Option<Arc<Vmo>> { self.cache.as_ref().map(|cache| cache.clone_vmo()) }
     fn lookup(&self, name: &str) -> Result<Arc<dyn Inode>> { self.lookup_bytes(name.as_bytes()) }
     fn lookup_bytes(&self, name: &[u8]) -> Result<Arc<dyn Inode>> {
         if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }

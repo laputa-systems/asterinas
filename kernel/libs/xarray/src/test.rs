@@ -5,6 +5,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use ostd::{
     prelude::ktest,
+    sync::RcuRemovalBatch,
     task::{Task, disable_preempt},
 };
 
@@ -55,6 +56,32 @@ fn store_sparse() {
             assert_eq!(*value.as_ref(), i);
         }
     }
+}
+
+#[ktest]
+fn reserved_removal_prunes_sparse_nodes_and_keeps_rcu_reads_valid() {
+    const FAR_INDEX: u64 = 1 << 35;
+    let array = XArray::<Box<u32>>::new();
+    let mut locked = array.lock();
+    locked.store(0, Box::new(7));
+    locked.store(FAR_INDEX, Box::new(11));
+
+    let guard = disable_preempt();
+    let old_reference = array.load(&guard, FAR_INDEX).unwrap();
+    assert!(
+        RcuRemovalBatch::try_reserve(usize::MAX, |_| {
+            panic!("no batch can reserve that much space")
+        })
+        .is_none()
+    );
+    assert!(locked.cursor_mut(FAR_INDEX).try_remove());
+    assert_eq!(**old_reference, 11);
+    assert!(locked.load(FAR_INDEX).is_none());
+    assert_eq!(**locked.load(0).unwrap(), 7);
+    assert!(locked.cursor_mut(0).try_remove());
+    assert!(array.head.read_with(&guard).is_none());
+    locked.store(FAR_INDEX, Box::new(23));
+    assert_eq!(**locked.load(FAR_INDEX).unwrap(), 23);
 }
 
 #[ktest]
