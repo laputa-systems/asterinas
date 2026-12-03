@@ -999,6 +999,48 @@ impl<'a> BackedVmo<'a> {
         submission_result.and(completion_result)
     }
 
+    /// Drops a bounded number of unreferenced clean pages without waiting for I/O.
+    /// The caller must exclude buffered I/O and resize using the filesystem lock.
+    pub(super) fn reclaim_clean_pages(&self, range: &Range<usize>) {
+        const MAX_SCAN_PAGES: usize = 64;
+        let Some(rmap) = self.rmap.try_lock() else {
+            return;
+        };
+        if !rmap.is_empty() || range.start >= range.end || range.start >= self.size() {
+            return;
+        }
+
+        let first = range.start / PAGE_SIZE;
+        let end =
+            (range.end.min(self.size()) / PAGE_SIZE).min(first.saturating_add(MAX_SCAN_PAGES));
+        for index in first..end {
+            let removed = {
+                let mut pages = self.pages.lock();
+                let mut cursor = pages.cursor_mut(index as u64);
+                let Some(page) = cursor.load().map(|page| page.clone()) else {
+                    continue;
+                };
+                let Some(locked) = page.try_lock() else {
+                    continue;
+                };
+                // The cache and this local handle are the only known references.
+                if locked.state().is_up_to_date()
+                    && !locked.is_writing_back()
+                    && locked.reference_count() == 2
+                {
+                    locked.set_evicted();
+                    let removed = cursor
+                        .remove()
+                        .expect("page disappeared under the array lock");
+                    debug_assert_eq!(removed.paddr(), locked.paddr());
+                }
+                locked
+            };
+            // Unlock and release the frames after dropping the array spinlock.
+            drop(removed);
+        }
+    }
+
     /// Removes up-to-date (clean) pages in the specified byte range from the page cache.
     ///
     /// Only pages in the `UpToDate` state are removed. Dirty and uninitialized

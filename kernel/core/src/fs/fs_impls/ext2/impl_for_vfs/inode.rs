@@ -154,6 +154,10 @@ impl Inode for Ext2Inode {
         self.set_ctime(time)
     }
 
+    fn advise_dontneed(&self, offset: i64, len: usize) {
+        self.advise_dontneed(offset, len);
+    }
+
     fn page_cache(&self) -> Option<Arc<Vmo>> {
         self.page_cache()
     }
