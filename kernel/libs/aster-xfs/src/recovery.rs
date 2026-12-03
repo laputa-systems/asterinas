@@ -59,6 +59,78 @@ impl PreparedReplay {
     }
 }
 
+/// A full reverse-map buffer record prepared for an XFS recovery log.
+///
+/// These bytes form a durability plan only. A publisher must first validate
+/// reverse-map semantics and recovery's ability to supersede earlier partial
+/// updates. The device must remain exclusively held from preparation through
+/// publication. This plan does not authorize changing any home sectors.
+#[derive(Debug)]
+pub struct PreparedRmapAppend {
+    offset: u64,
+    header: [u8; SECTOR_SIZE],
+    payload: Vec<[u8; SECTOR_SIZE]>,
+}
+
+impl PreparedRmapAppend {
+    /// Returns the log payload sectors to write and flush before the header.
+    pub fn payload_writes(&self) -> impl Iterator<Item = (u64, &[u8; SECTOR_SIZE])> + '_ {
+        self.payload.iter().enumerate().map(|(index, sector)| {
+            (self.offset + (index as u64 + 1) * SECTOR_SIZE as u64, sector)
+        })
+    }
+
+    /// Returns the header sector to write atomically after the payload is durable.
+    ///
+    /// A successful flush of this sector is required before any home write.
+    pub fn publication_header(&self) -> (u64, &[u8; SECTOR_SIZE]) {
+        (self.offset, &self.header)
+    }
+}
+
+/// Prepares a full-buffer log record for a reverse-map block staged by recovery.
+///
+/// This supports 512-byte log sectors with an unstriped, first-cycle v2 log.
+/// The home block must already be staged by production replay. In particular,
+/// logs with reverse-map intent items and logs with a prior full image for this
+/// block are refused. The result contains log writes only.
+///
+/// # Errors
+/// Returns an error for I/O failure, invalid metadata, or unsupported replay,
+/// log geometry, log space, or home block.
+pub fn prepare_rmap_append(
+    reader: &impl BlockReader, home_offset: u64,
+) -> Result<PreparedRmapAppend, Error> {
+    let sector = reader.read_at(0, SECTOR_SIZE).ok_or(Error::Io)?;
+    let superblock = Superblock::decode(&sector, crate::MountMode::ReadOnly)?;
+    if usize::from(superblock.sector_size) != SECTOR_SIZE
+        || !matches!((sector[193], be16(&sector, 194)?), (0, 0) | (9, 512))
+        || !matches!(be32(&sector, 196)?, 0 | 1 | 512)
+        || superblock.block_size as usize != log::RECOVERY_BUFFER_BYTES
+        || !superblock.rmapbt
+        || !home_offset.is_multiple_of(u64::from(superblock.block_size))
+    {
+        return Err(Error::Unsupported);
+    }
+    let log_offset = superblock.fsb_offset(superblock.log_start)?;
+    let raw = read_log(&superblock, reader, log_offset)?;
+    let plan = stage_log(&superblock, reader, ReverseMapReplay::Refuse, log_offset, &raw)?;
+    if !plan.objects.contains(&(home_offset, log::RECOVERY_BUFFER_BYTES)) {
+        return Err(Error::Unsupported);
+    }
+    let home_sector = home_offset / SECTOR_SIZE as u64;
+    let mut image = Vec::with_capacity(log::RECOVERY_BUFFER_BYTES);
+    for sector in home_sector..home_sector + (log::RECOVERY_BUFFER_BYTES / SECTOR_SIZE) as u64 {
+        image.extend_from_slice(plan.writes.get(&sector).ok_or(Error::Corrupt)?);
+    }
+    if be32(&image, 0)? != 0x524d_4233 || be64(&image, 16)? != home_sector {
+        return Err(Error::Unsupported);
+    }
+    let append = log::prepare_full_btree_append(&raw, &superblock.filesystem_uuid, home_sector, &image)?;
+    let offset = log_offset.checked_add((append.head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
+    Ok(PreparedRmapAppend { offset, header: append.header, payload: append.payload })
+}
+
 struct Staged<'a, R> {
     source: &'a R,
     superblock: &'a Superblock,
@@ -144,14 +216,35 @@ fn stage_replay(
         Err(error) => return Err(error),
     }
     let log_offset = superblock.fsb_offset(superblock.log_start)?;
+    let raw = read_log(superblock, reader, log_offset)?;
+    stage_log(superblock, reader, reverse_map_replay, log_offset, &raw)
+}
+
+fn read_log(
+    superblock: &Superblock, reader: &impl BlockReader, log_offset: u64,
+) -> Result<Vec<u8>, Error> {
     let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
     if log_size > crate::MAX_LOG_BYTES { return Err(Error::Unsupported); }
-    let raw = reader.read_at(log_offset, usize::try_from(log_size).map_err(|_| Error::Corrupt)?).ok_or(Error::Io)?;
-    let Some((head, checkpoint)) = log::prepare_clean_checkpoint(&raw, &superblock.filesystem_uuid)? else {
+    let size = usize::try_from(log_size).map_err(|_| Error::Corrupt)?;
+    let raw = reader.read_at(log_offset, size).ok_or(Error::Io)?;
+    if raw.len() != size {
+        return Err(Error::Io);
+    }
+    Ok(raw)
+}
+
+fn stage_log(
+    superblock: &Superblock,
+    reader: &impl BlockReader,
+    reverse_map_replay: ReverseMapReplay,
+    log_offset: u64,
+    raw: &[u8],
+) -> Result<PreparedReplay, Error> {
+    let Some((head, checkpoint)) = log::prepare_clean_checkpoint(raw, &superblock.filesystem_uuid)? else {
         return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), restartable: BTreeSet::new(), checkpoint: None });
     };
     let checkpoint_offset = log_offset.checked_add((head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
-    let transactions = log::transactions(&raw, &superblock.filesystem_uuid)?;
+    let transactions = log::transactions(raw, &superblock.filesystem_uuid)?;
     log::ensure_completed_intents(&transactions)?;
     let dispositions = log::buffer_cancellations(&transactions, superblock)?;
     let mut staged = Staged { source: reader, superblock, writes: BTreeMap::new() };
@@ -610,6 +703,7 @@ mod tests {
         }
         let original_agf = image.read_at(512, 512).unwrap();
         let rmap_offset = u64::from(be32(&original_agf, 24).unwrap()) * u64::from(superblock.block_size);
+        assert!(matches!(prepare_rmap_append(&image, rmap_offset), Err(Error::Unsupported)));
         let rmap_end = rmap_offset + u64::from(superblock.block_size);
         let mut changed_sectors = Vec::new();
         for (offset, bytes) in plan.writes() {
@@ -649,6 +743,84 @@ mod tests {
         let spacer = recovered.read_inode(&linux, spacer.inode).unwrap();
         assert!(spacer.size >= 128 * 4096);
         assert_eq!(recovered.read_file(&linux, &spacer, 127 * 4096, 1).unwrap(), [1]);
+    }
+
+    #[test]
+    #[ignore = "requires Linux-produced fragmented dirty and recovered XFS images"]
+    fn appends_reverse_map_record_after_the_payload_is_durable() {
+        use std::io::Write;
+
+        let open = |name| Image(Mutex::new(File::open(std::env::var(name).unwrap()).unwrap()));
+        let image = open("XFS_EXTFREE_FIXTURE");
+        let linux = open("XFS_EXTFREE_RECOVERED");
+        let superblock = Superblock::decode(&image.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let original = read_log(&superblock, &image, log_offset).unwrap();
+        let uuid = &superblock.filesystem_uuid;
+        let original_state = log::LogState::NeedsReplay { head: 169, tail: 2 };
+        assert_eq!(log::discover(&original, uuid), Ok(original_state));
+        let original_transactions = log::transactions(&original, uuid).unwrap();
+
+        let home = 40 * SECTOR_SIZE as u64;
+        let linux_block = linux.read_at(home, log::RECOVERY_BUFFER_BYTES).unwrap();
+        let append = prepare_rmap_append(&image, home).unwrap();
+        let writes: Vec<_> = append.payload_writes().collect();
+        assert_eq!(writes.len(), 9);
+        let (header_offset, header) = append.publication_header();
+        assert_eq!(header_offset, log_offset + 169 * SECTOR_SIZE as u64);
+        assert_eq!(writes[0].0, header_offset + SECTOR_SIZE as u64);
+        assert!(writes.windows(2).all(|pair| pair[1].0 - pair[0].0 == SECTOR_SIZE as u64));
+
+        let output = std::env::var_os("XFS_APPEND_LOG_OUTPUT").map(std::path::PathBuf::from);
+        let export = |name, bytes: &[u8]| {
+            if let Some(directory) = &output {
+                File::create_new(directory.join(name)).unwrap().write_all(bytes).unwrap();
+            }
+        };
+        export("original.log", &original);
+        let mut log_bytes = original.clone();
+        for cut in 0..(1 << writes.len()) {
+            for (index, &(offset, bytes)) in writes.iter().enumerate() {
+                let at = (offset - log_offset) as usize;
+                let sector = at..at + SECTOR_SIZE;
+                if cut & (1 << index) == 0 {
+                    log_bytes[sector.clone()].copy_from_slice(&original[sector]);
+                } else {
+                    log_bytes[sector].copy_from_slice(bytes);
+                }
+            }
+            assert_eq!(log::discover(&log_bytes, uuid), Ok(original_state), "payload cut {cut:#x}");
+            assert_eq!(log::transactions(&log_bytes, uuid).unwrap(), original_transactions, "payload cut {cut:#x}");
+        }
+        export("payload-durable.log", &log_bytes);
+
+        let retry_view = Staged {
+            source: &image,
+            superblock: &superblock,
+            writes: writes.iter().map(|(offset, bytes)| (*offset / SECTOR_SIZE as u64, bytes.to_vec())).collect(),
+        };
+        let retry = prepare_rmap_append(&retry_view, home).unwrap();
+        assert_eq!(retry.publication_header(), append.publication_header());
+        assert!(retry.payload_writes().eq(append.payload_writes()));
+
+        let at = (header_offset - log_offset) as usize;
+        log_bytes[at..at + SECTOR_SIZE].copy_from_slice(header);
+        export("published.log", &log_bytes);
+        assert_eq!(log::discover(&log_bytes, uuid), Ok(log::LogState::NeedsReplay { head: 179, tail: 2 }));
+        let mut transactions = log::transactions(&log_bytes, uuid).unwrap();
+        let appended = transactions.pop().unwrap();
+        assert_eq!(transactions, original_transactions);
+        assert_eq!((appended.lsn, appended.items.len()), ((1u64 << 32) | 169, 1));
+        let buffer = log::decode_buffer_item(&appended.items[0]).unwrap();
+        assert_eq!((buffer.block, buffer.bytes), (40, log::RECOVERY_BUFFER_BYTES));
+        assert!(matches!(buffer.action, BufferAction::Update { inode_buffer: false, buffer_type: 4, chunks }
+            if chunks == [log::BufferChunk { offset: 0, data: &linux_block }]));
+
+        let mut published = retry_view;
+        published.writes.insert(header_offset / SECTOR_SIZE as u64, header.to_vec());
+        assert!(matches!(prepare_rmap_append(&published, home), Err(Error::Unsupported)));
+        let replay = prepare_replay(&superblock, &published).unwrap();
+        assert_eq!(replay.atomic_home_writes(&published), Err(Error::Unsupported));
     }
 
     #[test]

@@ -906,8 +906,11 @@ pub(crate) fn validate_reverse_map_intent(
 /// # Errors
 /// Returns an error for invalid log records or transaction regions.
 pub fn transactions(log: &[u8], uuid: &[u8; 16]) -> Result<Vec<Transaction>, Error> {
-    let state = discover(log, uuid)?;
-    let LogState::NeedsReplay { head, tail } = state else { return Ok(Vec::new()); };
+    let LogState::NeedsReplay { head, tail } = discover(log, uuid)? else { return Ok(Vec::new()); };
+    assemble_transactions(&replay_records(log, uuid, head, tail)?)
+}
+
+fn replay_records(log: &[u8], uuid: &[u8; 16], head: usize, tail: usize) -> Result<Vec<Record>, Error> {
     let blocks = log.len() / BASIC_BLOCK;
     let last = decode_record(log, previous_header(log, head, MAX_RECORD_BLOCKS)?, uuid)?;
     let mut lsn = last.tail_lsn;
@@ -936,7 +939,7 @@ pub fn transactions(log: &[u8], uuid: &[u8; 16]) -> Result<Vec<Transaction>, Err
         if next == head { break; }
         block = next;
     }
-    assemble_transactions(&records)
+    Ok(records)
 }
 
 fn assemble_transactions(records: &[Record]) -> Result<Vec<Transaction>, Error> {
@@ -991,6 +994,130 @@ impl PendingTransaction {
         }
         Ok(Transaction { lsn: self.lsn, items })
     }
+}
+
+pub(super) const RECOVERY_BUFFER_BYTES: usize = 4096;
+const RECOVERY_PAYLOAD_SECTORS: usize = 9;
+
+pub(super) struct RecoveryAppend {
+    pub(super) head: usize,
+    pub(super) header: [u8; BASIC_BLOCK],
+    pub(super) payload: Vec<[u8; BASIC_BLOCK]>,
+}
+
+pub(super) fn prepare_full_btree_append(
+    log: &[u8], uuid: &[u8; 16], home_sector: u64, image: &[u8],
+) -> Result<RecoveryAppend, Error> {
+    if image.len() != RECOVERY_BUFFER_BYTES {
+        return Err(Error::Unsupported);
+    }
+    let LogState::NeedsReplay { head, tail } = discover(log, uuid)? else {
+        return Err(Error::Unsupported);
+    };
+    let blocks = log.len() / BASIC_BLOCK;
+    let end = head.checked_add(1 + RECOVERY_PAYLOAD_SECTORS).ok_or(Error::Corrupt)?;
+    if head <= tail || block_cycle(log, 0)? != 1 || block_cycle(log, head)? != 0
+        || end.checked_add(2).is_none_or(|checkpoint_end| checkpoint_end >= blocks)
+    {
+        return Err(Error::Unsupported);
+    }
+    for block in 0..head {
+        if block_cycle(log, block)? != 1 {
+            return Err(Error::Unsupported);
+        }
+    }
+    let records = replay_records(log, uuid, head, tail)?;
+    let previous = records.last().ok_or(Error::Corrupt)?;
+    let previous_header = (previous.lsn as u32 as usize) * BASIC_BLOCK;
+    if records.iter().any(|record| record.lsn >> 32 != 1) || previous.tail_lsn >> 32 != 1
+        || be32(log, previous_header + 8)? != 2
+        || be32(log, previous_header + 320)? != 32768
+    {
+        return Err(Error::Unsupported);
+    }
+    for transaction in assemble_transactions(&records)? {
+        for item in transaction.items {
+            if item.regions[0].starts_with(&0x123cu16.to_le_bytes()) {
+                let buffer = decode_buffer_item(&item)?;
+                if buffer.block == home_sector && buffer.bytes == RECOVERY_BUFFER_BYTES
+                    && matches!(buffer.action, BufferAction::Update { chunks, .. }
+                        if chunks.iter().map(|chunk| chunk.data.len()).sum::<usize>() == buffer.bytes)
+                {
+                    return Err(Error::Unsupported);
+                }
+            }
+        }
+    }
+    let mut active_ids = BTreeSet::new();
+    for record in &records {
+        for operation in record.operations()? {
+            active_ids.insert(operation.transaction);
+        }
+    }
+    let transaction = (1..=u32::MAX).find(|id| !active_ids.contains(id)).ok_or(Error::Unsupported)?;
+    let mut trans_header = [0; 16];
+    trans_header[0..4].copy_from_slice(&0x5452_414eu32.to_le_bytes());
+    trans_header[4..8].copy_from_slice(&40u32.to_le_bytes());
+    trans_header[8..12].copy_from_slice(&transaction.to_le_bytes());
+    trans_header[12..16].copy_from_slice(&1u32.to_le_bytes());
+    let mut buffer_format = [0; 24];
+    buffer_format[..2].copy_from_slice(&0x123cu16.to_le_bytes());
+    buffer_format[2..4].copy_from_slice(&2u16.to_le_bytes());
+    buffer_format[4..6].copy_from_slice(&(4u16 << 11).to_le_bytes());
+    buffer_format[6..8].copy_from_slice(&8u16.to_le_bytes());
+    buffer_format[8..16].copy_from_slice(&home_sector.to_le_bytes());
+    buffer_format[16..20].copy_from_slice(&1u32.to_le_bytes());
+    buffer_format[20..24].copy_from_slice(&u32::MAX.to_le_bytes());
+
+    let operations = [
+        (1, &[][..]),
+        (0, trans_header.as_slice()),
+        (0, buffer_format.as_slice()),
+        (0, image),
+        (2, &[][..]),
+    ];
+    let mut data = Vec::with_capacity(RECOVERY_PAYLOAD_SECTORS * BASIC_BLOCK);
+    for (flags, region) in operations {
+        data.extend_from_slice(&transaction.to_be_bytes());
+        let length = u32::try_from(region.len()).map_err(|_| Error::Corrupt)?;
+        data.extend_from_slice(&length.to_be_bytes());
+        data.extend_from_slice(&[0x69, flags, 0, 0]);
+        data.extend_from_slice(region);
+    }
+    data.resize(RECOVERY_PAYLOAD_SECTORS * BASIC_BLOCK, 0);
+
+    let head_block = u32::try_from(head).map_err(|_| Error::Unsupported)?;
+    let mut header = [0; BASIC_BLOCK];
+    header[..4].copy_from_slice(&MAGIC.to_be_bytes());
+    header[4..8].copy_from_slice(&1u32.to_be_bytes());
+    header[8..12].copy_from_slice(&2u32.to_be_bytes());
+    let payload_bytes = u32::try_from(data.len()).map_err(|_| Error::Corrupt)?;
+    header[12..16].copy_from_slice(&payload_bytes.to_be_bytes());
+    header[16..24].copy_from_slice(&((1u64 << 32) | u64::from(head_block)).to_be_bytes());
+    header[24..32].copy_from_slice(&previous.tail_lsn.to_be_bytes());
+    header[36..40].copy_from_slice(&(previous.lsn as u32).to_be_bytes());
+    header[40..44].copy_from_slice(&5u32.to_be_bytes());
+    header[300..304].copy_from_slice(&1u32.to_be_bytes());
+    header[304..320].copy_from_slice(uuid);
+    header[320..324].copy_from_slice(&32768u32.to_be_bytes());
+    let mut payload = data.as_chunks::<BASIC_BLOCK>().0.to_vec();
+    for (index, sector) in payload.iter_mut().enumerate() {
+        let saved = 44 + index * 4;
+        header[saved..saved + 4].copy_from_slice(&sector[..4]);
+        sector[..4].copy_from_slice(&1u32.to_be_bytes());
+        let prior = head + index + 1;
+        if block_cycle(log, prior)? != 0 && log[prior * BASIC_BLOCK..(prior + 1) * BASIC_BLOCK] != *sector {
+            return Err(Error::Unsupported);
+        }
+    }
+    for block in end..blocks {
+        if block_cycle(log, block)? != 0 {
+            return Err(Error::Unsupported);
+        }
+    }
+    let checksum = record_checksum(&header, payload.as_flattened(), 328);
+    header[32..36].copy_from_slice(&checksum.to_le_bytes());
+    Ok(RecoveryAppend { head, header, payload })
 }
 
 pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Option<(usize, [u8; 1024])>, Error> {
