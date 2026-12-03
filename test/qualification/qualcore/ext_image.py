@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -50,6 +51,30 @@ def inspect_ext_image(
     if fsck.returncode == 0 and geometry.returncode != 0:
         raise ValueError(f"{label}: dumpe2fs failed to read a clean image")
     return fsck.returncode, readback.stdout
+
+
+def retained_directory_failures(directory: bytes, original: bytes, alias: bytes, contents: bytes) -> list[str]:
+    def metadata(output: bytes) -> tuple[int, bytes, int, int] | None:
+        match = re.search(rb"Inode:\s*(\d+)\s+Type:\s*(\w+)\s+Mode:\s*(0?[0-7]+)", output)
+        links = re.search(rb"Links:\s*(\d+)", output)
+        if not match or not links:
+            return None
+        return int(match[1]), match[2], int(match[3], 8), int(links[1])
+
+    failures = []
+    directory_stat, original_stat, alias_stat = map(metadata, (directory, original, alias))
+    if directory_stat is None or directory_stat[1:3] != (b"directory", 0o750):
+        failures.append("e2fsprogs retained directory type or mode differs")
+    if original_stat is None or alias_stat is None:
+        failures.append("e2fsprogs retained file or alias is missing")
+    else:
+        if original_stat[1:3] != (b"regular", 0o640) or alias_stat[1:3] != (b"regular", 0o640):
+            failures.append("e2fsprogs retained file type or mode differs")
+        if original_stat[0] != alias_stat[0] or original_stat[3] != 2 or alias_stat[3] != 2:
+            failures.append("e2fsprogs retained names do not have one inode and two links")
+    if contents != b"lc21-dir\n":
+        failures.append("e2fsprogs retained file contents differ")
+    return failures
 
 
 def verify_pinned_replay(
