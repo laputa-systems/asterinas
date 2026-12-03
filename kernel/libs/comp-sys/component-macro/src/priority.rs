@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use std::{
-    collections::HashMap, fs::File, io::Read, ops::Add, path::PathBuf, process::Command,
+    collections::HashMap, fs::File, io::Read, ops::Add, path::Path, process::Command,
     str::FromStr,
 };
 
 use json::JsonValue;
-use proc_macro2::{Group, TokenStream};
-use quote::{ToTokens, TokenStreamExt};
+use proc_macro2::{Literal, TokenStream};
+use quote::{ToTokens, quote};
 
 use crate::COMPONENT_FILE_NAME;
 
@@ -21,11 +21,9 @@ pub(crate) struct ComponentInfo {
 
 impl ToTokens for ComponentInfo {
     fn to_tokens(&self, tokens: &mut TokenStream) {
-        let token = TokenStream::from_str(
-            format!("\"{}\",\"{}\",{}", self.name, self.path, self.priority).as_str(),
-        )
-        .unwrap();
-        tokens.append(Group::new(proc_macro2::Delimiter::Parenthesis, token));
+        let Self { name, path, priority } = self;
+        let priority = Literal::u16_unsuffixed(*priority);
+        tokens.extend(quote! { (#name, #path, #priority) });
     }
 }
 
@@ -76,27 +74,17 @@ pub(crate) fn component_generate() -> Vec<ComponentInfo> {
     // priority calculation complete
     let mut components_info = Vec::new();
     for package in component_packages {
-        let path = {
-            // Parse the package ID <https://doc.rust-lang.org/cargo/reference/pkgid-spec.html>
-            // and extract the path. Let's take `path+file:///path/to/comps/pci#aster-pci@0.1.0`
-            // as an example package ID.
-            let id = package["id"].as_str().unwrap();
-            // Remove the prefix `path+file://`.
-            assert!(id.starts_with("path+file://"));
-            let id = id.trim_start_matches("path+file://");
-            // Remove the fragment part `#aster-pci@0.1.0`. Note that the package name part
-            // may be missing if the directory name is the same as the package name.
-            id.split(['#', '@']).next().unwrap()
-        };
+        let path = Path::new(package["manifest_path"].as_str().unwrap())
+            .parent()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .replace('\\', "/");
         let component_info = {
             let package_name = package["name"].as_str().unwrap().to_string();
             ComponentInfo {
                 name: package_name.clone(),
-                path: PathBuf::from(&workspace_root)
-                    .join(path)
-                    .to_str()
-                    .unwrap()
-                    .to_string(),
+                path,
                 priority: *mapping.get(&package_name).unwrap(),
             }
         };

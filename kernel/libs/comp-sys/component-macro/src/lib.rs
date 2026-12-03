@@ -35,7 +35,11 @@ pub(crate) const COMPONENT_FILE_NAME: &str = "Components.toml";
 ///     Ok(())
 /// }
 ///
-/// component::submit!(component::ComponentRegistry::new(component::InitStage::Bootstrap, &init, file!()));
+/// component::submit!(component::ComponentRegistry::for_manifest_dir(
+///     component::InitStage::Bootstrap,
+///     &init,
+///     env!("CARGO_MANIFEST_DIR"),
+/// ));
 /// ```
 /// The priority will calculate automatically
 ///
@@ -52,10 +56,10 @@ pub fn init_component(args: TokenStream, input: TokenStream) -> TokenStream {
     quote! {
         #function
 
-        component::submit!(component::ComponentRegistry::new(
+        component::submit!(component::ComponentRegistry::for_manifest_dir(
             component::InitStage::#stage,
             &#function_name,
-            file!())
+            env!("CARGO_MANIFEST_DIR"))
         );
     }
     .into()

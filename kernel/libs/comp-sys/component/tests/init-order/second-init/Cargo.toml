@@ -7,9 +7,5 @@ edition = "2024"
 
 [dependencies]
 component = {path="../../../../component"}
-first-init = {path = "../first-init"}
-log = "0.4"
-
-[dev-dependencies]
-simple_logger = "4.0.0"
+first-init-alias = { package = "first-init", path = "../first-init" }
 
