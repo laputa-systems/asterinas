@@ -19,10 +19,13 @@ pub(super) struct Xfs {
 
 impl Xfs {
     pub(super) fn open(device: Arc<dyn BlockDevice>, flags: FsFlags) -> Result<Arc<Self>> {
-        if !flags.contains(FsFlags::RDONLY) { return Err(errno!(EROFS, "xfs mounts are read-only")); }
         let mut access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
         let reader = DeviceReader(device.clone());
         let mut superblock = read_superblock(&reader)?;
+        if !flags.contains(FsFlags::RDONLY) {
+            validate_allocation_groups(&superblock, &reader)?;
+            return Err(errno!(EROFS, "xfs mounts are read-only"));
+        }
         let needs_exclusive = match prepare_replay(&superblock, &reader) {
             Ok(replay) => replay.checkpoint().is_some(),
             Err(aster_xfs::Error::Unsupported) => true,
@@ -33,15 +36,7 @@ impl Xfs {
             access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Exclusive)?;
             superblock = recover_exclusively(&reader, &access)?;
         }
-        let sector_size = usize::from(superblock.sector_size());
-        for agno in 0..superblock.ag_count() {
-            let base = u64::from(agno) * u64::from(superblock.ag_blocks()) * u64::from(superblock.block_size());
-            let sector = u64::from(superblock.sector_size());
-            let agf = reader.read_at(base + sector, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs agf"))?;
-            let agi = reader.read_at(base + 2 * sector, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs agi"))?;
-            let agfl = reader.read_at(base + 3 * sector, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs agfl"))?;
-            superblock.validate_ag(agno, &agf, &agi, &agfl).map_err(|_| errno!(EIO, "invalid xfs allocation group header"))?;
-        }
+        validate_allocation_groups(&superblock, &reader)?;
         let root = superblock.read_root(&reader).map_err(format_error)?;
         Ok(Arc::new_cyclic(|weak| Self {
             root: Arc::new(XfsInode::new(weak.clone(), root)),
@@ -53,6 +48,19 @@ impl Xfs {
     pub(super) fn reader(&self) -> DeviceReader { DeviceReader(self.device.clone()) }
     pub(super) fn format(&self) -> &Superblock { &self.superblock }
     pub(super) fn block_size(&self) -> usize { self.superblock.block_size() as usize }
+}
+
+fn validate_allocation_groups(superblock: &Superblock, reader: &DeviceReader) -> Result<()> {
+    let sector_size = usize::from(superblock.sector_size());
+    for agno in 0..superblock.ag_count() {
+        let base = u64::from(agno) * u64::from(superblock.ag_blocks()) * u64::from(superblock.block_size());
+        let sector = u64::from(superblock.sector_size());
+        let agf = reader.read_at(base + sector, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs agf"))?;
+        let agi = reader.read_at(base + 2 * sector, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs agi"))?;
+        let agfl = reader.read_at(base + 3 * sector, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs agfl"))?;
+        superblock.validate_ag(agno, &agf, &agi, &agfl).map_err(|_| errno!(EIO, "invalid xfs allocation group header"))?;
+    }
+    Ok(())
 }
 
 fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Result<Superblock> {
