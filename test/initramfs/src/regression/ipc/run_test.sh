@@ -9,6 +9,7 @@ set -e
 ./futex/robust_futex
 
 ./pipe/pipe_err
+./pipe/page_boundaries
 ./pipe/process_pipe_available
 ./pipe/short_rw
 ./pipe/close_wakeup
