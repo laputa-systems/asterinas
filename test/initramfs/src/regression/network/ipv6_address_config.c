@@ -13,7 +13,6 @@
 
 static uint32_t sequence;
 static struct rtnl_reply reply;
-static int cleanup_fd = -1;
 static unsigned cleanup_index;
 static struct in6_addr cleanup_addresses[3];
 static int cleanup_needed[3];
@@ -34,14 +33,6 @@ static int change(int fd, int type, unsigned index, const struct in6_addr *addre
     sequence++;
     if (rtnl_send(fd, type, flags, sequence, payload, length) || rtnl_receive(fd, &reply, sequence) || !reply.saw_error) return -9999;
     return reply.error;
-}
-
-static void cleanup(void)
-{
-    if (cleanup_fd < 0) return;
-    for (size_t i = 0; i < 3; i++)
-        if (cleanup_needed[i]) change(cleanup_fd, RTM_DELADDR, cleanup_index, &cleanup_addresses[i], 0, 0);
-    close(cleanup_fd);
 }
 
 static int cannot_bind(const struct in6_addr *address)
@@ -71,6 +62,59 @@ static int present(int fd, unsigned index, const struct in6_addr *wanted)
             if (attr->rta_type == IFA_ADDRESS && RTA_PAYLOAD(attr) == sizeof(*wanted) && !memcmp(RTA_DATA(attr), wanted, sizeof(*wanted))) return (body->ifa_flags & IFA_F_DEPRECATED) ? 2 : 1;
     }
     return 0;
+}
+
+/* These aliases belong exclusively to this test in its isolated guest fixture. */
+static int add_owned(int fd, unsigned index, size_t slot, uint32_t preferred, uint32_t valid)
+{
+    int found = present(fd, index, &cleanup_addresses[slot]);
+    if (found != 0) {
+        fprintf(stderr, "IPv6 fixture address %zu is %s before add\n", slot,
+                found < 0 ? "unconfirmed" : "already present");
+        return -9999;
+    }
+    cleanup_needed[slot] = 1;
+    int result = change(fd, RTM_NEWADDR, index, &cleanup_addresses[slot], preferred, valid);
+    if (result == -9999)
+        fprintf(stderr, "IPv6 add %zu: ACK unavailable; cleanup assumes exclusive isolated fixture ownership\n", slot);
+    else if (result != 0)
+        cleanup_needed[slot] = 0;
+    return result;
+}
+
+static void cleanup(void)
+{
+    int needed = 0;
+    for (size_t i = 0; i < 3; i++) needed |= cleanup_needed[i];
+    if (!needed) return;
+    int fd = rtnl_open(0);
+    if (fd < 0) {
+        for (size_t i = 0; i < 3; i++)
+            if (cleanup_needed[i]) fprintf(stderr, "IPv6 cleanup %zu: ownership and release unconfirmed (socket)\n", i);
+        return;
+    }
+    struct timeval timeout = {.tv_sec = 2};
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) != 0) {
+        fprintf(stderr, "IPv6 cleanup: release unconfirmed, cannot set receive timeout errno=%d\n", errno);
+        close(fd);
+        return;
+    }
+    for (size_t i = 0; i < 3; i++) {
+        if (!cleanup_needed[i]) continue;
+        int found = present(fd, cleanup_index, &cleanup_addresses[i]);
+        if (found < 0) {
+            fprintf(stderr, "IPv6 cleanup %zu: ownership and release unconfirmed (dump)\n", i);
+            continue;
+        }
+        if (found) {
+            int result = change(fd, RTM_DELADDR, cleanup_index, &cleanup_addresses[i], 0, 0);
+            if (result != 0) fprintf(stderr, "IPv6 cleanup %zu: delete result=%d\n", i, result);
+        }
+        found = present(fd, cleanup_index, &cleanup_addresses[i]);
+        if (found != 0)
+            fprintf(stderr, "IPv6 cleanup %zu: release %s\n", i, found < 0 ? "unconfirmed" : "failed");
+    }
+    close(fd);
 }
 
 static int event(int fd, int type, unsigned index, const struct in6_addr *wanted)
@@ -120,12 +164,11 @@ int main(void)
     CHECK(inet_pton(AF_INET6, "fd37:35::4", &address) == 1);
     CHECK(inet_pton(AF_INET6, "fd37:35::5", &expiring) == 1);
     CHECK(inet_pton(AF_INET6, "fe80::1234", &scoped) == 1);
-    cleanup_fd = fd; cleanup_index = index;
+    cleanup_index = index;
     cleanup_addresses[0] = address; cleanup_addresses[1] = scoped; cleanup_addresses[2] = expiring;
     CHECK(atexit(cleanup) == 0);
-    CHECK(change(fd, RTM_NEWADDR, index, &expiring, 3, 2) == -EINVAL);
-    CHECK(change(fd, RTM_NEWADDR, index, &address, 120, 240) == 0);
-    cleanup_needed[0] = 1;
+    CHECK(add_owned(fd, index, 2, 3, 2) == -EINVAL);
+    CHECK(add_owned(fd, index, 0, 120, 240) == 0);
     CHECK(event(observer, RTM_NEWADDR, index, &address));
     CHECK(route_event(routes, RTM_NEWROUTE, &address));
     CHECK(change(fd, RTM_NEWADDR, index, &address, 120, 240) == -EEXIST);
@@ -144,13 +187,12 @@ int main(void)
     char byte = 0; CHECK(recv(receiver, &byte, 1, MSG_DONTWAIT) == 1 && byte == 'a');
     CHECK(close(sender) == 0 && close(receiver) == 0);
     CHECK(change(fd, RTM_DELADDR, index, &address, 0, 0) == 0);
-    cleanup_needed[0] = 0;
     CHECK(cannot_bind(&address));
     CHECK(event(observer, RTM_DELADDR, index, &address));
     CHECK(route_event(routes, RTM_DELROUTE, &address));
     CHECK(present(fd, index, &address) == 0);
-    CHECK(change(fd, RTM_NEWADDR, index, &scoped, 120, 240) == 0);
-    cleanup_needed[1] = 1;
+    cleanup_needed[0] = 0;
+    CHECK(add_owned(fd, index, 1, 120, 240) == 0);
     CHECK(event(observer, RTM_NEWADDR, index, &scoped));
     receiver = socket(AF_INET6, SOCK_DGRAM, 0); sender = socket(AF_INET6, SOCK_DGRAM, 0);
     CHECK(receiver >= 0 && sender >= 0);
@@ -165,10 +207,10 @@ int main(void)
     length = sizeof(peer); CHECK(recvfrom(receiver, &byte, 1, MSG_DONTWAIT, (struct sockaddr *)&peer, &length) == 1 && byte == 's' && peer.sin6_scope_id == index);
     CHECK(close(sender) == 0 && close(receiver) == 0);
     CHECK(change(fd, RTM_DELADDR, index, &scoped, 0, 0) == 0);
-    cleanup_needed[1] = 0;
     CHECK(event(observer, RTM_DELADDR, index, &scoped));
-    CHECK(change(fd, RTM_NEWADDR, index, &expiring, 1, 2) == 0);
-    cleanup_needed[2] = 1;
+    CHECK(present(fd, index, &scoped) == 0);
+    cleanup_needed[1] = 0;
+    CHECK(add_owned(fd, index, 2, 1, 2) == 0);
     CHECK(event(observer, RTM_NEWADDR, index, &expiring));
     CHECK(present(fd, index, &expiring) == 1);
     int deprecated = 0;
@@ -203,7 +245,6 @@ int main(void)
             }
             CHECK(close(source) == 0);
             CHECK(close(routes) == 0 && close(observer) == 0 && close(fd) == 0);
-            cleanup_fd = -1;
             return 0;
         }
         struct timespec delay = {.tv_nsec = 100000000}; nanosleep(&delay, NULL);
