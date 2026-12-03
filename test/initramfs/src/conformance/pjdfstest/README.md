@@ -62,7 +62,7 @@ make run_kernel AUTO_TEST=conformance CONFORMANCE_TEST_SUITE=pjdfstest \
 | `PJDFSTEST_FS_TYPE` | Work directory | Notes |
 | --- | --- | --- |
 | `ext2` (default) | `/ext2` | An ext2 image built by `test/initramfs/Makefile` |
-| `ext4` | `/ext4` | The writable ext4 test image identified by virtio serial `vxfstest`. The runner verifies its type through `/proc/self/mounts`. |
+| `ext4` | `/ext4` | The writable ext4 test image identified by device serial `vxfstest`. The runner verifies its type through `/proc/self/mounts`. |
 | `ramfs` | `/ramfs` | An ordinary directory on the initramfs root, which is Asterinas' in-memory ramfs; discarded at poweroff |
 
 ## Select Test Cases to Run

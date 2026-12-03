@@ -273,9 +273,13 @@ if [ "$NETDEV" = "user" ] || [ "$NETDEV" = "tap" ]; then
 fi
 
 if [ "$1" = "microvm" ]; then
+    MICROVM_PCIE=""
+    if [ "${XFSTESTS_ATOMIC_NVME:-false}" = "true" ]; then
+        MICROVM_PCIE=",pcie=on"
+    fi
     QEMU_ARGS="\
         $COMMON_QEMU_ARGS \
-        -machine microvm,rtc=on \
+        -machine microvm,rtc=on$MICROVM_PCIE \
         -nodefaults \
         -no-user-config \
         -device virtio-blk-device,drive=x0,serial=vext2 \
@@ -308,7 +312,14 @@ fi
 
 # Add xfstests devices when the selected file system needs block devices.
 if [ "$XFSTESTS_NEEDS_BLOCK_DEVICES" = "true" ]; then
-    if [ "$1" = "microvm" ]; then
+    if [ "${XFSTESTS_ATOMIC_NVME:-false}" = "true" ]; then
+        QEMU_ARGS="$QEMU_ARGS \
+        -device nvme,id=xfstest-controller,serial=vxfstest \
+        -device nvme-ns,bus=xfstest-controller,nsid=1,drive=x3,atomic.nawun=1,atomic.nawupf=1 \
+        -device nvme,id=xfsscratch-controller,serial=vxfsscratch \
+        -device nvme-ns,bus=xfsscratch-controller,nsid=1,drive=x4,atomic.nawun=1,atomic.nawupf=1 \
+        "
+    elif [ "$1" = "microvm" ]; then
         QEMU_ARGS="$QEMU_ARGS \
         -device virtio-blk-device,drive=x3,serial=vxfstest \
         -device virtio-blk-device,drive=x4,serial=vxfsscratch \
