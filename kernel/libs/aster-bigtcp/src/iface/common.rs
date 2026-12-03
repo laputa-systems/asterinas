@@ -81,6 +81,10 @@ pub(super) enum PhyProcessResult {
 }
 
 pub(super) trait PollPhy {
+    fn mtu(&self, device: &dyn AnyNetworkDevice) -> usize {
+        device.mtu()
+    }
+
     fn is_loopback(&self) -> bool { false }
 
     /// Returns the link-layer header length that the frame counters add to each frame.

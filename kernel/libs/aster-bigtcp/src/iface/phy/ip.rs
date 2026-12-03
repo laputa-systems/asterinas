@@ -90,7 +90,7 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for IpIface<D, E> {
     }
 
     fn mtu(&self) -> usize {
-        self.common.ip_mtu()
+        self.driver.with(|device| device.mtu())
     }
 
     fn flush_neighbors(&self) {}
@@ -111,7 +111,7 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for IpIface<D, E> {
         if ethertype_of_ip_packet(payload[0]) != Some(ethertype) {
             return Err(LinkSendError::UnsupportedProtocol);
         }
-        if payload.len() > self.common.ip_mtu() {
+        if payload.len() > self.driver.with(|device| device.mtu()) {
             return Err(LinkSendError::TooLong);
         }
 

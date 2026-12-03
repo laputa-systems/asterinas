@@ -125,6 +125,10 @@ impl<D: WithDevice + 'static, E: Ext> Iface<E> for EtherIface<D, E> {
 }
 
 impl<D: WithDevice + 'static, E: Ext> PollPhy for EtherIface<D, E> {
+    fn mtu(&self, _device: &dyn AnyNetworkDevice) -> usize {
+        self.common.ip_mtu()
+    }
+
     fn process(
         &self,
         packet: RxPacket<LinkLayer>,

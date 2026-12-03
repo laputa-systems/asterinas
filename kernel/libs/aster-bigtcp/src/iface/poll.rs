@@ -162,7 +162,7 @@ impl<E: Ext> PollContext<'_, E> {
                     } else { packet }
                 } else { packet }
             } else { packet };
-            if let Some(reply) = self.parse_and_process_ip(phy, packet, ip_version, self.iface.context().ip_mtu(), false, self.ifindex)
+            if let Some(reply) = self.parse_and_process_ip(phy, packet, ip_version, phy.mtu(device), false, self.ifindex)
                 && let Some(tx_packet) = phy.dispatch(reply, self.iface.context_mut(), ipv4_cidrs)
                 && let Err(err) = send_frame(device, phy, taps, self.link_state, tx_packet)
             {
@@ -174,7 +174,7 @@ impl<E: Ext> PollContext<'_, E> {
     pub(super) fn poll_forwarded_ingress(&mut self, device: &mut dyn AnyNetworkDevice, phy: &dyn PollPhy, taps: &LinkTaps, link_up: bool) {
         let ipv4_cidrs = self.iface.ipv4_cidrs();
         while let Some(forwarded) = self.network_registry.take_forwarded_ip(self.ifindex) {
-            if let Some(reply) = self.parse_and_process_ip(phy, forwarded.packet, Some(ip::Version::V4), self.iface.context().ip_mtu(), true, forwarded.ingress_ifindex)
+            if let Some(reply) = self.parse_and_process_ip(phy, forwarded.packet, Some(ip::Version::V4), phy.mtu(device), true, forwarded.ingress_ifindex)
                 && link_up
                 && let Some(tx_packet) = phy.dispatch(reply, self.iface.context_mut(), ipv4_cidrs)
                 && let Err(err) = send_frame(device, phy, taps, self.link_state, tx_packet)
@@ -721,7 +721,7 @@ impl<E: Ext> PollContext<'_, E> {
             };
 
             let packet = if let Some(mut packet) = packet {
-                let interface_mtu = self.iface.context().ip_mtu();
+                let interface_mtu = phy.mtu(device);
                 let mtu = packet.fragment_mtu.unwrap_or(interface_mtu).min(interface_mtu);
                 if packet.packet.len() > mtu {
                     let csum = self.iface.context().checksum_caps().ipv4.tx();
