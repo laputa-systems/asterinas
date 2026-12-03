@@ -419,6 +419,10 @@ impl DatagramSocket {
     }
 }
 
+fn needs_source_selection(bound: IpAddress, current: IpAddress, destination: IpAddress) -> bool {
+    bound.is_unspecified() && (current.is_unspecified() || IpAddressFamily::from(current) != IpAddressFamily::from(destination))
+}
+
 impl DatagramSocket {
     fn endpoint(&self, address: SocketAddr, v6_only: bool, use_: EndpointUse) -> Result<(IpEndpoint, Option<u32>)> {
         let (endpoint, scope) = match address {
@@ -618,13 +622,15 @@ impl Socket for DatagramSocket {
         let device = options.device.iface()?.map(|iface| iface.index());
         let (iface, _, _) = lookup_output_route(route_endpoint.addr, options.mark, options.dont_route, scope.or(options.bound_scope).or(device))?;
         if let Inner::Bound(bound) = &mut *inner {
-            let local = bound.bound_endpoint().addr;
-            if matches!(local, IpAddress::Ipv4(address) if address.is_loopback())
+            let bound_address = bound.bound_endpoint().addr;
+            let local = bound.local_endpoint().addr;
+            let needs_source = needs_source_selection(bound_address, local, route_endpoint.addr);
+            if !needs_source && matches!(local, IpAddress::Ipv4(address) if address.is_loopback())
                 && iface.type_() != InterfaceType::LOOPBACK
             {
                 return Err(errno!(EINVAL, "a loopback source cannot use a non-loopback route"));
             }
-            if local.is_unspecified() {
+            if needs_source {
                 bound.set_connected_source(get_ephemeral_endpoint_on(&iface, &route_endpoint)?.addr);
             }
         }
@@ -919,5 +925,24 @@ impl SetIpLevelOption for Inner<UnboundDatagram, BoundDatagram> {
             ENOPROTOOPT,
             "IP_HDRINCL cannot be set on UDP sockets"
         ))
+    }
+}
+
+#[cfg(ktest)]
+mod tests {
+    use aster_bigtcp::wire::{Ipv4Address, Ipv6Address};
+    use ostd::prelude::ktest;
+
+    use super::needs_source_selection;
+
+    #[ktest]
+    fn reconnect_keeps_source_unless_the_address_family_changes() {
+        let wildcard = Ipv4Address::UNSPECIFIED.into();
+        let v4 = Ipv4Address::LOCALHOST.into();
+        let v6 = Ipv6Address::LOCALHOST.into();
+        assert!(needs_source_selection(wildcard, wildcard, v4));
+        assert!(!needs_source_selection(wildcard, v4, v4));
+        assert!(needs_source_selection(wildcard, v4, v6));
+        assert!(!needs_source_selection(v4, v4, v6));
     }
 }
