@@ -3925,6 +3925,20 @@ int main(int argc, char **argv) {
         run_mounted_case(reclaim_run, run_id, nonce, manifest_hash, payload_hash);
     } else if (locks_notify_is_case(active_case_id)) {
         run_mounted_case(locks_notify_run, run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, "ext4.suite-pjdfstest") == 0 ||
+               strcmp(active_case_id, "ext4.suite-xfstests") == 0) {
+        const char *suite = active_case_id + strlen("ext4.suite-");
+        pid_t child = fork();
+        if (child == 0) {
+            execl("/qual/run-ext4-suite", "run-ext4-suite", suite, (char *)NULL);
+            _exit(127);
+        }
+        int status;
+        int result = -1;
+        if (child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status))
+            result = WEXITSTATUS(status);
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "native-wrapper", "exit", result, result == 0);
+        emit_final(run_id, nonce, manifest_hash, payload_hash, result == 0, 1, 1);
     } else if (lifecycle_is_case(active_case_id) || sync_is_case(active_case_id) ||
                apps_is_case(active_case_id) || memory_is_case(active_case_id) ||
                inet_is_case(active_case_id) || clocks_is_case(active_case_id) ||

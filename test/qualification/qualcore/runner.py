@@ -17,6 +17,7 @@ from .accounting import CaseOutcome, RoleResult, reconcile
 from .adapter import validate_blklogwrites
 from .compare import compare_value, verify_comparison_claim
 from .evidence import EvidenceBundle
+from .ext4_suites import read_suite_reports
 from .ext_image import inspect_ext_directory, inspect_ext_image, retained_directory_failures, verify_pinned_replay
 from .inet_retransmission import InetRetransmissionError, InetRetransmissionFixture
 from .xfs_image import inspect_xfs_image
@@ -111,6 +112,10 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         raise RunFailure(f"profile has no verified selection: {selection.profile_name}")
     needs_apps = any(case.payload.get("workload_artifact") for case in selection.cases)
     initramfs_key = "apps_initramfs" if needs_apps else "initramfs"
+    if any(case.payload.get("native_suite") for case in selection.cases):
+        if needs_apps:
+            raise RunFailure("profile combines incompatible guest workload archives")
+        initramfs_key = "suites_initramfs"
     expected_hashes = {
         "linux-bzImage": document["linux"]["bzimage_sha256"],
         "linux-config": document["linux"]["config_sha256"],
@@ -454,6 +459,10 @@ def execute_backend(
             image_name = "adapter-wrong-filesystem.img"
         adapter_image = inputs[image_name]
         used_inputs[image_name] = adapter_image
+    scratch_name = case.payload.get("scratch_disk_image")
+    scratch_image = inputs[scratch_name] if scratch_name and adapter_enabled else None
+    if scratch_image is not None:
+        used_inputs[scratch_name] = scratch_image
     input_failures = verify_copied_input_hashes(used_inputs, snapshot.expected_hashes)
     if producer is not None:
         artifact = bundle.registry.get(f"{producer.label}/adapter-disk.img")
@@ -521,6 +530,7 @@ def execute_backend(
             silence_timeout=silence_timeout,
             case_id=case.case_id,
             adapter_image=adapter_image,
+            scratch_image=scratch_image,
             adapter_serial=(
                 ""
                 if control == "missing-identity"
@@ -584,6 +594,12 @@ def execute_backend(
     stream_text = stream_bytes.decode("utf-8", errors="replace")
     ingestion = ingest_result_stream(stream_text, result_context())
     diagnostics = tuple(ingestion.rendered())
+    console_text = execution.console_log.read_text(encoding="utf-8", errors="replace") if execution.console_log.is_file() else ""
+    if suite := case.payload.get("native_suite"):
+        reports, native_issues = read_suite_reports(console_text, suite, case.payload["native_cases"])
+        for name, data in reports.items():
+            bundle.register_artifact(f"{label}/native/{name}", data)
+        diagnostics += tuple(native_issues)
     for name in case.host_artifacts:
         if f"{label}/{name}" not in bundle.registry:
             diagnostics = (*diagnostics, f"missing required host artifact: {label}/{name}")
@@ -652,7 +668,7 @@ def execute_backend(
         observed=observed,
         final_status=final_status,
         stream_text=stream_text,
-        console_text=execution.console_log.read_text(encoding="utf-8", errors="replace") if execution.console_log.is_file() else "",
+        console_text=console_text,
         storage_diagnostics=storage_diagnostics,
         image_failures=tuple(image_failures),
     )

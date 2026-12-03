@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "ext4-suites",
+  "inherits": [],
+  "cases": [
+    "ext4.suite-pjdfstest",
+    "ext4.suite-xfstests"
+  ],
+  "excludes": []
+}

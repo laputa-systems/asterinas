@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 1048576,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "ext4-native-suites-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "id": "native-wrapper",
+          "assertions": [
+            {
+              "id": "exit",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "id": "ext4.suite-pjdfstest",
+      "item": "LC-24",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-disk.ext4",
+        "disk_serial": "vxfstest",
+        "features": "ext4_rw_experimental",
+        "native_suite": "pjdfstest",
+        "native_cases": {
+          "link/00.t": 202,
+          "mkdir/00.t": 36,
+          "open/00.t": 47,
+          "rename/00.t": 122,
+          "truncate/00.t": 21,
+          "unlink/00.t": 112
+        }
+      },
+      "procedure": "Run the selected native pjdfstest cases on a writable ext4 mount and reconcile their reports.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-suites --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "BSD-2-Clause",
+        "revision": "85a8aea9e685999ef0540392fd80535f873d7ff7",
+        "upstream": "pjdfstest",
+        "patch_hash": "0"
+      },
+      "validators": [
+        "reference-contract",
+        "native-report"
+      ],
+      "host_artifacts": [
+        "native/link/00.t",
+        "native/mkdir/00.t",
+        "native/open/00.t",
+        "native/rename/00.t",
+        "native/truncate/00.t",
+        "native/unlink/00.t"
+      ]
+    },
+    {
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_EXT4_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "area": "ext4",
+      "artifacts": [],
+      "budget_bytes": 1048576,
+      "comparison": {
+        "ignored_fields": [],
+        "mode": "exact"
+      },
+      "contract_revision": "ext4-native-suites-r1",
+      "deadline_seconds": 900,
+      "expected_subtests": [
+        {
+          "id": "native-wrapper",
+          "assertions": [
+            {
+              "id": "exit",
+              "type": "integer",
+              "mode": "exact",
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "id": "ext4.suite-xfstests",
+      "item": "LC-24",
+      "iterations": 1,
+      "membership": "required",
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "adapter-multigroup.ext4",
+        "disk_serial": "vxfstest",
+        "features": "ext4_rw_experimental",
+        "native_suite": "xfstests",
+        "native_cases": {
+          "generic/001": 1,
+          "generic/002": 1
+        },
+        "scratch_disk_image": "adapter-disk.ext4"
+      },
+      "procedure": "Run the selected native xfstests cases on a writable ext4 mount and reconcile their reports.",
+      "replay": "python3 test/qualification/run.py run --profile ext4-suites --candidate asterinas",
+      "seed": 0,
+      "source": {
+        "license": "GPL-2.0",
+        "revision": "v2026.06.21",
+        "upstream": "xfstests",
+        "patch_hash": "0"
+      },
+      "validators": [
+        "reference-contract",
+        "native-report"
+      ],
+      "host_artifacts": [
+        "native/xunit"
+      ]
+    }
+  ]
+}

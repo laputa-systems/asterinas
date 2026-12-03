@@ -79,6 +79,7 @@ def qemu_command(
     isolated_network: bool = False,
     kernel_kind: str = "linux",
     network_args_override: tuple[str, ...] | None = None,
+    scratch_disk: Path | None = None,
 ) -> tuple[str, ...]:
     base_cmdline = ASTERINAS_CMDLINE if kernel_kind == "asterinas" else BASE_CMDLINE
     cmdline = (
@@ -131,7 +132,16 @@ def qemu_command(
             f"node-name=adapter-disk,driver=blkdebug,image=adapter-logged,config={config}{read_only}",
             *disk_devices,
         )
+    if scratch_disk is not None:
+        disk_args += (
+            "-blockdev", f"node-name=suite-scratch-file,driver=file,filename={scratch_disk.resolve()}",
+            "-blockdev", "node-name=suite-scratch,driver=raw,file=suite-scratch-file",
+            "-device", "nvme,id=suite-scratch-controller,serial=vxfsscratch",
+            "-device", "nvme-ns,bus=suite-scratch-controller,nsid=1,drive=suite-scratch,atomic.nawun=1,atomic.nawupf=1",
+        )
     machine_args = list(QEMU_ACCEL_ARGS)
+    if case_id.startswith("ext4.suite-"):
+        machine_args[machine_args.index("-m") + 1] = "2048"
     if case_id == "memory.ext2-clean-page-pressure":
         machine_args[machine_args.index("-m") + 1] = "256"
     return tuple(
@@ -219,6 +229,7 @@ def run_qemu(
     power_cut_on_result: Callable[[bytes], bool] | None = None,
     network_args_override: tuple[str, ...] | None = None,
     pause_when_waiting: Callable[[bytes], bool] | None = None,
+    scratch_image: Path | None = None,
 ) -> QemuExecution:
     vm_dir = work_dir / label
     vm_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -258,6 +269,10 @@ def run_qemu(
             write_cache=not adapter_write_through, nvme_atomic=adapter_nvme_atomic,
             read_only=adapter_read_only,
         )
+    scratch_disk = None
+    if scratch_image is not None:
+        scratch_disk = vm_dir / "scratch-disk.img"
+        copy_file(scratch_image, scratch_disk)
     command = qemu_command(
         qemu_path,
         kernel,
@@ -273,6 +288,7 @@ def run_qemu(
         isolated_network,
         kernel_kind,
         network_args_override,
+        scratch_disk=scratch_disk,
     )
     started = time.monotonic()
 

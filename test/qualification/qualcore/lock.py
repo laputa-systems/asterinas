@@ -44,6 +44,7 @@ LOCKED_PROFILES = (
     "ext4-alloc",
     "ext4-dir",
     "ext4-ops",
+    "ext4-suites",
     "ext4-inode-enospc",
     "ext4-orphan",
     "ext4-xattr",
@@ -166,6 +167,18 @@ def build_apps_initramfs(repo: Path) -> None:
         "target/qualification/inputs/cache/c0-apps.cpio"
     )
     _docker_build(repo, script, "application workload initramfs build")
+
+
+
+def build_suites_initramfs(repo: Path) -> None:
+    script = (
+        "set -eu; "
+        "layout=$(nix-build --no-out-link test/qualification/workloads/ext4-suites/default.nix); "
+        "PYTHONPATH=test/qualification python3 -m qualcore.apps_image "
+        '"$layout" target/qualification/inputs/cache/probe test/qualification/probe/input.txt '
+        "target/qualification/inputs/cache/ext4-suites.cpio"
+    )
+    _docker_build(repo, script, "ext4 suite initramfs build")
 
 
 def build_adapter_fixtures(repo: Path) -> None:
@@ -561,6 +574,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
         build_probe(repo)
     build_initramfs(repo)
     build_apps_initramfs(repo)
+    build_suites_initramfs(repo)
     initramfs_path = repo / CACHE_DIR / "initramfs.cpio"
     build_adapter_fixtures(repo)
     generated_xfs = xfs.build(repo)
@@ -655,6 +669,8 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "input_payload_sha256": _sha256_file(repo / "test/qualification/probe/input.txt"),
             "initramfs_path": str(CACHE_DIR / "initramfs.cpio"),
             "initramfs_sha256": _sha256_file(initramfs_path),
+            "suites_initramfs_path": str(CACHE_DIR / "ext4-suites.cpio"),
+            "suites_initramfs_sha256": _sha256_file(repo / CACHE_DIR / "ext4-suites.cpio"),
             "apps_initramfs_path": str(CACHE_DIR / "c0-apps.cpio"),
             "apps_initramfs_sha256": _sha256_file(repo / CACHE_DIR / "c0-apps.cpio"),
         },
@@ -818,6 +834,8 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("probe", "input_payload_sha256"),
         ("probe", "initramfs_path"),
         ("probe", "initramfs_sha256"),
+        ("probe", "suites_initramfs_path"),
+        ("probe", "suites_initramfs_sha256"),
         ("probe", "apps_initramfs_path"),
         ("probe", "apps_initramfs_sha256"),
         ("asterinas_build", "cargo_lock_path"),
@@ -949,6 +967,11 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     if not initramfs_cache.exists() and build_missing and probe_cache.exists():
         build_initramfs(repo)
     _check_file_hash(repo, probe["initramfs_path"], probe["initramfs_sha256"], "probe initramfs", failures, checked)
+
+    suites_cache = repo / probe["suites_initramfs_path"]
+    if build_missing and not failures and not suites_cache.exists():
+        build_suites_initramfs(repo)
+    _check_file_hash(repo, probe["suites_initramfs_path"], probe["suites_initramfs_sha256"], "ext4 suite initramfs", failures, checked)
 
     apps_cache = repo / probe["apps_initramfs_path"]
     if not apps_cache.exists() and build_missing and not failures:
