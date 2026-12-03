@@ -327,8 +327,16 @@ impl<E: Ext> UdpSocketBg<E> {
     fn accepts(&self, ip_repr: &IpRepr, udp_repr: &UdpRepr, ifindex: u32) -> bool {
         let bound = self.bound.receive_endpoint();
         let peer = IpEndpoint::new(ip_repr.src_addr(), udp_repr.src_port);
+        let destination = ip_repr.dst_addr();
+        let accepts_address = match (self.bound.mode(), bound.addr, destination) {
+            (crate::iface::UdpBindMode::Ipv4, IpAddress::Ipv4(local), IpAddress::Ipv4(dst)) => local.is_unspecified() || local == dst,
+            (crate::iface::UdpBindMode::Ipv6Only | crate::iface::UdpBindMode::DualStack, IpAddress::Ipv6(local), IpAddress::Ipv6(dst)) => local.is_unspecified() || local == dst,
+            (crate::iface::UdpBindMode::DualStack, IpAddress::Ipv6(local), IpAddress::Ipv4(dst)) => local.is_unspecified() || local.to_ipv4_mapped() == Some(dst),
+            (crate::iface::UdpBindMode::DualStack, IpAddress::Ipv4(local), IpAddress::Ipv4(dst)) => local.is_unspecified() || local == dst,
+            _ => false,
+        };
         self.bound.device().is_none_or(|device| device == ifindex)
-            && (bound.addr.is_unspecified() || ip_repr.dst_addr() == bound.addr)
+            && accepts_address
             && udp_repr.dst_port == bound.port
             && self.inner.errors.lock().peer.is_none_or(|connected| connected == peer)
     }
@@ -584,7 +592,7 @@ mod test {
         let local = IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::LOCALHOST), 1234);
         let config = crate::iface::BindPortConfig::new(local, false);
         let owner = Arc::new(core::sync::atomic::AtomicU32::new(0));
-        let reservation = registry.bind(config, None, false, owner).unwrap();
+        let reservation = registry.bind(config, crate::iface::UdpBindMode::Ipv4, None, false, owner).unwrap();
         let socket = UdpSocket::new_bind(reservation, ());
         let snapshot = registry.sockets().pop().unwrap();
         assert!(snapshot.can_receive_error(local, 1));
@@ -599,7 +607,7 @@ mod test {
         let local = IpEndpoint::new(address, 1234);
         let config = crate::iface::BindPortConfig::new(local, false);
         let owner = Arc::new(core::sync::atomic::AtomicU32::new(0));
-        let reservation = registry.bind(config, None, false, owner).unwrap();
+        let reservation = registry.bind(config, crate::iface::UdpBindMode::Ipv4, None, false, owner).unwrap();
         let socket = UdpSocket::new_bind(reservation, ());
         let snapshot = registry.sockets().pop().unwrap();
         for port in 1..=65 {
