@@ -458,12 +458,18 @@ def execute_backend(
 
     network_fixture = None
     fixture_name = case.payload.get("network_fixture")
+    network_args_override = None
     if fixture_name == "inet-tcp-retransmission":
         network_fixture = InetRetransmissionFixture()
         network_fixture.start()
+        network_args_override = network_fixture.qemu_network_args
+    elif fixture_name == "isolated-ipv6-router":
+        network_args_override = (
+            "-netdev", "user,id=net0,restrict=on,ipv6=on,ipv6-net=fec0::/64",
+            "-device", "virtio-net-pci,netdev=net0,mac=52:54:00:6c:06:01",
+        )
     elif fixture_name is not None:
         raise RunFailure(f"unknown network fixture: {fixture_name!r}")
-    network_args_override = network_fixture.qemu_network_args if network_fixture is not None else None
 
     def result_context() -> ResultContext:
         return ResultContext(

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "n1-config",
+  "inherits": [],
+  "cases": [
+    "netconfig.link-dump",
+    "netconfig.dual-stack",
+    "netconfig.addresses",
+    "netconfig.routes",
+    "netconfig.neighbors",
+    "netconfig.mtu",
+    "netconfig.discovery"
+  ],
+  "excludes": []
+}

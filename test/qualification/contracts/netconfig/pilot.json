@@ -73,7 +73,9 @@
         "reference-contract"
       ],
       "replay": "python3 test/qualification/run.py run --profile n1-config --candidate asterinas",
-      "payload": {}
+      "payload": {
+        "network_fixture": "isolated-ipv6-router"
+      }
     },
     {
       "id": "netconfig.dual-stack",
@@ -170,7 +172,9 @@
         "reference-contract"
       ],
       "replay": "python3 test/qualification/run.py run --profile n1-config --candidate asterinas",
-      "payload": {}
+      "payload": {
+        "network_fixture": "isolated-ipv6-router"
+      }
     },
     {
       "id": "netconfig.addresses",
@@ -300,7 +304,9 @@
         "reference-contract"
       ],
       "replay": "python3 test/qualification/run.py run --profile n1-config --candidate asterinas",
-      "payload": {}
+      "payload": {
+        "network_fixture": "isolated-ipv6-router"
+      }
     },
     {
       "id": "netconfig.routes",
@@ -397,7 +403,9 @@
         "reference-contract"
       ],
       "replay": "python3 test/qualification/run.py run --profile n1-config --candidate asterinas",
-      "payload": {}
+      "payload": {
+        "network_fixture": "isolated-ipv6-router"
+      }
     },
     {
       "id": "netconfig.neighbors",
@@ -494,7 +502,9 @@
         "reference-contract"
       ],
       "replay": "python3 test/qualification/run.py run --profile n1-config --candidate asterinas",
-      "payload": {}
+      "payload": {
+        "network_fixture": "isolated-ipv6-router"
+      }
     },
     {
       "id": "netconfig.mtu",
@@ -591,7 +601,9 @@
         "reference-contract"
       ],
       "replay": "python3 test/qualification/run.py run --profile n1-config --candidate asterinas",
-      "payload": {}
+      "payload": {
+        "network_fixture": "isolated-ipv6-router"
+      }
     },
     {
       "id": "netconfig.discovery",
@@ -688,7 +700,9 @@
         "reference-contract"
       ],
       "replay": "python3 test/qualification/run.py run --profile n1-config --candidate asterinas",
-      "payload": {}
+      "payload": {
+        "network_fixture": "isolated-ipv6-router"
+      }
     }
   ]
 }

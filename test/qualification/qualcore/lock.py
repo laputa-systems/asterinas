@@ -28,6 +28,7 @@ LOCKED_PROFILES = (
     "c1-mm",
     "n0-inet",
     "n0-unix",
+    "n1-config",
     "s0-errors",
     "s0-block",
     "s0-persistence",
