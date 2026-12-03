@@ -5,7 +5,10 @@ use core::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use ostd::sync::WaitQueue;
+use ostd::{
+    mm::{Frame, FrameAllocOptions, PAGE_SIZE, io::util::HasVmReaderWriter},
+    sync::WaitQueue,
+};
 
 use crate::{
     dispatch_ioctl,
@@ -24,10 +27,7 @@ use crate::{
             signals::user::{UserSignal, UserSignalKind},
         },
     },
-    util::{
-        ioctl::RawIoctl,
-        ring_buffer::{ConsumerU8Ext, ProducerU8Ext, RbConsumer, RbProducer, RingBuffer},
-    },
+    util::{MultiRead, MultiWrite, ioctl::RawIoctl},
 };
 
 /// A handle for a pipe that implements `PerOpenFileOps`.
@@ -226,7 +226,7 @@ impl Pipe {
         check_status_flags(status_flags)?;
 
         let mut pipe = self.pipe.lock();
-        let pipe_obj = pipe.get_or_create_pipe_obj();
+        let pipe_obj = pipe.get_or_create_pipe_obj()?;
 
         let handle = match access_mode {
             AccessMode::O_RDONLY => {
@@ -324,14 +324,14 @@ struct PipeObj {
 }
 
 impl PipeObj {
-    fn new() -> Arc<Self> {
-        let (reader, writer) = new_pair();
-        Arc::new(Self {
+    fn new() -> Result<Arc<Self>> {
+        let (reader, writer) = new_pair()?;
+        Ok(Arc::new(Self {
             reader,
             writer,
             num_reader: AtomicUsize::new(0),
             num_writer: AtomicUsize::new(0),
-        })
+        }))
     }
 }
 
@@ -346,15 +346,15 @@ struct PipeInner {
 }
 
 impl PipeInner {
-    fn get_or_create_pipe_obj(&mut self) -> Arc<PipeObj> {
+    fn get_or_create_pipe_obj(&mut self) -> Result<Arc<PipeObj>> {
         if let Some(pipe_obj) = self.pipe_obj.upgrade() {
-            return pipe_obj;
+            return Ok(pipe_obj);
         }
 
-        let pipe_obj = PipeObj::new();
+        let pipe_obj = PipeObj::new()?;
         self.pipe_obj = Arc::downgrade(&pipe_obj);
 
-        pipe_obj
+        Ok(pipe_obj)
     }
 }
 
@@ -376,39 +376,109 @@ const PIPE_BUF: usize = 4096;
 #[cfg(ktest)]
 const PIPE_BUF: usize = 2;
 
-fn new_pair() -> (PipeReader, PipeWriter) {
-    new_pair_with_capacity(DEFAULT_PIPE_BUF_SIZE)
+struct PipeBuffer {
+    frames: Vec<Frame<()>>,
+    capacity: usize,
+    head: AtomicUsize,
+    tail: AtomicUsize,
 }
 
-fn new_pair_with_capacity(capacity: usize) -> (PipeReader, PipeWriter) {
-    let (producer, consumer) = RingBuffer::new(capacity).split();
+impl PipeBuffer {
+    fn new(capacity: usize) -> Result<Self> {
+        Self::new_with(capacity, || {
+            Ok(FrameAllocOptions::new().zeroed(false).alloc_frame()?)
+        })
+    }
+
+    fn new_with(capacity: usize, mut alloc_frame: impl FnMut() -> Result<Frame<()>>) -> Result<Self> {
+        debug_assert!(capacity.is_power_of_two());
+        let count = capacity.div_ceil(PAGE_SIZE);
+        let mut frames = Vec::new();
+        frames.try_reserve_exact(count).map_err(|_| errno!(ENOMEM))?;
+        for _ in 0..count {
+            frames.push(alloc_frame()?);
+        }
+        Ok(Self {
+            frames,
+            capacity,
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+        })
+    }
+
+    fn len(&self) -> usize {
+        self.tail
+            .load(Ordering::Acquire)
+            .wrapping_sub(self.head.load(Ordering::Acquire))
+    }
+
+    fn free_len(&self) -> usize {
+        self.capacity - self.len()
+    }
+
+    fn read(&self, writer: &mut VmWriter) -> Result<usize> {
+        let head = self.head.load(Ordering::Acquire);
+        let limit = self.len().min(writer.avail());
+        let mut copied = 0;
+        while copied < limit {
+            let offset = head.wrapping_add(copied) % self.capacity;
+            let page_offset = offset % PAGE_SIZE;
+            let chunk = (limit - copied)
+                .min(PAGE_SIZE - page_offset)
+                .min(self.capacity - offset);
+            let mut source = self.frames[offset / PAGE_SIZE].reader();
+            source.skip(page_offset).limit(chunk);
+            copied += writer.write(&mut source)?;
+        }
+        self.head.store(head.wrapping_add(copied), Ordering::Release);
+        Ok(copied)
+    }
+
+    fn write(&self, reader: &mut VmReader) -> Result<usize> {
+        let tail = self.tail.load(Ordering::Acquire);
+        let limit = self.free_len().min(reader.remain());
+        let mut copied = 0;
+        while copied < limit {
+            let offset = tail.wrapping_add(copied) % self.capacity;
+            let page_offset = offset % PAGE_SIZE;
+            let chunk = (limit - copied)
+                .min(PAGE_SIZE - page_offset)
+                .min(self.capacity - offset);
+            let mut destination = self.frames[offset / PAGE_SIZE].writer();
+            destination.skip(page_offset).limit(chunk);
+            copied += reader.read(&mut destination)?;
+        }
+        self.tail.store(tail.wrapping_add(copied), Ordering::Release);
+        Ok(copied)
+    }
+}
+
+fn new_pair() -> Result<(PipeReader, PipeWriter)> {
+    let buffer = Arc::new(PipeBuffer::new(DEFAULT_PIPE_BUF_SIZE)?);
     let (producer_state, consumer_state) =
         Endpoint::new_pair(EndpointState::default(), EndpointState::default());
 
-    (
-        PipeReader::new(consumer, consumer_state),
-        PipeWriter::new(producer, producer_state),
-    )
+    Ok((
+        PipeReader::new(buffer.clone(), consumer_state),
+        PipeWriter::new(buffer, producer_state),
+    ))
 }
 
 struct PipeReader {
-    consumer: Mutex<RbConsumer<u8>>,
+    buffer: Mutex<Arc<PipeBuffer>>,
     state: Endpoint<EndpointState>,
 }
 
 impl PipeReader {
-    fn new(consumer: RbConsumer<u8>, state: Endpoint<EndpointState>) -> Self {
+    fn new(buffer: Arc<PipeBuffer>, state: Endpoint<EndpointState>) -> Self {
         Self {
-            consumer: Mutex::new(consumer),
+            buffer: Mutex::new(buffer),
             state,
         }
     }
 
     fn try_read(&self, writer: &mut VmWriter) -> Result<usize> {
-        let read = || {
-            let mut consumer = self.consumer.lock();
-            consumer.read_fallible(writer)
-        };
+        let read = || self.buffer.lock().read(writer);
 
         let read_len = self.state.read_with(read)?;
         if read_len > 0 {
@@ -419,7 +489,7 @@ impl PipeReader {
     }
 
     fn buffer_len(&self) -> usize {
-        self.consumer.lock().len()
+        self.buffer.lock().len()
     }
 
     fn peer_shutdown(&self) {
@@ -435,7 +505,7 @@ impl PipeReader {
         if self.state.is_peer_shutdown() {
             events |= IoEvents::HUP;
         }
-        if !self.consumer.lock().is_empty() {
+        if self.buffer.lock().len() > 0 {
             events |= IoEvents::IN;
         }
         events
@@ -450,26 +520,26 @@ impl Pollable for PipeReader {
 }
 
 struct PipeWriter {
-    producer: Mutex<RbProducer<u8>>,
+    buffer: Mutex<Arc<PipeBuffer>>,
     state: Endpoint<EndpointState>,
 }
 
 impl PipeWriter {
-    fn new(producer: RbProducer<u8>, state: Endpoint<EndpointState>) -> Self {
+    fn new(buffer: Arc<PipeBuffer>, state: Endpoint<EndpointState>) -> Self {
         Self {
-            producer: Mutex::new(producer),
+            buffer: Mutex::new(buffer),
             state,
         }
     }
 
     fn try_write(&self, reader: &mut VmReader) -> Result<usize> {
         let write = || {
-            let mut producer = self.producer.lock();
-            if reader.remain() <= PIPE_BUF && producer.free_len() < reader.remain() {
+            let buffer = self.buffer.lock();
+            if reader.remain() <= PIPE_BUF && buffer.free_len() < reader.remain() {
                 // No sufficient space for an atomic write
                 return Ok(0);
             }
-            producer.write_fallible(reader)
+            buffer.write(reader)
         };
 
         let res = self.state.write_with(write);
@@ -501,7 +571,7 @@ impl PipeWriter {
     fn check_io_events(&self) -> IoEvents {
         if self.state.is_shutdown() {
             IoEvents::ERR | IoEvents::OUT
-        } else if self.producer.lock().free_len() >= PIPE_BUF {
+        } else if self.buffer.lock().free_len() >= PIPE_BUF {
             IoEvents::OUT
         } else {
             IoEvents::empty()
@@ -578,6 +648,61 @@ mod test {
 
         writer.join();
         reader.join();
+    }
+
+    #[ktest]
+    fn failed_pipe_buffer_allocation_releases_frames() {
+        let frame = FrameAllocOptions::new().alloc_frame().unwrap();
+        let mut calls = 0;
+        let result = PipeBuffer::new_with(2 * PAGE_SIZE, || {
+            calls += 1;
+            if calls == 1 {
+                Ok(frame.clone())
+            } else {
+                Err(errno!(ENOMEM))
+            }
+        });
+        assert_eq!(result.err().unwrap().error(), Errno::ENOMEM);
+        assert_eq!(calls, 2);
+        assert_eq!(frame.reference_count(), 1);
+    }
+
+    #[ktest]
+    fn pipe_crosses_pages_and_wraps() {
+        let buffer = PipeBuffer::new(2 * PAGE_SIZE).unwrap();
+        let input: Vec<u8> = (0..2 * PAGE_SIZE).map(|i| (i % 251) as u8).collect();
+        let mut first = vec![0; PAGE_SIZE + 7];
+        assert_eq!(buffer.write(&mut VmReader::from(input.as_slice()).to_fallible()).unwrap(), input.len());
+        assert_eq!(buffer.read(&mut VmWriter::from(first.as_mut_slice()).to_fallible()).unwrap(), first.len());
+        assert_eq!(first, input[..first.len()]);
+        assert_eq!(buffer.write(&mut VmReader::from(&input[..first.len()]).to_fallible()).unwrap(), first.len());
+        let mut output = vec![0; input.len()];
+        assert_eq!(buffer.read(&mut VmWriter::from(output.as_mut_slice()).to_fallible()).unwrap(), output.len());
+        assert_eq!(&output[..input.len() - first.len()], &input[first.len()..]);
+        assert_eq!(&output[input.len() - first.len()..], &input[..first.len()]);
+    }
+
+    #[ktest]
+    fn nonblocking_writes_preserve_atomicity_and_short_counts() {
+        let pipe = Pipe::new();
+        let reader = pipe.open_anon(AccessMode::O_RDONLY, StatusFlags::O_NONBLOCK).unwrap();
+        let writer = pipe.open_anon(AccessMode::O_WRONLY, StatusFlags::O_NONBLOCK).unwrap();
+        let write_nonblocking = |input: &[u8]| {
+            writer.write_at(
+                0,
+                &mut VmReader::from(input).to_fallible(),
+                StatusFlags::O_NONBLOCK,
+            )
+        };
+        assert_eq!(write_nonblocking(&[1, 2, 3]).unwrap(), 2);
+        let mut first = [0; 1];
+        assert_eq!(read(reader.as_ref(), &mut first).unwrap(), 1);
+        assert_eq!(first, [1]);
+        assert_eq!(write_nonblocking(&[3, 4]).unwrap_err().error(), Errno::EAGAIN);
+        assert_eq!(write_nonblocking(&[3, 4, 5]).unwrap(), 1);
+        let mut output = [0; 2];
+        assert_eq!(read(reader.as_ref(), &mut output).unwrap(), 2);
+        assert_eq!(output, [2, 3]);
     }
 
     #[ktest]
