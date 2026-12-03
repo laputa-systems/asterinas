@@ -32,6 +32,7 @@ LOCKED_PROFILES = (
     "n1-config",
     "n1-time",
     "d0-diag",
+    "q0-creds",
     "s0-errors",
     "s0-block",
     "s0-persistence",
