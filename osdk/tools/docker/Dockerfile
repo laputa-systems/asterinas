@@ -4,6 +4,8 @@
 # Include only tools needed to build OSDK, required by OSDK at runtime, or
 # generally useful for developing an OSDK-based kernel.
 
+FROM oci.17166969.xyz/owned-tools@sha256:be78618c72ffc8bba93ab4cab1ed965372d6a58050f749af1258f486513c2021 AS owned-tools
+
 FROM ubuntu:24.04 AS build-base
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -39,9 +41,12 @@ RUN apt update && apt-get install -y --no-install-recommends \
     libnuma-dev     `# optional build dependency` \
     libpixman-1-dev `# build dependency` \
     libusb-dev      `# optional build dependency` \
-    meson \
-    ninja-build
+    musl            `# loader for the musl-linked owned gluon`
 RUN apt clean && rm -rf /var/lib/apt/lists/*
+
+# Meson and Ninja come from the owned gluon release in the owned-tools image.
+COPY --from=owned-tools /opt/laputa/gluon /opt/laputa/gluon
+ENV PATH=$PATH:/opt/laputa/gluon
 
 FROM build-qemu AS qemu
 
