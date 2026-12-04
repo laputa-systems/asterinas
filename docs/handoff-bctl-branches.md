@@ -1,5 +1,7 @@
 # Handoff: bctl-related branches in this checkout
 
+> **Superseded (2026-12-04).** A historical record of 2026-11-26. The lane commits are in `origin/main`, and this checkout no longer has the lane worktrees listed below. [The roadmap](roadmap.md#status) lists the surviving branches.
+
 Owner: another agent working in `/Users/josh/repos/bctl`. Their content is now
 integrated into local `main` through `settle/bctl-lanes`; the worktrees and
 their bridge leases are still live. Do not retire them without that owner's

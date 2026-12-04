@@ -44,7 +44,8 @@ Key Makefile targets:
 | `make run_kernel`    | Build and run in QEMU                                |
 | `make test`          | Unit tests for non-OSDK crates (`cargo test`)        |
 | `make ktest`         | Kernel-mode unit tests via `cargo osdk test` in QEMU |
-| `make check`         | Full lint: rustfmt, clippy, typos, license checks    |
+| `make lint`          | Clippy over the workspace (the CI lint job)          |
+| `make check`         | Whitespace, format, clippy, and typo checks          |
 | `make format`        | Auto-format Rust, Nix, and C code                    |
 | `make docs`          | Build rustdocs for all crates                        |
 
