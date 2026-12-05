@@ -206,11 +206,21 @@ RUN apt update \
 
 FROM osdk-base AS rust-toolchain-build
 
+ARG TARGETARCH
+
 # Install Rust with both nightly and stable
 ENV PATH="/root/.cargo/bin:${PATH}"
 ARG ASTER_RUST_VERSION
-RUN curl https://sh.rustup.rs -sSf | \
-        sh -s -- --default-toolchain ${ASTER_RUST_VERSION} -y \
+RUN case "${TARGETARCH}" in \
+        amd64) rustup_host=x86_64-unknown-linux-gnu; rustup_sha256=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71 ;; \
+        arm64) rustup_host=aarch64-unknown-linux-gnu; rustup_sha256=15f6e4ce9f583b929c996c91562bad6d4454f3281de858b02cdfdef615fac433 ;; \
+        *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/1.29.1/${rustup_host}/rustup-init" \
+    && echo "${rustup_sha256}  /tmp/rustup-init" | sha256sum -c - \
+    && chmod +x /tmp/rustup-init \
+    && /tmp/rustup-init -y --default-toolchain ${ASTER_RUST_VERSION} \
+    && rm /tmp/rustup-init \
     && rm -rf /root/.cargo/registry && rm -rf /root/.cargo/git \
     && cargo -V \
     && rustup component add rust-src rustc-dev llvm-tools-preview \
@@ -229,30 +239,18 @@ RUN cargo install --locked \
     mdbook@0.5.2 \
     typos-cli@1.39.0
 
-COPY osdk/tools/docker/build-rust-producers.sh /tmp/build-rust-producers.sh
-RUN set -eu; \
-    curl -fsSL https://cdn.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.2.3.tar.gz -o /tmp/libressl.tar.gz; \
-    echo "4063e659bc79573146d0faab01ad28762f5141acdc39df29247fc255aadf187c  /tmp/libressl.tar.gz" | sha256sum -c -; \
-    mkdir -p /tmp/libressl-src /usr/local/share/cargo-udeps-ssl; \
-    tar -xzf /tmp/libressl.tar.gz -C /tmp/libressl-src --strip-components=1; \
-    ln -s /etc/ssl/certs /usr/local/share/cargo-udeps-ssl/certs; \
-    ln -s /etc/ssl/certs/ca-certificates.crt /usr/local/share/cargo-udeps-ssl/cert.pem; \
-    cd /tmp/libressl-src; \
-    ./configure --prefix=/tmp/libressl --with-openssldir=/usr/local/share/cargo-udeps-ssl --disable-shared; \
-    make -j2; \
-    make install; \
-    install -Dm644 COPYING /usr/local/share/doc/cargo-udeps/libressl-COPYING; \
-    OPENSSL_DIR=/tmp/libressl OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1 LIBCURL_NO_PKG_CONFIG=1 CFLAGS=-DCURL_CA_FALLBACK \
-        sh /tmp/build-rust-producers.sh; \
-    OPENSSL_DIR=/tmp/libressl OPENSSL_STATIC=1 LIBCURL_NO_PKG_CONFIG=1 CFLAGS=-DCURL_CA_FALLBACK \
-        cargo install --locked --jobs 2 --features vendored-libgit2 cargo-udeps@0.1.61; \
-    rm -rf /tmp/libressl-src /tmp/libressl /tmp/libressl.tar.gz /tmp/build-rust-producers.sh
+COPY --from=owned-tools /opt/laputa/cmake /opt/laputa/cmake
+RUN apt update && apt-get install -y --no-install-recommends \
+    libnghttp2-dev \
+    zlib1g-dev
+COPY osdk/tools/docker/build-graviola-native.sh osdk/tools/docker/build-rust-producers.sh osdk/tools/docker/cargo-graviola.patch /tmp/osdk-rust-tls/
+RUN PATH="/opt/laputa/cmake/bin:${PATH}" sh /tmp/osdk-rust-tls/build-graviola-native.sh /tmp/graviola-native \
+    && sh /tmp/osdk-rust-tls/build-rust-producers.sh /tmp/graviola-native \
+    && rm -rf /tmp/graviola-native /tmp/osdk-rust-tls
 
 FROM osdk-base AS osdk-ready
 COPY --from=rust-toolchain-build /root/.cargo /root/.cargo
 COPY --from=rust-toolchain-build /root/.rustup /root/.rustup
-COPY --from=rust-toolchain-build /usr/local/share/cargo-udeps-ssl /usr/local/share/cargo-udeps-ssl
-COPY --from=rust-toolchain-build /usr/local/share/doc/cargo-udeps /usr/local/share/doc/cargo-udeps
 ENV PATH="/root/.cargo/bin:${PATH}"
 
 #= Build RustSBI ==============================================================
