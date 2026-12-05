@@ -29,6 +29,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: laputa-systems/buildlib/setup@232ff3c587ba7561129c22dbec21348ec315a534 # v0.9.0
+        with:
+          tools: kache
+          lock: .github/tools.lock.json
+      - id: repomod-kache
+        uses: laputa-systems/buildlib/kache-restore@232ff3c587ba7561129c22dbec21348ec315a534 # v0.9.0
+        with:
+          target: native
       - name: unit tests
         run: make test
       - name: build the PVH kernel Laputa boots
@@ -46,3 +54,7 @@ jobs:
           done
           cat "$FC_SERIAL_LOG"
           exit 1
+      - uses: laputa-systems/buildlib/kache-save@232ff3c587ba7561129c22dbec21348ec315a534 # v0.9.0
+        with:
+          key: ${{ steps.repomod-kache.outputs.key }}
+          cache-hit: ${{ steps.repomod-kache.outputs.cache-hit }}
