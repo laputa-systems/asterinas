@@ -29,6 +29,7 @@ rec {
   schbench = callPackage ./schbench.nix { };
   sqlite-speedtest1 = callPackage ./sqlite-speedtest1.nix { };
   sysbench = if hostPlatform.isx86_64 then pkgsHostTarget.sysbench else null;
+  bootPad = pkgsBuildBuild.writeCBin "boot-pad" (builtins.readFile ./boot-pad.c);
 
   # Pairs a package with the shell that installs its files into `$out`.
   packWith = pkg: install: { inherit pkg install; };
@@ -38,7 +39,7 @@ rec {
     # plus size padding. The case name "boot/boot_lat_<N>MB" encodes the pad to
     # add (N MiB, not the final image size); other boot cases add none.
     #
-    # The pad is a fixed-key AES-CTR keystream: deterministic (so the build stays
+    # The pad is a fixed-seed SplitMix64 stream: deterministic (so the build stays
     # reproducible and cacheable) yet incompressible, so both the gzip image and
     # the unpacked rootfs grow by ~N MiB rather than being squeezed away by gzip.
     boot = packWith null (
@@ -47,11 +48,7 @@ rec {
         m = builtins.match "boot/boot_lat_([0-9]+)MB" benchmarkName;
       in
       lib.optionalString (m != null) ''
-        dd if=/dev/zero bs=1M count=${builtins.head m} status=none \
-          | ${pkgsBuildBuild.libressl.bin}/bin/openssl enc -aes-256-ctr -nosalt \
-              -K 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff \
-              -iv 000102030405060708090a0b0c0d0e0f \
-          > $out/pad.bin
+        ${bootPad}/bin/boot-pad ${builtins.head m} > $out/pad.bin
       ''
     );
     fio = packWith fio (p: "cp -r ${p}/bin/fio $out/bin/");
