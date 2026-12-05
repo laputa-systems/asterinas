@@ -1,0 +1,1491 @@
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+ Downloading crates ...
+  Downloaded cfg-if v1.0.4 (registry `mycrates-mirror`)
+  Downloaded defmt v1.1.1 (registry `mycrates-mirror`)
+  Downloaded allocator-api2 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded ext-trait v1.0.1 (registry `mycrates-mirror`)
+  Downloaded extension-traits v1.0.1 (registry `mycrates-mirror`)
+  Downloaded inventory v0.3.24 (registry `mycrates-mirror`)
+  Downloaded acpi v5.2.0 (registry `mycrates-mirror`)
+  Downloaded const_format_proc_macros v0.2.34 (registry `mycrates-mirror`)
+  Downloaded defmt v0.3.100 (registry `mycrates-mirror`)
+  Downloaded defmt-parser v1.0.0 (registry `mycrates-mirror`)
+  Downloaded deranged v0.5.8 (registry `mycrates-mirror`)
+  Downloaded getset v0.1.7 (registry `mycrates-mirror`)
+  Downloaded ident_case v1.0.1 (registry `mycrates-mirror`)
+  Downloaded konst_macro_rules v0.2.19 (registry `mycrates-mirror`)
+  Downloaded font8x8 v0.2.7 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.16.1 (registry `mycrates-mirror`)
+  Downloaded konst v0.2.20 (registry `mycrates-mirror`)
+  Downloaded never-say-never v6.6.666 (registry `mycrates-mirror`)
+  Downloaded nougat-proc_macros v0.2.4 (registry `mycrates-mirror`)
+  Downloaded ppv-lite86 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.106 (registry `mycrates-mirror`)
+  Downloaded funty v2.0.0 (registry `mycrates-mirror`)
+  Downloaded managed v0.8.0 (registry `mycrates-mirror`)
+  Downloaded ptr_meta_derive v0.3.1 (registry `mycrates-mirror`)
+  Downloaded rand v0.9.5 (registry `mycrates-mirror`)
+  Downloaded raw-cpuid v10.7.0 (registry `mycrates-mirror`)
+  Downloaded strsim v0.10.0 (registry `mycrates-mirror`)
+  Downloaded tap v1.0.1 (registry `mycrates-mirror`)
+  Downloaded toml v0.7.8 (registry `mycrates-mirror`)
+  Downloaded winnow v0.5.40 (registry `mycrates-mirror`)
+  Downloaded x86_64 v0.15.5 (registry `mycrates-mirror`)
+  Downloaded wyz v0.5.1 (registry `mycrates-mirror`)
+  Downloaded log v0.4.33 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute-proc_macro v0.1.3 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.46 (registry `mycrates-mirror`)
+  Downloaded thiserror v2.0.18 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.14.0 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.54 (registry `mycrates-mirror`)
+  Downloaded darling_core v0.13.4 (registry `mycrates-mirror`)
+  Downloaded num-conv v0.2.2 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.54 (registry `mycrates-mirror`)
+  Downloaded lending-iterator-proc_macros v0.1.7 (registry `mycrates-mirror`)
+  Downloaded rand_chacha v0.9.0 (registry `mycrates-mirror`)
+  Downloaded lending-iterator v0.1.7 (registry `mycrates-mirror`)
+  Downloaded either v1.16.0 (registry `mycrates-mirror`)
+  Downloaded intrusive-collections v0.9.7 (registry `mycrates-mirror`)
+  Downloaded memoffset v0.9.1 (registry `mycrates-mirror`)
+  Downloaded radium v0.7.0 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.0 (registry `mycrates-mirror`)
+  Downloaded const_fn v0.4.12 (registry `mycrates-mirror`)
+  Downloaded const_format v0.2.36 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.228 (registry `mycrates-mirror`)
+  Downloaded takeable v0.2.2 (registry `mycrates-mirror`)
+  Downloaded lazy_static v1.5.0 (registry `mycrates-mirror`)
+  Downloaded ptr_meta v0.3.1 (registry `mycrates-mirror`)
+  Downloaded rustversion v1.0.23 (registry `mycrates-mirror`)
+  Downloaded tdx-guest v0.5.0 (registry `mycrates-mirror`)
+  Downloaded nougat v0.2.4 (registry `mycrates-mirror`)
+  Downloaded powerfmt v0.2.0 (registry `mycrates-mirror`)
+  Downloaded unicode-xid v0.2.6 (registry `mycrates-mirror`)
+  Downloaded bitvec v1.1.1 (registry `mycrates-mirror`)
+  Downloaded bit_field v0.10.3 (registry `mycrates-mirror`)
+  Downloaded darling v0.13.4 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.0 (registry `mycrates-mirror`)
+  Downloaded paste v1.0.15 (registry `mycrates-mirror`)
+  Downloaded stable_deref_trait v1.2.1 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.12.0 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.24 (registry `mycrates-mirror`)
+  Downloaded volatile v0.4.6 (registry `mycrates-mirror`)
+  Downloaded unwinding v0.2.10 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.2 (registry `mycrates-mirror`)
+  Downloaded bitflags v1.3.2 (registry `mycrates-mirror`)
+  Downloaded x86 v0.52.0 (registry `mycrates-mirror`)
+  Downloaded byteorder v1.5.0 (registry `mycrates-mirror`)
+  Downloaded itertools v0.10.5 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.19.15 (registry `mycrates-mirror`)
+  Downloaded defmt-macros v1.1.1 (registry `mycrates-mirror`)
+  Downloaded ext-trait-proc_macros v1.0.1 (registry `mycrates-mirror`)
+  Downloaded foldhash v0.2.0 (registry `mycrates-mirror`)
+  Downloaded inherit-methods-macro v0.1.0 (registry `mycrates`)
+  Downloaded multiboot2 v0.24.1 (registry `mycrates-mirror`)
+  Downloaded rand_core v0.9.5 (registry `mycrates-mirror`)
+  Downloaded spin v0.9.9 (registry `mycrates-mirror`)
+  Downloaded thiserror-impl v2.0.18 (registry `mycrates-mirror`)
+  Downloaded uguid v2.2.1 (registry `mycrates-mirror`)
+  Downloaded volatile v0.6.1 (registry `mycrates-mirror`)
+  Downloaded darling_macro v0.13.4 (registry `mycrates-mirror`)
+  Downloaded fnv v1.0.7 (registry `mycrates-mirror`)
+  Downloaded gimli v0.28.1 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.228 (registry `mycrates-mirror`)
+  Downloaded heapless v0.8.0 (registry `mycrates-mirror`)
+  Downloaded json v0.12.4 (registry `mycrates-mirror`)
+  Downloaded polonius-the-crab v0.2.1 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute v0.1.3 (registry `mycrates-mirror`)
+  Downloaded owo-colors v4.3.0 (registry `mycrates-mirror`)
+  Downloaded time v0.3.53 (registry `mycrates-mirror`)
+  Downloaded hash32 v0.3.1 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.15.2 (registry `mycrates-mirror`)
+  Downloaded time-core v0.1.9 (registry `mycrates-mirror`)
+  Downloaded lru v0.16.4 (registry `mycrates-mirror`)
+  Downloaded syn v1.0.109 (registry `mycrates-mirror`)
+  Downloaded gimli v0.34.0 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.118 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.186 (registry `mycrates-mirror`)
+  Downloaded multiboot2-common v0.3.0 (registry `mycrates-mirror`)
+  Downloaded iced-x86 v1.21.0 (registry `mycrates-mirror`)
+    Updating `mycrates-mirror` index
+ Downloading crates ...
+  Downloaded libc v0.2.185 (registry `mycrates-mirror`)
+  Downloaded rustc-literal-escaper v0.0.8 (registry `mycrates-mirror`)
+  Downloaded getopts v0.2.24 (registry `mycrates-mirror`)
+  Downloaded rustc-demangle v0.1.28 (registry `mycrates-mirror`)
+   Compiling compiler_builtins v0.1.160 (/root/.rustup/toolchains/nightly-2026-07-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling int-to-c-enum-derive v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum/derive)
+   Compiling padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+   Compiling ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+   Compiling ostd-macros v0.19.0 (/root/asterinas/ostd/libs/ostd-macros)
+   Compiling typeflags v0.1.0 (/root/asterinas/kernel/libs/typeflags)
+   Compiling zerocopy v0.8.54
+   Compiling radium v0.7.0
+   Compiling thiserror v2.0.18
+   Compiling num-traits v0.2.19
+   Compiling x86 v0.52.0
+   Compiling component-macro v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component-macro)
+   Compiling aster-rights-proc v0.1.0 (/root/asterinas/kernel/libs/aster-rights-proc)
+   Compiling memoffset v0.9.1
+   Compiling heapless v0.8.0
+   Compiling smoltcp v0.11.0 (/root/asterinas/vendor/smoltcp)
+   Compiling serde_core v1.0.228
+   Compiling owo-colors v4.3.0
+   Compiling serde v1.0.228
+   Compiling ahash v0.8.12
+   Compiling short-vis-path v0.1.0 (/root/asterinas/kernel/libs/short-vis-path)
+   Compiling atomic-integer-wrapper v0.1.0 (/root/asterinas/kernel/libs/atomic-integer-wrapper)
+   Compiling alloc v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking bitflags v2.13.0
+    Checking log v0.4.33
+    Checking scopeguard v1.2.0
+    Checking bitflags v1.3.2
+    Checking bit_field v0.10.3
+    Checking uguid v2.2.1
+    Checking tap v1.0.1
+    Checking raw-cpuid v10.7.0
+    Checking lock_api v0.4.14
+    Checking funty v2.0.0
+    Checking wyz v0.5.1
+    Checking volatile v0.4.6
+    Checking ptr_meta v0.3.1
+    Checking x86_64 v0.15.5
+    Checking uefi-raw v0.14.0
+    Checking multiboot2-common v0.3.0
+    Checking spin v0.9.9
+    Checking uefi-raw v0.12.0
+    Checking lazy_static v1.5.0
+    Checking bitvec v1.1.1
+    Checking iced-x86 v1.21.0
+    Checking smallvec v1.15.2
+    Checking int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+    Checking gimli v0.34.0
+    Checking acpi v5.2.0
+    Checking volatile v0.6.1
+    Checking linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+    Checking ostd-test v0.19.0 (/root/asterinas/ostd/libs/ostd-test)
+    Checking unwinding v0.2.10
+    Checking align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+    Checking gimli v0.28.1
+    Checking inventory v0.3.24
+    Checking typeflags-util v0.1.0 (/root/asterinas/kernel/libs/typeflags-util)
+    Checking component v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component)
+    Checking aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+    Checking intrusive-collections v0.9.7
+    Checking id-alloc v0.1.0 (/root/asterinas/ostd/libs/id-alloc)
+    Checking cfg-if v1.0.4
+    Checking byteorder v1.5.0
+    Checking stable_deref_trait v1.2.1
+    Checking managed v0.8.0
+    Checking hash32 v0.3.1
+    Checking io-util v0.1.0 (/root/asterinas/kernel/libs/io-util)
+    Checking takeable v0.2.2
+    Checking allocator-api2 v0.2.21
+    Checking ext-trait v1.0.1
+    Checking jhash v0.1.0 (/root/asterinas/kernel/libs/jhash)
+    Checking macro_rules_attribute v0.1.3
+    Checking nougat v0.2.4
+    Checking extension-traits v1.0.1
+    Checking foldhash v0.2.0
+    Checking konst_macro_rules v0.2.19
+    Checking never-say-never v6.6.666
+    Checking rand_core v0.9.5
+    Checking once_cell v1.21.4
+    Checking ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+    Checking ppv-lite86 v0.2.21
+    Checking equivalent v1.0.2
+    Checking polonius-the-crab v0.2.1
+    Checking lending-iterator v0.1.7
+    Checking hashbrown v0.16.1
+    Checking rand_chacha v0.9.0
+    Checking multiboot2 v0.24.1
+    Checking konst v0.2.20
+    Checking chrono v0.4.45
+    Checking powerfmt v0.2.0
+    Checking font8x8 v0.2.7
+    Checking adler2 v2.0.1
+    Checking deranged v0.5.8
+    Checking time-core v0.1.9
+    Checking num-conv v0.2.2
+    Checking zero v0.1.3
+    Checking xmas-elf v0.10.0
+    Checking lru v0.16.4
+    Checking miniz_oxide v0.8.9
+    Checking tdx-guest v0.5.0
+    Checking const_format v0.2.36
+    Checking cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+    Checking rand v0.9.5
+    Checking sparse-id-alloc v0.1.0 (/root/asterinas/kernel/libs/sparse-id-alloc)
+    Checking logo-ascii-art v0.1.0 (/root/asterinas/kernel/libs/logo-ascii-art)
+    Checking keyable-arc v0.1.0 (/root/asterinas/kernel/libs/keyable-arc)
+    Checking ostd v0.19.0 (/root/asterinas/ostd)
+    Checking hashbrown v0.14.5
+    Checking time v0.3.53
+    Checking osdk-heap-allocator v0.19.0 (/root/asterinas/osdk/deps/heap-allocator)
+    Checking aster-console v0.1.0 (/root/asterinas/kernel/core/comps/console)
+    Checking aster-cmdline v0.1.0 (/root/asterinas/kernel/core/comps/cmdline)
+    Checking aster-input v0.1.0 (/root/asterinas/kernel/core/comps/input)
+    Checking aster-fuse v0.1.0 (/root/asterinas/kernel/libs/aster-fuse)
+    Checking ring-buffer v0.1.0 (/root/asterinas/kernel/libs/ring-buffer)
+    Checking xarray v0.1.0 (/root/asterinas/kernel/libs/xarray)
+    Checking osdk-frame-allocator v0.19.0 (/root/asterinas/osdk/deps/frame-allocator)
+    Checking aster-framebuffer v0.1.0 (/root/asterinas/kernel/core/comps/framebuffer)
+    Checking aster-logger v0.1.0 (/root/asterinas/kernel/core/comps/logger)
+    Checking aster-util v0.1.0 (/root/asterinas/kernel/libs/aster-util)
+    Checking aster-softirq v0.1.0 (/root/asterinas/kernel/core/comps/softirq)
+    Checking device-id v0.1.0 (/root/asterinas/kernel/libs/device-id)
+    Checking aster-systree v0.1.0 (/root/asterinas/kernel/core/comps/systree)
+    Checking aster-time v0.1.0 (/root/asterinas/kernel/core/comps/time)
+    Checking dma-pool v0.1.0 (/root/asterinas/kernel/libs/dma-pool)
+warning: this `if` can be collapsed into the outer `match`
+   --> kernel/core/comps/time/src/adjust.rs:351:17
+    |
+351 | /                 if self.status & (STA_INS | STA_DEL) == 0 {
+352 | |                     self.leap_state = TIME_OK;
+353 | |                 }
+    | |_________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_match
+    = note: `#[warn(clippy::collapsible_match)]` on by default
+help: collapse nested if block
+    |
+350 ~             TIME_WAIT
+351 ~                 if self.status & (STA_INS | STA_DEL) == 0 => {
+352 |                     self.leap_state = TIME_OK;
+353 ~                 }
+    |
+
+    Checking aster-bigtcp v0.1.0 (/root/asterinas/kernel/libs/aster-bigtcp)
+    Checking aster-block v0.1.0 (/root/asterinas/kernel/core/comps/block)
+    Checking aster-device v0.1.0 (/root/asterinas/kernel/core/comps/device)
+warning: `aster-time` (lib) generated 1 warning (run `cargo clippy --fix --lib -p aster-time -- ` to apply 1 suggestion)
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/comps/block/src/request_queue.rs:258:13
+    |
+258 | /             type_: bio.type_(),
+259 | |             records,
+260 | |             sid_range,
+261 | |             num_segments: bio.segments().len(),
+...   |
+265 | |                 bios
+266 | |             },
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+    = note: requested on the command line with `-W clippy::inconsistent-struct-constructor`
+help: if the field evaluation order doesn't matter, try
+    |
+258 ~             type_: bio.type_(),
+259 +             sid_range,
+260 +             num_segments: bio.segments().len(),
+261 +             bios: {
+262 +                 let mut bios = VecDeque::with_capacity(1);
+263 +                 bios.push_front(bio);
+264 +                 bios
+265 +             },
+266 ~             records,
+    |
+
+warning: `aster-block` (lib) generated 1 warning
+    Checking aster-pci v0.1.0 (/root/asterinas/kernel/core/comps/pci)
+warning: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:691:41
+    |
+691 |         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+691 -         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+691 +         let _ = self.0.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+warning: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:716:39
+    |
+716 |         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                       ^^^^^^^^^^^^
+    |
+help: replace the use of the deprecated method
+    |
+716 -         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+716 +         let _ = self.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+    Checking aster-nvme v0.1.0 (/root/asterinas/kernel/core/comps/nvme)
+warning: unused variable: `phy`
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:226:9
+    |
+226 |         phy: &dyn PollPhy,
+    |         ^^^ help: if this is intentional, prefix it with an underscore: `_phy`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:837:25
+    |
+837 |             if let Some(mut packet) = tx_packet.take() {
+    |                         ----^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+  --> kernel/libs/aster-bigtcp/src/ext.rs:34:57
+   |
+34 |     fn ip_route(_destination: IpAddress, _mark: u32) -> Option<Result<(Arc<dyn Iface<Self>>, IpNextHop, PathMtuRoute), ()>> where Se...
+   |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#type_complexity
+   = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: this function has too many arguments (8/7)
+  --> kernel/libs/aster-bigtcp/src/iface/phy/ip.rs:41:5
+   |
+41 | /     pub fn new(
+42 | |         driver: D,
+43 | |         ip_cidr: Ipv4Cidr,
+44 | |         ipv6_cidr: Option<Ipv6Cidr>,
+...  |
+49 | |         network: Arc<NetworkRegistry<E>>,
+50 | |     ) -> Arc<Self> {
+   | |__________________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+   = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: this function has too many arguments (9/7)
+  --> kernel/libs/aster-bigtcp/src/iface/poll.rs:73:5
+   |
+73 | /     pub(super) fn new(
+74 | |         iface: PollableIfaceMut<'a, E>,
+75 | |         sockets: &'a SocketTable<E>,
+76 | |         udp_sockets: &'a [Arc<UdpSocketBg<E>>],
+...  |
+82 | |         actions: &'a mut Vec<SocketTableAction<E>>,
+83 | |     ) -> Self {
+   | |_____________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:290:21
+    |
+290 | /                     destination: error.destination,
+291 | |                     payload: error.payload.to_vec(),
+292 | |                     timestamp_ns: 0,
+293 | |                     origin: UdpErrorOrigin::Icmp {
+...   |
+299 | |                         tos: ip_repr.tos,
+300 | |                     },
+    | |_____________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+    = note: requested on the command line with `-W clippy::inconsistent-struct-constructor`
+help: if the field evaluation order doesn't matter, try
+    |
+290 ~                     destination: error.destination,
+291 +                     payload: error.payload.to_vec(),
+292 +                     origin: UdpErrorOrigin::Icmp {
+293 +                         offender: ip_repr.inner.src_addr(),
+294 +                         type_: error.type_,
+295 +                         code: error.code,
+296 +                         info: error.info,
+297 +                         ttl: match &ip_repr.inner { IpRepr::Ipv4(header) => header.hop_limit, _ => 0 },
+298 +                         tos: ip_repr.tos,
+299 +                     },
+300 ~                     timestamp_ns: 0,
+    |
+
+warning: this function has too many arguments (9/7)
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:620:5
+    |
+620 | /     fn emit_udp(
+621 | |         &self,
+622 | |         phy: &dyn PollPhy,
+623 | |         ip_repr: &IpRepr,
+...   |
+629 | |         ipv4_options: Option<&UdpIpv4Options>,
+630 | |     ) -> Option<TxPacketWithDst> {
+    | |________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:925:29
+    |
+925 | / ...                   destination: smoltcp::wire::IpEndpoint::new(ip_repr.dst_addr(), udp_repr.dst_port),
+926 | | ...                   payload: udp_payload.to_vec(),
+927 | | ...                   timestamp_ns: 0,
+928 | | ...                   origin: UdpErrorOrigin::Icmp {
+...   |
+934 | | ...                       tos: icmp::reply_tos(tos),
+935 | | ...                   },
+    | |_______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+help: if the field evaluation order doesn't matter, try
+    |
+925 ~                             destination: smoltcp::wire::IpEndpoint::new(ip_repr.dst_addr(), udp_repr.dst_port),
+926 +                             payload: udp_payload.to_vec(),
+927 +                             origin: UdpErrorOrigin::Icmp {
+928 +                                 offender: ip_repr.dst_addr(),
+929 +                                 type_: 3,
+930 +                                 code: 3,
+931 +                                 info: 0,
+932 +                                 ttl: 64,
+933 +                                 tos: icmp::reply_tos(tos),
+934 +                             },
+935 ~                             timestamp_ns: 0,
+    |
+
+warning: this `if` statement can be collapsed
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:946:13
+    |
+946 | / ...   if let Some((ip_repr, udp_repr, payload, is_broadcast, tos)) = deferred {
+947 | | ...       if !self.process_udp(&ip_repr, &udp_repr, PacketSlice::from(payload.as_slice()), tos, self.ifindex) && !is_broadcast {
+948 | | ...           socket.report_error(UdpError {
+949 | | ...               destination: smoltcp::wire::IpEndpoint::new(ip_repr.dst_addr(), udp_repr.dst_port),
+...   |
+962 | | ...   }
+    | |_______^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+    = note: `#[warn(clippy::collapsible_if)]` on by default
+help: collapse nested if block
+    |
+946 ~             if let Some((ip_repr, udp_repr, payload, is_broadcast, tos)) = deferred
+947 ~                 && !self.process_udp(&ip_repr, &udp_repr, PacketSlice::from(payload.as_slice()), tos, self.ifindex) && !is_broadcast {
+948 |                     socket.report_error(UdpError {
+...
+960 |                     });
+961 ~                 }
+    |
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:949:25
+    |
+949 | /                         destination: smoltcp::wire::IpEndpoint::new(ip_repr.dst_addr(), udp_repr.dst_port),
+950 | |                         payload,
+951 | |                         timestamp_ns: 0,
+952 | |                         origin: UdpErrorOrigin::Icmp {
+...   |
+958 | |                             tos: icmp::reply_tos(tos),
+959 | |                         },
+    | |_________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+help: if the field evaluation order doesn't matter, try
+    |
+949 ~                         destination: smoltcp::wire::IpEndpoint::new(ip_repr.dst_addr(), udp_repr.dst_port),
+950 +                         payload,
+951 +                         origin: UdpErrorOrigin::Icmp {
+952 +                             offender: ip_repr.dst_addr(),
+953 +                             type_: 3,
+954 +                             code: 3,
+955 +                             info: 0,
+956 +                             ttl: 64,
+957 +                             tos: icmp::reply_tos(tos),
+958 +                         },
+959 ~                         timestamp_ns: 0,
+    |
+
+warning: call to `std::mem::drop` with a value that does not implement `Drop`. Dropping such a type only extends its contained lifetimes
+   --> kernel/libs/aster-bigtcp/src/iface/wire/ip.rs:221:9
+    |
+221 |         drop(writer);
+    |         ^^^^^^^^^^^^
+    |
+note: argument has type `ostd::mm::VmWriter<'_, ostd::mm::Infallible>`
+   --> kernel/libs/aster-bigtcp/src/iface/wire/ip.rs:221:14
+    |
+221 |         drop(writer);
+    |              ^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#drop_non_drop
+    = note: `#[warn(clippy::drop_non_drop)]` on by default
+
+warning: call to `std::mem::drop` with a value that does not implement `Drop`. Dropping such a type only extends its contained lifetimes
+   --> kernel/libs/aster-bigtcp/src/iface/wire/ip.rs:364:5
+    |
+364 |     drop(writer);
+    |     ^^^^^^^^^^^^
+    |
+note: argument has type `ostd::mm::VmWriter<'_, ostd::mm::Infallible>`
+   --> kernel/libs/aster-bigtcp/src/iface/wire/ip.rs:364:10
+    |
+364 |     drop(writer);
+    |          ^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#drop_non_drop
+
+warning: manual implementation of `.is_multiple_of()`
+  --> kernel/libs/aster-bigtcp/src/socket/bound/udp.rs:45:32
+   |
+45 |         if bytes.len() > 40 || bytes.len() % 4 != 0 { return None; }
+   |                                ^^^^^^^^^^^^^^^^^^^^ help: replace with: `!bytes.len().is_multiple_of(4)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#manual_is_multiple_of
+   = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: this function has too many arguments (11/7)
+   --> kernel/libs/aster-bigtcp/src/socket/bound/udp.rs:469:5
+    |
+469 | /     pub fn send<F, R, Err>(
+470 | |         &self,
+471 | |         size: usize,
+472 | |         meta: impl Into<UdpMetadata>,
+...   |
+482 | |     where
+483 | |         F: FnOnce(&mut [u8]) -> Result<R, Err>,
+    | |_______________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+
+warning: `aster-bigtcp` (lib) generated 16 warnings (run `cargo clippy --fix --lib -p aster-bigtcp -- ` to apply 6 suggestions)
+    Checking aster-network v0.1.0 (/root/asterinas/kernel/core/comps/network)
+    Checking aster-virtio v0.1.0 (/root/asterinas/kernel/core/comps/virtio)
+    Checking aster-core v0.1.0 (/root/asterinas/kernel/core)
+warning: unused import: `string::ToString`
+ --> kernel/core/src/device/registry/block.rs:3:38
+  |
+3 | use alloc::{borrow::ToOwned, format, string::ToString};
+  |                                      ^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variant `ERESTART_RESTARTBLOCK` should have an upper camel case name
+   --> kernel/core/src/error.rs:158:5
+    |
+158 |     ERESTART_RESTARTBLOCK = 516,
+    |     ^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper camel case: `ErestartRestartblock`
+    |
+    = note: `#[warn(non_camel_case_types)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: unused imports: `posix_thread::AsPosixThread` and `thread::Thread`
+  --> kernel/core/src/fs/fs_impls/ramfs/fs.rs:34:25
+   |
+34 |     process::{Gid, Uid, posix_thread::AsPosixThread},
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+35 |     thread::Thread,
+   |     ^^^^^^^^^^^^^^
+
+warning: unnecessary qualification
+  --> kernel/core/src/net/iface/ext.rs:24:82
+   |
+24 | ... Option<core::result::Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: requested on the command line with `-W unused-qualifications`
+help: remove the unnecessary path segments
+   |
+24 -     fn ip_route(destination: aster_bigtcp::wire::IpAddress, mark: u32) -> Option<core::result::Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+24 +     fn ip_route(destination: aster_bigtcp::wire::IpAddress, mark: u32) -> Option<Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+   |
+
+warning: the item `SpinLock` is imported redundantly
+ --> kernel/core/src/net/socket/proc_registry.rs:6:5
+  |
+6 | use ostd::sync::SpinLock;
+  |     ^^^^^^^^^^^^^^^^^^^^
+...
+9 | use crate::prelude::*;
+  |     ----------------- the item `SpinLock` is already imported here
+  |
+  = note: requested on the command line with `-W redundant-imports`
+
+warning: unnecessary qualification
+   --> kernel/core/src/net/socket/packet/mod.rs:187:61
+    |
+187 |             iface.is_none_or(|iface| iface.flags().contains(aster_bigtcp::iface::InterfaceFlags::UP)),
+    |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: remove the unnecessary path segments
+    |
+187 -             iface.is_none_or(|iface| iface.flags().contains(aster_bigtcp::iface::InterfaceFlags::UP)),
+187 +             iface.is_none_or(|iface| iface.flags().contains(InterfaceFlags::UP)),
+    |
+
+warning: unused import: `ostd_pod::Pod`
+ --> kernel/core/src/syscall/clock_adjust.rs:5:5
+  |
+5 | use ostd_pod::Pod;
+  |     ^^^^^^^^^^^^^
+
+warning: unused import: `posix_thread::AsPosixThread`
+  --> kernel/core/src/syscall/clock_adjust.rs:10:65
+   |
+10 |     process::{UserNamespace, credentials::capabilities::CapSet, posix_thread::AsPosixThread},
+   |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: the item `SpinLock` is imported redundantly
+ --> kernel/core/src/syscall/gettimeofday.rs:4:22
+  |
+4 | use ostd::{mm::VmIo, sync::SpinLock};
+  |                      ^^^^^^^^^^^^^^
+...
+8 |     prelude::*,
+  |     ---------- the item `SpinLock` is already imported here
+
+warning: unnecessary qualification
+   --> kernel/core/src/time/clocks/system_wide.rs:170:41
+    |
+170 |         aster_time::disciplined_time_at(aster_time::read_raw_monotonic_time()).tai
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: remove the unnecessary path segments
+    |
+170 -         aster_time::disciplined_time_at(aster_time::read_raw_monotonic_time()).tai
+170 +         aster_time::disciplined_time_at(read_raw_monotonic_time()).tai
+    |
+
+warning: the item `Arc` is imported redundantly
+ --> kernel/core/src/time/leap.rs:5:5
+  |
+5 | use alloc::sync::Arc;
+  |     ^^^^^^^^^^^^^^^^
+...
+9 |     prelude::*,
+  |     ---------- the item `Arc` is already imported here
+
+warning: the item `SpinLock` is imported redundantly
+ --> kernel/core/src/time/leap.rs:6:36
+  |
+6 | use ostd::sync::{LocalIrqDisabled, SpinLock};
+  |                                    ^^^^^^^^
+...
+9 |     prelude::*,
+  |     ---------- the item `SpinLock` is already imported here
+
+warning: unused import: `prelude::*`
+ --> kernel/core/src/time/leap.rs:9:5
+  |
+9 |     prelude::*,
+  |     ^^^^^^^^^^
+
+warning: the item `Weak` is imported redundantly
+  --> kernel/core/src/time/timerfd.rs:10:5
+   |
+10 | use alloc::sync::Weak;
+   |     ^^^^^^^^^^^^^^^^^
+...
+19 |     prelude::*,
+   |     ---------- the item `Weak` is already imported here
+
+warning: the item `SpinLock` is imported redundantly
+  --> kernel/core/src/time/timerfd.rs:11:5
+   |
+11 | use ostd::sync::SpinLock;
+   |     ^^^^^^^^^^^^^^^^^^^^
+...
+19 |     prelude::*,
+   |     ---------- the item `SpinLock` is already imported here
+
+warning: unused variable: `uid`
+  --> kernel/core/src/fs/pipe/anon_pipe.rs:52:12
+   |
+52 |     fn new(uid: Uid, gid: Gid) -> Self {
+   |            ^^^ help: if this is intentional, prefix it with an underscore: `_uid`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `gid`
+  --> kernel/core/src/fs/pipe/anon_pipe.rs:52:22
+   |
+52 |     fn new(uid: Uid, gid: Gid) -> Self {
+   |                      ^^^ help: if this is intentional, prefix it with an underscore: `_gid`
+
+warning: unreachable pattern
+   --> kernel/core/src/net/socket/netlink/route/message/attr/addr.rs:216:13
+    |
+158 |             AddrAttrClass::ADDRESS | AddrAttrClass::LOCAL => {
+    |             ---------------------- matches all the relevant values
+...
+216 |             AddrAttrClass::ADDRESS
+    |             ^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> kernel/core/src/net/socket/netlink/route/message/attr/addr.rs:217:15
+    |
+158 |             AddrAttrClass::ADDRESS | AddrAttrClass::LOCAL => {
+    |                                      -------------------- matches all the relevant values
+...
+217 |             | AddrAttrClass::LOCAL
+    |               ^^^^^^^^^^^^^^^^^^^^ no value can reach this
+
+warning: type `fs::utils::systree_inode::SysTreeNodeKind` is more private than the item `fs::utils::systree_inode::ino::from_node_kind`
+   --> kernel/core/src/fs/utils/systree_inode.rs:777:5
+    |
+777 |     pub(crate) fn from_node_kind(inner: &SysTreeNodeKind) -> Ino {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `fs::utils::systree_inode::ino::from_node_kind` is reachable at visibility `pub(crate)`
+    |
+note: but type `fs::utils::systree_inode::SysTreeNodeKind` is only usable at visibility `pub(in crate::fs)`
+   --> kernel/core/src/fs/utils/systree_inode.rs:291:1
+    |
+291 | pub(in crate::fs) enum SysTreeNodeKind {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `net::iface::ext::BigtcpExt` is more private than the item `net::socket::util::bound_device::BoundDevice::iface`
+  --> kernel/core/src/net/socket/util/bound_device.rs:34:5
+   |
+34 |     pub(crate) fn iface(&self) -> Result<Option<&'static Arc<Iface>>> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `net::socket::util::bound_device::BoundDevice::iface` is reachable at visibility `pub(crate)`
+   |
+note: but type `net::iface::ext::BigtcpExt` is only usable at visibility `pub(in crate::net)`
+  --> kernel/core/src/net/iface/ext.rs:9:1
+   |
+ 9 | pub(in crate::net) struct BigtcpExt;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `rename` is never used
+   --> kernel/core/src/fs/fs_impls/ext2/inode/dir/mod.rs:259:21
+    |
+ 42 | impl Inode {
+    | ---------- method in this implementation
+...
+259 |     pub(in ext2) fn rename(
+    |                     ^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `lookup_direct_iface` is never used
+   --> kernel/core/src/net/route/mod.rs:513:15
+    |
+513 | pub(super) fn lookup_direct_iface(dst: IpAddress, device: Option<u32>) -> Result<Arc<Iface>> {
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `get_ephemeral_endpoint` is never used
+  --> kernel/core/src/net/socket/ip/common.rs:58:15
+   |
+58 | pub(super) fn get_ephemeral_endpoint(remote_endpoint: &IpEndpoint) -> Result<IpEndpoint> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated constant `ZERO` is never used
+  --> kernel/core/src/time/mod.rs:96:22
+   |
+95 | impl FileTime {
+   | ------------- associated constant in this implementation
+96 |     pub(crate) const ZERO: Self = Self { sec: 0, nsec: 0 };
+   |                      ^^^^
+
+warning: associated function `realtime_duration` is never used
+   --> kernel/core/src/vdso.rs:190:8
+    |
+118 | impl VdsoData {
+    | ------------- associated function in this implementation
+...
+190 |     fn realtime_duration(instant: Instant) -> Duration {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: manual `!Range::contains` implementation
+  --> kernel/core/src/device/mem/kmsg.rs:47:12
+   |
+47 |         if byte < b' ' || byte >= 0x7f || byte == b'\\' {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `!(b' '..0x7f).contains(&byte)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#manual_range_contains
+   = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: using `chunks_exact` with a constant chunk size
+   --> kernel/core/src/fs/fs_impls/ext2/inode/attrs.rs:301:28
+    |
+301 |     for entry in wire[4..].chunks_exact(8) {
+    |                            ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<8>().0`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#chunks_exact_to_as_chunks
+    = note: `#[warn(clippy::chunks_exact_to_as_chunks)]` on by default
+
+warning: unneeded `return` statement
+  --> kernel/core/src/fs/fs_impls/ext2/inode/file.rs:71:17
+   |
+71 |                 return Err(errno!(ENXIO, "no data at or after the offset"))
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+   = note: `#[warn(clippy::needless_return)]` on by default
+help: remove `return`
+   |
+71 -                 return Err(errno!(ENXIO, "no data at or after the offset"))
+71 +                 Err(errno!(ENXIO, "no data at or after the offset"))
+   |
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/fs/fs_impls/ext2/xattr.rs:107:13
+    |
+107 | /             fs: fs.clone(),
+108 | |             cache: RwMutex::new(XattrCache {
+109 | |                 block_buf: None,
+110 | |                 entries: Vec::new(),
+...   |
+114 | |                 fs,
+115 | |             }),
+    | |______________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+    = note: requested on the command line with `-W clippy::inconsistent-struct-constructor`
+help: if the field evaluation order doesn't matter, try
+    |
+107 ~             cache: RwMutex::new(XattrCache {
+108 +                 block_buf: None,
+109 +                 entries: Vec::new(),
+110 +                 bid,
+111 +                 dirty: false,
+112 +                 inode,
+113 +                 fs,
+114 +             }),
+115 ~             fs: fs.clone(),
+    |
+
+warning: methods called `new` usually return `Self`
+  --> kernel/core/src/fs/fs_impls/procfs/net/inet.rs:13:5
+   |
+13 | /     fn new(parent: Weak<dyn Inode>, tcp: bool, ipv6: bool) -> Arc<dyn Inode> {
+14 | |         ProcFile::new(Self { tcp, ipv6 }, parent, mkmod!(a+r))
+15 | |     }
+   | |_____^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#new_ret_no_self
+   = note: `#[warn(clippy::new_ret_no_self)]` on by default
+
+warning: this function has too many arguments (9/7)
+  --> kernel/core/src/fs/fs_impls/procfs/net/inet.rs:41:1
+   |
+41 | fn row(printer: &mut VmPrinter, index: usize, local: IpEndpoint, remote: IpEndpoint, state: u8, tx: u32, rx: u32, uid: u32, inode: u64) -> Result<()> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+   = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: unneeded `return` statement
+  --> kernel/core/src/fs/fs_impls/procfs/sys/kernel/random.rs:43:9
+   |
+43 |         return Err(errno!(ENOENT, "the file does not exist"));
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+43 -         return Err(errno!(ENOENT, "the file does not exist"));
+43 +         Err(errno!(ENOENT, "the file does not exist"))
+   |
+
+warning: unneeded `return` statement
+   --> kernel/core/src/fs/vfs/fs_apis/inode.rs:689:9
+    |
+689 |         return Err(errno!(EINVAL, "data seeking is not supported"));
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+    |
+689 -         return Err(errno!(EINVAL, "data seeking is not supported"));
+689 +         Err(errno!(EINVAL, "data seeking is not supported"))
+    |
+
+warning: unneeded `return` statement
+   --> kernel/core/src/fs/vfs/fs_apis/inode.rs:695:9
+    |
+695 |         return Err(errno!(EINVAL, "hole seeking is not supported"));
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+    |
+695 -         return Err(errno!(EINVAL, "hole seeking is not supported"));
+695 +         Err(errno!(EINVAL, "hole seeking is not supported"))
+    |
+
+warning: this `if` statement can be collapsed
+   --> kernel/core/src/fs/vfs/fs_apis/inode.rs:787:9
+    |
+787 | /         if metadata.uid != creds.fsuid() {
+788 | |             if let Some(acl) = self.access_acl()? {
+789 | |                 let wanted = (perm.bits() & 7) as u8;
+790 | |                 let allowed = acl.permits(creds.fsuid(), metadata.uid, metadata.gid,
+...   |
+796 | |         }
+    | |_________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+    = note: `#[warn(clippy::collapsible_if)]` on by default
+help: collapse nested if block
+    |
+787 ~         if metadata.uid != creds.fsuid()
+788 ~             && let Some(acl) = self.access_acl()? {
+789 |                 let wanted = (perm.bits() & 7) as u8;
+...
+794 |                 };
+795 ~             }
+    |
+
+warning: manual implementation of `.is_multiple_of()`
+  --> kernel/core/src/fs/vfs/fs_apis/posix_acl.rs:42:30
+   |
+42 |         if data.len() < 4 || (data.len() - 4) % 8 != 0 {
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `!(data.len() - 4).is_multiple_of(8)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#manual_is_multiple_of
+   = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: using `chunks_exact` with a constant chunk size
+  --> kernel/core/src/fs/vfs/fs_apis/posix_acl.rs:54:30
+   |
+54 |         for raw in data[4..].chunks_exact(8) {
+   |                              ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<8>().0`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#chunks_exact_to_as_chunks
+
+warning: unneeded `return` statement
+  --> kernel/core/src/net/net_ns.rs:34:9
+   |
+34 |         return Err(errno!(EINVAL, "a network namespace does not have a parent namespace"));
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+34 -         return Err(errno!(EINVAL, "a network namespace does not have a parent namespace"));
+34 +         Err(errno!(EINVAL, "a network namespace does not have a parent namespace"))
+   |
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/net/route/mod.rs:390:32
+    |
+390 |     let key = RouteLookupKey { dst, mark, direct: false, device: None };
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: if the field evaluation order doesn't matter, try: `dst, direct: false, device: None, mark`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/net/route/mod.rs:449:32
+    |
+449 |     let key = RouteLookupKey { dst: destination, mark: query.mark, direct: false, device: query.device };
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: if the field evaluation order doesn't matter, try: `dst: destination, direct: false, device: query.device, mark: query.mark`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/net/route/mod.rs:487:40
+    |
+487 |             let key = RouteLookupKey { dst, mark, direct, device };
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `dst, direct, device, mark`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/net/route/mod.rs:506:40
+    |
+506 |             let key = RouteLookupKey { dst, mark, direct, device };
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `dst, direct, device, mark`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+
+warning: this function has too many arguments (11/7)
+   --> kernel/core/src/net/socket/ip/datagram/bound.rs:119:5
+    |
+119 | /     pub(super) fn try_send_tagged(
+120 | |         &self,
+121 | |         reader: &mut dyn MultiRead,
+122 | |         remote: &IpEndpoint,
+...   |
+130 | |         ipv4_options: Option<UdpIpv4Options>,
+131 | |     ) -> Result<usize> {
+    | |______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+
+warning: unneeded `return` statement
+  --> kernel/core/src/net/socket/ip/options.rs:54:18
+   |
+54 |             _ => return Err(errno!(EINVAL, "invalid path MTU discovery mode")),
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+54 -             _ => return Err(errno!(EINVAL, "invalid path MTU discovery mode")),
+54 +             _ => Err(errno!(EINVAL, "invalid path MTU discovery mode")),
+   |
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/net/socket/ip/packet/mod.rs:159:42
+    |
+159 |   ...   let tap = Arc::new(IpPacketTap { kind, pollee: pollee.clone(), state: SpinLock::new(IpPacketState {
+    |  ________________________________________^
+160 | | ...       local: Ipv4Address::UNSPECIFIED, peer: None, ping_id: None, receive_errors: false, pending_error: None,
+161 | | ...       errors: VecDeque::new(), error_bytes: 0, packets: VecDeque::new(), queued_bytes: 0, capacity: socket_options.recv_buf()...
+162 | | ...   }) });
+    | |________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+help: if the field evaluation order doesn't matter, try
+    |
+159 ~         let tap = Arc::new(IpPacketTap { kind, state: SpinLock::new(IpPacketState {
+160 +             local: Ipv4Address::UNSPECIFIED, peer: None, ping_id: None, receive_errors: false, pending_error: None,
+161 +             errors: VecDeque::new(), error_bytes: 0, packets: VecDeque::new(), queued_bytes: 0, capacity: socket_options.recv_buf() as usize,
+162 ~         }), pollee: pollee.clone() });
+    |
+
+warning: using `chunks_exact` with a constant chunk size
+   --> kernel/core/src/net/socket/ip/packet/mod.rs:508:27
+    |
+508 |     let mut pairs = bytes.chunks_exact(2);
+    |                           ^^^^^^^^^^^^^^^
+    |
+help: consider using `as_chunks::<2>()` instead
+   --> kernel/core/src/net/socket/ip/packet/mod.rs:508:27
+    |
+508 |     let mut pairs = bytes.chunks_exact(2);
+    |                           ^^^^^^^^^^^^^^^
+    = note: you can access the chunks using `pairs.0.iter()`, and the remainder using `pairs.1`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#chunks_exact_to_as_chunks
+
+warning: unneeded `return` statement
+  --> kernel/core/src/net/socket/ip/ping_group.rs:25:9
+   |
+25 |         return Err(errno!(EACCES, "the process group is not permitted to create ping sockets"));
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+25 -         return Err(errno!(EACCES, "the process group is not permitted to create ping sockets"));
+25 +         Err(errno!(EACCES, "the process group is not permitted to create ping sockets"))
+   |
+
+warning: manual implementation of `.is_multiple_of()`
+  --> kernel/core/src/net/socket/netlink/generic/controller.rs:40:11
+   |
+40 |     while bytes.len() % 4 != 0 { bytes.push(0); }
+   |           ^^^^^^^^^^^^^^^^^^^^ help: replace with: `!bytes.len().is_multiple_of(4)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#manual_is_multiple_of
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/net/socket/netlink/sock_diag/controller.rs:139:13
+    |
+139 | /             family, state,
+140 | |             local_port: socket.local.port,
+141 | |             remote_port: socket.remote.port,
+142 | |             local,
+...   |
+159 | |                 send_queued: if socket.state == TcpState::Listen { 0 } else { socket.write_queue },
+160 | |             },
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+help: if the field evaluation order doesn't matter, try
+    |
+139 ~             family, state,
+140 +             local_port: socket.local.port,
+141 +             remote_port: socket.remote.port,
+142 +             local,
+143 +             remote: address(socket.remote.addr, socket.family),
+144 +             interface: 0,
+145 +             cookie: socket.cookie,
+146 +             read_queue: socket.read_queue,
+147 +             write_queue: socket.write_queue,
+148 +             uid: if matches!(socket.state, TcpState::TimeWait | TcpState::SynReceived) { 0 } else { socket.uid },
+149 +             inode: socket.inode as u32,
+150 +             shutdown: socket.shutdown,
+151 +             v6only: v6only(family, state, &local),
+152 +             memory: Memory {
+153 +                 receive_used: if socket.state == TcpState::Listen { 0 } else { socket.read_queue },
+154 +                 receive_capacity: TCP_RECV_BUF_LEN as u32,
+155 +                 send_used: if socket.state == TcpState::Listen { 0 } else { socket.write_queue },
+156 +                 send_capacity: TCP_SEND_BUF_LEN as u32,
+157 +                 send_queued: if socket.state == TcpState::Listen { 0 } else { socket.write_queue },
+158 +             },
+159 +             telemetry: Some(socket.telemetry),
+160 ~             cgroup: Some(socket.cgroup),
+    |
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/net/socket/netlink/sock_diag/controller.rs:167:13
+    |
+167 | /             family: AF_INET,
+168 | |             state: if remote.is_some() { 1 } else { TCP_CLOSE },
+169 | |             local_port: socket.local.port,
+170 | |             remote_port: remote.map_or(0, |remote| remote.port),
+...   |
+188 | |                 send_queued: 0,
+189 | |             },
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+help: if the field evaluation order doesn't matter, try
+    |
+167 ~             family: AF_INET,
+168 +             state: if remote.is_some() { 1 } else { TCP_CLOSE },
+169 +             local_port: socket.local.port,
+170 +             remote_port: remote.map_or(0, |remote| remote.port),
+171 +             local: address(socket.local.addr, TcpAddressFamily::Ipv4),
+172 +             remote: remote.map_or([0; 16], |remote| address(remote.addr, TcpAddressFamily::Ipv4)),
+173 +             interface: socket.device.unwrap_or(0),
+174 +             cookie: socket.cookie,
+175 +             read_queue: socket.read_queue,
+176 +             write_queue: socket.write_queue,
+177 +             uid: socket.uid,
+178 +             inode: socket.inode as u32,
+179 +             shutdown: 0,
+180 +             v6only: None,
+181 +             memory: Memory {
+182 +                 receive_used: socket.read_queue,
+183 +                 receive_capacity: UDP_RECV_PAYLOAD_LEN as u32,
+184 +                 send_used: socket.write_queue,
+185 +                 send_capacity: UDP_SEND_PAYLOAD_LEN as u32,
+186 +                 send_queued: 0,
+187 +             },
+188 +             telemetry: None,
+189 ~             cgroup: None,
+    |
+
+warning: clamp-like pattern without using clamp function
+   --> kernel/core/src/net/socket/netlink/sock_diag/controller.rs:337:54
+    |
+337 |                 let rcvmss = if t.receive_mss == 0 { advmss.min(536).max(88) } else { t.receive_mss.min(u32::MAX as usize) as u32 };
+    |                                                      ^^^^^^^^^^^^^^^^^^^^^^^ help: replace with clamp: `advmss.clamp(88, 536)`
+    |
+    = note: clamp will panic if max < min
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#manual_clamp
+    = note: `#[warn(clippy::manual_clamp)]` on by default
+
+warning: manual implementation of `.is_multiple_of()`
+   --> kernel/core/src/net/socket/netlink/sock_diag/controller.rs:414:11
+    |
+414 |     while bytes.len() % 4 != 0 { bytes.push(0); }
+    |           ^^^^^^^^^^^^^^^^^^^^ help: replace with: `!bytes.len().is_multiple_of(4)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#manual_is_multiple_of
+
+warning: this `if` statement can be collapsed
+   --> kernel/core/src/net/socket/netlink/sock_diag/controller.rs:455:13
+    |
+455 | /             if show & 2 != 0 {
+456 | |                 if let Some((ino, dev)) = diag.vfs {
+457 | |                     let mut value = Vec::new();
+458 | |                     put_u32(&mut value, ino);
+...   |
+462 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+help: collapse nested if block
+    |
+455 ~             if show & 2 != 0
+456 ~                 && let Some((ino, dev)) = diag.vfs {
+457 |                     let mut value = Vec::new();
+...
+460 |                     unix_attr(&mut entry, 1, &value);
+461 ~                 }
+    |
+
+warning: this `if` statement can be collapsed
+   --> kernel/core/src/net/socket/netlink/sock_diag/controller.rs:463:13
+    |
+463 | /             if show & 4 != 0 {
+464 | |                 if let Some(peer) = diag.peer { unix_attr(&mut entry, 2, &peer.to_ne_bytes()); }
+465 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+help: collapse nested if block
+    |
+463 ~             if show & 4 != 0
+464 ~                 && let Some(peer) = diag.peer { unix_attr(&mut entry, 2, &peer.to_ne_bytes()); }
+    |
+
+warning: unneeded `return` statement
+   --> kernel/core/src/net/socket/packet/addr.rs:100:18
+    |
+100 |             _ => return Err(errno!(EINVAL, "the address is not a packet socket address")),
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+    |
+100 -             _ => return Err(errno!(EINVAL, "the address is not a packet socket address")),
+100 +             _ => Err(errno!(EINVAL, "the address is not a packet socket address")),
+    |
+
+warning: using `clone` on type `Option<usize>` which implements the `Copy` trait
+   --> kernel/core/src/process/clone.rs:599:31
+    |
+599 |             .robust_list_head(thread_local.robust_list().borrow().clone())
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try dereferencing it: `*thread_local.robust_list().borrow()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#clone_on_copy
+    = note: `#[warn(clippy::clone_on_copy)]` on by default
+
+warning: unneeded `return` statement
+  --> kernel/core/src/process/namespace/pid_ns.rs:36:9
+   |
+36 |         return Err(errno!(EPERM, "the initial PID namespace has no parent"));
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+36 -         return Err(errno!(EPERM, "the initial PID namespace has no parent"));
+36 +         Err(errno!(EPERM, "the initial PID namespace has no parent"))
+   |
+
+warning: this `if` statement can be collapsed
+  --> kernel/core/src/process/posix_thread/exit.rs:88:9
+   |
+88 | /         if let Some(sibling) = tasks.as_slice().iter().find_map(|task| {
+89 | |             let thread = task.as_thread().unwrap();
+90 | |             (!thread.is_exited()).then_some(thread)
+91 | |         }) {
+...  |
+99 | |         }
+   | |_________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+help: collapse nested if block
+   |
+91 ~         })
+92 ~             && let Some(children) = children.as_mut() {
+93 |                 for relation in children.values_mut() {
+...
+97 |                 }
+98 ~             }
+   |
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/process/process/mod.rs:247:17
+    |
+247 | /                 pid,
+248 | |                 has_executed: AtomicBool::new(false),
+249 | |                 vmar: Mutex::new(Some(vmar)),
+250 | |                 children_wait_queue,
+...   |
+269 | |                 start_time: Jiffies::elapsed(),
+270 | |                 user_ns: Mutex::new(user_ns),
+    | |____________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+help: if the field evaluation order doesn't matter, try
+    |
+247 ~                 pid,
+248 +                 vmar: Mutex::new(Some(vmar)),
+249 +                 children_wait_queue,
+250 +                 pidfile_pollee: Pollee::new(),
+251 +                 has_executed: AtomicBool::new(false),
+252 +                 tasks: Mutex::new(TaskSet::new()),
+253 +                 status: ProcessStatus::default(),
+254 +                 parent: ParentProcess::new(Weak::new()),
+255 +                 children: Mutex::new(Some(BTreeMap::new())),
+256 +                 process_group: Mutex::new(None),
+257 +                 reaped_children_stats: Mutex::new(ReapedChildrenStats::default()),
+258 +                 resource_limits,
+259 +                 cgroup: RcuOption::new(None),
+260 +                 oom_score_adj: AtomicI16::new(oom_score_adj),
+261 +                 is_child_subreaper: AtomicBool::new(false),
+262 +                 has_child_subreaper: AtomicBool::new(false),
+263 +                 sig_dispositions: Mutex::new(sig_dispositions),
+264 +                 sig_queues: SigQueues::new(),
+265 +                 parent_death_signal: AtomicSigNum::new_empty(),
+266 +                 exit_signal: AtomicSigNum::new_empty(),
+267 +                 prof_clock,
+268 +                 timer_manager,
+269 +                 start_time: Jiffies::elapsed(),
+270 ~                 user_ns: Mutex::new(user_ns),
+    |
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> kernel/core/src/process/process_vm/init_stack/mod.rs:265:27
+    |
+265 |     fn write(mut self) -> Result<(Range<Vaddr>, Range<Vaddr>, Range<Vaddr>, Vec<u8>)> {
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#type_complexity
+    = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: this `if` statement can be collapsed
+   --> kernel/core/src/process/signal/mod.rs:220:5
+    |
+220 | /     if let Some((kind, original)) = restart {
+221 | |         if kind == Errno::ERESTARTNOHAND || kind == Errno::ERESTART_RESTARTBLOCK {
+222 | |             restart_syscall(user_ctx, original, kind == Errno::ERESTART_RESTARTBLOCK);
+223 | |         }
+224 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+help: collapse nested if block
+    |
+220 ~     if let Some((kind, original)) = restart
+221 ~         && (kind == Errno::ERESTARTNOHAND || kind == Errno::ERESTART_RESTARTBLOCK) {
+222 |             restart_syscall(user_ctx, original, kind == Errno::ERESTART_RESTARTBLOCK);
+223 ~         }
+    |
+
+warning: unneeded `return` statement
+  --> kernel/core/src/syscall/clock_adjust.rs:83:19
+   |
+83 |         1..=11 => return Err(errno!(EOPNOTSUPP, "the clock does not support adjustment")),
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+83 -         1..=11 => return Err(errno!(EOPNOTSUPP, "the clock does not support adjustment")),
+83 +         1..=11 => Err(errno!(EOPNOTSUPP, "the clock does not support adjustment")),
+   |
+
+warning: unneeded `return` statement
+  --> kernel/core/src/syscall/clock_adjust.rs:84:14
+   |
+84 |         _ => return Err(errno!(EINVAL, "the clock does not exist")),
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+84 -         _ => return Err(errno!(EINVAL, "the clock does not exist")),
+84 +         _ => Err(errno!(EINVAL, "the clock does not exist")),
+   |
+
+warning: unneeded `return` statement
+  --> kernel/core/src/syscall/get_priority.rs:60:18
+   |
+60 |             _ => return Err(errno!(EINVAL)),
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+60 -             _ => return Err(errno!(EINVAL)),
+60 +             _ => Err(errno!(EINVAL)),
+   |
+
+warning: using `clone` on type `Option<usize>` which implements the `Copy` trait
+  --> kernel/core/src/syscall/get_robust_list.rs:34:9
+   |
+34 |         ctx.thread_local.robust_list().borrow().clone()
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try dereferencing it: `*ctx.thread_local.robust_list().borrow()`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#clone_on_copy
+
+warning: unneeded `return` statement
+   --> kernel/core/src/syscall/ioctl.rs:138:5
+    |
+138 |     return Err(errno!(EOPNOTSUPP, "the file system cannot clone files"));
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+    |
+138 -     return Err(errno!(EOPNOTSUPP, "the file system cannot clone files"));
+138 +     Err(errno!(EOPNOTSUPP, "the file system cannot clone files"))
+    |
+
+warning: unneeded `return` statement
+  --> kernel/core/src/syscall/syslog.rs:39:13
+   |
+39 |             return Err(errno!(ENOSYS, "the syslog action is not supported"))
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+39 -             return Err(errno!(ENOSYS, "the syslog action is not supported"))
+39 +             Err(errno!(ENOSYS, "the syslog action is not supported"))
+   |
+
+warning: unneeded `return` statement
+  --> kernel/core/src/syscall/syslog.rs:41:14
+   |
+41 |         _ => return Err(errno!(EINVAL, "the syslog action is invalid")),
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_return
+help: remove `return`
+   |
+41 -         _ => return Err(errno!(EINVAL, "the syslog action is invalid")),
+41 +         _ => Err(errno!(EINVAL, "the syslog action is invalid")),
+   |
+
+warning: this `if` statement can be collapsed
+  --> kernel/core/src/syscall/wait4.rs:71:13
+   |
+71 | /             if let Some(process) = posix.weak_process().upgrade() {
+72 | |                 if posix.tid() == process.pid() && process.status().is_zombie() {
+73 | |                     return process.status().exit_code();
+74 | |                 }
+75 | |             }
+   | |_____________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+help: collapse nested if block
+   |
+71 ~             if let Some(process) = posix.weak_process().upgrade()
+72 ~                 && posix.tid() == process.pid() && process.status().is_zombie() {
+73 |                     return process.status().exit_code();
+74 ~                 }
+   |
+
+warning: this `if` statement can be collapsed
+   --> kernel/core/src/syscall/waitid.rs:102:13
+    |
+102 | /             if let Some(process) = posix.weak_process().upgrade() {
+103 | |                 if posix.tid() == process.pid() && process.status().is_zombie() {
+104 | |                     return parse_exit_code(process.status().exit_code());
+105 | |                 }
+106 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#collapsible_if
+help: collapse nested if block
+    |
+102 ~             if let Some(process) = posix.weak_process().upgrade()
+103 ~                 && posix.tid() == process.pid() && process.status().is_zombie() {
+104 |                     return parse_exit_code(process.status().exit_code());
+105 ~                 }
+    |
+
+warning: struct constructor field order is inconsistent with struct definition field order
+   --> kernel/core/src/time/timerfd.rs:169:13
+    |
+169 | /             clockid: clock_id as clockid_t,
+170 | |             cancellation,
+171 | |             timer,
+172 | |             ticks,
+...   |
+176 | |             common: FileCommon::new(pseudo_path, AccessMode::O_RDWR, status_flags),
+    | |__________________________________________________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#inconsistent_struct_constructor
+help: if the field evaluation order doesn't matter, try
+    |
+169 ~             clockid: clock_id as clockid_t,
+170 +             timer,
+171 +             ticks,
+172 +             pollee,
+173 +             settime_flags: AtomicTFDSetTimeFlags::default(),
+174 +             common: FileCommon::new(pseudo_path, AccessMode::O_RDWR, status_flags),
+175 +             // Reference: <https://elixir.bootlin.com/linux/v7.0/source/fs/timerfd.c#L436>.
+176 ~             cancellation,
+    |
+
+warning: this lint expectation is unfulfilled
+   --> kernel/core/src/fs/file/file_handle.rs:272:14
+    |
+272 |     #[expect(dead_code)]
+    |              ^^^^^^^^^
+    |
+    = note: `#[warn(unfulfilled_lint_expectations)]` on by default
+
+warning: this lint expectation is unfulfilled
+   --> kernel/core/src/fs/vfs/path/resolver.rs:788:14
+    |
+788 |     #[expect(clippy::redundant_closure)]
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `aster-core` (lib) generated 74 warnings (run `cargo clippy --fix --lib -p aster-core -- ` to apply 42 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 06s

@@ -1,0 +1,1031 @@
+2026-11-21T22:55:35.552554425 [anonymous-instance:main] Running Firecracker v1.16.1
+2026-11-21T22:55:35.561341349 [anonymous-instance:main] Artificially kick devices
+2026-11-21T22:55:35.561369814 [anonymous-instance:fc_vcpu 0] Received a VcpuEvent::Resume message with immediate_exit enabled. immediate_exit was disabled before proceeding
+2026-11-21T22:55:35.561385383 [anonymous-instance:fc_vcpu 1] Received a VcpuEvent::Resume message with immediate_exit enabled. immediate_exit was disabled before proceeding
+2026-11-21T22:55:35.561397597 [anonymous-instance:main] Successfully started microvm that was configured from one single json
+INFO: Initializing frame metadata for physical memory 0..40000000
+INFO: Adding free frames to the allocator: 0..8000
+INFO: Adding free frames to the allocator: 9000..20000
+INFO: Adding free frames to the allocator: 21000..9f000
+INFO: Adding free frames to the allocator: 100000..8000000
+INFO: Adding free frames to the allocator: a891000..3fe79000
+INFO: Initializing the kernel page table
+INFO: Creating new I/O memory allocator builder, ranges: [
+    0x40000000..0x100000000,
+    0x100000000..0x10000000000000,
+]
+INFO: x2APIC found!
+INFO: irq: Initializing PIC as disabled
+INFO: irq: IOAPIC found at 0xfec00000, ID 0, version 17, interrupt base 0, interrupt count 23
+INFO: irq: IOAPIC override: ISA interrupt 0 for GSI 2
+INFO: TSC frequency: 4291936000 Hz
+INFO: timer: Enable APIC TSC deadline mode
+INFO: x2APIC ID: 0, Version: 14, Max LVT: 5
+INFO: Booting 1 processors
+INFO: Booting all application processors...
+INFO: Detected ISA extensions: IsaExtensions(X2APIC | TSC_DEADLINE | XSAVE | AVX | RDRAND | XAPIC | FSGSBASE | AVX512F)
+INFO: x2APIC ID: 1, Version: 14, Max LVT: 5
+INFO: Processor 1 started. Spinning for tasks.
+INFO: All application processors started. The BSP continues to run.
+WARN: IOMMU initialization error: NoIommu
+INFO: acpi: Collected information AcpiInfo { century_register: None, boot_flags: Some(IaPcBootArchFlags(4)), reset_port_and_val: None, pci_ecam_region: Some(PciEcamRegion { base_address: 4005560320, bus_start: 0, bus_end: 0 }) }
+INFO: QEMU hypervisor detected, assuming that the isa-debug-exit device exists
+OSTD initialized. Preparing components.
+WARN: framebuffer: Framebuffer not found
+WARN: cmdline: kernel parameter 'pci' is not yet implemented
+[32m[     0.009][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.010][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-device", path: "/root/asterinas/kernel/core/comps/device", priority: 1 }[0m
+[32m[     0.011][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.012][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-network", path: "/root/asterinas/kernel/core/comps/network", priority: 1 }[0m
+[32m[     0.013][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.014][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-uart", path: "/root/asterinas/kernel/comps/uart", priority: 1 }[0m
+[32m[     0.015][0m [34mINFO  [0m: [39muart: [0m[39mRegistered NS16550A as a console[0m
+[32m[     0.016][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.017][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-pci", path: "/root/asterinas/kernel/core/comps/pci", priority: 2 }[0m
+[32m[     0.018][0m [34mINFO  [0m: [39mpci: [0m[39minitializing the PCI bus with bus numbers `0..=0`[0m
+2026-11-21T22:55:35.761435008 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761453813 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761466117 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761478541 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761496795 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761509049 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761521342 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761533746 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec0000c:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761554175 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761567099 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761579723 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761599551 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00010:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761625761 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00014:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761651740 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00018:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761677530 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec0001c:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761703399 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00020:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761729258 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00024:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.761758995 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.762220093 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec08004:0x4: bus_error: MissingAddressRange
+2026-11-21T22:55:35.762242836 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec08010:0x4: bus_error: MissingAddressRange
+[32m[     0.033][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.034][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-virtio", path: "/root/asterinas/kernel/core/comps/virtio", priority: 3 }[0m
+[32m[     0.035][0m [34mINFO  [0m: [39mvirtio: [0m[39mProbe MMIO command-line device: base=0xc0001000, size=0x1000, irq=5[0m
+[32m[     0.036][0m [34mINFO  [0m: [39mvirtio: [0m[39mFound MMIO device at 0xc0001000, device ID 2, IRQ number 35[0m
+[32m[     0.037][0m [34mINFO  [0m: [39mvirtio: [0m[39mProbe MMIO command-line device: base=0xc0002000, size=0x1000, irq=6[0m
+[32m[     0.038][0m [34mINFO  [0m: [39mvirtio: [0m[39mFound MMIO device at 0xc0002000, device ID 19, IRQ number 36[0m
+2026-11-21T22:55:35.789244549 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T22:55:35.790148150 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T22:55:35.790163610 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T22:55:35.790177887 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T22:55:35.790192455 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T22:55:35.790594931 [anonymous-instance:fc_vcpu 0] Failed to read config space
+[32m[     0.047][0m [93mWARN  [0m: [39mvirtio: [0m[39mSocket: `single_interrupt` ignored: no support for virtio-mmio devices[0m
+[32m[     0.048][0m [93mWARN  [0m: [39mvirtio: [0m[39mSocket: `single_interrupt` ignored: no support for virtio-mmio devices[0m
+[32m[     0.049][0m [93mWARN  [0m: [39mvirtio: [0m[39mSocket: `single_interrupt` ignored: no support for virtio-mmio devices[0m
+[32m[     0.050][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.051][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-nvme", path: "/root/asterinas/kernel/core/comps/nvme", priority: 3 }[0m
+[32m[     0.052][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.053][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-i8042", path: "/root/asterinas/kernel/comps/i8042", priority: 5 }[0m
+[32m[     0.054][0m [34mINFO  [0m: [39mi8042: [0m[39mACPI says i8042 controller is absent; if it is incorrect, append 'i8042.exist' in cmdline to override it[0m
+[32m[     0.055][0m [93mWARN  [0m: [39mi8042: [0m[39mi8042 controller initialization failed: NotPresent[0m
+[32m[     0.056][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.057][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Bootstrap stage completed[0m
+[32m[     0.058][0m [34mINFO  [0m: [39m[0m[39muse randomness generated by hardware[0m
+[32m[     0.068][0m [34mINFO  [0m: [39m[0m[39m[kernel] LSM module enabled: capability[0m
+[32m[     0.069][0m [34mINFO  [0m: [39m[0m[39m[kernel] LSM module enabled: yama[0m
+[32m[     0.070][0m [34mINFO  [0m: [39m[0m[39mIdle thread for CPU #0 started[0m
+Spawn the first kernel thread
+[32m[     0.071][0m [34mINFO  [0m: [39m[0m[39mIdle thread for CPU #1 started[0m
+[32m[     0.072][0m [34mINFO  [0m: [39m[0m[39mExists components that are not initialized[0m
+[32m[     0.073][0m [34mINFO  [0m: [39m[0m[39mComponents initializing in Kthread stage...[0m
+[32m[     0.074][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Kthread stage completed[0m
+[kernel] unpacking initramfs.cpio.gz to rootfs ...
+[kernel] initramfs is ready
+[32m[     0.148][0m [34mINFO  [0m: [39m[0m[39mspawn the virtio-block thread[0m
+[32m[     0.152][0m [34mINFO  [0m: [39minput: [0m[39mregistered handler class evdev[0m
+[32m[     0.153][0m [34mINFO  [0m: [39m[0m[39mEvdev device support initialized[0m
+
+                                  [38;2;87;180;249m.[39m[38;2;89;185;249m.[39m[38;2;91;189;250m.[39m[38;2;93;193;250m.[39m[38;2;94;197;250m.[39m[38;2;96;201;250m.[39m
+                                [38;2;83;172;249m.[39m[38;2;85;176;249m-[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                               [38;2;82;168;249m.[39m[38;2;83;172;249m=[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                              [38;2;80;163;249m:[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                            [38;2;76;155;248m.[39m[38;2;78;159;248m-[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                           [38;2;74;151;248m.[39m[38;2;76;155;248m=[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m=[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                          [38;2;73;147;248m:[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m-[39m[38;2;85;176;249m.[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                        [38;2;69;138;248m.[39m[38;2;71;142;248m=[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m+[39m[38;2;82;168;249m:[39m [38;2;85;176;249m.[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                       [38;2;67;134;248m.[39m[38;2;69;138;248m+[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m=[39m[38;2;80;163;249m.[39m  [38;2;85;176;249m.[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m-[39m
+                     [38;2;63;125;247m.[39m[38;2;65;130;247m-[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m=[39m[38;2;78;159;248m.[39m   [38;2;85;176;249m:[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m-[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m:[39m[38;2;36;62;245m:[39m[38;2;38;66;245m-[39m[38;2;40;70;245m=[39m[38;2;42;75;245m=[39m[38;2;43;79;245m=[39m[38;2;45;83;246m=[39m[38;2;47;87;246m=[39m[38;2;49;92;246m=[39m[38;2;51;96;246m=[39m[38;2;53;100;246m=[39m[38;2;54;104;246m=[39m[38;2;56;108;247m=[39m[38;2;58;113;247m=[39m[38;2;60;117;247m=[39m[38;2;62;121;247m=[39m[38;2;63;125;247m+[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m+[39m[38;2;76;155;248m-[39m[38;2;78;159;248m-[39m[38;2;80;163;249m-[39m[38;2;82;168;249m-[39m[38;2;83;172;249m-[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m-[39m[38;2;98;206;250m:[39m[38;2;100;210;250m:[39m[38;2;102;214;251m:[39m[38;2;103;218;251m:[39m[38;2;105;223;251m:[39m[38;2;107;227;251m:[39m[38;2;109;231;251m:[39m[38;2;111;235;251m.[39m
+        [38;2;40;70;245m.[39m[38;2;42;75;245m.[39m[38;2;43;79;245m:[39m[38;2;45;83;246m-[39m[38;2;47;87;246m*[39m[38;2;49;92;246m#[39m[38;2;51;96;246m#[39m[38;2;53;100;246m#[39m[38;2;54;104;246m#[39m[38;2;56;108;247m#[39m[38;2;58;113;247m#[39m[38;2;60;117;247m#[39m[38;2;62;121;247m#[39m[38;2;63;125;247m#[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m=[39m[38;2;98;206;250m=[39m[38;2;100;210;250m=[39m[38;2;102;214;251m=[39m[38;2;103;218;251m=[39m[38;2;105;223;251m=[39m[38;2;107;227;251m:[39m[38;2;109;231;251m.[39m
+              [38;2;51;96;246m.[39m[38;2;53;100;246m:[39m[38;2;54;104;246m+[39m[38;2;56;108;247m*[39m[38;2;58;113;247m#[39m[38;2;60;117;247m#[39m[38;2;62;121;247m#[39m[38;2;63;125;247m#[39m[38;2;65;130;247m#[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m+[39m[38;2;76;155;248m+[39m[38;2;78;159;248m+[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m=[39m[38;2;98;206;250m=[39m[38;2;100;210;250m=[39m[38;2;102;214;251m=[39m[38;2;103;218;251m-[39m[38;2;105;223;251m.[39m[38;2;107;227;251m.[39m
+                 [38;2;56;108;247m.[39m[38;2;58;113;247m.[39m[38;2;60;117;247m-[39m[38;2;62;121;247m+[39m[38;2;63;125;247m#[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m=[39m[38;2;78;159;248m.[39m[38;2;80;163;249m.[39m  [38;2;85;176;249m-[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+                [38;2;54;104;246m-[39m[38;2;56;108;247m+[39m[38;2;58;113;247m=[39m[38;2;60;117;247m.[39m[38;2;62;121;247m.[39m[38;2;63;125;247m.[39m[38;2;65;130;247m:[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m=[39m[38;2;82;168;249m.[39m[38;2;83;172;249m.[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+              [38;2;51;96;246m.[39m[38;2;53;100;246m+[39m[38;2;54;104;246m*[39m[38;2;56;108;247m+[39m[38;2;58;113;247m+[39m[38;2;60;117;247m+[39m[38;2;62;121;247m=[39m[38;2;63;125;247m.[39m [38;2;67;134;248m.[39m[38;2;69;138;248m.[39m[38;2;71;142;248m=[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m-[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+            [38;2;47;87;246m.[39m[38;2;49;92;246m:[39m[38;2;51;96;246m*[39m[38;2;53;100;246m*[39m[38;2;54;104;246m*[39m[38;2;56;108;247m+[39m[38;2;58;113;247m=[39m[38;2;60;117;247m.[39m[38;2;62;121;247m.[39m     [38;2;73;147;248m.[39m[38;2;74;151;248m-[39m[38;2;76;155;248m+[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m[38;2;94;197;250m.[39m
+           [38;2;45;83;246m.[39m[38;2;47;87;246m-[39m[38;2;49;92;246m*[39m[38;2;51;96;246m*[39m[38;2;53;100;246m*[39m[38;2;54;104;246m+[39m[38;2;56;108;247m:[39m          [38;2;76;155;248m.[39m[38;2;78;159;248m-[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m
+          [38;2;43;79;245m.[39m[38;2;45;83;246m*[39m[38;2;47;87;246m#[39m[38;2;49;92;246m*[39m[38;2;51;96;246m=[39m[38;2;53;100;246m.[39m              [38;2;80;163;249m.[39m[38;2;82;168;249m=[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m
+        [38;2;40;70;245m.[39m[38;2;42;75;245m-[39m[38;2;43;79;245m*[39m[38;2;45;83;246m#[39m[38;2;47;87;246m+[39m[38;2;49;92;246m.[39m[38;2;51;96;246m.[39m                [38;2;82;168;249m.[39m[38;2;83;172;249m:[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m-[39m
+       [38;2;38;66;245m.[39m[38;2;40;70;245m=[39m[38;2;42;75;245m#[39m[38;2;43;79;245m=[39m[38;2;45;83;246m.[39m                     [38;2;85;176;249m.[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m-[39m
+      [38;2;36;62;245m:[39m[38;2;38;66;245m*[39m[38;2;40;70;245m=[39m[38;2;42;75;245m.[39m                         [38;2;89;185;249m.[39m[38;2;91;189;250m.[39m[38;2;93;193;250m.[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m:[39m[38;2;36;62;245m-[39m[38;2;38;66;245m.[39m [38;2;42;75;245mP[39m[38;2;43;79;245mr[39m[38;2;45;83;246me[39m[38;2;47;87;246ms[39m[38;2;49;92;246me[39m[38;2;51;96;246mn[39m[38;2;53;100;246mt[39m[38;2;54;104;246me[39m[38;2;56;108;247md[39m [38;2;60;117;247mb[39m[38;2;62;121;247my[39m [38;2;65;130;247mt[39m[38;2;67;134;248mh[39m[38;2;69;138;248me[39m [38;2;73;147;248mA[39m[38;2;74;151;248ms[39m[38;2;76;155;248mt[39m[38;2;78;159;248me[39m[38;2;80;163;249mr[39m[38;2;82;168;249mi[39m[38;2;83;172;249mn[39m[38;2;85;176;249ma[39m[38;2;87;180;249ms[39m [38;2;91;189;250md[39m[38;2;93;193;250me[39m[38;2;94;197;250mv[39m[38;2;96;201;250me[39m[38;2;98;206;250ml[39m[38;2;100;210;250mo[39m[38;2;102;214;251mp[39m[38;2;103;218;251me[39m[38;2;105;223;251mr[39m[38;2;107;227;251ms[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m.[39m [38;2;38;66;245mR[39m[38;2;40;70;245me[39m[38;2;42;75;245ml[39m[38;2;43;79;245me[39m[38;2;45;83;246ma[39m[38;2;47;87;246ms[39m[38;2;49;92;246me[39m[38;2;51;96;246md[39m [38;2;54;104;246mu[39m[38;2;56;108;247mn[39m[38;2;58;113;247md[39m[38;2;60;117;247me[39m[38;2;62;121;247mr[39m [38;2;65;130;247mM[39m[38;2;67;134;248mo[39m[38;2;69;138;248mz[39m[38;2;71;142;248mi[39m[38;2;73;147;248ml[39m[38;2;74;151;248ml[39m[38;2;76;155;248ma[39m [38;2;80;163;249mP[39m[38;2;82;168;249mu[39m[38;2;83;172;249mb[39m[38;2;85;176;249ml[39m[38;2;87;180;249mi[39m[38;2;89;185;249mc[39m [38;2;93;193;250mL[39m[38;2;94;197;250mi[39m[38;2;96;201;250mc[39m[38;2;98;206;250me[39m[38;2;100;210;250mn[39m[38;2;102;214;251ms[39m[38;2;103;218;251me[39m [38;2;107;227;251mv[39m[38;2;109;231;251m2[39m[38;2;111;235;251m.[39m[38;2;113;240;252m0[39m
+
+[kernel] running /init as the init process
+[32m[     0.158][0m [34mINFO  [0m: [39m[0m[39mExists components that are not initialized[0m
+[32m[     0.159][0m [34mINFO  [0m: [39m[0m[39mComponents initializing in Process stage...[0m
+[32m[     0.160][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-simpledrm", path: "/root/asterinas/kernel/comps/simpledrm", priority: 5 }[0m
+[32m[     0.162][0m [93mWARN  [0m: [39msimpledrm: [0m[39mFailed to init: boot framebuffer is unavailable[0m
+[32m[     0.163][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.164][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Process stage completed[0m
+[32m[     0.170][0m [34mINFO  [0m: [39minput: [0m[39mregistered handler class vt_keyboard[0m
+AST-INIT start
+AST-CMDLINE console=ttyS0 earlycon loglevel=7 astgroup=g_signals pci=off virtio_mmio.device=4K@0xc0001000:5 virtio_mmio.device=4K@0xc0002000:6
+AST-UNAME Linux 5.13.0 x86_64
+AST-GROUP g_signals START
+AST-RUN fixtures/session_signal
+MINI_CHROMIUM_TEST name=session_setsid status=PASS detail=stage=0,parent_sid_kept=1
+MINI_CHROMIUM_TEST name=session_setpgid status=PASS detail=child_group=1,same_session=1,bad_group=1,not_child=1,negative=1,missing=1,code=0
+MINI_CHROMIUM_TEST name=session_id_not_reused status=PASS detail=leader_code=0,reused=0,setsid_failed=0
+MINI_CHROMIUM_TEST name=sigaction_without_restorer status=FAIL detail=set_dfl=1,set_ign=1,ignored=1,handler_status=0x200
+[32m[     0.232][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 297[0m
+MINI_CHROMIUM_TEST name=signal_self_reraise status=FAIL detail=stage=2
+[32m[     0.234][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 297[0m
+[32m[     0.235][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 129[0m
+[32m[     0.236][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 297[0m
+MINI_CHROMIUM_TEST name=signal_cross_process status=FAIL detail=forged=0,forged_proc=0,queued=0,wrong_group=1,tgkill_errno=0,tkill_errno=0,code=2
+[32m[     0.238][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.239][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+MINI_CHROMIUM_TEST name=signal_thread_target status=PASS detail=tid_distinct=1,sent=1,code=0
+[32m[     0.242][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.243][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.246][0m [93mWARN  [0m: [39m[0m[39mPID 34: terminating on signal SIGKILL[0m
+[32m[     0.247][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0x7ffffeff9000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+MINI_CHROMIUM_TEST name=exit_unmapped_clear_tid status=PASS detail=status=0x0
+[32m[     0.252][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.253][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.254][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.255][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.256][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.257][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.258][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.259][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.260][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.261][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.264][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.265][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.271][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.272][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.278][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.279][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.284][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.285][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.293][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.294][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.306][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.307][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.319][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.320][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.358][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.358][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.358][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.359][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.359][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.360][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.360][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.361][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.361][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.362][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.362][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.364][0m [93mWARN  [0m: [39m[0m[39mPID 36: terminating on signal SIGKILL[0m
+[32m[     0.367][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.368][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.369][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.370][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.371][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.372][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.373][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.374][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.375][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.376][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.380][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.381][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.384][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.385][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.394][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.395][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.401][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.402][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.410][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.411][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.412][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.413][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.423][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.424][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.458][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.458][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.458][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.459][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.459][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.460][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.460][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.461][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.461][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.462][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.462][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.464][0m [93mWARN  [0m: [39m[0m[39mPID 49: terminating on signal SIGKILL[0m
+[32m[     0.467][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.468][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.469][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.470][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.471][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.472][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.473][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.474][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.475][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.476][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.479][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.480][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.485][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.486][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.492][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.493][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.498][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.499][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.503][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.504][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.517][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.518][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.528][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.529][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.555][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.555][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.555][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.556][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.556][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.557][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.557][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.558][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.558][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.559][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.559][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.561][0m [93mWARN  [0m: [39m[0m[39mPID 62: terminating on signal SIGKILL[0m
+[32m[     0.564][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.565][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.566][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.567][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.568][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.569][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.570][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.571][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.572][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.573][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.576][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.577][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.584][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.585][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.589][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.590][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.599][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.600][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.609][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.610][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.611][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.612][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.616][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.617][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.653][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.653][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.653][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.654][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.654][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.655][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.655][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.656][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.656][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.657][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.657][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.659][0m [93mWARN  [0m: [39m[0m[39mPID 75: terminating on signal SIGKILL[0m
+[32m[     0.662][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.663][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.664][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.665][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.666][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.667][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.668][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.669][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.670][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.671][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.675][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.676][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.681][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.682][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.689][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.690][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.697][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.698][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.708][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.709][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.717][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.718][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.731][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.732][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.765][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.765][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.765][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.766][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.766][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.767][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.767][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.768][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.768][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.769][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.769][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.771][0m [93mWARN  [0m: [39m[0m[39mPID 88: terminating on signal SIGKILL[0m
+[32m[     0.774][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.775][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.776][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.777][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.778][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.779][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.780][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.781][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.782][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.783][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.785][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.786][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.792][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.793][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.803][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.804][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.809][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.810][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.818][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.819][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.828][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.829][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.838][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.839][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.873][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.873][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.873][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.874][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.874][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.875][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.875][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.876][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.876][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.877][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.877][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.879][0m [93mWARN  [0m: [39m[0m[39mPID 101: terminating on signal SIGKILL[0m
+[32m[     0.882][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.883][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.884][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.885][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.886][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.887][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.888][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.889][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.890][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.891][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.896][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.897][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.902][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.903][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.910][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.911][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.919][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.920][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.928][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.929][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.936][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.937][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.948][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.949][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.976][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.976][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.976][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.977][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.977][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.978][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.978][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.979][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.979][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.980][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.980][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.982][0m [93mWARN  [0m: [39m[0m[39mPID 114: terminating on signal SIGKILL[0m
+[32m[     0.985][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.986][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.987][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.988][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.989][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.990][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.991][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.992][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.993][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.994][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     0.996][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     0.997][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.004][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.005][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.011][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.012][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.018][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.019][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.030][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.031][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.041][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.042][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.054][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.055][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.097][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.097][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.097][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.098][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.098][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.099][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.099][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.100][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.100][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.101][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.101][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.103][0m [93mWARN  [0m: [39m[0m[39mPID 127: terminating on signal SIGKILL[0m
+[32m[     1.106][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.107][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.108][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.109][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.110][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.111][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.112][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.113][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.114][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.115][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.117][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.118][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.125][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.126][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.137][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.138][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.139][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.140][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.153][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.154][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.162][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.163][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.178][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.179][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.216][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.216][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.216][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.217][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.217][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.218][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.218][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.219][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.219][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.220][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.220][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.222][0m [93mWARN  [0m: [39m[0m[39mPID 140: terminating on signal SIGKILL[0m
+[32m[     1.225][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.226][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.227][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.228][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.229][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.230][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.231][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.232][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.233][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.234][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.235][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.236][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.244][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.245][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.251][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.252][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.260][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.261][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.273][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.274][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.284][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.285][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.295][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.296][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.323][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.323][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.323][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.324][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.324][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.325][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.325][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.326][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.326][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.327][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.327][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.329][0m [93mWARN  [0m: [39m[0m[39mPID 153: terminating on signal SIGKILL[0m
+[32m[     1.332][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.333][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.334][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.335][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.336][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.337][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.338][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.339][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.340][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.341][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.346][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.347][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.352][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.353][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.360][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.361][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.368][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.369][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.381][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.382][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.393][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.394][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.407][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.408][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.439][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.439][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.439][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.440][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.440][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.441][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.441][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.442][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.442][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.443][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.443][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.445][0m [93mWARN  [0m: [39m[0m[39mPID 166: terminating on signal SIGKILL[0m
+[32m[     1.448][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.449][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.450][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.451][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.452][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.453][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.454][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.455][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.456][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.457][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.460][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.461][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.467][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.468][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.474][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.475][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.484][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.485][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.495][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.496][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.505][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.506][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.515][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.516][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.547][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.547][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.547][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.548][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.548][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.549][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.549][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.550][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.550][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.551][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.551][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.553][0m [93mWARN  [0m: [39m[0m[39mPID 179: terminating on signal SIGKILL[0m
+[32m[     1.556][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.557][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.558][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.559][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.560][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.561][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.562][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.563][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.564][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.565][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.570][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.571][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.576][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.577][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.584][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.585][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.594][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.595][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.605][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.606][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.617][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.618][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.625][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.626][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.655][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.655][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.655][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.656][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.656][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.657][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.657][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.658][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.658][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.659][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.659][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.661][0m [93mWARN  [0m: [39m[0m[39mPID 192: terminating on signal SIGKILL[0m
+[32m[     1.664][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.665][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.666][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.667][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.668][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.669][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.670][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.671][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.672][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.673][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.675][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.676][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.681][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.682][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.693][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.694][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.699][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.700][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.710][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.711][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.717][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.718][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.725][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.726][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.762][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.762][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.762][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.763][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.763][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.764][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.764][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.765][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.765][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.766][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.766][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.768][0m [93mWARN  [0m: [39m[0m[39mPID 205: terminating on signal SIGKILL[0m
+[32m[     1.771][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.772][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.773][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.774][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.775][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.776][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.777][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.778][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.779][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.780][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.784][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.785][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.790][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.791][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.795][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.796][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.809][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.810][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.819][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.820][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.824][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.825][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.833][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.834][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.870][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.870][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.870][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.871][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.871][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.872][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.872][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.873][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.873][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.874][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.874][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.876][0m [93mWARN  [0m: [39m[0m[39mPID 218: terminating on signal SIGKILL[0m
+[32m[     1.879][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.880][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.881][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.882][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.883][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.884][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.885][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.886][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.887][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.888][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.891][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.892][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.896][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.897][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.900][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.901][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.921][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.922][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.934][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.935][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.939][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.940][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.948][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.949][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.982][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.982][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.982][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.983][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.983][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.984][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.984][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.985][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.985][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.986][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.986][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.988][0m [93mWARN  [0m: [39m[0m[39mPID 231: terminating on signal SIGKILL[0m
+[32m[     1.991][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.992][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.993][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.994][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.995][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.996][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.997][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     1.998][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     1.999][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.000][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.002][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.003][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.008][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.009][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.015][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.016][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.025][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.026][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.038][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.039][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.048][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.049][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.062][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.063][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.089][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.089][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.089][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.090][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.090][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.091][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.091][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.092][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.092][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.093][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.093][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.095][0m [93mWARN  [0m: [39m[0m[39mPID 244: terminating on signal SIGKILL[0m
+[32m[     2.098][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.099][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.100][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.101][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.102][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.103][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.104][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.105][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.106][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.107][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.109][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.110][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.115][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.116][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.122][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.123][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.131][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.132][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.141][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.142][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.148][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.149][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.162][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.163][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.189][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.189][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.189][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.190][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.190][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.191][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.191][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.192][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.192][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.193][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.193][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.195][0m [93mWARN  [0m: [39m[0m[39mPID 257: terminating on signal SIGKILL[0m
+[32m[     2.198][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.199][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.200][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.201][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.202][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.203][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.204][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.205][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.206][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.207][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.211][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.212][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.218][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.219][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.224][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.225][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.233][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.234][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.245][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.246][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.263][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.264][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.271][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.272][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.303][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.303][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.303][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.304][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.304][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.305][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.305][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.306][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.306][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.307][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.307][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.309][0m [93mWARN  [0m: [39m[0m[39mPID 270: terminating on signal SIGKILL[0m
+[32m[     2.312][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.313][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.314][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.315][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.316][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.317][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.318][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.319][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.320][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.321][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.322][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.323][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.332][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.333][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.339][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.340][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.348][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.349][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.360][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.361][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.362][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.363][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.381][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.382][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.408][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.408][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.408][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.409][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.409][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.410][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.410][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.411][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.411][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.412][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.412][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+[32m[     2.414][0m [93mWARN  [0m: [39m[0m[39mPID 283: terminating on signal SIGKILL[0m
+MINI_CHROMIUM_TEST name=group_exit_many_threads status=PASS detail=bad=0,last=0x0
+MINI_CHROMIUM_TEST name=sched_queries status=PASS detail=self=0,policy=0,prio=0,sched=0,missing=1,bad_policy=1,ranges=1
+MINI_CHROMIUM_RESULT status=FAIL passed=7 failed=3
+AST-RC fixtures/session_signal rc=1
+AST-RUN mini_chromium
+MINI_CHROMIUM_TEST name=process_fork status=PASS detail=pid=297,status=0x2a00
+MINI_CHROMIUM_TEST name=pid_identity status=PASS detail=fork=297,child_getpid=297,parent=296
+MINI_CHROMIUM_TEST name=process_exec status=PASS detail=exit_status=0x700,enoent=1
+MINI_CHROMIUM_TEST name=process_wait status=PASS detail=wnohang=0,wait4=300,status=0x500,echild=1
+MINI_CHROMIUM_TEST name=process_spawn status=PASS detail=rc=0,status=0x900
+MINI_CHROMIUM_TEST name=vm_isolation status=PASS detail=rounds=1000,parent_bad=0,child_status=0x0
+MINI_CHROMIUM_TEST name=cow status=PASS detail=child_status=0x0,parent_intact=1
+MINI_CHROMIUM_TEST name=shared_anon status=PASS detail=value=0xc0ffee
+[32m[     2.466][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0x7ffffef51000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vm_mapping.rs", line: 465, column: 24 } }[0m
+[32m[     2.470][0m [93mWARN  [0m: [39m[0m[39mPID 305: terminating on signal SIGSEGV[0m
+MINI_CHROMIUM_TEST name=mprotect_denied status=PASS detail=status=0xb
+[32m[     2.473][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80000000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     2.474][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80000000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     2.475][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80200000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     2.476][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80200000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     2.477][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffff800000000000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     2.478][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffff800000000000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+MINI_CHROMIUM_TEST name=kernel_address_fault status=PASS
+[32m[     2.480][0m [93mWARN  [0m: [39m[0m[39mPID 306: terminating on signal SIGTERM[0m
+MINI_CHROMIUM_TEST name=signals status=PASS detail=status=0xf,sigchld=1,esrch_after_reap=1
+[32m[     2.483][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+[32m[     2.484][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.485][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.486][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.487][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.489][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.490][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.492][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.493][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+MINI_CHROMIUM_TEST name=threads_in_child status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=futex_xproc status=PASS detail=woken=1,status=0x0
+MINI_CHROMIUM_TEST name=epoll_eventfd status=PASS detail=ready=1,value=5
+MINI_CHROMIUM_TEST name=process_limit status=PASS detail=status=0x0
+[32m[     2.576][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+MINI_CHROMIUM_TEST name=scm_rights_negative status=PASS detail=ebadf=1,einval=1,epipe=1
+MINI_CHROMIUM_TEST name=credentials status=PASS detail=status=0x0
+[32m[     2.581][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+MINI_CHROMIUM_TEST name=seccomp_requires_nnp status=FAIL detail=status=0x500
+[32m[     2.584][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+[32m[     2.585][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0x7ffffef4f000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     2.589][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     2.590][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 310[0m
+[32m[     2.591][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     2.592][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     2.593][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     2.594][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     2.595][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+MINI_CHROMIUM_TEST name=fd_inheritance status=PASS
+MINI_CHROMIUM_TEST name=scm_rights status=PASS detail=sent=1
+MINI_CHROMIUM_TEST name=peer_credentials status=PASS detail=so_peercred=1,scm_credentials=1
+MINI_CHROMIUM_TEST name=shared_memory_fd status=PASS detail=payload=1,notified=1
+MINI_CHROMIUM_TEST name=seal_enforcement status=PASS
+MINI_CHROMIUM_TEST name=private_stays_private status=PASS
+MINI_CHROMIUM_TEST name=seccomp_enforcement status=FAIL detail=installed=0,socket_denied=0,allowed=1
+MINI_CHROMIUM_TEST name=seccomp_trap status=FAIL
+MINI_CHROMIUM_TEST name=ptrace_denied status=FAIL detail=ptrace=0,process_vm_readv=0
+MINI_CHROMIUM_TEST name=bpf_rejects_malformed status=FAIL
+MINI_CHROMIUM_TEST name=nnp_state status=PASS
+MINI_CHROMIUM_TEST name=proc_status status=FAIL
+MINI_CHROMIUM_TEST name=seccomp_inherit status=FAIL detail=renderer_status=0x0
+MINI_CHROMIUM_TEST name=prctl_contract status=FAIL detail=name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+MINI_CHROMIUM_TEST name=memfd_contract status=PASS detail=noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+[32m[     2.611][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+[32m[     2.612][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+MINI_CHROMIUM_TEST name=scm_rights_bulk status=PASS detail=received=64,values=1,ctrunc=1,kept=4
+[32m[     2.614][0m [93mWARN  [0m: [39m[0m[39msetting MSG_TRUNC is not supported[0m
+MINI_CHROMIUM_TEST name=seqpacket status=PASS detail=trunc=1,boundary=1,zero_len=1,eof=0
+[32m[     2.616][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+MINI_CHROMIUM_TEST name=socket_shutdown status=PASS detail=rdhup=1,eof=1,epipe=1
+[32m[     2.617][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+[32m[     2.618][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.619][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     2.620][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     2.621][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+MINI_CHROMIUM_TEST name=futex_ops status=PASS detail=cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+[32m[     2.674][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+[32m[     2.675][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+MINI_CHROMIUM_TEST name=misc_syscalls status=FAIL detail=membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+MINI_CHROMIUM_TEST name=robust_futex_xproc status=PASS detail=lock_rc=130
+MINI_CHROMIUM_TEST name=mojo_probes status=PASS detail=memfd=1,eventfd2=1
+MINI_CHROMIUM_TEST name=proc_self_task status=FAIL detail=nlink=2
+[32m[     2.882][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWNET)[0m
+MINI_CHROMIUM_TEST name=zygote_launch status=FAIL detail=clone,errno=22
+MINI_CHROMIUM_TEST name=lifecycle_stress status=FAIL detail=watchdog=20s
+MINI_CHROMIUM_RESULT status=FAIL passed=31 failed=12
+AST-RC mini_chromium rc=1
+AST-GROUP g_signals END
+2026-11-21T22:55:59.163158866 [anonymous-instance:fc_vcpu 0] vcpu: IO write @ 0xf4:0x4 failed: bus_error: MissingAddressRange
+2026-11-21T22:55:59.163180767 [anonymous-instance:fc_vcpu 0] vcpu: IO write @ 0x604:0x2 failed: bus_error: MissingAddressRange
+2026-11-21T22:55:59.163207007 [anonymous-instance:main] Vmm is stopping.
+2026-11-21T22:55:59.163223399 [anonymous-instance:main] Killing vCPU threads
+2026-11-21T22:55:59.163231885 [anonymous-instance:fc_vcpu 0] Requested a vCPU run with immediate_exit enabled. The operation was skipped
+2026-11-21T22:55:59.187710974 [anonymous-instance:main] Firecracker exiting successfully. exit_code=0

@@ -1,0 +1,6 @@
+echo AST-BOOT1-USERSPACE-OK
+nproc
+cat /sys/devices/system/cpu/online
+ls /dev
+echo AST-BOOT1-END
+poweroff -f

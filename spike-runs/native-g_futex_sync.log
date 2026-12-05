@@ -1,0 +1,72 @@
+AST-GROUP g_futex_sync START
+AST-RUN fixtures/futex_requeue_race
+MINI_CHROMIUM_TEST name=futex_requeue_race status=PASS detail=requeued2367
+MINI_CHROMIUM_RESULT status=PASS passed=1 failed=0
+AST-RC fixtures/futex_requeue_race rc=0
+AST-RUN fixtures/epoll_nested
+MINI_CHROMIUM_TEST name=readiness status=PASS detail=idle=0,ready=1,drained=0
+MINI_CHROMIUM_TEST name=blocked_wakeup status=PASS detail=woke=200
+MINI_CHROMIUM_TEST name=nested_race status=PASS detail=writes=3639905,polls=7916598
+MINI_CHROMIUM_TEST name=timeout_race status=PASS detail=writes=3371880,polls=4064821
+MINI_CHROMIUM_TEST name=nested_timeout_race status=PASS detail=writes=4243749,polls=1676833
+MINI_CHROMIUM_RESULT status=PASS passed=5 failed=0
+AST-RC fixtures/epoll_nested rc=0
+AST-RUN mini_chromium
+MINI_CHROMIUM_TEST name=process_fork status=PASS detail=pid=15595,status=0x2a00
+MINI_CHROMIUM_TEST name=pid_identity status=PASS detail=fork=15595,child_getpid=15595,parent=15594
+MINI_CHROMIUM_TEST name=process_exec status=PASS detail=exit_status=0x700,enoent=1
+MINI_CHROMIUM_TEST name=process_wait status=PASS detail=wnohang=0,wait4=15598,status=0x500,echild=1
+MINI_CHROMIUM_TEST name=process_spawn status=PASS detail=rc=0,status=0x900
+MINI_CHROMIUM_TEST name=vm_isolation status=PASS detail=rounds=1000,parent_bad=0,child_status=0x0
+MINI_CHROMIUM_TEST name=cow status=PASS detail=child_status=0x0,parent_intact=1
+MINI_CHROMIUM_TEST name=shared_anon status=PASS detail=value=0xc0ffee
+MINI_CHROMIUM_TEST name=mprotect_denied status=PASS detail=status=0xb
+MINI_CHROMIUM_TEST name=kernel_address_fault status=PASS
+MINI_CHROMIUM_TEST name=signals status=PASS detail=status=0xf,sigchld=1,esrch_after_reap=1
+MINI_CHROMIUM_TEST name=threads_in_child status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=futex_xproc status=PASS detail=woken=1,status=0x0
+MINI_CHROMIUM_TEST name=epoll_eventfd status=PASS detail=ready=1,value=5
+MINI_CHROMIUM_TEST name=process_limit status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=scm_rights_negative status=PASS detail=ebadf=1,einval=1,epipe=1
+MINI_CHROMIUM_TEST name=credentials status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=seccomp_requires_nnp status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=fd_inheritance status=PASS
+MINI_CHROMIUM_TEST name=scm_rights status=PASS detail=sent=1
+MINI_CHROMIUM_TEST name=peer_credentials status=PASS detail=so_peercred=1,scm_credentials=1
+MINI_CHROMIUM_TEST name=shared_memory_fd status=PASS detail=payload=1,notified=1
+MINI_CHROMIUM_TEST name=seal_enforcement status=PASS
+MINI_CHROMIUM_TEST name=private_stays_private status=PASS
+MINI_CHROMIUM_TEST name=seccomp_enforcement status=PASS detail=installed=1,socket_denied=1,allowed=1
+MINI_CHROMIUM_TEST name=seccomp_trap status=PASS
+MINI_CHROMIUM_TEST name=ptrace_denied status=PASS detail=ptrace=1,process_vm_readv=1
+MINI_CHROMIUM_TEST name=bpf_rejects_malformed status=PASS
+MINI_CHROMIUM_TEST name=nnp_state status=PASS
+MINI_CHROMIUM_TEST name=proc_status status=PASS
+MINI_CHROMIUM_TEST name=seccomp_inherit status=PASS detail=renderer_status=0x0
+MINI_CHROMIUM_TEST name=prctl_contract status=PASS detail=name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+MINI_CHROMIUM_TEST name=memfd_contract status=PASS detail=noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+MINI_CHROMIUM_TEST name=scm_rights_bulk status=PASS detail=received=64,values=1,ctrunc=1,kept=4
+MINI_CHROMIUM_TEST name=seqpacket status=PASS detail=trunc=1,boundary=1,zero_len=1,eof=0
+MINI_CHROMIUM_TEST name=socket_shutdown status=PASS detail=rdhup=1,eof=1,epipe=1
+MINI_CHROMIUM_TEST name=futex_ops status=PASS detail=cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+MINI_CHROMIUM_TEST name=misc_syscalls status=PASS detail=membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+MINI_CHROMIUM_TEST name=robust_futex_xproc status=PASS detail=lock_rc=130
+MINI_CHROMIUM_TEST name=mojo_probes status=PASS detail=memfd=1,eventfd2=1
+MINI_CHROMIUM_TEST name=proc_self_task status=PASS detail=nlink=3
+MINI_CHROMIUM_TEST name=zygote_launch status=PASS detail=boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+MINI_CHROMIUM_TEST name=scm_credentials_translated status=PASS detail=boot_pid=15623,ok_pid=15627,ping_pid=15628,browser_pid=0
+MINI_CHROMIUM_TEST name=seccomp_null_probes status=PASS
+MINI_CHROMIUM_TEST name=userns_map status=PASS detail=nested=1,second_write_eperm=1
+MINI_CHROMIUM_TEST name=chroot_helper status=PASS detail=helper=1,proc_hidden=1
+MINI_CHROMIUM_TEST name=pidns_isolation status=PASS
+MINI_CHROMIUM_TEST name=userns_caps_scoped status=PASS
+MINI_CHROMIUM_TEST name=kill_outside_denied status=PASS
+MINI_CHROMIUM_TEST name=netns_denied status=PASS
+MINI_CHROMIUM_TEST name=fs_restricted status=PASS
+MINI_CHROMIUM_TEST name=proc_task_nlink status=PASS
+MINI_CHROMIUM_TEST name=zygote_renderer_ipc status=PASS detail=scm=1,payload=1,notified=1
+MINI_CHROMIUM_TEST name=zygote_renderer_seccomp status=PASS detail=installed=1,socket=1,trap=1,fork_inherits=1
+MINI_CHROMIUM_TEST name=lifecycle_stress status=PASS detail=bad=0,reaped=16,echild=1
+MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0
+AST-RC mini_chromium rc=0
+AST-GROUP g_futex_sync END

@@ -1,0 +1,3 @@
+boot g_ipc: fc pid 7419 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_ipc.log
+boot g_ipc: firecracker exited on its own
+boot g_ipc done dial=skip

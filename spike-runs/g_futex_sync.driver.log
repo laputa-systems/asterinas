@@ -1,0 +1,3 @@
+boot g_futex_sync: fc pid 7414 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_futex_sync.log
+boot g_futex_sync: firecracker exited on its own
+boot g_futex_sync done dial=skip

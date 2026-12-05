@@ -1,0 +1,12 @@
+info: syncing channel updates for nightly-2026-07-21-x86_64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+error: no such command: `osdk`
+
+help: a command with a similar name exists: `add`
+
+help: view all installed commands with `cargo --list`
+help: find a package to install `osdk` with `cargo search cargo-osdk`

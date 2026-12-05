@@ -1,0 +1,45 @@
+PASS      mini_chromium      native  55 checks
+PASS      mini_chromium      smp=1  55/55 checks
+PASS      mini_chromium      smp=2  55/55 checks
+PASS      mini_chromium      smp=4  55/55 checks
+PASS      mini_chromium_raw  native  6 checks
+PASS      mini_chromium_raw  smp=1  6/6 checks
+PASS      mini_chromium_raw  smp=2  6/6 checks
+PASS      mini_chromium_raw  smp=4  6/6 checks
+PASS      seccomp_policy     native  5 checks
+PASS      seccomp_policy     smp=1  PASS
+PASS      seccomp_policy     smp=2  PASS
+PASS      seccomp_policy     smp=4  PASS
+PASS      seccomp            native  21 checks
+PASS      seccomp            smp=1  PASS
+PASS      seccomp            smp=2  PASS
+PASS      seccomp            smp=4  PASS
+PASS      seccomp_arch       native  1 checks
+PASS      seccomp_arch       smp=1  PASS
+PASS      seccomp_arch       smp=2  PASS
+PASS      seccomp_arch       smp=4  PASS
+PASS      unix_socket_review native  11 checks
+PASS      unix_socket_review smp=1  PASS
+PASS      unix_socket_review smp=2  PASS
+PASS      unix_socket_review smp=4  PASS
+PASS      mprotect_cow       native  7 checks
+PASS      mprotect_cow       smp=1  PASS
+PASS      mprotect_cow       smp=2  PASS
+PASS      mprotect_cow       smp=4  PASS
+PASS      fork_ptes          native  1 checks
+PASS      fork_ptes          smp=1  PASS
+PASS      fork_ptes          smp=2  PASS
+PASS      fork_ptes          smp=4  PASS
+PASS      errno_parity       native  10 checks
+PASS      errno_parity       smp=1  PASS
+PASS      errno_parity       smp=2  PASS
+PASS      errno_parity       smp=4  PASS
+PASS      pipe_lifetime      native  2 checks
+PASS      pipe_lifetime      smp=1  PASS
+PASS      pipe_lifetime      smp=2  PASS
+PASS      pipe_lifetime      smp=4  PASS
+PASS      epoll_nested       native  5 checks
+PASS      epoll_nested       smp=1  PASS
+PASS      epoll_nested       smp=2  PASS
+PASS      epoll_nested       smp=4  PASS
+test: ok

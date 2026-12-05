@@ -1,0 +1,3 @@
+boot g_membarrier: fc pid 7986 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_membarrier.log
+boot g_membarrier: firecracker exited on its own
+boot g_membarrier done dial=skip

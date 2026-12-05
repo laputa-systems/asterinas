@@ -1,0 +1,3 @@
+boot g_prctl: fc pid 7990 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_prctl.log
+boot g_prctl: firecracker exited on its own
+boot g_prctl done dial=skip

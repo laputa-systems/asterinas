@@ -1,0 +1,3 @@
+boot g_seccomp: fc pid 7976 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_seccomp.log
+boot g_seccomp: firecracker exited on its own
+boot g_seccomp done dial=skip

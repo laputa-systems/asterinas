@@ -1,0 +1,2 @@
+VSOCK-HOST handshake: b'OK 1073741824\n'
+VSOCK-HOST sent=b'vsock-ping-asterinas-boot' received=b'vsock-ping-asterinas-boot' match=True

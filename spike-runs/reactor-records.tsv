@@ -1,0 +1,194 @@
+NOJSON 20261121T172829Z-native-probe-mini_chromium-30003
+reactor	probe-mini_chromium-smp1-1-16499	process_fork	PASS	pid=2,status=0x2a00
+reactor	probe-mini_chromium-smp1-1-16499	pid_identity	PASS	fork=2,child_getpid=2,parent=1
+reactor	probe-mini_chromium-smp1-1-16499	process_exec	PASS	exit_status=0x700,enoent=1
+reactor	probe-mini_chromium-smp1-1-16499	process_wait	PASS	wnohang=0,wait4=2,status=0x500,echild=1
+reactor	probe-mini_chromium-smp1-1-16499	process_spawn	PASS	rc=0,status=0x900
+reactor	probe-mini_chromium-smp1-1-16499	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	cow	PASS	child_status=0x0,parent_intact=1
+reactor	probe-mini_chromium-smp1-1-16499	shared_anon	PASS	value=0xc0ffee
+reactor	probe-mini_chromium-smp1-1-16499	mprotect_denied	PASS	status=0xb
+reactor	probe-mini_chromium-smp1-1-16499	kernel_address_fault	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+reactor	probe-mini_chromium-smp1-1-16499	threads_in_child	PASS	status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	futex_xproc	PASS	woken=1,status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	epoll_eventfd	PASS	ready=1,value=5
+reactor	probe-mini_chromium-smp1-1-16499	process_limit	PASS	status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+reactor	probe-mini_chromium-smp1-1-16499	credentials	PASS	status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	seccomp_requires_nnp	PASS	status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	fd_inheritance	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	scm_rights	PASS	sent=1
+reactor	probe-mini_chromium-smp1-1-16499	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+reactor	probe-mini_chromium-smp1-1-16499	shared_memory_fd	PASS	payload=1,notified=1
+reactor	probe-mini_chromium-smp1-1-16499	seal_enforcement	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	private_stays_private	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+reactor	probe-mini_chromium-smp1-1-16499	seccomp_trap	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+reactor	probe-mini_chromium-smp1-1-16499	bpf_rejects_malformed	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	nnp_state	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	proc_status	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	seccomp_inherit	PASS	renderer_status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+reactor	probe-mini_chromium-smp1-1-16499	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+reactor	probe-mini_chromium-smp1-1-16499	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+reactor	probe-mini_chromium-smp1-1-16499	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+reactor	probe-mini_chromium-smp1-1-16499	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+reactor	probe-mini_chromium-smp1-1-16499	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+reactor	probe-mini_chromium-smp1-1-16499	misc_syscalls	PASS	membarrier=0,0,uname_major=5,prlimit=1,getrandom=32
+reactor	probe-mini_chromium-smp1-1-16499	robust_futex_xproc	PASS	lock_rc=130
+reactor	probe-mini_chromium-smp1-1-16499	mojo_probes	PASS	memfd=1,eventfd2=1
+reactor	probe-mini_chromium-smp1-1-16499	proc_self_task	PASS	nlink=3
+reactor	probe-mini_chromium-smp1-1-16499	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+reactor	probe-mini_chromium-smp1-1-16499	scm_credentials_translated	PASS	boot_pid=3,ok_pid=4,ping_pid=5,browser_pid=0
+reactor	probe-mini_chromium-smp1-1-16499	seccomp_null_probes	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	userns_map	PASS	nested=1,second_write_eperm=1
+reactor	probe-mini_chromium-smp1-1-16499	chroot_helper	PASS	helper=1,proc_hidden=1
+reactor	probe-mini_chromium-smp1-1-16499	pidns_isolation	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	userns_caps_scoped	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	kill_outside_denied	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	netns_denied	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	fs_restricted	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	proc_task_nlink	PASS	
+reactor	probe-mini_chromium-smp1-1-16499	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+reactor	probe-mini_chromium-smp1-1-16499	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+reactor	probe-mini_chromium-smp1-1-16499	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+reactor	native-probe-mini_chromium_raw-18085	raw_fork_wait	PASS	fork=18101
+reactor	native-probe-mini_chromium_raw-18085	raw_wait_echild	PASS	wait4=-10
+reactor	native-probe-mini_chromium_raw-18085	raw_exec	PASS	fork=18102
+reactor	native-probe-mini_chromium_raw-18085	raw_cow	PASS	fork=18103
+reactor	native-probe-mini_chromium_raw-18085	raw_mprotect_denied	PASS	fork=18104
+reactor	native-probe-mini_chromium_raw-18085	raw_seccomp	PASS	status=0
+reactor	probe-mini_chromium_raw-smp1-1-18213	raw_fork_wait	PASS	fork=2
+reactor	probe-mini_chromium_raw-smp1-1-18213	raw_wait_echild	PASS	wait4=-10
+reactor	probe-mini_chromium_raw-smp1-1-18213	raw_exec	PASS	fork=2
+reactor	probe-mini_chromium_raw-smp1-1-18213	raw_cow	PASS	fork=2
+reactor	probe-mini_chromium_raw-smp1-1-18213	raw_mprotect_denied	PASS	fork=2
+reactor	probe-mini_chromium_raw-smp1-1-18213	raw_seccomp	PASS	status=0
+reactor	native-seccomp_policy-native-18756	filter_to_strict	PASS	wait_status=0
+reactor	native-seccomp_policy-native-18756	prctl_filter_to_strict	PASS	wait_status=0
+reactor	native-seccomp_policy-native-18756	action_query_flags	PASS	wait_status=0
+reactor	native-seccomp_policy-native-18756	action_query_unknown	PASS	wait_status=0
+reactor	native-seccomp_policy-native-18756	action_query_data_bits	PASS	wait_status=0
+reactor	seccomp_policy-smp1-18874	filter_to_strict	PASS	wait_status=0
+reactor	seccomp_policy-smp1-18874	prctl_filter_to_strict	PASS	wait_status=0
+reactor	seccomp_policy-smp1-18874	action_query_flags	PASS	wait_status=0
+reactor	seccomp_policy-smp1-18874	action_query_unknown	PASS	wait_status=0
+reactor	seccomp_policy-smp1-18874	action_query_data_bits	PASS	wait_status=0
+reactor	native-seccomp-native-19346	invalid_corpus	PASS	stage=0
+reactor	native-seccomp-native-19346	null_and_flags	PASS	stage=0
+reactor	native-seccomp-native-19346	requires_nnp	PASS	stage=0
+reactor	native-seccomp-native-19346	errno_cap	PASS	stage=0
+reactor	native-seccomp-native-19346	trap	PASS	stage=0
+reactor	native-seccomp-native-19346	trap_blocked	PASS	stage=1031
+reactor	native-seccomp-native-19346	kill_process	PASS	stage=1031
+reactor	native-seccomp-native-19346	kill_thread	PASS	stage=0
+reactor	native-seccomp-native-19346	stacking	PASS	stage=0
+reactor	native-seccomp-native-19346	ptrace_filtered	PASS	stage=0
+reactor	native-seccomp-native-19346	x32	PASS	stage=0
+reactor	native-seccomp-native-19346	inherit_fork	PASS	stage=0
+reactor	native-seccomp-native-19346	inherit_clone	PASS	stage=0
+reactor	native-seccomp-native-19346	inherit_exec	PASS	stage=0
+reactor	native-seccomp-native-19346	action_avail	PASS	stage=0
+reactor	native-seccomp-native-19346	prctl_get	PASS	stage=0
+reactor	native-seccomp-native-19346	tsync_success	PASS	stage=0
+reactor	native-seccomp-native-19346	tsync_divergent	PASS	stage=0
+reactor	native-seccomp-native-19346	tsync_esrch	PASS	stage=0
+reactor	native-seccomp-native-19346	strict_allowed	PASS	stage=0
+reactor	native-seccomp-native-19346	strict_denied	PASS	stage=1009
+reactor	seccomp-smp1-19490	invalid_corpus	PASS	stage=0
+reactor	seccomp-smp1-19490	null_and_flags	PASS	stage=0
+reactor	seccomp-smp1-19490	requires_nnp	PASS	stage=0
+reactor	seccomp-smp1-19490	errno_cap	PASS	stage=0
+reactor	seccomp-smp1-19490	trap	PASS	stage=0
+reactor	seccomp-smp1-19490	trap_blocked	PASS	stage=1031
+reactor	seccomp-smp1-19490	kill_process	PASS	stage=1031
+reactor	seccomp-smp1-19490	kill_thread	PASS	stage=0
+reactor	seccomp-smp1-19490	stacking	PASS	stage=0
+reactor	seccomp-smp1-19490	ptrace_filtered	PASS	stage=0
+reactor	seccomp-smp1-19490	x32	PASS	stage=0
+reactor	seccomp-smp1-19490	inherit_fork	PASS	stage=0
+reactor	seccomp-smp1-19490	inherit_clone	PASS	stage=0
+reactor	seccomp-smp1-19490	inherit_exec	PASS	stage=0
+reactor	seccomp-smp1-19490	action_avail	PASS	stage=0
+reactor	seccomp-smp1-19490	prctl_get	PASS	stage=0
+reactor	seccomp-smp1-19490	tsync_success	PASS	stage=0
+reactor	seccomp-smp1-19490	tsync_divergent	PASS	stage=0
+reactor	seccomp-smp1-19490	tsync_esrch	PASS	stage=0
+reactor	seccomp-smp1-19490	strict_allowed	PASS	stage=0
+reactor	seccomp-smp1-19490	strict_denied	PASS	stage=1009
+reactor	native-seccomp_arch-native-19922	seccomp_arch	PASS	
+reactor	seccomp_arch-smp1-20041	seccomp_arch	PASS	
+reactor	native-unix_socket_review-native-20637	getsockname_bad_addr	PASS	bad_addr_ret=-1_errno=EFAULT
+reactor	native-unix_socket_review-native-20637	getsockname_bad_len	PASS	bad_len_ret=-1_errno=EFAULT
+reactor	native-unix_socket_review-native-20637	getsockname_values	PASS	unbound_len=2_bound_len=13_short_copy_ok
+reactor	native-unix_socket_review-native-20637	scm_good_two_sends	PASS	two_sends_delivered_separately
+reactor	native-unix_socket_review-native-20637	scm_small_control	PASS	truncated_rights_dropped_without_installing_fds
+reactor	native-unix_socket_review-native-20637	scm_bad_control_single	PASS	ret=1_MSG_CTRUNC_no_fd_installed
+reactor	native-unix_socket_review-native-20637	scm_bad_control_after_bytes	PASS	ret=2_MSG_CTRUNC_no_fd_installed
+reactor	native-unix_socket_review-native-20637	stream_connect	PASS	connect,_EISCONN_and_ECONNREFUSED
+reactor	native-unix_socket_review-native-20637	peercred	PASS	socketpair_and_accepted_peer_report_pid/uid/gid
+reactor	native-unix_socket_review-native-20637	dgram_reconnect_stress	PASS	12000_concurrent_reconnects_ok
+reactor	native-unix_socket_review-native-20637	getsockname_unmap_race	PASS	ok=193335_efault=6665
+reactor	unix_socket_review-smp1-20857	getsockname_bad_addr	PASS	bad_addr_ret=-1_errno=EFAULT
+reactor	unix_socket_review-smp1-20857	getsockname_bad_len	PASS	bad_len_ret=-1_errno=EFAULT
+reactor	unix_socket_review-smp1-20857	getsockname_values	PASS	unbound_len=2_bound_len=13_short_copy_ok
+reactor	unix_socket_review-smp1-20857	scm_good_two_sends	PASS	two_sends_delivered_separately
+reactor	unix_socket_review-smp1-20857	scm_small_control	PASS	truncated_rights_dropped_without_installing_fds
+reactor	unix_socket_review-smp1-20857	scm_bad_control_single	PASS	ret=1_MSG_CTRUNC_no_fd_installed
+reactor	unix_socket_review-smp1-20857	scm_bad_control_after_bytes	PASS	ret=2_MSG_CTRUNC_no_fd_installed
+reactor	unix_socket_review-smp1-20857	stream_connect	PASS	connect,_EISCONN_and_ECONNREFUSED
+reactor	unix_socket_review-smp1-20857	peercred	PASS	socketpair_and_accepted_peer_report_pid/uid/gid
+reactor	unix_socket_review-smp1-20857	dgram_reconnect_stress	PASS	12000_concurrent_reconnects_ok
+reactor	unix_socket_review-smp1-20857	getsockname_unmap_race	PASS	ok=100333_efault=99667
+reactor	native-mprotect_cow-native-23176	private_ro_pread	PASS	status=0x0
+reactor	native-mprotect_cow-native-23176	private_ro_remap	PASS	status=0x0
+reactor	native-mprotect_cow-native-23176	private_ro_child	PASS	status=0x0
+reactor	native-mprotect_cow-native-23176	private_rw_pread	PASS	status=0x0
+reactor	native-mprotect_cow-native-23176	shared_ro_denied	PASS	status=0x0
+reactor	native-mprotect_cow-native-23176	fork_isolation	PASS	status=0x0
+reactor	native-mprotect_cow-native-23176	exec_text	PASS	status=0x0
+reactor	mprotect_cow-smp1-23316	private_ro_pread	PASS	status=0x0
+reactor	mprotect_cow-smp1-23316	private_ro_remap	PASS	status=0x0
+reactor	mprotect_cow-smp1-23316	private_ro_child	PASS	status=0x0
+reactor	mprotect_cow-smp1-23316	private_rw_pread	PASS	status=0x0
+reactor	mprotect_cow-smp1-23316	shared_ro_denied	PASS	status=0x0
+reactor	mprotect_cow-smp1-23316	fork_isolation	PASS	status=0x0
+reactor	mprotect_cow-smp1-23316	exec_text	PASS	status=0x0
+reactor	native-fork_ptes-native-23998	populated_private_fork	PASS	rv=0
+reactor	fork_ptes-smp1-24106	populated_private_fork	PASS	rv=0
+reactor	native-errno_parity-native-24676	select_read	PASS	status=0x0
+reactor	native-errno_parity-native-24676	select_write	PASS	status=0x0
+reactor	native-errno_parity-native-24676	select_except	PASS	status=0x0
+reactor	native-errno_parity-native-24676	pselect_read	PASS	status=0x0
+reactor	native-errno_parity-native-24676	pselect_write	PASS	status=0x0
+reactor	native-errno_parity-native-24676	pselect_except	PASS	status=0x0
+reactor	native-errno_parity-native-24676	select_ready	PASS	status=0x0
+reactor	native-errno_parity-native-24676	uid_invalid	PASS	status=0x0
+reactor	native-errno_parity-native-24676	gid_invalid	PASS	status=0x0
+reactor	native-errno_parity-native-24676	resuid_noop	PASS	status=0x0
+reactor	errno_parity-smp1-24796	select_read	PASS	status=0x0
+reactor	errno_parity-smp1-24796	select_write	PASS	status=0x0
+reactor	errno_parity-smp1-24796	select_except	PASS	status=0x0
+reactor	errno_parity-smp1-24796	pselect_read	PASS	status=0x0
+reactor	errno_parity-smp1-24796	pselect_write	PASS	status=0x0
+reactor	errno_parity-smp1-24796	pselect_except	PASS	status=0x0
+reactor	errno_parity-smp1-24796	select_ready	PASS	status=0x0
+reactor	errno_parity-smp1-24796	uid_invalid	PASS	status=0x0
+reactor	errno_parity-smp1-24796	gid_invalid	PASS	status=0x0
+reactor	errno_parity-smp1-24796	resuid_noop	PASS	status=0x0
+reactor	native-pipe_lifetime-native-25507	multi_reader	PASS	returned=4
+reactor	native-pipe_lifetime-native-25507	close_race	PASS	completed=1000 bad=0
+reactor	pipe_lifetime-smp1-28897	multi_reader	PASS	returned=4
+reactor	pipe_lifetime-smp1-28897	close_race	PASS	completed=1000 bad=0
+reactor	native-epoll_nested-native-30551	readiness	PASS	idle=0,ready=1,drained=0
+reactor	native-epoll_nested-native-30551	blocked_wakeup	PASS	woke=200
+reactor	native-epoll_nested-native-30551	nested_race	PASS	writes=5230340,polls=11900310
+reactor	native-epoll_nested-native-30551	timeout_race	PASS	writes=4388431,polls=2416369
+reactor	native-epoll_nested-native-30551	nested_timeout_race	PASS	writes=4321103,polls=2731640
+reactor	epoll_nested-smp1-31088	readiness	PASS	idle=0,ready=1,drained=0
+reactor	epoll_nested-smp1-31088	blocked_wakeup	PASS	woke=200
+reactor	epoll_nested-smp1-31088	nested_race	PASS	writes=377449,polls=823451
+reactor	epoll_nested-smp1-31088	timeout_race	PASS	writes=189803,polls=382076
+reactor	epoll_nested-smp1-31088	nested_timeout_race	PASS	writes=181828,polls=366477

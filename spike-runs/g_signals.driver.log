@@ -1,0 +1,3 @@
+boot g_signals: fc pid 7421 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_signals.log
+boot g_signals: firecracker exited on its own
+boot g_signals done dial=skip

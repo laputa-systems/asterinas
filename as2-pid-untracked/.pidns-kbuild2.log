@@ -1,0 +1,281 @@
+info: syncing channel updates for nightly-2026-07-21-x86_64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+  Installing cargo-osdk v0.19.0 (/root/asterinas/osdk)
+warning: default toolchain implicitly overridden with `nightly-2026-07-21-x86_64-unknown-linux-gnu` by rustup toolchain file
+  |
+  = help: use `cargo +stable install` if you meant to use the stable toolchain
+  = note: rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+    Updating `mycrates-mirror` index
+     Locking 153 packages to latest Rust 1.99.0-nightly compatible versions
+      Adding indicatif v0.17.11 (available: v0.18.6)
+      Adding js-sys v0.3.104 (available: v0.3.107)
+      Adding libredox v0.1.14 (available: v0.1.25)
+      Adding shlex v1.3.0 (available: v2.0.1)
+      Adding signal-hook v0.3.18 (available: v0.4.6)
+      Adding syn v2.0.119 (available: v3.0.10)
+      Adding toml v0.8.23 (available: v1.2.1+spec-1.1.0)
+      Adding wasm-bindgen v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro-support v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-shared v0.2.127 (available: v0.2.130)
+ Downloading crates ...
+  Downloaded anstream v1.0.0 (registry `mycrates-mirror`)
+  Downloaded anstyle v1.0.14 (registry `mycrates-mirror`)
+  Downloaded anstyle-parse v1.0.0 (registry `mycrates-mirror`)
+  Downloaded anstyle-query v1.1.5 (registry `mycrates-mirror`)
+  Downloaded autocfg v1.5.1 (registry `mycrates-mirror`)
+  Downloaded bytemuck v1.25.2 (registry `mycrates-mirror`)
+  Downloaded cfg-if v1.0.5 (registry `mycrates-mirror`)
+  Downloaded clap v4.6.7 (registry `mycrates-mirror`)
+  Downloaded clap_lex v1.1.1 (registry `mycrates-mirror`)
+  Downloaded colorchoice v1.0.5 (registry `mycrates-mirror`)
+  Downloaded console v0.15.11 (registry `mycrates-mirror`)
+  Downloaded crossbeam-utils v0.8.23 (registry `mycrates-mirror`)
+  Downloaded dashmap v6.2.1 (registry `mycrates-mirror`)
+  Downloaded env_logger v0.11.11 (registry `mycrates-mirror`)
+  Downloaded errno v0.3.15 (registry `mycrates-mirror`)
+  Downloaded fastrand v2.5.0 (registry `mycrates-mirror`)
+  Downloaded ahash v0.8.12 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.4.3 (registry `mycrates-mirror`)
+  Downloaded heck v0.5.0 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.2 (registry `mycrates-mirror`)
+  Downloaded indicatif v0.17.11 (registry `mycrates-mirror`)
+  Downloaded inferno v0.11.21 (registry `mycrates-mirror`)
+  Downloaded is-terminal v0.4.17 (registry `mycrates-mirror`)
+  Downloaded is_terminal_polyfill v1.70.2 (registry `mycrates-mirror`)
+  Downloaded itoa v1.0.19 (registry `mycrates-mirror`)
+  Downloaded adler2 v2.0.1 (registry `mycrates-mirror`)
+  Downloaded lock_api v0.4.14 (registry `mycrates-mirror`)
+  Downloaded log v0.4.35 (registry `mycrates-mirror`)
+  Downloaded memchr v2.8.3 (registry `mycrates-mirror`)
+  Downloaded number_prefix v0.4.0 (registry `mycrates-mirror`)
+  Downloaded once_cell v1.21.4 (registry `mycrates-mirror`)
+  Downloaded parking_lot_core v0.9.12 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.107 (registry `mycrates-mirror`)
+  Downloaded quick-xml v0.26.0 (registry `mycrates-mirror`)
+  Downloaded rgb v0.8.53 (registry `mycrates-mirror`)
+  Downloaded rustc_version v0.4.1 (registry `mycrates-mirror`)
+  Downloaded scopeguard v1.2.0 (registry `mycrates-mirror`)
+  Downloaded semver v1.0.28 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.229 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.229 (registry `mycrates-mirror`)
+  Downloaded shlex v1.3.0 (registry `mycrates-mirror`)
+  Downloaded strsim v0.11.1 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.2 (registry `mycrates-mirror`)
+  Downloaded clap_derive v4.6.7 (registry `mycrates-mirror`)
+  Downloaded crossbeam-channel v0.5.17 (registry `mycrates-mirror`)
+  Downloaded env_filter v2.0.0 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.3 (registry `mycrates-mirror`)
+  Downloaded miniz_oxide v0.8.9 (registry `mycrates-mirror`)
+  Downloaded num-traits v0.2.19 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.47 (registry `mycrates-mirror`)
+  Downloaded serde_derive v1.0.229 (registry `mycrates-mirror`)
+  Downloaded toml_datetime v0.6.11 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.27 (registry `mycrates-mirror`)
+  Downloaded crc32fast v1.5.5 (registry `mycrates-mirror`)
+  Downloaded iana-time-zone v0.1.65 (registry `mycrates-mirror`)
+  Downloaded signal-hook v0.3.18 (registry `mycrates-mirror`)
+  Downloaded str_stack v0.1.0 (registry `mycrates-mirror`)
+  Downloaded tempfile v3.27.0 (registry `mycrates-mirror`)
+  Downloaded toml_write v0.1.2 (registry `mycrates-mirror`)
+  Downloaded utf8parse v0.2.2 (registry `mycrates-mirror`)
+  Downloaded whoami v1.6.1 (registry `mycrates-mirror`)
+  Downloaded rev_buf_reader v0.3.0 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.22.27 (registry `mycrates-mirror`)
+  Downloaded which v8.0.5 (registry `mycrates-mirror`)
+  Downloaded xmas-elf v0.10.0 (registry `mycrates-mirror`)
+  Downloaded zero v0.1.3 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.3.4 (registry `mycrates-mirror`)
+  Downloaded chrono v0.4.45 (registry `mycrates-mirror`)
+  Downloaded zmij v1.0.23 (registry `mycrates-mirror`)
+  Downloaded clap_builder v4.6.7 (registry `mycrates-mirror`)
+  Downloaded aho-corasick v1.1.5 (registry `mycrates-mirror`)
+  Downloaded arrayvec v0.7.8 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.14.5 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.17.1 (registry `mycrates-mirror`)
+  Downloaded serde_spanned v0.6.9 (registry `mycrates-mirror`)
+  Downloaded signal-hook-registry v1.4.8 (registry `mycrates-mirror`)
+  Downloaded version_check v0.9.5 (registry `mycrates-mirror`)
+  Downloaded num-format v0.4.4 (registry `mycrates-mirror`)
+  Downloaded regex v1.13.2 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.16.6 (registry `mycrates-mirror`)
+  Downloaded toml v0.8.23 (registry `mycrates-mirror`)
+  Downloaded serde_json v1.0.154 (registry `mycrates-mirror`)
+  Downloaded portable-atomic v1.15.0 (registry `mycrates-mirror`)
+  Downloaded unicode-width v0.2.3 (registry `mycrates-mirror`)
+  Downloaded winnow v0.7.15 (registry `mycrates-mirror`)
+  Downloaded jiff-core v0.1.8 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.63 (registry `mycrates-mirror`)
+  Downloaded regex-syntax v0.8.12 (registry `mycrates-mirror`)
+  Downloaded syn v3.0.10 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.119 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.63 (registry `mycrates-mirror`)
+  Downloaded rustix v1.1.6 (registry `mycrates-mirror`)
+  Downloaded regex-automata v0.4.19 (registry `mycrates-mirror`)
+  Downloaded jiff v0.2.46 (registry `mycrates-mirror`)
+  Downloaded linux-raw-sys v0.12.1 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.191 (registry `mycrates-mirror`)
+    Finished `release` profile [optimized] target(s) in 4.34s
+  Installing /root/.cargo/bin/cargo-osdk
+   Installed package `cargo-osdk v0.19.0 (/root/asterinas/osdk)` (executable `cargo-osdk`)
+evaluation warning: 'hostPlatform' has been renamed to/replaced by 'stdenv.hostPlatform'
+these 12 derivations will be built:
+  /nix/store/6yxw8s1g4jkr4nn7mrynirm1nrvm6d7g-io-test-0.1.0.drv
+  /nix/store/alv0h0qnhwgzahv6ikz6hcybs5c3svd7-resolv-conf.drv
+  /nix/store/9ws464cqi0drhjainfmsns0kinxfmki6-device-test-0.1.0.drv
+  /nix/store/binj1j055qg4rayyf2p38agildc0kmpy-network-test-0.1.0.drv
+  /nix/store/bmjrkbcivrs33hyaw1dljfgwnjc6rw3c-fs-test-0.1.0.drv
+  /nix/store/jr87lalii7q5syz4m9hs842vp7z14hb0-time-test-0.1.0.drv
+  /nix/store/mr98sf08jb1hv0i5crsjxhf3bbvaiszq-process-test-0.1.0.drv
+  /nix/store/ms0s8spcys1234g7jgh3hf94xp5dp8vk-memory-test-0.1.0.drv
+  /nix/store/p1a1lj98acwfmkyyqy3jk2yb4kdxh18x-security-test-0.1.0.drv
+  /nix/store/r5myqbdcc27fbgay20cmxb63jcaw3nfc-regression-0.1.0.drv
+  /nix/store/ljf74g62fq51jhjkz1lzabc7h26xs4c2-runtime-deps.drv
+  /nix/store/9sjkphk88hf331z2fs3k1rj55pr9jifv-initramfs.drv
+these 7 paths will be fetched (1.6 MiB download, 5.2 MiB unpacked):
+  /nix/store/0vx22qaz8qvbipz5zcyyxib20y4z9plc-hello_world-test-0.1.0
+  /nix/store/10fwfdy005v86jqkmvqwangff7cpjh1i-intel_tdx-test-0.1.0
+  /nix/store/7i792xabd5yri3gz726cl9amks4hccgf-ipc-test-0.1.0
+  /nix/store/680n39dlfcklq597m8ks9smbfzfp76da-libdrm-2.4.133-bin
+  /nix/store/pl6arrxf1si6hf9gfm3pbwm1rjilbj02-libdrm-2.4.133-dev
+  /nix/store/6h9vbqmglf609q6ggk79hv5fsjvc54x8-libnl-3.12.0-bin
+  /nix/store/2bqr3y31k9a80d0v2qggj2qy3v7vncbq-libnl-3.12.0-dev
+building '/nix/store/alv0h0qnhwgzahv6ikz6hcybs5c3svd7-resolv-conf.drv'...
+copying path '/nix/store/7i792xabd5yri3gz726cl9amks4hccgf-ipc-test-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/10fwfdy005v86jqkmvqwangff7cpjh1i-intel_tdx-test-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/0vx22qaz8qvbipz5zcyyxib20y4z9plc-hello_world-test-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/680n39dlfcklq597m8ks9smbfzfp76da-libdrm-2.4.133-bin' from 'https://cache.nixos.org'...
+copying path '/nix/store/6h9vbqmglf609q6ggk79hv5fsjvc54x8-libnl-3.12.0-bin' from 'https://cache.nixos.org'...
+Warning: the host's /etc/resolv.conf is not valid for the guest VM (containing loopback addresses).
+Fall back to Cloudflare's public DNS servers (1.1.1.1).
+Consider using the DNS_SERVER Makefile variable to specify DNS server explicitly.
+For example: make DNS_SERVER="192.168.1.1"
+building '/nix/store/jr87lalii7q5syz4m9hs842vp7z14hb0-time-test-0.1.0.drv'...
+copying path '/nix/store/pl6arrxf1si6hf9gfm3pbwm1rjilbj02-libdrm-2.4.133-dev' from 'https://cache.nixos.org'...
+copying path '/nix/store/2bqr3y31k9a80d0v2qggj2qy3v7vncbq-libnl-3.12.0-dev' from 'https://cache.nixos.org'...
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_adjust
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_getres
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/leap_status
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/realtime_step
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/settimeofday_step
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/alarm/alarm
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_nanosleep/nanosleep_err
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_nanosleep/stop_continue
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/gettimeofday/gettimeofday
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/itimer/setitimer
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/itimer/timer_create
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/timerfd/timerfd_clockid
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/timerfd/timerfd_readiness
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/wall_clock/wall_clock
+building '/nix/store/mr98sf08jb1hv0i5crsjxhf3bbvaiszq-process-test-0.1.0.drv'...
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/auxv
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/dumpability
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/group_session
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/initial_namespaces
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ioprio_permissions
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ioprio_selectors
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/job_control
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/pidfd
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/pidfd_getfd
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/proc_fs_links
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/proc_io_counters
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/proc_meminfo_counters
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/proc_statm
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/proc_status_peak
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/proc_task_children
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/proc_wchan
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/set_tid_address
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/setpgid_exec
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/thread_priority
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/wait4
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/waitid_nohang
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/clone3/clone_exit_signal
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/clone3/clone_files
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/clone3/clone_invalid_exit_signal
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/clone3/clone_no_exit_signal
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/clone3/clone_parent
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/clone3/clone_process
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/cpu_affinity/cpu_affinity
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/cpu_affinity/cpu_affinity_inherit
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/cpu_affinity/permission
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execve
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execve_comm
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execve_comm_child
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execve_err
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execve_memfd
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execve_mt_child
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execve_mt_parent
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/execveat
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/execve/hello
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/exit/exit_code
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/exit/exit_procfs
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/fork_c/fork
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/getcpu/getcpu
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/getpid/getpid
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/personality/personality
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/capbset
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/get_auxv
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/no_new_privs
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/no_new_privs_child
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/pdeathsig
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/secure_bits
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/subreaper
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/prctl/thread_name
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/pthread/pthread_create_fragmented_memory
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/pthread/pthread_signal_test
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/pthread/pthread_test
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/clone_events
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/debuggee
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/debugger
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/fork_exit_wait
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/ptrace
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/read_write_regs
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/regset
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/set_options
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/syscall_registers
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/thread_exec
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/traced_group_exit
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/ptrace/unprivileged_traceme
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/pty/controlling_terminal
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/pty/termios_speeds
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/sched/ioprio_permission
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/sched/sched_attr_getset
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/sched/sched_param_getset
+CC <= /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/sched/sched_param_idle
+sched_policy_batch.c:21:12: error: static declaration of 'sched_setattr' follows non-static declaration
+   21 | static int sched_setattr(pid_t pid, struct sched_attr *attr, unsigned int flags)
+      |            ^~~~~~~~~~~~~
+In file included from /nix/store/14vllvzrm1wwkpvkn31fbmi7qz85mmn0-glibc-2.42-67-dev/include/sched.h:43,
+                 from sched_policy_batch.c:7:
+/nix/store/14vllvzrm1wwkpvkn31fbmi7qz85mmn0-glibc-2.42-67-dev/include/bits/sched.h:148:5: note: previous declaration of 'sched_setattr' with type 'int(pid_t,  struct sched_attr *, unsigned int)' {aka 'int(int,  struct sched_attr *, unsigned int)'}
+  148 | int sched_setattr (pid_t tid, struct sched_attr *attr, unsigned int flags)
+      |     ^~~~~~~~~~~~~
+sched_policy_batch.c:26:12: error: static declaration of 'sched_getattr' follows non-static declaration
+   26 | static int sched_getattr(pid_t pid, struct sched_attr *attr, unsigned int size,
+      |            ^~~~~~~~~~~~~
+/nix/store/14vllvzrm1wwkpvkn31fbmi7qz85mmn0-glibc-2.42-67-dev/include/bits/sched.h:153:5: note: previous declaration of 'sched_getattr' with type 'int(pid_t,  struct sched_attr *, unsigned int,  unsigned int)' {aka 'int(int,  struct sched_attr *, unsigned int,  unsigned int)'}
+  153 | int sched_getattr (pid_t tid, struct sched_attr *attr, unsigned int size,
+      |     ^~~~~~~~~~~~~
+make[1]: *** [../../common/Makefile:57: /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0/process/sched/sched_policy_batch] Error 1
+make: *** [../common/Makefile:72: sched] Error 2
+error: Cannot build '/nix/store/mr98sf08jb1hv0i5crsjxhf3bbvaiszq-process-test-0.1.0.drv'.
+       Reason: builder failed with exit code 2.
+       Output paths:
+         /nix/store/83h2g56qxln2hiki4ds0i83d014k43s3-process-test-0.1.0
+building '/nix/store/p1a1lj98acwfmkyyqy3jk2yb4kdxh18x-security-test-0.1.0.drv'...
+building '/nix/store/ms0s8spcys1234g7jgh3hf94xp5dp8vk-memory-test-0.1.0.drv'...
+error: Cannot build '/nix/store/r5myqbdcc27fbgay20cmxb63jcaw3nfc-regression-0.1.0.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/l0k8m32mlvg2nyrmvq01lmhcx6qda9z5-regression-0.1.0
+error: Cannot build '/nix/store/9sjkphk88hf331z2fs3k1rj55pr9jifv-initramfs.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/rlj270c0xw4996j1qdnhv5hpq3r3jzyh-initramfs
+make[1]: *** [Makefile:114: /root/asterinas/test/initramfs/build/initramfs] Error 100
+make: *** [Makefile:330: initramfs] Error 2
+EXIT=2

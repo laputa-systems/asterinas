@@ -1,0 +1,3 @@
+boot g_namespaces: fc pid 7978 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_namespaces.log
+boot g_namespaces: firecracker exited on its own
+boot g_namespaces done dial=skip

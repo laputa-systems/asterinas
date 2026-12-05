@@ -1,0 +1,3 @@
+boot g_shared_mem: fc pid 7424 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_shared_mem.log
+boot g_shared_mem: firecracker still alive after group end/timeout; killing
+boot g_shared_mem done dial=skip

@@ -1,0 +1,30 @@
+SPIKE_DIR=/home/josh/repos/bctl/.work/asterinas-as3-ipc/spike
+ASTERINAS_SRC=/home/josh/repos/bctl/.work/asterinas-as3-ipc/asterinas kernel=0f45721b0cf429ab056fc6b80e2755c03730ee182bfc0176a48e18c94f91e256
+boot g_process_cow: fc pid 27306 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_process_cow.log
+boot g_process_cow: firecracker exited on its own
+boot g_process_cow done dial=skip
+boot g_shared_mem: fc pid 2573 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_shared_mem.log
+boot g_shared_mem: firecracker still alive after group end/timeout; killing
+boot g_shared_mem done dial=skip
+boot g_ipc: fc pid 4027 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_ipc.log
+boot g_ipc: firecracker exited on its own
+boot g_ipc done dial=skip
+boot g_futex_sync: fc pid 6218 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_futex_sync.log
+boot g_futex_sync: firecracker exited on its own
+boot g_futex_sync done dial=skip
+boot g_signals: fc pid 9285 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_signals.log
+boot g_signals: firecracker exited on its own
+boot g_signals done dial=skip
+boot g_namespaces: fc pid 12742 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_namespaces.log
+boot g_namespaces: firecracker exited on its own
+boot g_namespaces done dial=skip
+boot g_seccomp: fc pid 21000 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_seccomp.log
+boot g_seccomp: firecracker exited on its own
+boot g_seccomp done dial=skip
+boot g_membarrier: fc pid 24659 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_membarrier.log
+boot g_membarrier: firecracker exited on its own
+boot g_membarrier done dial=skip
+boot g_prctl: fc pid 29244 log /home/josh/repos/bctl/.work/asterinas-as3-ipc/spike/runs/g_prctl.log
+boot g_prctl: firecracker exited on its own
+boot g_prctl done dial=skip
+MATRIX_DONE

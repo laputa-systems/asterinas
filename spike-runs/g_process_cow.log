@@ -1,0 +1,321 @@
+2026-11-21T17:15:58.847179976 [anonymous-instance:main] Running Firecracker v1.16.1
+2026-11-21T17:15:58.872155752 [anonymous-instance:main] Artificially kick devices
+2026-11-21T17:15:58.872360922 [anonymous-instance:fc_vcpu 0] Received a VcpuEvent::Resume message with immediate_exit enabled. immediate_exit was disabled before proceeding
+2026-11-21T17:15:58.874838478 [anonymous-instance:main] Successfully started microvm that was configured from one single json
+INFO: Initializing frame metadata for physical memory 0..40000000
+INFO: Adding free frames to the allocator: 0..8000
+INFO: Adding free frames to the allocator: 9000..20000
+INFO: Adding free frames to the allocator: 21000..9f000
+INFO: Adding free frames to the allocator: 100000..8000000
+INFO: Adding free frames to the allocator: a88c000..3fe79000
+INFO: Initializing the kernel page table
+INFO: Creating new I/O memory allocator builder, ranges: [
+    0x40000000..0x100000000,
+    0x100000000..0x10000000000000,
+]
+INFO: x2APIC found!
+INFO: irq: Initializing PIC as disabled
+INFO: irq: IOAPIC found at 0xfec00000, ID 0, version 17, interrupt base 0, interrupt count 23
+INFO: irq: IOAPIC override: ISA interrupt 0 for GSI 2
+INFO: TSC frequency: 4291936000 Hz
+INFO: timer: Enable APIC TSC deadline mode
+INFO: x2APIC ID: 0, Version: 14, Max LVT: 5
+INFO: Booting 1 processors
+INFO: Booting all application processors...
+INFO: Detected ISA extensions: IsaExtensions(X2APIC | TSC_DEADLINE | XSAVE | AVX | RDRAND | XAPIC | FSGSBASE | AVX512F)
+INFO: x2APIC ID: 1, Version: 14, Max LVT: 5
+INFO: Processor 1 started. Spinning for tasks.
+INFO: All application processors started. The BSP continues to run.
+WARN: IOMMU initialization error: NoIommu
+INFO: acpi: Collected information AcpiInfo { century_register: None, boot_flags: Some(IaPcBootArchFlags(4)), reset_port_and_val: None, pci_ecam_region: Some(PciEcamRegion { base_address: 4005560320, bus_start: 0, bus_end: 0 }) }
+INFO: QEMU hypervisor detected, assuming that the isa-debug-exit device exists
+OSTD initialized. Preparing components.
+WARN: framebuffer: Framebuffer not found
+WARN: cmdline: kernel parameter 'pci' is not yet implemented
+[32m[     0.030][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.031][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-device", path: "/work/kernel/core/comps/device", priority: 1 }[0m
+[32m[     0.033][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.034][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-network", path: "/work/kernel/core/comps/network", priority: 1 }[0m
+[32m[     0.035][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.036][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-uart", path: "/work/kernel/comps/uart", priority: 1 }[0m
+[32m[     0.038][0m [34mINFO  [0m: [39muart: [0m[39mRegistered NS16550A as a console[0m
+[32m[     0.039][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.040][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-pci", path: "/work/kernel/core/comps/pci", priority: 2 }[0m
+[32m[     0.042][0m [34mINFO  [0m: [39mpci: [0m[39minitializing the PCI bus with bus numbers `0..=0`[0m
+2026-11-21T17:15:59.316532495 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316624019 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316659116 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316694734 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316729350 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316763995 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316822827 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316864076 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec0000c:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316922748 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316958636 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.316995426 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.317061131 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00010:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.317146033 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00014:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.317221376 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00018:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.317295587 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec0001c:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.317369568 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00020:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.317443739 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00024:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.317519914 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.319074864 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec08004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:15:59.319142423 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec08010:0x4: bus_error: MissingAddressRange
+[32m[     0.094][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.095][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-virtio", path: "/work/kernel/core/comps/virtio", priority: 3 }[0m
+[32m[     0.096][0m [34mINFO  [0m: [39mvirtio: [0m[39mProbe MMIO command-line device: base=0xc0001000, size=0x1000, irq=5[0m
+[32m[     0.097][0m [34mINFO  [0m: [39mvirtio: [0m[39mFound MMIO device at 0xc0001000, device ID 2, IRQ number 35[0m
+[32m[     0.098][0m [34mINFO  [0m: [39mvirtio: [0m[39mProbe MMIO command-line device: base=0xc0002000, size=0x1000, irq=6[0m
+[32m[     0.099][0m [34mINFO  [0m: [39mvirtio: [0m[39mFound MMIO device at 0xc0002000, device ID 19, IRQ number 36[0m
+2026-11-21T17:15:59.408205434 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T17:15:59.408256121 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T17:15:59.408384415 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T17:15:59.408421796 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T17:15:59.408457023 [anonymous-instance:fc_vcpu 0] Failed to read config space
+2026-11-21T17:15:59.409673128 [anonymous-instance:fc_vcpu 0] Failed to read config space
+[32m[     0.125][0m [93mWARN  [0m: [39mvirtio: [0m[39mSocket: `single_interrupt` ignored: no support for virtio-mmio devices[0m
+[32m[     0.126][0m [93mWARN  [0m: [39mvirtio: [0m[39mSocket: `single_interrupt` ignored: no support for virtio-mmio devices[0m
+[32m[     0.127][0m [93mWARN  [0m: [39mvirtio: [0m[39mSocket: `single_interrupt` ignored: no support for virtio-mmio devices[0m
+[32m[     0.128][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.129][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-nvme", path: "/work/kernel/core/comps/nvme", priority: 3 }[0m
+[32m[     0.130][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.131][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-i8042", path: "/work/kernel/comps/i8042", priority: 5 }[0m
+[32m[     0.132][0m [34mINFO  [0m: [39mi8042: [0m[39mACPI says i8042 controller is absent; if it is incorrect, append 'i8042.exist' in cmdline to override it[0m
+[32m[     0.133][0m [93mWARN  [0m: [39mi8042: [0m[39mi8042 controller initialization failed: NotPresent[0m
+[32m[     0.134][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.135][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Bootstrap stage completed[0m
+[32m[     0.136][0m [34mINFO  [0m: [39m[0m[39muse randomness generated by hardware[0m
+[32m[     0.170][0m [34mINFO  [0m: [39m[0m[39m[kernel] LSM module enabled: capability[0m
+[32m[     0.171][0m [34mINFO  [0m: [39m[0m[39m[kernel] LSM module enabled: yama[0m
+[32m[     0.173][0m [34mINFO  [0m: [39m[0m[39mIdle thread for CPU #0 started[0m
+Spawn the first kernel thread
+[32m[     0.176][0m [34mINFO  [0m: [39m[0m[39mIdle thread for CPU #1 started[0m
+[32m[     0.177][0m [34mINFO  [0m: [39m[0m[39mExists components that are not initialized[0m
+[32m[     0.178][0m [34mINFO  [0m: [39m[0m[39mComponents initializing in Kthread stage...[0m
+[32m[     0.179][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Kthread stage completed[0m
+[kernel] unpacking initramfs.cpio.gz to rootfs ...
+[kernel] initramfs is ready
+[32m[     0.500][0m [34mINFO  [0m: [39m[0m[39mspawn the virtio-block thread[0m
+[32m[     0.521][0m [34mINFO  [0m: [39minput: [0m[39mregistered handler class evdev[0m
+[32m[     0.522][0m [34mINFO  [0m: [39m[0m[39mEvdev device support initialized[0m
+
+                                  [38;2;87;180;249m.[39m[38;2;89;185;249m.[39m[38;2;91;189;250m.[39m[38;2;93;193;250m.[39m[38;2;94;197;250m.[39m[38;2;96;201;250m.[39m
+                                [38;2;83;172;249m.[39m[38;2;85;176;249m-[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                               [38;2;82;168;249m.[39m[38;2;83;172;249m=[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                              [38;2;80;163;249m:[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                            [38;2;76;155;248m.[39m[38;2;78;159;248m-[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                           [38;2;74;151;248m.[39m[38;2;76;155;248m=[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m=[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                          [38;2;73;147;248m:[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m-[39m[38;2;85;176;249m.[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                        [38;2;69;138;248m.[39m[38;2;71;142;248m=[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m+[39m[38;2;82;168;249m:[39m [38;2;85;176;249m.[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                       [38;2;67;134;248m.[39m[38;2;69;138;248m+[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m=[39m[38;2;80;163;249m.[39m  [38;2;85;176;249m.[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m-[39m
+                     [38;2;63;125;247m.[39m[38;2;65;130;247m-[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m=[39m[38;2;78;159;248m.[39m   [38;2;85;176;249m:[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m-[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m:[39m[38;2;36;62;245m:[39m[38;2;38;66;245m-[39m[38;2;40;70;245m=[39m[38;2;42;75;245m=[39m[38;2;43;79;245m=[39m[38;2;45;83;246m=[39m[38;2;47;87;246m=[39m[38;2;49;92;246m=[39m[38;2;51;96;246m=[39m[38;2;53;100;246m=[39m[38;2;54;104;246m=[39m[38;2;56;108;247m=[39m[38;2;58;113;247m=[39m[38;2;60;117;247m=[39m[38;2;62;121;247m=[39m[38;2;63;125;247m+[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m+[39m[38;2;76;155;248m-[39m[38;2;78;159;248m-[39m[38;2;80;163;249m-[39m[38;2;82;168;249m-[39m[38;2;83;172;249m-[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m-[39m[38;2;98;206;250m:[39m[38;2;100;210;250m:[39m[38;2;102;214;251m:[39m[38;2;103;218;251m:[39m[38;2;105;223;251m:[39m[38;2;107;227;251m:[39m[38;2;109;231;251m:[39m[38;2;111;235;251m.[39m
+        [38;2;40;70;245m.[39m[38;2;42;75;245m.[39m[38;2;43;79;245m:[39m[38;2;45;83;246m-[39m[38;2;47;87;246m*[39m[38;2;49;92;246m#[39m[38;2;51;96;246m#[39m[38;2;53;100;246m#[39m[38;2;54;104;246m#[39m[38;2;56;108;247m#[39m[38;2;58;113;247m#[39m[38;2;60;117;247m#[39m[38;2;62;121;247m#[39m[38;2;63;125;247m#[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m=[39m[38;2;98;206;250m=[39m[38;2;100;210;250m=[39m[38;2;102;214;251m=[39m[38;2;103;218;251m=[39m[38;2;105;223;251m=[39m[38;2;107;227;251m:[39m[38;2;109;231;251m.[39m
+              [38;2;51;96;246m.[39m[38;2;53;100;246m:[39m[38;2;54;104;246m+[39m[38;2;56;108;247m*[39m[38;2;58;113;247m#[39m[38;2;60;117;247m#[39m[38;2;62;121;247m#[39m[38;2;63;125;247m#[39m[38;2;65;130;247m#[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m+[39m[38;2;76;155;248m+[39m[38;2;78;159;248m+[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m=[39m[38;2;98;206;250m=[39m[38;2;100;210;250m=[39m[38;2;102;214;251m=[39m[38;2;103;218;251m-[39m[38;2;105;223;251m.[39m[38;2;107;227;251m.[39m
+                 [38;2;56;108;247m.[39m[38;2;58;113;247m.[39m[38;2;60;117;247m-[39m[38;2;62;121;247m+[39m[38;2;63;125;247m#[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m=[39m[38;2;78;159;248m.[39m[38;2;80;163;249m.[39m  [38;2;85;176;249m-[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+                [38;2;54;104;246m-[39m[38;2;56;108;247m+[39m[38;2;58;113;247m=[39m[38;2;60;117;247m.[39m[38;2;62;121;247m.[39m[38;2;63;125;247m.[39m[38;2;65;130;247m:[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m=[39m[38;2;82;168;249m.[39m[38;2;83;172;249m.[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+              [38;2;51;96;246m.[39m[38;2;53;100;246m+[39m[38;2;54;104;246m*[39m[38;2;56;108;247m+[39m[38;2;58;113;247m+[39m[38;2;60;117;247m+[39m[38;2;62;121;247m=[39m[38;2;63;125;247m.[39m [38;2;67;134;248m.[39m[38;2;69;138;248m.[39m[38;2;71;142;248m=[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m-[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+            [38;2;47;87;246m.[39m[38;2;49;92;246m:[39m[38;2;51;96;246m*[39m[38;2;53;100;246m*[39m[38;2;54;104;246m*[39m[38;2;56;108;247m+[39m[38;2;58;113;247m=[39m[38;2;60;117;247m.[39m[38;2;62;121;247m.[39m     [38;2;73;147;248m.[39m[38;2;74;151;248m-[39m[38;2;76;155;248m+[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m[38;2;94;197;250m.[39m
+           [38;2;45;83;246m.[39m[38;2;47;87;246m-[39m[38;2;49;92;246m*[39m[38;2;51;96;246m*[39m[38;2;53;100;246m*[39m[38;2;54;104;246m+[39m[38;2;56;108;247m:[39m          [38;2;76;155;248m.[39m[38;2;78;159;248m-[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m
+          [38;2;43;79;245m.[39m[38;2;45;83;246m*[39m[38;2;47;87;246m#[39m[38;2;49;92;246m*[39m[38;2;51;96;246m=[39m[38;2;53;100;246m.[39m              [38;2;80;163;249m.[39m[38;2;82;168;249m=[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m
+        [38;2;40;70;245m.[39m[38;2;42;75;245m-[39m[38;2;43;79;245m*[39m[38;2;45;83;246m#[39m[38;2;47;87;246m+[39m[38;2;49;92;246m.[39m[38;2;51;96;246m.[39m                [38;2;82;168;249m.[39m[38;2;83;172;249m:[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m-[39m
+       [38;2;38;66;245m.[39m[38;2;40;70;245m=[39m[38;2;42;75;245m#[39m[38;2;43;79;245m=[39m[38;2;45;83;246m.[39m                     [38;2;85;176;249m.[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m-[39m
+      [38;2;36;62;245m:[39m[38;2;38;66;245m*[39m[38;2;40;70;245m=[39m[38;2;42;75;245m.[39m                         [38;2;89;185;249m.[39m[38;2;91;189;250m.[39m[38;2;93;193;250m.[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m:[39m[38;2;36;62;245m-[39m[38;2;38;66;245m.[39m [38;2;42;75;245mP[39m[38;2;43;79;245mr[39m[38;2;45;83;246me[39m[38;2;47;87;246ms[39m[38;2;49;92;246me[39m[38;2;51;96;246mn[39m[38;2;53;100;246mt[39m[38;2;54;104;246me[39m[38;2;56;108;247md[39m [38;2;60;117;247mb[39m[38;2;62;121;247my[39m [38;2;65;130;247mt[39m[38;2;67;134;248mh[39m[38;2;69;138;248me[39m [38;2;73;147;248mA[39m[38;2;74;151;248ms[39m[38;2;76;155;248mt[39m[38;2;78;159;248me[39m[38;2;80;163;249mr[39m[38;2;82;168;249mi[39m[38;2;83;172;249mn[39m[38;2;85;176;249ma[39m[38;2;87;180;249ms[39m [38;2;91;189;250md[39m[38;2;93;193;250me[39m[38;2;94;197;250mv[39m[38;2;96;201;250me[39m[38;2;98;206;250ml[39m[38;2;100;210;250mo[39m[38;2;102;214;251mp[39m[38;2;103;218;251me[39m[38;2;105;223;251mr[39m[38;2;107;227;251ms[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m.[39m [38;2;38;66;245mR[39m[38;2;40;70;245me[39m[38;2;42;75;245ml[39m[38;2;43;79;245me[39m[38;2;45;83;246ma[39m[38;2;47;87;246ms[39m[38;2;49;92;246me[39m[38;2;51;96;246md[39m [38;2;54;104;246mu[39m[38;2;56;108;247mn[39m[38;2;58;113;247md[39m[38;2;60;117;247me[39m[38;2;62;121;247mr[39m [38;2;65;130;247mM[39m[38;2;67;134;248mo[39m[38;2;69;138;248mz[39m[38;2;71;142;248mi[39m[38;2;73;147;248ml[39m[38;2;74;151;248ml[39m[38;2;76;155;248ma[39m [38;2;80;163;249mP[39m[38;2;82;168;249mu[39m[38;2;83;172;249mb[39m[38;2;85;176;249ml[39m[38;2;87;180;249mi[39m[38;2;89;185;249mc[39m [38;2;93;193;250mL[39m[38;2;94;197;250mi[39m[38;2;96;201;250mc[39m[38;2;98;206;250me[39m[38;2;100;210;250mn[39m[38;2;102;214;251ms[39m[38;2;103;218;251me[39m [38;2;107;227;251mv[39m[38;2;109;231;251m2[39m[38;2;111;235;251m.[39m[38;2;113;240;252m0[39m
+
+[kernel] running /init as the init process
+[32m[     0.536][0m [34mINFO  [0m: [39m[0m[39mExists components that are not initialized[0m
+[32m[     0.541][0m [34mINFO  [0m: [39m[0m[39mComponents initializing in Process stage...[0m
+[32m[     0.545][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-simpledrm", path: "/work/kernel/comps/simpledrm", priority: 5 }[0m
+[32m[     0.551][0m [93mWARN  [0m: [39msimpledrm: [0m[39mFailed to init: boot framebuffer is unavailable[0m
+[32m[     0.556][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.559][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Process stage completed[0m
+[32m[     0.586][0m [34mINFO  [0m: [39minput: [0m[39mregistered handler class vt_keyboard[0m
+AST-INIT start
+AST-CMDLINE console=ttyS0 earlycon loglevel=7 astgroup=g_process_cow pci=off virtio_mmio.device=4K@0xc0001000:5 virtio_mmio.device=4K@0xc0002000:6
+AST-UNAME Linux 5.13.0 x86_64
+AST-GROUP g_process_cow START
+AST-RUN fixtures/mprotect_cow
+MINI_CHROMIUM_TEST name=private_ro_pread status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=private_ro_remap status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=private_ro_child status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=private_rw_pread status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=shared_ro_denied status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=fork_isolation status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=exec_text status=PASS detail=status=0x0
+MINI_CHROMIUM_RESULT status=PASS passed=7 failed=0
+AST-RC fixtures/mprotect_cow rc=0
+AST-RUN fixtures/fork_ptes
+MINI_CHROMIUM_TEST name=populated_private_fork status=PASS detail=rv=0
+MINI_CHROMIUM_RESULT status=PASS passed=1 failed=0
+AST-RC fixtures/fork_ptes rc=0
+AST-RUN mini_chromium_raw
+MINI_CHROMIUM_TEST name=raw_fork_wait status=PASS detail=fork=23
+MINI_CHROMIUM_TEST name=raw_wait_echild status=PASS detail=wait4=-10
+MINI_CHROMIUM_TEST name=raw_exec status=PASS detail=fork=24
+MINI_CHROMIUM_TEST name=raw_cow status=PASS detail=fork=25
+[32m[     4.195][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0x7ffffeff8000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vm_mapping.rs", line: 465, column: 24 } }[0m
+[32m[     4.196][0m [93mWARN  [0m: [39m[0m[39mPID 26: terminating on signal SIGSEGV[0m
+MINI_CHROMIUM_TEST name=raw_mprotect_denied status=PASS detail=fork=26
+[32m[     4.207][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+MINI_CHROMIUM_TEST name=raw_seccomp status=FAIL detail=status=768
+MINI_CHROMIUM_RESULT status=FAIL passed=5 failed=1
+AST-RC mini_chromium_raw rc=1
+AST-RUN mini_chromium
+MINI_CHROMIUM_TEST name=process_fork status=PASS detail=pid=29,status=0x2a00
+MINI_CHROMIUM_TEST name=pid_identity status=PASS detail=fork=29,child_getpid=29,parent=28
+MINI_CHROMIUM_TEST name=process_exec status=PASS detail=exit_status=0x700,enoent=1
+MINI_CHROMIUM_TEST name=process_wait status=PASS detail=wnohang=0,wait4=32,status=0x500,echild=1
+MINI_CHROMIUM_TEST name=process_spawn status=PASS detail=rc=0,status=0x900
+MINI_CHROMIUM_TEST name=vm_isolation status=PASS detail=rounds=1000,parent_bad=0,child_status=0x0
+MINI_CHROMIUM_TEST name=cow status=PASS detail=child_status=0x0,parent_intact=1
+MINI_CHROMIUM_TEST name=shared_anon status=PASS detail=value=0xc0ffee
+[32m[     4.651][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0x7ffffef51000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vm_mapping.rs", line: 465, column: 24 } }[0m
+[32m[     4.653][0m [93mWARN  [0m: [39m[0m[39mPID 37: terminating on signal SIGSEGV[0m
+MINI_CHROMIUM_TEST name=mprotect_denied status=PASS detail=status=0xb
+[32m[     4.660][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80000000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     4.674][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80000000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     4.690][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80200000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     4.704][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffffffff80200000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     4.719][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffff800000000000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     4.733][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0xffff800000000000,
+    required_perms: VmPerms(
+        READ | WRITE,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+MINI_CHROMIUM_TEST name=kernel_address_fault status=PASS
+[32m[     4.757][0m [93mWARN  [0m: [39m[0m[39mPID 38: terminating on signal SIGTERM[0m
+MINI_CHROMIUM_TEST name=signals status=PASS detail=status=0xf,sigchld=1,esrch_after_reap=1
+[32m[     4.767][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+[32m[     4.771][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     4.776][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     4.782][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     4.786][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     4.790][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     4.793][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     4.799][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     4.802][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+MINI_CHROMIUM_TEST name=threads_in_child status=PASS detail=status=0x0
+MINI_CHROMIUM_TEST name=futex_xproc status=PASS detail=woken=1,status=0x0
+MINI_CHROMIUM_TEST name=epoll_eventfd status=PASS detail=ready=1,value=5
+MINI_CHROMIUM_TEST name=process_limit status=PASS detail=status=0x0
+[32m[     4.928][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+MINI_CHROMIUM_TEST name=scm_rights_negative status=PASS detail=ebadf=1,einval=1,epipe=1
+MINI_CHROMIUM_TEST name=credentials status=PASS detail=status=0x0
+[32m[     4.955][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+MINI_CHROMIUM_TEST name=seccomp_requires_nnp status=FAIL detail=status=0x500
+[32m[     4.972][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+[32m[     4.986][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: PageFaultInfo {
+    address: 0x7ffffef4f000,
+    required_perms: VmPerms(
+        READ,
+    ),
+    is_forced: false,
+}, err: Error { errno: EACCES, location: Location { file: "/work/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 } }[0m
+[32m[     4.987][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     4.988][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 310[0m
+[32m[     4.989][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     4.991][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     4.993][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     4.994][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+[32m[     4.995][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 317[0m
+MINI_CHROMIUM_TEST name=fd_inheritance status=PASS
+MINI_CHROMIUM_TEST name=scm_rights status=PASS detail=sent=1
+MINI_CHROMIUM_TEST name=peer_credentials status=PASS detail=so_peercred=1,scm_credentials=1
+MINI_CHROMIUM_TEST name=shared_memory_fd status=PASS detail=payload=1,notified=1
+MINI_CHROMIUM_TEST name=seal_enforcement status=PASS
+MINI_CHROMIUM_TEST name=private_stays_private status=PASS
+MINI_CHROMIUM_TEST name=seccomp_enforcement status=FAIL detail=installed=0,socket_denied=0,allowed=1
+MINI_CHROMIUM_TEST name=seccomp_trap status=FAIL
+MINI_CHROMIUM_TEST name=ptrace_denied status=FAIL detail=ptrace=0,process_vm_readv=0
+MINI_CHROMIUM_TEST name=bpf_rejects_malformed status=FAIL
+MINI_CHROMIUM_TEST name=nnp_state status=PASS
+MINI_CHROMIUM_TEST name=proc_status status=FAIL
+MINI_CHROMIUM_TEST name=seccomp_inherit status=FAIL detail=renderer_status=0x0
+MINI_CHROMIUM_TEST name=prctl_contract status=FAIL detail=name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+MINI_CHROMIUM_TEST name=memfd_contract status=PASS detail=noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+[32m[     5.083][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+[32m[     5.088][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+[32m[     5.093][0m [93mWARN  [0m: [39m[0m[39munsupported flags: RecvFlags(MSG_DONTWAIT | MSG_CMSG_CLOEXEC)[0m
+[32m[     5.101][0m [93mWARN  [0m: [39m[0m[39munsupported flags: RecvFlags(MSG_DONTWAIT | MSG_CMSG_CLOEXEC)[0m
+MINI_CHROMIUM_TEST name=scm_rights_bulk status=PASS detail=received=64,values=1,ctrunc=1,kept=4
+[32m[     5.113][0m [93mWARN  [0m: [39m[0m[39munsupported flags: RecvFlags(MSG_DONTWAIT)[0m
+[32m[     5.117][0m [93mWARN  [0m: [39m[0m[39msetting MSG_TRUNC is not supported[0m
+[32m[     5.122][0m [93mWARN  [0m: [39m[0m[39munsupported flags: RecvFlags(MSG_DONTWAIT)[0m
+[32m[     5.125][0m [93mWARN  [0m: [39m[0m[39munsupported flags: RecvFlags(MSG_DONTWAIT)[0m
+[32m[     5.131][0m [93mWARN  [0m: [39m[0m[39munsupported flags: RecvFlags(MSG_DONTWAIT)[0m
+MINI_CHROMIUM_TEST name=seqpacket status=PASS detail=trunc=1,boundary=1,zero_len=1,eof=0
+[32m[     5.139][0m [93mWARN  [0m: [39m[0m[39munsupported flags: RecvFlags(MSG_DONTWAIT)[0m
+[32m[     5.143][0m [93mWARN  [0m: [39m[0m[39munsupported flags: SendFlags(MSG_NOSIGNAL)[0m
+MINI_CHROMIUM_TEST name=socket_shutdown status=PASS detail=rdhup=1,eof=1,epipe=1
+[32m[     5.151][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+[32m[     5.156][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     5.161][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     5.164][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_DETACHED)[0m
+[32m[     5.168][0m [93mWARN  [0m: [39m[0m[39mCLONE_SYSVSEM is not supported now[0m
+[32m[     5.217][0m [93mWARN  [0m: [39m[0m[39mfutex op = FUTEX_CMP_REQUEUE[0m
+MINI_CHROMIUM_TEST name=futex_ops status=FAIL detail=cmp_requeue=-1,woke=2,wake_op=0,other=1,bitset=1
+[32m[     5.229][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+[32m[     5.233][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 324[0m
+MINI_CHROMIUM_TEST name=misc_syscalls status=FAIL detail=membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+[32m[     5.241][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 274[0m
+MINI_CHROMIUM_TEST name=robust_futex_xproc status=FAIL detail=watchdog=20s
+MINI_CHROMIUM_TEST name=mojo_probes status=PASS detail=memfd=1,eventfd2=1
+MINI_CHROMIUM_TEST name=proc_self_task status=FAIL detail=nlink=2
+[32m[    23.618][0m [93mWARN  [0m: [39m[0m[39mcontains unsupported clone flags: CloneFlags(CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWNET)[0m
+MINI_CHROMIUM_TEST name=zygote_launch status=FAIL detail=clone,errno=22
+MINI_CHROMIUM_TEST name=lifecycle_stress status=FAIL detail=watchdog=20s
+MINI_CHROMIUM_RESULT status=FAIL passed=29 failed=14
+AST-RC mini_chromium rc=1
+AST-GROUP g_process_cow END
+2026-11-21T17:16:46.094674218 [anonymous-instance:fc_vcpu 1] vcpu: IO write @ 0xf4:0x4 failed: bus_error: MissingAddressRange
+2026-11-21T17:16:46.094742007 [anonymous-instance:fc_vcpu 1] vcpu: IO write @ 0x604:0x2 failed: bus_error: MissingAddressRange
+2026-11-21T17:16:46.094824033 [anonymous-instance:main] Vmm is stopping.
+2026-11-21T17:16:46.094870111 [anonymous-instance:main] Killing vCPU threads
+2026-11-21T17:16:46.154370577 [anonymous-instance:main] Firecracker exiting successfully. exit_code=0

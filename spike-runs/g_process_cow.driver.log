@@ -1,0 +1,3 @@
+boot g_process_cow: fc pid 25170 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_process_cow.log
+boot g_process_cow: firecracker exited on its own
+boot g_process_cow done dial=skip

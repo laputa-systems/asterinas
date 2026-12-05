@@ -1,0 +1,5 @@
+boot boot: fc pid 23451 log /home/josh/repos/bctl/.work/asterinas-spike/runs/boot.log
+VSOCK-HOST handshake: b'OK 1073741824\n'
+VSOCK-HOST sent=b'vsock-ping-asterinas-boot' received=b'vsock-ping-asterinas-boot' match=True
+boot boot: firecracker exited on its own
+boot boot done dial=0

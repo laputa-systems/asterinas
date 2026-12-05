@@ -1,0 +1,1 @@
+boot g_shared_mem: fc pid 6438 log /home/josh/repos/bctl/.work/asterinas-spike/runs/g_shared_mem.log

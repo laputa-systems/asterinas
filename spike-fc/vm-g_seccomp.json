@@ -1,0 +1,23 @@
+{
+  "boot-source": {
+    "kernel_image_path": "/home/josh/repos/bctl/.work/asterinas-as1/asterinas/target/osdk/asterinas-osdk-bin.elf",
+    "initrd_path": "/home/josh/repos/bctl/.work/asterinas-spike/guest/asterinas-probes.cpio.gz",
+    "boot_args": "console=ttyS0 earlycon loglevel=7 astgroup=g_seccomp"
+  },
+  "drives": [
+    {
+      "drive_id": "testdisk",
+      "path_on_host": "/home/josh/repos/bctl/.work/asterinas-spike/fc/testdisk.img",
+      "is_root_device": false,
+      "is_read_only": false
+    }
+  ],
+  "machine-config": {
+    "vcpu_count": 2,
+    "mem_size_mib": 1024
+  },
+  "vsock": {
+    "guest_cid": 3,
+    "uds_path": "/home/josh/repos/bctl/.work/asterinas-spike/fc/vsock-g_seccomp.uds"
+  }
+}

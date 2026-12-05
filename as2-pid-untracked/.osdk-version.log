@@ -1,0 +1,6 @@
+error: unexpected argument '--version' found
+
+Usage: cargo <COMMAND>
+
+For more information, try '--help'.
+DONE

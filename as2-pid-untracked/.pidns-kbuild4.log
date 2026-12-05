@@ -1,0 +1,1072 @@
+info: syncing channel updates for nightly-2026-07-21-x86_64-unknown-linux-gnu
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+  Installing cargo-osdk v0.19.0 (/root/asterinas/osdk)
+warning: default toolchain implicitly overridden with `nightly-2026-07-21-x86_64-unknown-linux-gnu` by rustup toolchain file
+  |
+  = help: use `cargo +stable install` if you meant to use the stable toolchain
+  = note: rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+    Updating `mycrates-mirror` index
+     Locking 153 packages to latest Rust 1.99.0-nightly compatible versions
+      Adding indicatif v0.17.11 (available: v0.18.6)
+      Adding js-sys v0.3.104 (available: v0.3.107)
+      Adding libredox v0.1.14 (available: v0.1.25)
+      Adding shlex v1.3.0 (available: v2.0.1)
+      Adding signal-hook v0.3.18 (available: v0.4.6)
+      Adding syn v2.0.119 (available: v3.0.10)
+      Adding toml v0.8.23 (available: v1.2.1+spec-1.1.0)
+      Adding wasm-bindgen v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro-support v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-shared v0.2.127 (available: v0.2.130)
+ Downloading crates ...
+  Downloaded anstyle-parse v1.0.0 (registry `mycrates-mirror`)
+  Downloaded anstyle-query v1.1.5 (registry `mycrates-mirror`)
+  Downloaded arrayvec v0.7.8 (registry `mycrates-mirror`)
+  Downloaded clap_derive v4.6.7 (registry `mycrates-mirror`)
+  Downloaded clap_lex v1.1.1 (registry `mycrates-mirror`)
+  Downloaded console v0.15.11 (registry `mycrates-mirror`)
+  Downloaded crc32fast v1.5.5 (registry `mycrates-mirror`)
+  Downloaded anstream v1.0.0 (registry `mycrates-mirror`)
+  Downloaded crossbeam-channel v0.5.17 (registry `mycrates-mirror`)
+  Downloaded crossbeam-utils v0.8.23 (registry `mycrates-mirror`)
+  Downloaded env_filter v2.0.0 (registry `mycrates-mirror`)
+  Downloaded errno v0.3.15 (registry `mycrates-mirror`)
+  Downloaded adler2 v2.0.1 (registry `mycrates-mirror`)
+  Downloaded ahash v0.8.12 (registry `mycrates-mirror`)
+  Downloaded anstyle v1.0.14 (registry `mycrates-mirror`)
+  Downloaded is_terminal_polyfill v1.70.2 (registry `mycrates-mirror`)
+  Downloaded iana-time-zone v0.1.65 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.2 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.2 (registry `mycrates-mirror`)
+  Downloaded clap v4.6.7 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.3.4 (registry `mycrates-mirror`)
+  Downloaded num-traits v0.2.19 (registry `mycrates-mirror`)
+  Downloaded once_cell v1.21.4 (registry `mycrates-mirror`)
+  Downloaded scopeguard v1.2.0 (registry `mycrates-mirror`)
+  Downloaded colorchoice v1.0.5 (registry `mycrates-mirror`)
+  Downloaded dashmap v6.2.1 (registry `mycrates-mirror`)
+  Downloaded log v0.4.35 (registry `mycrates-mirror`)
+  Downloaded miniz_oxide v0.8.9 (registry `mycrates-mirror`)
+  Downloaded parking_lot_core v0.9.12 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.107 (registry `mycrates-mirror`)
+  Downloaded quick-xml v0.26.0 (registry `mycrates-mirror`)
+  Downloaded rgb v0.8.53 (registry `mycrates-mirror`)
+  Downloaded bytemuck v1.25.2 (registry `mycrates-mirror`)
+  Downloaded inferno v0.11.21 (registry `mycrates-mirror`)
+  Downloaded str_stack v0.1.0 (registry `mycrates-mirror`)
+  Downloaded strsim v0.11.1 (registry `mycrates-mirror`)
+  Downloaded zero v0.1.3 (registry `mycrates-mirror`)
+  Downloaded env_logger v0.11.11 (registry `mycrates-mirror`)
+  Downloaded fastrand v2.5.0 (registry `mycrates-mirror`)
+  Downloaded heck v0.5.0 (registry `mycrates-mirror`)
+  Downloaded is-terminal v0.4.17 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.47 (registry `mycrates-mirror`)
+  Downloaded signal-hook v0.3.18 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.16.6 (registry `mycrates-mirror`)
+  Downloaded xmas-elf v0.10.0 (registry `mycrates-mirror`)
+  Downloaded semver v1.0.28 (registry `mycrates-mirror`)
+  Downloaded serde_spanned v0.6.9 (registry `mycrates-mirror`)
+  Downloaded utf8parse v0.2.2 (registry `mycrates-mirror`)
+  Downloaded indicatif v0.17.11 (registry `mycrates-mirror`)
+  Downloaded itoa v1.0.19 (registry `mycrates-mirror`)
+  Downloaded lock_api v0.4.14 (registry `mycrates-mirror`)
+  Downloaded rustc_version v0.4.1 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.229 (registry `mycrates-mirror`)
+  Downloaded serde_derive v1.0.229 (registry `mycrates-mirror`)
+  Downloaded tempfile v3.27.0 (registry `mycrates-mirror`)
+  Downloaded which v8.0.5 (registry `mycrates-mirror`)
+  Downloaded zmij v1.0.23 (registry `mycrates-mirror`)
+  Downloaded cfg-if v1.0.5 (registry `mycrates-mirror`)
+  Downloaded num-format v0.4.4 (registry `mycrates-mirror`)
+  Downloaded signal-hook-registry v1.4.8 (registry `mycrates-mirror`)
+  Downloaded chrono v0.4.45 (registry `mycrates-mirror`)
+  Downloaded rev_buf_reader v0.3.0 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.229 (registry `mycrates-mirror`)
+  Downloaded shlex v1.3.0 (registry `mycrates-mirror`)
+  Downloaded toml_write v0.1.2 (registry `mycrates-mirror`)
+  Downloaded autocfg v1.5.1 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.3 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.4.3 (registry `mycrates-mirror`)
+  Downloaded toml_datetime v0.6.11 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.27 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.17.1 (registry `mycrates-mirror`)
+  Downloaded memchr v2.8.3 (registry `mycrates-mirror`)
+  Downloaded number_prefix v0.4.0 (registry `mycrates-mirror`)
+  Downloaded version_check v0.9.5 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.22.27 (registry `mycrates-mirror`)
+  Downloaded regex v1.13.2 (registry `mycrates-mirror`)
+  Downloaded whoami v1.6.1 (registry `mycrates-mirror`)
+  Downloaded serde_json v1.0.154 (registry `mycrates-mirror`)
+  Downloaded toml v0.8.23 (registry `mycrates-mirror`)
+  Downloaded aho-corasick v1.1.5 (registry `mycrates-mirror`)
+  Downloaded clap_builder v4.6.7 (registry `mycrates-mirror`)
+  Downloaded unicode-width v0.2.3 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.63 (registry `mycrates-mirror`)
+  Downloaded jiff-core v0.1.8 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.14.5 (registry `mycrates-mirror`)
+  Downloaded portable-atomic v1.15.0 (registry `mycrates-mirror`)
+  Downloaded winnow v0.7.15 (registry `mycrates-mirror`)
+  Downloaded regex-syntax v0.8.12 (registry `mycrates-mirror`)
+  Downloaded syn v3.0.10 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.119 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.63 (registry `mycrates-mirror`)
+  Downloaded rustix v1.1.6 (registry `mycrates-mirror`)
+  Downloaded regex-automata v0.4.19 (registry `mycrates-mirror`)
+  Downloaded jiff v0.2.46 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.191 (registry `mycrates-mirror`)
+  Downloaded linux-raw-sys v0.12.1 (registry `mycrates-mirror`)
+    Finished `release` profile [optimized] target(s) in 3.81s
+  Installing /root/.cargo/bin/cargo-osdk
+   Installed package `cargo-osdk v0.19.0 (/root/asterinas/osdk)` (executable `cargo-osdk`)
+evaluation warning: 'hostPlatform' has been renamed to/replaced by 'stdenv.hostPlatform'
+these 12 derivations will be built:
+  /nix/store/alv0h0qnhwgzahv6ikz6hcybs5c3svd7-resolv-conf.drv
+  /nix/store/24b760d1fby86fsa82hipmicsmnds1b2-network-test-0.1.0.drv
+  /nix/store/6yxw8s1g4jkr4nn7mrynirm1nrvm6d7g-io-test-0.1.0.drv
+  /nix/store/9ws464cqi0drhjainfmsns0kinxfmki6-device-test-0.1.0.drv
+  /nix/store/bmjrkbcivrs33hyaw1dljfgwnjc6rw3c-fs-test-0.1.0.drv
+  /nix/store/jr87lalii7q5syz4m9hs842vp7z14hb0-time-test-0.1.0.drv
+  /nix/store/ms0s8spcys1234g7jgh3hf94xp5dp8vk-memory-test-0.1.0.drv
+  /nix/store/p1a1lj98acwfmkyyqy3jk2yb4kdxh18x-security-test-0.1.0.drv
+  /nix/store/vkinvsdfarldsffl2ag3nyrhh18kzdkp-process-test-0.1.0.drv
+  /nix/store/favg394sfxh6g51kpambq39101qvlvmp-regression-0.1.0.drv
+  /nix/store/86mw3vgd5sbc00gh65z74v5b8c5q0qh5-runtime-deps.drv
+  /nix/store/1d6az76d7rvlks24gdnrmkmvfch4rzcy-initramfs.drv
+these 7 paths will be fetched (1.6 MiB download, 5.2 MiB unpacked):
+  /nix/store/0vx22qaz8qvbipz5zcyyxib20y4z9plc-hello_world-test-0.1.0
+  /nix/store/10fwfdy005v86jqkmvqwangff7cpjh1i-intel_tdx-test-0.1.0
+  /nix/store/7i792xabd5yri3gz726cl9amks4hccgf-ipc-test-0.1.0
+  /nix/store/680n39dlfcklq597m8ks9smbfzfp76da-libdrm-2.4.133-bin
+  /nix/store/pl6arrxf1si6hf9gfm3pbwm1rjilbj02-libdrm-2.4.133-dev
+  /nix/store/6h9vbqmglf609q6ggk79hv5fsjvc54x8-libnl-3.12.0-bin
+  /nix/store/2bqr3y31k9a80d0v2qggj2qy3v7vncbq-libnl-3.12.0-dev
+building '/nix/store/alv0h0qnhwgzahv6ikz6hcybs5c3svd7-resolv-conf.drv'...
+copying path '/nix/store/0vx22qaz8qvbipz5zcyyxib20y4z9plc-hello_world-test-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/10fwfdy005v86jqkmvqwangff7cpjh1i-intel_tdx-test-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/7i792xabd5yri3gz726cl9amks4hccgf-ipc-test-0.1.0' from 'https://aster-nixos-dev.cachix.org'...
+copying path '/nix/store/680n39dlfcklq597m8ks9smbfzfp76da-libdrm-2.4.133-bin' from 'https://cache.nixos.org'...
+copying path '/nix/store/6h9vbqmglf609q6ggk79hv5fsjvc54x8-libnl-3.12.0-bin' from 'https://cache.nixos.org'...
+copying path '/nix/store/2bqr3y31k9a80d0v2qggj2qy3v7vncbq-libnl-3.12.0-dev' from 'https://cache.nixos.org'...
+Warning: the host's /etc/resolv.conf is not valid for the guest VM (containing loopback addresses).
+Fall back to Cloudflare's public DNS servers (1.1.1.1).
+Consider using the DNS_SERVER Makefile variable to specify DNS server explicitly.
+For example: make DNS_SERVER="192.168.1.1"
+building '/nix/store/jr87lalii7q5syz4m9hs842vp7z14hb0-time-test-0.1.0.drv'...
+copying path '/nix/store/pl6arrxf1si6hf9gfm3pbwm1rjilbj02-libdrm-2.4.133-dev' from 'https://cache.nixos.org'...
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_adjust
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_getres
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/leap_status
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/realtime_step
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/settimeofday_step
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/alarm/alarm
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_nanosleep/nanosleep_err
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/clock_nanosleep/stop_continue
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/gettimeofday/gettimeofday
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/itimer/setitimer
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/itimer/timer_create
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/timerfd/timerfd_clockid
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/timerfd/timerfd_readiness
+CC <= /nix/store/riq0k5yb5zlkf9y7mi72qmfsxkxch4b3-time-test-0.1.0/time/wall_clock/wall_clock
+building '/nix/store/vkinvsdfarldsffl2ag3nyrhh18kzdkp-process-test-0.1.0.drv'...
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/auxv
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/dumpability
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/group_session
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/initial_namespaces
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ioprio_permissions
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ioprio_selectors
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/job_control
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/pidfd
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/pidfd_getfd
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/proc_fs_links
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/proc_io_counters
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/proc_meminfo_counters
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/proc_statm
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/proc_status_peak
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/proc_task_children
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/proc_wchan
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/set_tid_address
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/setpgid_exec
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/thread_priority
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/wait4
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/waitid_nohang
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/clone3/clone_exit_signal
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/clone3/clone_files
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/clone3/clone_invalid_exit_signal
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/clone3/clone_no_exit_signal
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/clone3/clone_parent
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/clone3/clone_process
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/cpu_affinity/cpu_affinity
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/cpu_affinity/cpu_affinity_inherit
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/cpu_affinity/permission
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execve
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execve_comm
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execve_comm_child
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execve_err
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execve_memfd
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execve_mt_child
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execve_mt_parent
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/execveat
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/execve/hello
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/exit/exit_code
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/exit/exit_procfs
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/fork_c/fork
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/getcpu/getcpu
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/getpid/getpid
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/personality/personality
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/capbset
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/get_auxv
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/no_new_privs
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/no_new_privs_child
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/pdeathsig
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/secure_bits
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/subreaper
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/prctl/thread_name
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/pthread/pthread_create_fragmented_memory
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/pthread/pthread_signal_test
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/pthread/pthread_test
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/clone_events
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/debuggee
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/debugger
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/fork_exit_wait
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/ptrace
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/read_write_regs
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/regset
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/set_options
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/syscall_registers
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/thread_exec
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/traced_group_exit
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/ptrace/unprivileged_traceme
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/pty/controlling_terminal
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/pty/termios_speeds
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/ioprio_permission
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/sched_attr_getset
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/sched_param_getset
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/sched_param_idle
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/sched_policy_batch
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/sched_set_permission
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/sched_slice_behavior
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/sched/setpriority_permission
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/fault_signals
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/kill
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/parent_death_signal
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/pidfd_send_signal
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/rt_sigpending
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/sigaltstack
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/signal_fd
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/signal_fpu
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/signal_rflags_df
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/signal_test
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/signal_test2
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/signal/sigtrap
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/arch_prctl/fsgsbase
+CC <= /nix/store/lh9fadai2ya907bnk1y451pxzyw260q2-process-test-0.1.0/process/fork/fork
+building '/nix/store/p1a1lj98acwfmkyyqy3jk2yb4kdxh18x-security-test-0.1.0.drv'...
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/ambient
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/capabilities
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/capset
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/execve
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/execve_child
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/kill
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/reboot
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/setgroups
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/syslog
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/capability/trusted_xattr
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/lsm/module_selection
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/lsm/yama
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/cgroup_ns
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/ipc_ns_sem
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/mnt_ns
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/pid_ns
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/pid_ns_child
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/proc_nsfs
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/setns
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/unshare
+CC <= /nix/store/wyli6nr08ijw84hafgpwigajg138vfw5-security-test-0.1.0/security/namespace/unshare_privilege
+building '/nix/store/ms0s8spcys1234g7jgh3hf94xp5dp8vk-memory-test-0.1.0.drv'...
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/execve_args/argv_limit
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_32bit
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_and_fork
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_and_mprotect
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_and_mremap
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_anonymous_fault_around
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_beyond_the_file
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_err
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_holes
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_readahead
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_shared_filebacked
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/mmap_vmrss
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/rev_map_ext2
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/mmap/rev_map_tmpfs
+CC <= /nix/store/h2f5rhggnc7xiwhvjk3hwyynys08bp7n-memory-test-0.1.0/memory/timer_heap/cancelled_timeouts
+building '/nix/store/9ws464cqi0drhjainfmsns0kinxfmki6-device-test-0.1.0.drv'...
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/block_uevent
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/devtmpfs_mode
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/evdev
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/framebuffer
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/full
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/hwrng
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/kmsg
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/nvme
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/random
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/uevent
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/drm/device_node
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/drm/gem_create_dumb_buffer
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/drm/get_info
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/drm/kms_properties
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/drm/kms_resources
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/drm/master
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/close_pty
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/open_ptmx
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/open_pty
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/open_pty_peer
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/pty_blocking
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/pty_packet_mode
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/session_exit
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/signal_char
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/pty/termios2
+CC <= /nix/store/csys9zpsy4v1khdq5gnwy0p853dckxrl-device-test-0.1.0/device/vt/vt_ioctl
+building '/nix/store/24b760d1fby86fsa82hipmicsmnds1b2-network-test-0.1.0.drv'...
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/addr_config
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/broadcast_complex
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/icmp_echo_df
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/icmp_echo_fragment
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/link_state
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/listen_backlog
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/msg_peek
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/msg_trunc
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/netlink_padding
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/netlink_route
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/netlink_sockoption
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/packet_bind
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/packet_options
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/packet_receive
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/packet_send
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/ping_datagram
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/ping_mark_cross_iface
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/ping_mark_gateway
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/privileged_ports
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/raw_ipv4
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/raw_ipv4_ether
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/raw_ipv4_pmtu
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/raw_ipv4_tcp_icmp
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/raw_mark_cross_iface
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/raw_mark_gateway
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/route_config
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/route_lookup
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/route_types
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/rtnl_ack
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/rtnl_err
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/rtnl_mark_rules
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/rtnl_notify
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/rtnl_route_dump
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/send_buf_full
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sendmmsg
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sock_diag_bind_any
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sock_diag_fin
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sock_diag_skmem
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sock_diag_sockstat
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sock_diag_udp_diag
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sock_diag_v6only
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/socket_debug
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/socket_ioctl
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/socketpair
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sockoption
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sockoption_short
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/sockoption_unix
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route_connected
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route_eight
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route_error
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route_fragment
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route_ingress
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route_neighbor
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/source_route_pmtu
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_accept_reset
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_client
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_cross_ingress
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_diag_telemetry
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_err
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_before_connect
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_cross_iface
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_listener
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_loopback
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_owner_down
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_pmtu
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_pmtu_zero
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_mark_prohibit_recovery
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_policy_cross_iface
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_poll
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_reuseaddr
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_server
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_sock_diag
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_wrapped_buffer_io
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/two_nic
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_ancillary
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_broadcast
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_client
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_connected_local
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_device
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_direct_route
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_dontroute
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_dontwait
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_err
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_fragment_peer
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_icmp_error
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_length
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_mark_cross_iface
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_mark_device
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_mark_pmtu
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_neighbor_error
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_pmtu
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_pmtu_controls
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_pmtu_cross_iface
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_pmtu_ether
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_pmtu_feedback
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_pmtu_low
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_pmtu_mode
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_policy_gateway
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_policy_pmtu
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_reassembly
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_server
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_socket_mark
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_tos
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_tos_peer
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/udp_tos_wire
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/uevent_err
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/unix_client
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/unix_datagram_err
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/unix_diag
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/unix_seqpacket_err
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/unix_server
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/unix_stream_err
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/ethtool_link/ethtool_link
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/ethtool_link/link_transition
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/netlink_diag/netlink_diag
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/netlink_parity/netlink_parity
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/proc_net_identity/proc_net_identity
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/tcp_ephemeral_connect/tcp_ephemeral_connect
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/vsock/vsock_client
+CC <= /nix/store/dbrgifjnxy93c0488ayaww92r4vs9qc1-network-test-0.1.0/network/vsock/vsock_server
+building '/nix/store/6yxw8s1g4jkr4nn7mrynirm1nrvm6d7g-io-test-0.1.0.drv'...
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/epoll/epoll_cycle
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/epoll/epoll_err
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/epoll/epoll_mod_repeat
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/epoll/epoll_pwait
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/epoll/epoll_wait
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/epoll/poll_err
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/eventfd2/eventfd2
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/eventfd2/eventfd2_err
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/access_err
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/block_device
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/fcntl_lock
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/fcntl_owner
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/fcntl_status_flags
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/file_err
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/file_io
+CC <= /nix/store/jvzdb6gj7lka6kmqh2daqif4i07rxjb4-io-test-0.1.0/io/file_io/iovec_err
+building '/nix/store/bmjrkbcivrs33hyaw1dljfgwnjc6rw3c-fs-test-0.1.0.drv'...
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/acl_default/default
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/acl_default/overlay
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/copy_file_range/copy_file_range
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/empty_write/empty_write
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/exfat/read_eof
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/fallocate
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/file_io
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/mknod
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/namei
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/open_dir
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/open_unlink
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/permissions
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/preadv_short_read
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/readdir
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/rename
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/rmdir
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/shared_block_device
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/short_rw
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/sparse
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/sticky
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/symlink
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/unix_datagram_bind
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/unix_socket
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2/xattr
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ext2_persist/main
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/fdatasync/fdatasync
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ficlone/ficlone
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/getcwd/getcwd
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/inotify/inotify_align
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/inotify/inotify_close
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/inotify/inotify_o_path
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/inotify/inotify_poll
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/inotify/inotify_unlink
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/isolation/chroot
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/isolation/pivot_root
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/listmount
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/mount_api
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/mount_capability
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/mount_flag_enforcement
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/mount_move
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/mount_propagation
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/mount_readonly
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/mount/umount_busy
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/name_max/name_max
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/openat2/openat2
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/deep_teardown
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/lchown_lower_symlink
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/lifetime
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/link_lower_file
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/mknod_whiteout_rejected
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/ovl_test
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/readdir_small_buffer
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/rmdir_lower_only_nonempty
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/sparse_copyup_consistency
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/overlayfs/xino_dino_identity
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/posix_acl/access
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/posix_acl/overlay
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/deleted_paths
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/dentry_cache
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/fd
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/getdents
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/kernel_entries
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/meminfo
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/mountstats
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/pid_mem
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/proc_boot_id
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/proc_fd_open_fifo_after_setid
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/proc_sys_kernel
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/signal_masks
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/sysfs_size
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/procfs/tid
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/pseudofs/fallocate
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/pseudofs/memfd_access_err
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/pseudofs/memfd_create
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/pseudofs/pseudo_dentry
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/pseudofs/pseudo_dev_id
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/pseudofs/pseudo_inode
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/pseudofs/pseudo_mount
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ramfs/read_eof
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ramfs/read_truncate_race
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/ramfs/readdir
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/rename/exchange
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/rename/link_precedence
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/rename/permission
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/rename/same_inode
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/rename/socket_open
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/statmount/statmount
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/statx/btime
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/symlink/symlink
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/sync/sync
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/sync/writeback
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/sysfs/device/mem
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/sysfs/device/pci
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/tmpfile/tmpfile
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/tmpfs/root_options
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/tmpfs/sparse_blocks
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/utimensat/permission
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/utimensat/pre_epoch
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/utimensat/utimensat
+CC <= /nix/store/l62bnsfgir8607zs0bhc9wrbdynjiv82-fs-test-0.1.0/fs/xattr_cow/xattr_cow
+building '/nix/store/favg394sfxh6g51kpambq39101qvlvmp-regression-0.1.0.drv'...
+building '/nix/store/86mw3vgd5sbc00gh65z74v5b8c5q0qh5-runtime-deps.drv'...
+structuredAttrs is enabled
+building '/nix/store/1d6az76d7rvlks24gdnrmkmvfch4rzcy-initramfs.drv'...
+/nix/store/3f06ai53q5g27mihcgp12kwyzyws9icl-initramfs
+evaluation warning: 'hostPlatform' has been renamed to/replaced by 'stdenv.hostPlatform'
+this derivation will be built:
+  /nix/store/q3xqkgdi1nhb15i8k1ayv5198rcwc987-initramfs-image.drv
+building '/nix/store/q3xqkgdi1nhb15i8k1ayv5198rcwc987-initramfs-image.drv'...
+/build/tmp.FXzDAjW3m3 /build
+211442 blocks
+/build
+/nix/store/ndjgjg5jjgi6gcwdh14mic64656hg8l6-initramfs-image
+[Info] [normal] Forwarded QEMU guest port: 29485->22; 4286->8080 15581->6379 1386->5201 20826->31234 5657->31236 14483->11211
+[Info] [test] Forwarded QEMU guest port: 25021->22; 23015->8080 18036->6379 9886->5201 21980->31234 14114->31236 2427->11211
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+ Downloading crates ...
+  Downloaded acpi v5.2.0 (registry `mycrates-mirror`)
+  Downloaded allocator-api2 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded bitflags v1.3.2 (registry `mycrates-mirror`)
+  Downloaded bit_field v0.10.3 (registry `mycrates-mirror`)
+  Downloaded darling_macro v0.13.4 (registry `mycrates-mirror`)
+  Downloaded bitvec v1.1.1 (registry `mycrates-mirror`)
+  Downloaded byteorder v1.5.0 (registry `mycrates-mirror`)
+  Downloaded defmt v1.2.0 (registry `mycrates-mirror`)
+  Downloaded const_fn v0.4.12 (registry `mycrates-mirror`)
+  Downloaded deranged v0.5.9 (registry `mycrates-mirror`)
+  Downloaded either v1.19.0 (registry `mycrates-mirror`)
+  Downloaded const_format v0.2.36 (registry `mycrates-mirror`)
+  Downloaded ext-trait v1.0.1 (registry `mycrates-mirror`)
+  Downloaded defmt-macros v1.2.0 (registry `mycrates-mirror`)
+  Downloaded const_format_proc_macros v0.2.34 (registry `mycrates-mirror`)
+  Downloaded darling v0.13.4 (registry `mycrates-mirror`)
+  Downloaded darling_core v0.13.4 (registry `mycrates-mirror`)
+  Downloaded defmt v0.3.100 (registry `mycrates-mirror`)
+  Downloaded defmt-parser v1.1.0 (registry `mycrates-mirror`)
+  Downloaded fnv v1.0.7 (registry `mycrates-mirror`)
+  Downloaded foldhash v0.2.0 (registry `mycrates-mirror`)
+  Downloaded funty v2.0.0 (registry `mycrates-mirror`)
+  Downloaded getset v0.1.7 (registry `mycrates-mirror`)
+  Downloaded hash32 v0.3.1 (registry `mycrates-mirror`)
+  Downloaded font8x8 v0.2.7 (registry `mycrates-mirror`)
+  Downloaded ident_case v1.0.1 (registry `mycrates-mirror`)
+  Downloaded ext-trait-proc_macros v1.0.1 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.16.1 (registry `mycrates-mirror`)
+  Downloaded inherit-methods-macro v0.1.0 (registry `mycrates`)
+  Downloaded gimli v0.28.1 (registry `mycrates-mirror`)
+  Downloaded itertools v0.10.5 (registry `mycrates-mirror`)
+  Downloaded json v0.12.4 (registry `mycrates-mirror`)
+  Downloaded konst_macro_rules v0.2.19 (registry `mycrates-mirror`)
+  Downloaded intrusive-collections v0.9.7 (registry `mycrates-mirror`)
+  Downloaded inventory v0.3.25 (registry `mycrates-mirror`)
+  Downloaded konst v0.2.20 (registry `mycrates-mirror`)
+  Downloaded lazy_static v1.5.1 (registry `mycrates-mirror`)
+  Downloaded lending-iterator v0.1.7 (registry `mycrates-mirror`)
+  Downloaded lending-iterator-proc_macros v0.1.7 (registry `mycrates-mirror`)
+  Downloaded extension-traits v1.0.1 (registry `mycrates-mirror`)
+  Downloaded gimli v0.34.0 (registry `mycrates-mirror`)
+  Downloaded heapless v0.8.0 (registry `mycrates-mirror`)
+  Downloaded iced-x86 v1.21.0 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute v0.1.3 (registry `mycrates-mirror`)
+  Downloaded lru v0.16.4 (registry `mycrates-mirror`)
+  Downloaded managed v0.8.0 (registry `mycrates-mirror`)
+  Downloaded ppv-lite86 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded memoffset v0.9.1 (registry `mycrates-mirror`)
+  Downloaded multiboot2 v0.24.1 (registry `mycrates-mirror`)
+  Downloaded never-say-never v6.6.666 (registry `mycrates-mirror`)
+  Downloaded nougat-proc_macros v0.2.4 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute-proc_macro v0.1.3 (registry `mycrates-mirror`)
+  Downloaded paste v1.0.15 (registry `mycrates-mirror`)
+  Downloaded num-conv v0.2.2 (registry `mycrates-mirror`)
+  Downloaded powerfmt v0.2.1 (registry `mycrates-mirror`)
+  Downloaded owo-colors v4.3.0 (registry `mycrates-mirror`)
+  Downloaded ptr_meta_derive v0.3.1 (registry `mycrates-mirror`)
+  Downloaded rand v0.9.5 (registry `mycrates-mirror`)
+  Downloaded radium v0.7.0 (registry `mycrates-mirror`)
+  Downloaded ptr_meta v0.3.1 (registry `mycrates-mirror`)
+  Downloaded rand_chacha v0.9.0 (registry `mycrates-mirror`)
+  Downloaded polonius-the-crab v0.2.1 (registry `mycrates-mirror`)
+  Downloaded rustversion v1.0.23 (registry `mycrates-mirror`)
+  Downloaded strsim v0.10.0 (registry `mycrates-mirror`)
+  Downloaded rand_core v0.9.5 (registry `mycrates-mirror`)
+  Downloaded spin v0.9.9 (registry `mycrates-mirror`)
+  Downloaded stable_deref_trait v1.2.1 (registry `mycrates-mirror`)
+  Downloaded raw-cpuid v10.7.0 (registry `mycrates-mirror`)
+  Downloaded tap v1.0.1 (registry `mycrates-mirror`)
+  Downloaded takeable v0.2.2 (registry `mycrates-mirror`)
+  Downloaded thiserror v2.0.21 (registry `mycrates-mirror`)
+  Downloaded unicode-xid v0.2.6 (registry `mycrates-mirror`)
+  Downloaded unwinding v0.2.10 (registry `mycrates-mirror`)
+  Downloaded volatile v0.4.6 (registry `mycrates-mirror`)
+  Downloaded syn v1.0.109 (registry `mycrates-mirror`)
+  Downloaded multiboot2-common v0.3.0 (registry `mycrates-mirror`)
+  Downloaded wyz v0.5.1 (registry `mycrates-mirror`)
+  Downloaded tdx-guest v0.5.0 (registry `mycrates-mirror`)
+  Downloaded nougat v0.2.4 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.14.0 (registry `mycrates-mirror`)
+  Downloaded toml v0.7.8 (registry `mycrates-mirror`)
+  Downloaded volatile v0.6.1 (registry `mycrates-mirror`)
+  Downloaded x86_64 v0.15.5 (registry `mycrates-mirror`)
+  Downloaded time-core v0.1.9 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.19.15 (registry `mycrates-mirror`)
+  Downloaded winnow v0.5.40 (registry `mycrates-mirror`)
+  Downloaded uguid v2.2.1 (registry `mycrates-mirror`)
+  Downloaded thiserror-impl v2.0.21 (registry `mycrates-mirror`)
+  Downloaded time v0.3.55 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.12.0 (registry `mycrates-mirror`)
+  Downloaded x86 v0.52.0 (registry `mycrates-mirror`)
+    Updating `mycrates-mirror` index
+ Downloading crates ...
+  Downloaded cfg-if v1.0.4 (registry `mycrates-mirror`)
+  Downloaded getopts v0.2.24 (registry `mycrates-mirror`)
+  Downloaded rustc-demangle v0.1.28 (registry `mycrates-mirror`)
+  Downloaded rustc-literal-escaper v0.0.8 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.185 (registry `mycrates-mirror`)
+warning: unstable feature specified for `-Ctarget-feature`: `ermsb`
+  |
+  = note: this feature is not stably supported; its behavior can change in the future
+
+warning: `align_ext` (lib) generated 1 warning
+warning: `ostd-test` (lib) generated 1 warning (1 duplicate)
+warning: `linux-boot-params` (lib) generated 1 warning (1 duplicate)
+warning: `int-to-c-enum` (lib) generated 1 warning (1 duplicate)
+warning: `id-alloc` (lib) generated 1 warning (1 duplicate)
+warning: `typeflags-util` (lib) generated 1 warning (1 duplicate)
+warning: `ostd-pod` (lib) generated 1 warning (1 duplicate)
+warning: `aster-rights` (lib) generated 1 warning (1 duplicate)
+warning: `io-util` (lib) generated 1 warning (1 duplicate)
+warning: `ostd` (lib) generated 1 warning (1 duplicate)
+warning: `jhash` (lib) generated 1 warning (1 duplicate)
+warning: `osdk-heap-allocator` (lib) generated 1 warning (1 duplicate)
+warning: `smoltcp` (lib) generated 1 warning (1 duplicate)
+warning: `component` (lib) generated 1 warning (1 duplicate)
+warning: `aster-util` (lib) generated 1 warning (1 duplicate)
+warning: `aster-fuse` (lib) generated 1 warning (1 duplicate)
+warning: `aster-softirq` (lib) generated 1 warning (1 duplicate)
+warning: `device-id` (lib) generated 1 warning (1 duplicate)
+warning: `aster-systree` (lib) generated 1 warning (1 duplicate)
+warning: `aster-console` (lib) generated 1 warning (1 duplicate)
+warning: `aster-input` (lib) generated 1 warning (1 duplicate)
+warning: `aster-cmdline` (lib) generated 1 warning (1 duplicate)
+warning: `aster-time` (lib) generated 1 warning (1 duplicate)
+warning: `cpio-decoder` (lib) generated 1 warning (1 duplicate)
+warning: `dma-pool` (lib) generated 1 warning (1 duplicate)
+warning: `aster-device` (lib) generated 1 warning (1 duplicate)
+warning: `aster-logger` (lib) generated 1 warning (1 duplicate)
+warning: `aster-framebuffer` (lib) generated 1 warning (1 duplicate)
+warning: `xarray` (lib) generated 1 warning (1 duplicate)
+warning: `osdk-frame-allocator` (lib) generated 1 warning (1 duplicate)
+warning: `ring-buffer` (lib) generated 1 warning (1 duplicate)
+warning: `sparse-id-alloc` (lib) generated 1 warning (1 duplicate)
+warning: `logo-ascii-art` (lib) generated 1 warning (1 duplicate)
+warning: `keyable-arc` (lib) generated 1 warning (1 duplicate)
+warning: `aster-uart` (lib) generated 1 warning (1 duplicate)
+warning: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:691:41
+    |
+691 |         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+691 -         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+691 +         let _ = self.0.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+warning: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:716:39
+    |
+716 |         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                       ^^^^^^^^^^^^
+    |
+help: replace the use of the deprecated method
+    |
+716 -         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+716 +         let _ = self.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+warning: unused variable: `phy`
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/iface/poll.rs:226:9
+    |
+226 |         phy: &dyn PollPhy,
+    |         ^^^ help: if this is intentional, prefix it with an underscore: `_phy`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/iface/poll.rs:837:25
+    |
+837 |             if let Some(mut packet) = tx_packet.take() {
+    |                         ----^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `aster-bigtcp` (lib) generated 5 warnings (1 duplicate) (run `cargo fix --lib -p aster-bigtcp` to apply 4 suggestions)
+warning: `aster-block` (lib) generated 1 warning (1 duplicate)
+warning: `aster-pci` (lib) generated 1 warning (1 duplicate)
+warning: `aster-network` (lib) generated 1 warning (1 duplicate)
+warning: `aster-nvme` (lib) generated 1 warning (1 duplicate)
+warning: `aster-virtio` (lib) generated 1 warning (1 duplicate)
+warning: unused import: `string::ToString`
+ --> /root/asterinas/kernel/core/src/device/registry/block.rs:3:38
+  |
+3 | use alloc::{borrow::ToOwned, format, string::ToString};
+  |                                      ^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variant `ERESTART_RESTARTBLOCK` should have an upper camel case name
+   --> /root/asterinas/kernel/core/src/error.rs:158:5
+    |
+158 |     ERESTART_RESTARTBLOCK = 516,
+    |     ^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper camel case: `ErestartRestartblock`
+    |
+    = note: `#[warn(non_camel_case_types)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: unused imports: `posix_thread::AsPosixThread` and `thread::Thread`
+  --> /root/asterinas/kernel/core/src/fs/fs_impls/ramfs/fs.rs:34:25
+   |
+34 |     process::{Gid, Uid, posix_thread::AsPosixThread},
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+35 |     thread::Thread,
+   |     ^^^^^^^^^^^^^^
+
+warning: unnecessary qualification
+  --> /root/asterinas/kernel/core/src/net/iface/ext.rs:24:82
+   |
+24 | ... Option<core::result::Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: requested on the command line with `-W unused-qualifications`
+help: remove the unnecessary path segments
+   |
+24 -     fn ip_route(destination: aster_bigtcp::wire::IpAddress, mark: u32) -> Option<core::result::Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+24 +     fn ip_route(destination: aster_bigtcp::wire::IpAddress, mark: u32) -> Option<Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+   |
+
+warning: the item `SpinLock` is imported redundantly
+ --> /root/asterinas/kernel/core/src/net/socket/proc_registry.rs:6:5
+  |
+6 | use ostd::sync::SpinLock;
+  |     ^^^^^^^^^^^^^^^^^^^^
+...
+9 | use crate::prelude::*;
+  |     ----------------- the item `SpinLock` is already imported here
+  |
+  = note: requested on the command line with `-W redundant-imports`
+
+warning: unnecessary qualification
+   --> /root/asterinas/kernel/core/src/net/socket/packet/mod.rs:187:61
+    |
+187 |             iface.is_none_or(|iface| iface.flags().contains(aster_bigtcp::iface::InterfaceFlags::UP)),
+    |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: remove the unnecessary path segments
+    |
+187 -             iface.is_none_or(|iface| iface.flags().contains(aster_bigtcp::iface::InterfaceFlags::UP)),
+187 +             iface.is_none_or(|iface| iface.flags().contains(InterfaceFlags::UP)),
+    |
+
+warning: unnecessary qualification
+   --> /root/asterinas/kernel/core/src/process/wait.rs:151:38
+    |
+151 |     pub(crate) fn pid_in(&self, ns: &crate::process::PidNamespace) -> Option<Pid> {
+    |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: remove the unnecessary path segments
+    |
+151 -     pub(crate) fn pid_in(&self, ns: &crate::process::PidNamespace) -> Option<Pid> {
+151 +     pub(crate) fn pid_in(&self, ns: &PidNamespace) -> Option<Pid> {
+    |
+
+warning: unused import: `pid_ns_graph_lock`
+  --> /root/asterinas/kernel/core/src/process/mod.rs:34:30
+   |
+34 |         kernel_id_allocator, pid_ns_graph_lock,
+   |                              ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ostd_pod::Pod`
+ --> /root/asterinas/kernel/core/src/syscall/clock_adjust.rs:5:5
+  |
+5 | use ostd_pod::Pod;
+  |     ^^^^^^^^^^^^^
+
+warning: unused import: `posix_thread::AsPosixThread`
+  --> /root/asterinas/kernel/core/src/syscall/clock_adjust.rs:10:65
+   |
+10 |     process::{UserNamespace, credentials::capabilities::CapSet, posix_thread::AsPosixThread},
+   |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: the item `SpinLock` is imported redundantly
+ --> /root/asterinas/kernel/core/src/syscall/gettimeofday.rs:4:22
+  |
+4 | use ostd::{mm::VmIo, sync::SpinLock};
+  |                      ^^^^^^^^^^^^^^
+...
+8 |     prelude::*,
+  |     ---------- the item `SpinLock` is already imported here
+
+warning: unnecessary qualification
+   --> /root/asterinas/kernel/core/src/time/clocks/system_wide.rs:170:41
+    |
+170 |         aster_time::disciplined_time_at(aster_time::read_raw_monotonic_time()).tai
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: remove the unnecessary path segments
+    |
+170 -         aster_time::disciplined_time_at(aster_time::read_raw_monotonic_time()).tai
+170 +         aster_time::disciplined_time_at(read_raw_monotonic_time()).tai
+    |
+
+warning: the item `Arc` is imported redundantly
+ --> /root/asterinas/kernel/core/src/time/leap.rs:5:5
+  |
+5 | use alloc::sync::Arc;
+  |     ^^^^^^^^^^^^^^^^
+...
+9 |     prelude::*,
+  |     ---------- the item `Arc` is already imported here
+
+warning: the item `SpinLock` is imported redundantly
+ --> /root/asterinas/kernel/core/src/time/leap.rs:6:36
+  |
+6 | use ostd::sync::{LocalIrqDisabled, SpinLock};
+  |                                    ^^^^^^^^
+...
+9 |     prelude::*,
+  |     ---------- the item `SpinLock` is already imported here
+
+warning: unused import: `prelude::*`
+ --> /root/asterinas/kernel/core/src/time/leap.rs:9:5
+  |
+9 |     prelude::*,
+  |     ^^^^^^^^^^
+
+warning: the item `Weak` is imported redundantly
+  --> /root/asterinas/kernel/core/src/time/timerfd.rs:10:5
+   |
+10 | use alloc::sync::Weak;
+   |     ^^^^^^^^^^^^^^^^^
+...
+19 |     prelude::*,
+   |     ---------- the item `Weak` is already imported here
+
+warning: the item `SpinLock` is imported redundantly
+  --> /root/asterinas/kernel/core/src/time/timerfd.rs:11:5
+   |
+11 | use ostd::sync::SpinLock;
+   |     ^^^^^^^^^^^^^^^^^^^^
+...
+19 |     prelude::*,
+   |     ---------- the item `SpinLock` is already imported here
+
+warning: unused variable: `uid`
+  --> /root/asterinas/kernel/core/src/fs/pipe/anon_pipe.rs:52:12
+   |
+52 |     fn new(uid: Uid, gid: Gid) -> Self {
+   |            ^^^ help: if this is intentional, prefix it with an underscore: `_uid`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `gid`
+  --> /root/asterinas/kernel/core/src/fs/pipe/anon_pipe.rs:52:22
+   |
+52 |     fn new(uid: Uid, gid: Gid) -> Self {
+   |                      ^^^ help: if this is intentional, prefix it with an underscore: `_gid`
+
+warning: unreachable pattern
+   --> /root/asterinas/kernel/core/src/net/socket/netlink/route/message/attr/addr.rs:216:13
+    |
+158 |             AddrAttrClass::ADDRESS | AddrAttrClass::LOCAL => {
+    |             ---------------------- matches all the relevant values
+...
+216 |             AddrAttrClass::ADDRESS
+    |             ^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> /root/asterinas/kernel/core/src/net/socket/netlink/route/message/attr/addr.rs:217:15
+    |
+158 |             AddrAttrClass::ADDRESS | AddrAttrClass::LOCAL => {
+    |                                      -------------------- matches all the relevant values
+...
+217 |             | AddrAttrClass::LOCAL
+    |               ^^^^^^^^^^^^^^^^^^^^ no value can reach this
+
+warning: type `SysTreeNodeKind` is more private than the item `from_node_kind`
+   --> /root/asterinas/kernel/core/src/fs/utils/systree_inode.rs:777:5
+    |
+777 |     pub(crate) fn from_node_kind(inner: &SysTreeNodeKind) -> Ino {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `from_node_kind` is reachable at visibility `pub(crate)`
+    |
+note: but type `SysTreeNodeKind` is only usable at visibility `pub(in crate::fs)`
+   --> /root/asterinas/kernel/core/src/fs/utils/systree_inode.rs:291:1
+    |
+291 | pub(in crate::fs) enum SysTreeNodeKind {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `BigtcpExt` is more private than the item `BoundDevice::iface`
+  --> /root/asterinas/kernel/core/src/net/socket/util/bound_device.rs:34:5
+   |
+34 |     pub(crate) fn iface(&self) -> Result<Option<&'static Arc<Iface>>> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `BoundDevice::iface` is reachable at visibility `pub(crate)`
+   |
+note: but type `BigtcpExt` is only usable at visibility `pub(in crate::net)`
+  --> /root/asterinas/kernel/core/src/net/iface/ext.rs:9:1
+   |
+ 9 | pub(in crate::net) struct BigtcpExt;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `rename` is never used
+   --> /root/asterinas/kernel/core/src/fs/fs_impls/ext2/inode/dir/mod.rs:259:21
+    |
+ 42 | impl Inode {
+    | ---------- method in this implementation
+...
+259 |     pub(in ext2) fn rename(
+    |                     ^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `lookup_direct_iface` is never used
+   --> /root/asterinas/kernel/core/src/net/route/mod.rs:513:15
+    |
+513 | pub(super) fn lookup_direct_iface(dst: IpAddress, device: Option<u32>) -> Result<Arc<Iface>> {
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `get_ephemeral_endpoint` is never used
+  --> /root/asterinas/kernel/core/src/net/socket/ip/common.rs:58:15
+   |
+58 | pub(super) fn get_ephemeral_endpoint(remote_endpoint: &IpEndpoint) -> Result<IpEndpoint> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `pid` and `kernel_pid` are never used
+   --> /root/asterinas/kernel/core/src/process/wait.rs:158:19
+    |
+149 | impl WaitStatus {
+    | --------------- methods in this implementation
+...
+158 |     pub(crate) fn pid(&self) -> Pid {
+    |                   ^^^
+...
+165 |     fn kernel_pid(&self) -> KernelPid {
+    |        ^^^^^^^^^^
+
+warning: associated constant `ZERO` is never used
+  --> /root/asterinas/kernel/core/src/time/mod.rs:96:22
+   |
+95 | impl FileTime {
+   | ------------- associated constant in this implementation
+96 |     pub(crate) const ZERO: Self = Self { sec: 0, nsec: 0 };
+   |                      ^^^^
+
+warning: associated function `realtime_duration` is never used
+   --> /root/asterinas/kernel/core/src/vdso.rs:190:8
+    |
+118 | impl VdsoData {
+    | ------------- associated function in this implementation
+...
+190 |     fn realtime_duration(instant: Instant) -> Duration {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: this lint expectation is unfulfilled
+   --> /root/asterinas/kernel/core/src/fs/file/file_handle.rs:272:14
+    |
+272 |     #[expect(dead_code)]
+    |              ^^^^^^^^^
+    |
+    = note: `#[warn(unfulfilled_lint_expectations)]` on by default
+
+warning: `aster-core` (lib) generated 31 warnings (1 duplicate) (run `cargo fix --lib -p aster-core` to apply 12 suggestions)
+warning: `aster-drm` (lib) generated 1 warning (1 duplicate)
+warning: `aster-i8042` (lib) generated 1 warning (1 duplicate)
+warning: `aster-simpledrm` (lib) generated 1 warning (1 duplicate)
+warning: `asterinas` (lib) generated 1 warning (1 duplicate)
+warning: `asterinas-osdk-bin` (bin "asterinas-osdk-bin") generated 1 warning (1 duplicate)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.80s
+grub-mkrescue: warning: cannot open directory `/usr/local/grub/share/locale': No such file or directory.
+xorriso 1.5.6 : RockRidge filesystem manipulator, libburnia project.
+
+Drive current: -outdev 'stdio:/root/asterinas/target/osdk/asterinas-osdk-bin.iso'
+Media current: stdio file, overwriteable
+Media status : is blank
+Media summary: 0 sessions, 0 data blocks, 0 data,  174g free
+Added to ISO image: directory '/'='/tmp/grub.1dB33e'
+xorriso : UPDATE :     298 files added in 1 seconds
+Added to ISO image: directory '/'='/root/asterinas/target/osdk/iso_root'
+xorriso : UPDATE :     303 files added in 1 seconds
+xorriso : UPDATE : Thank you for being patient. Working since 0 seconds.
+xorriso : UPDATE : Thank you for being patient. Working since 1 seconds.
+ISO image produced: 126862 sectors
+Written to medium : 126862 sectors at LBA 0
+Writing to 'stdio:/root/asterinas/target/osdk/asterinas-osdk-bin.iso' completed successfully.
+
+EXIT=0

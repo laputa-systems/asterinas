@@ -1,0 +1,54 @@
+#!/bin/sh
+# Asterinas spike guest init: runs one group per boot, prints records, powers off.
+# Runs as rdinit (/init) inside the Firecracker microVM. stdout is the serial
+# console, captured by the host runner per group boot.
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+echo "AST-INIT start"
+echo "AST-CMDLINE $(cat /proc/cmdline)"
+echo "AST-UNAME $(uname -srm)"
+GROUP=""
+for w in $(cat /proc/cmdline); do
+	case "$w" in astgroup=*) GROUP="${w#astgroup=}";; esac
+done
+echo "AST-GROUP $GROUP START"
+P=/probes
+run_one() {
+	echo "AST-RUN $1"
+	"$P/$1" 2>&1
+	echo "AST-RC $1 rc=$?"
+}
+case "$GROUP" in
+boot)
+	echo "AST-CPUS online=$(cat /sys/devices/system/cpu/online 2>/dev/null) present=$(cat /sys/devices/system/cpu/present 2>/dev/null) nproc=$(nproc 2>/dev/null)"
+	echo "AST-DEV $(ls /dev 2>/dev/null | tr '\n' ' ')"
+	/probes/vsock_echo 2>&1 &
+	ECHO_PID=$!
+	sleep 2
+	if [ -b /dev/vda ]; then
+		dd if=/dev/urandom of=/tmp/pattern bs=1M count=8 2>/dev/null
+		H1=$(sha256sum /tmp/pattern | cut -d" " -f1)
+		dd if=/tmp/pattern of=/dev/vda bs=1M conv=fsync 2>/dev/null
+		dd if=/dev/vda of=/tmp/back bs=1M count=8 2>/dev/null
+		H2=$(sha256sum /tmp/back | cut -d" " -f1)
+		if [ "$H1" = "$H2" ]; then echo "AST-BLOCK roundtrip8M ok sha=$H1"; else echo "AST-BLOCK roundtrip8M MISMATCH wrote=$H1 read=$H2"; fi
+	else
+		echo "AST-BLOCK skipped: no /dev/vda"
+	fi
+	wait $ECHO_PID
+	echo "AST-VSOCK echo rc=$?"
+	;;
+g_process_cow) run_one fixtures/mprotect_cow; run_one fixtures/fork_ptes; run_one mini_chromium_raw; run_one mini_chromium;;
+g_shared_mem) run_one fixtures/shmem_xproc; run_one mini_chromium;;
+g_ipc) run_one fixtures/unix_socket_review; run_one fixtures/scm_rights; run_one fixtures/crashpad_cmsg; run_one fixtures/pipe_lifetime; run_one mini_chromium;;
+g_futex_sync) run_one fixtures/futex_requeue_race; run_one fixtures/epoll_nested; run_one mini_chromium;;
+g_signals) run_one fixtures/session_signal; run_one mini_chromium;;
+g_namespaces) run_one fixtures/userns; run_one fixtures/pidns; run_one fixtures/netns; run_one mini_chromium;;
+g_seccomp) run_one fixtures/seccomp_policy; run_one fixtures/seccomp; run_one fixtures/seccomp_arch; run_one mini_chromium;;
+g_membarrier) run_one mini_chromium;;
+g_prctl) run_one fixtures/errno_parity; run_one mini_chromium;;
+*) echo "AST-GROUP unknown";;
+esac
+echo "AST-GROUP $GROUP END"
+poweroff -f

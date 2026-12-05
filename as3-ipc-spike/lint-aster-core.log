@@ -1,0 +1,188 @@
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+ Downloading crates ...
+  Downloaded allocator-api2 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded bitflags v1.3.2 (registry `mycrates-mirror`)
+  Downloaded const_fn v0.4.12 (registry `mycrates-mirror`)
+  Downloaded defmt-macros v1.1.1 (registry `mycrates-mirror`)
+  Downloaded heapless v0.8.0 (registry `mycrates-mirror`)
+  Downloaded ident_case v1.0.1 (registry `mycrates-mirror`)
+  Downloaded darling_core v0.13.4 (registry `mycrates-mirror`)
+  Downloaded deranged v0.5.8 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.2 (registry `mycrates-mirror`)
+  Downloaded ext-trait-proc_macros v1.0.1 (registry `mycrates-mirror`)
+  Downloaded extension-traits v1.0.1 (registry `mycrates-mirror`)
+  Downloaded funty v2.0.0 (registry `mycrates-mirror`)
+  Downloaded lazy_static v1.5.0 (registry `mycrates-mirror`)
+  Downloaded lru v0.16.4 (registry `mycrates-mirror`)
+  Downloaded memoffset v0.9.1 (registry `mycrates-mirror`)
+  Downloaded powerfmt v0.2.0 (registry `mycrates-mirror`)
+  Downloaded ppv-lite86 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded radium v0.7.0 (registry `mycrates-mirror`)
+  Downloaded lending-iterator-proc_macros v0.1.7 (registry `mycrates-mirror`)
+  Downloaded bitvec v1.1.1 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.54 (registry `mycrates-mirror`)
+  Downloaded ptr_meta v0.3.1 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.46 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.15.2 (registry `mycrates-mirror`)
+  Downloaded stable_deref_trait v1.2.1 (registry `mycrates-mirror`)
+  Downloaded wyz v0.5.1 (registry `mycrates-mirror`)
+  Downloaded x86_64 v0.15.5 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.54 (registry `mycrates-mirror`)
+  Downloaded winnow v0.5.40 (registry `mycrates-mirror`)
+  Downloaded polonius-the-crab v0.2.1 (registry `mycrates-mirror`)
+  Downloaded rustversion v1.0.23 (registry `mycrates-mirror`)
+  Downloaded tdx-guest v0.5.0 (registry `mycrates-mirror`)
+  Downloaded time-core v0.1.9 (registry `mycrates-mirror`)
+  Downloaded unwinding v0.2.10 (registry `mycrates-mirror`)
+  Downloaded volatile v0.6.1 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.16.1 (registry `mycrates-mirror`)
+  Downloaded json v0.12.4 (registry `mycrates-mirror`)
+  Downloaded const_format v0.2.36 (registry `mycrates-mirror`)
+  Downloaded defmt v1.1.1 (registry `mycrates-mirror`)
+  Downloaded hash32 v0.3.1 (registry `mycrates-mirror`)
+  Downloaded itertools v0.10.5 (registry `mycrates-mirror`)
+  Downloaded konst_macro_rules v0.2.19 (registry `mycrates-mirror`)
+  Downloaded paste v1.0.15 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.228 (registry `mycrates-mirror`)
+  Downloaded volatile v0.4.6 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.0 (registry `mycrates-mirror`)
+  Downloaded darling v0.13.4 (registry `mycrates-mirror`)
+  Downloaded foldhash v0.2.0 (registry `mycrates-mirror`)
+  Downloaded nougat v0.2.4 (registry `mycrates-mirror`)
+  Downloaded nougat-proc_macros v0.2.4 (registry `mycrates-mirror`)
+  Downloaded bit_field v0.10.3 (registry `mycrates-mirror`)
+  Downloaded either v1.16.0 (registry `mycrates-mirror`)
+  Downloaded defmt-parser v1.0.0 (registry `mycrates-mirror`)
+  Downloaded raw-cpuid v10.7.0 (registry `mycrates-mirror`)
+  Downloaded acpi v5.2.0 (registry `mycrates-mirror`)
+  Downloaded byteorder v1.5.0 (registry `mycrates-mirror`)
+  Downloaded ext-trait v1.0.1 (registry `mycrates-mirror`)
+  Downloaded fnv v1.0.7 (registry `mycrates-mirror`)
+  Downloaded font8x8 v0.2.7 (registry `mycrates-mirror`)
+  Downloaded inventory v0.3.24 (registry `mycrates-mirror`)
+  Downloaded lending-iterator v0.1.7 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute v0.1.3 (registry `mycrates-mirror`)
+  Downloaded multiboot2 v0.24.1 (registry `mycrates-mirror`)
+  Downloaded owo-colors v4.3.0 (registry `mycrates-mirror`)
+  Downloaded ptr_meta_derive v0.3.1 (registry `mycrates-mirror`)
+  Downloaded strsim v0.10.0 (registry `mycrates-mirror`)
+  Downloaded tap v1.0.1 (registry `mycrates-mirror`)
+  Downloaded thiserror v2.0.18 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.12.0 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.0 (registry `mycrates-mirror`)
+  Downloaded defmt v0.3.100 (registry `mycrates-mirror`)
+  Downloaded getset v0.1.7 (registry `mycrates-mirror`)
+  Downloaded inherit-methods-macro v0.1.0 (registry `mycrates`)
+  Downloaded konst v0.2.20 (registry `mycrates-mirror`)
+  Downloaded log v0.4.33 (registry `mycrates-mirror`)
+  Downloaded managed v0.8.0 (registry `mycrates-mirror`)
+  Downloaded rand_chacha v0.9.0 (registry `mycrates-mirror`)
+  Downloaded rand_core v0.9.5 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.228 (registry `mycrates-mirror`)
+  Downloaded uguid v2.2.1 (registry `mycrates-mirror`)
+  Downloaded unicode-xid v0.2.6 (registry `mycrates-mirror`)
+  Downloaded cfg-if v1.0.4 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.106 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.118 (registry `mycrates-mirror`)
+  Downloaded time v0.3.53 (registry `mycrates-mirror`)
+  Downloaded toml v0.7.8 (registry `mycrates-mirror`)
+  Downloaded const_format_proc_macros v0.2.34 (registry `mycrates-mirror`)
+  Downloaded never-say-never v6.6.666 (registry `mycrates-mirror`)
+  Downloaded thiserror-impl v2.0.18 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.14.0 (registry `mycrates-mirror`)
+  Downloaded syn v1.0.109 (registry `mycrates-mirror`)
+  Downloaded darling_macro v0.13.4 (registry `mycrates-mirror`)
+  Downloaded intrusive-collections v0.9.7 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute-proc_macro v0.1.3 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.19.15 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.24 (registry `mycrates-mirror`)
+  Downloaded takeable v0.2.2 (registry `mycrates-mirror`)
+  Downloaded num-conv v0.2.2 (registry `mycrates-mirror`)
+  Downloaded rand v0.9.5 (registry `mycrates-mirror`)
+  Downloaded spin v0.9.9 (registry `mycrates-mirror`)
+  Downloaded gimli v0.34.0 (registry `mycrates-mirror`)
+  Downloaded gimli v0.28.1 (registry `mycrates-mirror`)
+  Downloaded multiboot2-common v0.3.0 (registry `mycrates-mirror`)
+  Downloaded iced-x86 v1.21.0 (registry `mycrates-mirror`)
+  Downloaded x86 v0.52.0 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.186 (registry `mycrates-mirror`)
+    Updating `mycrates-mirror` index
+ Downloading crates ...
+  Downloaded getopts v0.2.24 (registry `mycrates-mirror`)
+  Downloaded rustc-literal-escaper v0.0.8 (registry `mycrates-mirror`)
+  Downloaded rustc-demangle v0.1.28 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.185 (registry `mycrates-mirror`)
+    Checking ostd v0.19.0 (/root/asterinas/ostd)
+   Compiling serde_core v1.0.228
+   Compiling serde v1.0.228
+    Checking hashbrown v0.14.5
+    Checking osdk-heap-allocator v0.19.0 (/root/asterinas/osdk/deps/heap-allocator)
+    Checking aster-console v0.1.0 (/root/asterinas/kernel/core/comps/console)
+    Checking aster-cmdline v0.1.0 (/root/asterinas/kernel/core/comps/cmdline)
+    Checking aster-input v0.1.0 (/root/asterinas/kernel/core/comps/input)
+    Checking aster-fuse v0.1.0 (/root/asterinas/kernel/libs/aster-fuse)
+    Checking osdk-frame-allocator v0.19.0 (/root/asterinas/osdk/deps/frame-allocator)
+    Checking xarray v0.1.0 (/root/asterinas/kernel/libs/xarray)
+    Checking ring-buffer v0.1.0 (/root/asterinas/kernel/libs/ring-buffer)
+    Checking aster-framebuffer v0.1.0 (/root/asterinas/kernel/core/comps/framebuffer)
+    Checking aster-util v0.1.0 (/root/asterinas/kernel/libs/aster-util)
+    Checking aster-logger v0.1.0 (/root/asterinas/kernel/core/comps/logger)
+    Checking aster-softirq v0.1.0 (/root/asterinas/kernel/core/comps/softirq)
+    Checking device-id v0.1.0 (/root/asterinas/kernel/libs/device-id)
+    Checking aster-systree v0.1.0 (/root/asterinas/kernel/core/comps/systree)
+    Checking aster-time v0.1.0 (/root/asterinas/kernel/core/comps/time)
+    Checking dma-pool v0.1.0 (/root/asterinas/kernel/libs/dma-pool)
+    Checking aster-device v0.1.0 (/root/asterinas/kernel/core/comps/device)
+    Checking aster-bigtcp v0.1.0 (/root/asterinas/kernel/libs/aster-bigtcp)
+    Checking aster-block v0.1.0 (/root/asterinas/kernel/core/comps/block)
+    Checking aster-pci v0.1.0 (/root/asterinas/kernel/core/comps/pci)
+    Checking aster-nvme v0.1.0 (/root/asterinas/kernel/core/comps/nvme)
+error: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:691:41
+    |
+691 |         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `-D deprecated` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(deprecated)]`
+help: replace the use of the deprecated method
+    |
+691 -         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+691 +         let _ = self.0.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+error: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:716:39
+    |
+716 |         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                       ^^^^^^^^^^^^
+    |
+help: replace the use of the deprecated method
+    |
+716 -         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+716 +         let _ = self.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+error: unused variable: `phy`
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:226:9
+    |
+226 |         phy: &dyn PollPhy,
+    |         ^^^ help: if this is intentional, prefix it with an underscore: `_phy`
+    |
+    = note: `-D unused-variables` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(unused_variables)]`
+
+error: variable does not need to be mutable
+   --> kernel/libs/aster-bigtcp/src/iface/poll.rs:837:25
+    |
+837 |             if let Some(mut packet) = tx_packet.take() {
+    |                         ----^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+    |
+    = note: `-D unused-mut` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(unused_mut)]`
+
+error: could not compile `aster-bigtcp` (lib) due to 4 previous errors
+[Error]: Command RUSTFLAGS="-Dwarnings --check-cfg cfg(ktest)" "cargo" "clippy" "-Zbuild-std=core,alloc,compiler_builtins" "-Zbuild-std-features=compiler-builtins-mem" "--target" "x86_64-unknown-none" "-p" "aster-core" "--" "--no-deps" failed with status: ExitStatus(unix_wait_status(25856))

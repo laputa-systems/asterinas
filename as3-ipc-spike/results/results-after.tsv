@@ -1,0 +1,505 @@
+asterinas	fixtures/mprotect_cow	private_ro_pread	PASS	status=0x0
+asterinas	fixtures/mprotect_cow	private_ro_remap	PASS	status=0x0
+asterinas	fixtures/mprotect_cow	private_ro_child	PASS	status=0x0
+asterinas	fixtures/mprotect_cow	private_rw_pread	PASS	status=0x0
+asterinas	fixtures/mprotect_cow	shared_ro_denied	PASS	status=0x0
+asterinas	fixtures/mprotect_cow	fork_isolation	PASS	status=0x0
+asterinas	fixtures/mprotect_cow	exec_text	PASS	status=0x0
+asterinas	fixtures/mprotect_cow	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=7 failed=0	
+asterinas	fixtures/fork_ptes	populated_private_fork	PASS	rv=0
+asterinas	fixtures/fork_ptes	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=1 failed=0	
+asterinas	mini_chromium_raw	raw_fork_wait	PASS	fork=23
+asterinas	mini_chromium_raw	raw_wait_echild	PASS	wait4=-10
+asterinas	mini_chromium_raw	raw_exec	PASS	fork=24
+asterinas	mini_chromium_raw	raw_cow	PASS	fork=25
+asterinas	mini_chromium_raw	raw_mprotect_denied	PASS	fork=26
+asterinas	mini_chromium_raw	raw_seccomp	FAIL	status=768
+asterinas	mini_chromium_raw	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=5 failed=1	
+asterinas	mini_chromium	process_fork	PASS	pid=29,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=29,child_getpid=29,parent=28
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=32,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	
+asterinas	fixtures/shmem_xproc	shmem_xproc_memfd_alias	PASS	
+asterinas	fixtures/shmem_xproc	shmem_xproc_memfd_writes	PASS	parent_saw=1,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_memfd_futex_wake	PASS	woken=1,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_memfd_cmp_requeue	PASS	requeued=1,eagain=1,woken_from=0,woken_to=1,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_memfd_wake_bitset	PASS	second=1,first_slept=1,first=1,status=0,0,zero_einval=1,1
+asterinas	fixtures/shmem_xproc	shmem_xproc_memfd_private_stays_private	PASS	woken=0,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_anon_writes	PASS	parent_saw=1,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_anon_futex_wake	PASS	woken=1,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_anon_cmp_requeue	PASS	requeued=1,eagain=1,woken_from=0,woken_to=1,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_anon_wake_bitset	PASS	second=1,first_slept=1,first=1,status=0,0,zero_einval=1,1
+asterinas	fixtures/shmem_xproc	shmem_xproc_anon_private_stays_private	PASS	woken=0,child_status=0
+asterinas	fixtures/shmem_xproc	shmem_xproc_futex_clock_realtime	PASS	bitset_timedout=1,wait_enosys=1,wake_enosys=1
+asterinas	fixtures/shmem_xproc	shmem_xproc_anon_mremap_sole_owner	PASS	rounds=64,bad=0
+asterinas	fixtures/unix_socket_review	getsockname_bad_addr	PASS	bad_addr_ret=-1_errno=EFAULT
+asterinas	fixtures/unix_socket_review	getsockname_bad_len	PASS	bad_len_ret=-1_errno=EFAULT
+asterinas	fixtures/unix_socket_review	getsockname_values	PASS	unbound_len=2_bound_len=13_short_copy_ok
+asterinas	fixtures/unix_socket_review	scm_good_two_sends	PASS	two_sends_delivered_separately
+asterinas	fixtures/unix_socket_review	scm_small_control	PASS	truncated_rights_dropped_without_installing_fds
+asterinas	fixtures/unix_socket_review	scm_bad_control_single	PASS	ret=1_MSG_CTRUNC_no_fd_installed
+asterinas	fixtures/unix_socket_review	scm_bad_control_after_bytes	PASS	ret=2_MSG_CTRUNC_no_fd_installed
+asterinas	fixtures/unix_socket_review	stream_connect	PASS	connect,_EISCONN_and_ECONNREFUSED
+asterinas	fixtures/unix_socket_review	peercred	PASS	socketpair_and_accepted_peer_report_pid/uid/gid
+asterinas	fixtures/unix_socket_review	dgram_reconnect_stress	PASS	12000_concurrent_reconnects_ok
+asterinas	fixtures/scm_rights	}, err: Error { errno: EACCES, location: Locationrights_stream	},	err: Error { errno: EACCES, location: Locationrights_stream status=PASS detail=sent=1 nfds=1
+asterinas	fixtures/scm_rights	}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rsrights_seqpacket	},	err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rsrights_seqpacket status=PASS detail=sent=1 nfds=1
+asterinas	fixtures/scm_rights	rights_128	PASS	sent=1 nfds=128
+asterinas	fixtures/scm_rights	rights_253	PASS	sent=1 nfds=253
+asterinas	fixtures/scm_rights	rights_1_single	PASS	sent=1 nfds=1
+asterinas	fixtures/scm_rights	rights_254_einval	PASS	r=-22 errno=22
+asterinas	fixtures/scm_rights	rights_ebadf	PASS	r=-9 errno=9
+asterinas	fixtures/scm_rights	}, err: Errorrights_bad_cmsg_len	},	err: Errorrights_bad_cmsg_len status=PASS detail=small=1 overrun=1
+asterinas	fixtures/scm_rights	[32m[    49.361][0m rights_ctrunc	[32m[	   49.361][0m rights_ctrunc status=PASS detail=sent=1 ctrunc=1 kept=2 eof=1
+asterinas	fixtures/scm_rights	[32m[    49.371][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: rights_ctrunc_nospace	[32m[	   49.371][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: rights_ctrunc_nospace status=PASS detail=n=1 eof=1
+asterinas	fixtures/scm_rights	rights_nofile_ctrunc	PASS	sent=1 status=0x0
+asterinas	fixtures/scm_rights	    rights_inflight_close		   rights_inflight_close status=PASS detail=sent=1 eof=1
+asterinas	fixtures/scm_rights	    is_forcedpeercred_socketpair		   is_forcedpeercred_socketpair status=PASS detail=ok1=1 ok2=1
+asterinas	fixtures/scm_rights	}, err: Error { errno: EACCESpeercred_connect_accept	},	err: Error { errno: EACCESpeercred_connect_accept status=PASS detail=setup=1 conn=1 ok_client=1 ok_acc=1
+asterinas	fixtures/scm_rights	}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: passcred_sender	},	err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: passcred_sender status=PASS detail=n=1 pid=26
+asterinas	fixtures/scm_rights	[32passcred_receiver	PASS	n=1 pid=26
+asterinas	fixtures/scm_rights	explicit_creds_eperm	PASS	status=0x0
+asterinas	fixtures/scm_rights	dontwait_eagain	PASS	n=-1 errno=11
+asterinas	fixtures/scm_rights	[32seqpacket_trunc	PASS	trunc=1 ret=11
+asterinas	fixtures/scm_rights	}, err: Error { errno: EACCES, location: Location { file: seqpacket_large	},	err: Error { errno: EACCES, location: Location { file: seqpacket_large status=PASS detail=send=8000 recv=8000
+asterinas	fixtures/scm_rights	}, err: Error { errno: EACCES, location: Locationstream_stops_at_rights	},	err: Error { errno: EACCES, location: Locationstream_stops_at_rights status=PASS detail=n1=5 n2=6
+asterinas	fixtures/scm_rights	    addressunknown_send_flags		   addressunknown_send_flags status=FAIL detail=errno=0
+asterinas	fixtures/scm_rights	RESULT	}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: 20, column: 13 }MINI_CHROMIUM_RESULT status=FAIL passed=21 failed=1	
+asterinas	fixtures/crashpad_cmsg	}, err: Error { errno: EACCES, crashpad_cmsg_plain	},	err: Error { errno: EACCES, crashpad_cmsg_plain status=PASS detail=n=1 ncred=1 nrights=0 controllen=32
+asterinas	fixtures/crashpad_cmsg	crashpad_cmsg_rights	PASS	n=1 ncred=1 nrights=1 nfds=1 controllen=56
+asterinas	fixtures/crashpad_cmsg	crashpad_cmsg_explicit	PASS	n=1 ncred=1 nrights=0 controllen=32
+asterinas	fixtures/crashpad_cmsg	[32m[    49.776][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: crashpad_cmsg_no_passcred	[32m[	   49.776][0m [93mWARN  [0m: [39m[0m[39mpage fault handler failed: info: crashpad_cmsg_no_passcred status=PASS detail=n=1 ncred=0 nrights=0 controllen=0
+asterinas	fixtures/crashpad_cmsg	RESULT	}, err: Error { errno: EACCES, location: Location { file: "/root/asterinas/kernel/core/src/vm/vmar/vmar_impls/page_fault.rs", line: MINI_CHROMIUM_RESULT status=PASS passed=4 failed=0	
+asterinas	fixtures/pipe_lifetime	[32m[    49.976][0m [93mWARN  [0m: [39m[0m[39mmulti_reader	[32m[	   49.976][0m [93mWARN  [0m: [39m[0m[39mmulti_reader status=PASS detail=returned=4page fault handler failed: info: 
+asterinas	fixtures/pipe_lifetime	close_race	PASS	completed=1000 bad=0
+asterinas	fixtures/pipe_lifetime	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=2 failed=0	
+asterinas	mini_chromium	process_fork	PASS	pid=3036,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=3036,child_getpid=3036,parent=3035
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=3039,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	
+asterinas	fixtures/futex_requeue_race	futex_requeue_race	PASS	requeued2825
+asterinas	fixtures/futex_requeue_race	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=1 failed=0	
+asterinas	fixtures/epoll_nested	readiness	PASS	idle=0,ready=1,drained=0
+asterinas	fixtures/epoll_nested	blocked_wakeup	PASS	woke=200
+asterinas	fixtures/epoll_nested	nested_race	PASS	writes=382383,polls=882678
+asterinas	fixtures/epoll_nested	timeout_race	PASS	writes=575009,polls=415354
+asterinas	fixtures/epoll_nested	nested_timeout_race	PASS	writes=423044,polls=593471
+asterinas	fixtures/epoll_nested	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=5 failed=0	
+asterinas	mini_chromium	process_fork	PASS	pid=22,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=22,child_getpid=22,parent=21
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=25,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	
+asterinas	fixtures/session_signal	session_setsid	PASS	stage=0,parent_sid_kept=1
+asterinas	fixtures/session_signal	session_setpgid	PASS	child_group=1,same_session=1,bad_group=1,not_child=1,negative=1,missing=1,code=0
+asterinas	fixtures/session_signal	session_id_not_reused	PASS	leader_code=0,reused=0,setsid_failed=0
+asterinas	fixtures/session_signal	sigaction_without_restorer	FAIL	set_dfl=1,set_ign=1,ignored=1,handler_status=0x200
+asterinas	fixtures/session_signal	signal_self_reraise	FAIL	stage=2
+asterinas	fixtures/session_signal	signal_cross_process	FAIL	forged=0,forged_proc=0,queued=0,wrong_group=1,tgkill_errno=0,tkill_errno=0,code=2
+asterinas	fixtures/session_signal	signal_thread_target	PASS	tid_distinct=1,sent=1,code=0
+asterinas	fixtures/session_signal	exit_unmapped_clear_tid	PASS	status=0x0
+asterinas	fixtures/session_signal	group_exit_many_threads	PASS	bad=0,last=0x0
+asterinas	fixtures/session_signal	sched_queries	PASS	self=0,policy=0,prio=0,sched=0,missing=1,bad_policy=1,ranges=1
+asterinas	fixtures/session_signal	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=7 failed=3	
+asterinas	mini_chromium	process_fork	PASS	pid=297,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=297,child_getpid=297,parent=296
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=300,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	
+asterinas	fixtures/userns	userns_clone_map	FAIL	stage=2
+asterinas	fixtures/userns	userns_map_rules	FAIL	stage=2
+asterinas	fixtures/userns	userns_map_own_gid	FAIL	stage=2
+asterinas	fixtures/userns	userns_nested	FAIL	stage=2
+asterinas	fixtures/userns	userns_caps_scope	FAIL	stage=30
+asterinas	fixtures/userns	chroot_denied	PASS	stage=0
+asterinas	fixtures/userns	chroot_fs	PASS	stage=0
+asterinas	fixtures/userns	unshare_threads	FAIL	stage=4
+asterinas	fixtures/userns	unshare_flags	PASS	stage=0
+asterinas	fixtures/userns	proc_ns_links	FAIL	stage=20
+asterinas	fixtures/userns	proc_id_maps	FAIL	stage=2
+asterinas	fixtures/userns	exec_caps	FAIL	stage=2
+asterinas	fixtures/userns	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=3 failed=9	
+asterinas	fixtures/pidns	pidns_init	FAIL	stage=2
+asterinas	fixtures/pidns	pidns_unshare	FAIL	stage=2
+asterinas	fixtures/pidns	pidns_nested	FAIL	stage=3
+asterinas	fixtures/pidns	pidns_signals	FAIL	stage=3
+asterinas	fixtures/pidns	pidns_init_exit	FAIL	stage=2
+asterinas	fixtures/pidns	pidns_orphan	FAIL	stage=3
+asterinas	fixtures/pidns	pidns_proc_shared_view	FAIL	stage=3
+asterinas	fixtures/pidns	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=0 failed=7	
+asterinas	fixtures/netns	netns_isolated_inet	FAIL	stage=-22
+asterinas	mini_chromium	process_fork	PASS	pid=35,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=35,child_getpid=35,parent=34
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=38,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	
+asterinas	fixtures/seccomp_policy	filter_to_strict	FAIL	wait_status=256
+asterinas	fixtures/seccomp_policy	prctl_filter_to_strict	FAIL	wait_status=256
+asterinas	fixtures/seccomp_policy	action_query_flags	FAIL	wait_status=256
+asterinas	fixtures/seccomp_policy	action_query_unknown	FAIL	wait_status=256
+asterinas	fixtures/seccomp_policy	action_query_data_bits	FAIL	wait_status=256
+asterinas	fixtures/seccomp_policy	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=0 failed=5	
+asterinas	fixtures/seccomp	invalid_corpus	FAIL	stage=10
+asterinas	fixtures/seccomp	null_and_flags	FAIL	stage=2
+asterinas	fixtures/seccomp	requires_nnp	FAIL	stage=5
+asterinas	fixtures/seccomp	errno_cap	FAIL	stage=2
+asterinas	fixtures/seccomp	trap	FAIL	stage=2
+asterinas	fixtures/seccomp	trap_blocked	FAIL	stage=3
+asterinas	fixtures/seccomp	kill_process	FAIL	stage=2
+asterinas	fixtures/seccomp	kill_thread	FAIL	stage=2
+asterinas	fixtures/seccomp	stacking	FAIL	stage=2
+asterinas	fixtures/seccomp	ptrace_filtered	FAIL	stage=2
+asterinas	fixtures/seccomp	x32	FAIL	stage=2
+asterinas	fixtures/seccomp	inherit_fork	FAIL	stage=2
+asterinas	fixtures/seccomp	inherit_clone	FAIL	stage=2
+asterinas	fixtures/seccomp	inherit_exec	FAIL	stage=2
+asterinas	fixtures/seccomp	action_avail	FAIL	stage=3
+asterinas	fixtures/seccomp	prctl_get	FAIL	stage=2
+asterinas	fixtures/seccomp	tsync_success	FAIL	stage=4
+asterinas	fixtures/seccomp	tsync_divergent	FAIL	stage=3
+asterinas	fixtures/seccomp	tsync_esrch	FAIL	stage=3
+asterinas	fixtures/seccomp	strict_allowed	FAIL	stage=3
+asterinas	fixtures/seccomp	strict_denied	FAIL	stage=2
+asterinas	fixtures/seccomp	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=0 failed=21	
+asterinas	fixtures/seccomp_arch	seccomp_arch	FAIL	FAIL
+asterinas	fixtures/seccomp_arch	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=0 failed=1	
+asterinas	mini_chromium	process_fork	PASS	pid=39,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=39,child_getpid=39,parent=38
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=42,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	
+asterinas	mini_chromium	process_fork	PASS	pid=9,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=9,child_getpid=9,parent=8
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=12,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	
+asterinas	fixtures/errno_parity	select_read	PASS	status=0x0
+asterinas	fixtures/errno_parity	select_write	PASS	status=0x0
+asterinas	fixtures/errno_parity	select_except	PASS	status=0x0
+asterinas	fixtures/errno_parity	pselect_read	PASS	status=0x0
+asterinas	fixtures/errno_parity	pselect_write	PASS	status=0x0
+asterinas	fixtures/errno_parity	pselect_except	PASS	status=0x0
+asterinas	fixtures/errno_parity	select_ready	PASS	status=0x0
+asterinas	fixtures/errno_parity	uid_invalid	PASS	status=0x0
+asterinas	fixtures/errno_parity	gid_invalid	PASS	status=0x0
+asterinas	fixtures/errno_parity	resuid_noop	PASS	status=0x0
+asterinas	fixtures/errno_parity	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=10 failed=0	
+asterinas	mini_chromium	process_fork	PASS	pid=20,status=0x2a00
+asterinas	mini_chromium	pid_identity	PASS	fork=20,child_getpid=20,parent=19
+asterinas	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+asterinas	mini_chromium	process_wait	PASS	wnohang=0,wait4=23,status=0x500,echild=1
+asterinas	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+asterinas	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+asterinas	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+asterinas	mini_chromium	shared_anon	PASS	value=0xc0ffee
+asterinas	mini_chromium	mprotect_denied	PASS	status=0xb
+asterinas	mini_chromium	kernel_address_fault	PASS	PASS
+asterinas	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+asterinas	mini_chromium	threads_in_child	PASS	status=0x0
+asterinas	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+asterinas	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+asterinas	mini_chromium	process_limit	PASS	status=0x0
+asterinas	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+asterinas	mini_chromium	credentials	PASS	status=0x0
+asterinas	mini_chromium	seccomp_requires_nnp	FAIL	status=0x500
+asterinas	mini_chromium	fd_inheritance	PASS	PASS
+asterinas	mini_chromium	scm_rights	PASS	sent=1
+asterinas	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+asterinas	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+asterinas	mini_chromium	seal_enforcement	PASS	PASS
+asterinas	mini_chromium	private_stays_private	PASS	PASS
+asterinas	mini_chromium	seccomp_enforcement	FAIL	installed=0,socket_denied=0,allowed=1
+asterinas	mini_chromium	seccomp_trap	FAIL	FAIL
+asterinas	mini_chromium	ptrace_denied	FAIL	ptrace=0,process_vm_readv=0
+asterinas	mini_chromium	bpf_rejects_malformed	FAIL	FAIL
+asterinas	mini_chromium	nnp_state	PASS	PASS
+asterinas	mini_chromium	proc_status	FAIL	FAIL
+asterinas	mini_chromium	seccomp_inherit	FAIL	renderer_status=0x0
+asterinas	mini_chromium	prctl_contract	FAIL	name=1,ptracer=0,dumpable_status=0x0,unknown_einval=1
+asterinas	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+asterinas	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+asterinas	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+asterinas	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+asterinas	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+asterinas	mini_chromium	misc_syscalls	FAIL	membarrier=-1,-1,uname_major=5,prlimit=1,getrandom=32
+asterinas	mini_chromium	robust_futex_xproc	FAIL	watchdog=20s
+asterinas	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+asterinas	mini_chromium	proc_self_task	FAIL	nlink=2
+asterinas	mini_chromium	zygote_launch	FAIL	clone,errno=22
+asterinas	mini_chromium	lifecycle_stress	FAIL	watchdog=20s
+asterinas	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=30 failed=13	

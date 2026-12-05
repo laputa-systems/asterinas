@@ -1,0 +1,142 @@
+2026-11-21T17:10:29.711536410 [anonymous-instance:main] Running Firecracker v1.16.1
+2026-11-21T17:10:29.753575963 [anonymous-instance:main] Artificially kick devices
+2026-11-21T17:10:29.753675873 [anonymous-instance:fc_vcpu 0] Received a VcpuEvent::Resume message with immediate_exit enabled. immediate_exit was disabled before proceeding
+2026-11-21T17:10:29.753823013 [anonymous-instance:fc_vcpu 1] Received a VcpuEvent::Resume message with immediate_exit enabled. immediate_exit was disabled before proceeding
+2026-11-21T17:10:29.756479269 [anonymous-instance:main] Successfully started microvm that was configured from one single json
+INFO: Initializing frame metadata for physical memory 0..40000000
+INFO: Adding free frames to the allocator: 0..8000
+INFO: Adding free frames to the allocator: 9000..20000
+INFO: Adding free frames to the allocator: 21000..9f000
+INFO: Adding free frames to the allocator: 100000..8000000
+INFO: Adding free frames to the allocator: a88c000..3f2ae000
+INFO: Initializing the kernel page table
+INFO: Creating new I/O memory allocator builder, ranges: [
+    0x40000000..0x100000000,
+    0x100000000..0x10000000000000,
+]
+INFO: x2APIC found!
+INFO: irq: Initializing PIC as disabled
+INFO: irq: IOAPIC found at 0xfec00000, ID 0, version 17, interrupt base 0, interrupt count 23
+INFO: irq: IOAPIC override: ISA interrupt 0 for GSI 2
+INFO: TSC frequency: 4291936000 Hz
+INFO: timer: Enable APIC TSC deadline mode
+INFO: x2APIC ID: 0, Version: 14, Max LVT: 5
+INFO: Booting 1 processors
+INFO: Booting all application processors...
+INFO: Detected ISA extensions: IsaExtensions(X2APIC | TSC_DEADLINE | XSAVE | AVX | RDRAND | XAPIC | FSGSBASE | AVX512F)
+INFO: x2APIC ID: 1, Version: 14, Max LVT: 5
+INFO: Processor 1 started. Spinning for tasks.
+INFO: All application processors started. The BSP continues to run.
+WARN: IOMMU initialization error: NoIommu
+INFO: acpi: Collected information AcpiInfo { century_register: None, boot_flags: Some(IaPcBootArchFlags(4)), reset_port_and_val: None, pci_ecam_region: Some(PciEcamRegion { base_address: 4005560320, bus_start: 0, bus_end: 0 }) }
+INFO: QEMU hypervisor detected, assuming that the isa-debug-exit device exists
+OSTD initialized. Preparing components.
+WARN: framebuffer: Framebuffer not found
+WARN: cmdline: kernel parameter 'pci' is not yet implemented
+[32m[     0.026][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.027][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-device", path: "/work/kernel/core/comps/device", priority: 1 }[0m
+[32m[     0.028][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.029][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-network", path: "/work/kernel/core/comps/network", priority: 1 }[0m
+[32m[     0.030][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.031][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-uart", path: "/work/kernel/comps/uart", priority: 1 }[0m
+[32m[     0.032][0m [34mINFO  [0m: [39muart: [0m[39mRegistered NS16550A as a console[0m
+[32m[     0.033][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.034][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-pci", path: "/work/kernel/core/comps/pci", priority: 2 }[0m
+[32m[     0.036][0m [34mINFO  [0m: [39mpci: [0m[39minitializing the PCI bus with bus numbers `0..=0`[0m
+2026-11-21T17:10:30.171577583 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.171633540 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.171675780 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00000:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.171748178 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.171818382 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.171863548 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.171903053 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00008:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.171941947 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec0000c:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172005107 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172044452 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172084879 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172154782 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00010:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172245314 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00014:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172326359 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00018:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172405549 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec0001c:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172484409 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00020:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172564211 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00024:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.172644534 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec00004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.174294715 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec08004:0x4: bus_error: MissingAddressRange
+2026-11-21T17:10:30.174362975 [anonymous-instance:fc_vcpu 0] Invalid MMIO read @ 0xeec08010:0x4: bus_error: MissingAddressRange
+[32m[     0.087][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.088][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-virtio", path: "/work/kernel/core/comps/virtio", priority: 3 }[0m
+[32m[     0.096][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.097][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-nvme", path: "/work/kernel/core/comps/nvme", priority: 3 }[0m
+[32m[     0.098][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.099][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-i8042", path: "/work/kernel/comps/i8042", priority: 5 }[0m
+[32m[     0.100][0m [34mINFO  [0m: [39mi8042: [0m[39mACPI says i8042 controller is absent; if it is incorrect, append 'i8042.exist' in cmdline to override it[0m
+[32m[     0.101][0m [93mWARN  [0m: [39mi8042: [0m[39mi8042 controller initialization failed: NotPresent[0m
+[32m[     0.102][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     0.103][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Bootstrap stage completed[0m
+[32m[     0.104][0m [34mINFO  [0m: [39m[0m[39muse randomness generated by hardware[0m
+[32m[     0.138][0m [34mINFO  [0m: [39m[0m[39m[kernel] LSM module enabled: capability[0m
+[32m[     0.139][0m [34mINFO  [0m: [39m[0m[39m[kernel] LSM module enabled: yama[0m
+[32m[     0.142][0m [34mINFO  [0m: [39m[0m[39mIdle thread for CPU #0 started[0m
+Spawn the first kernel thread
+[32m[     0.144][0m [34mINFO  [0m: [39m[0m[39mIdle thread for CPU #1 started[0m
+[32m[     0.145][0m [34mINFO  [0m: [39m[0m[39mExists components that are not initialized[0m
+[32m[     0.146][0m [34mINFO  [0m: [39m[0m[39mComponents initializing in Kthread stage...[0m
+[32m[     0.147][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Kthread stage completed[0m
+[kernel] unpacking initramfs.cpio.gz to rootfs ...
+[kernel] initramfs is ready
+[32m[     3.597][0m [34mINFO  [0m: [39minput: [0m[39mregistered handler class evdev[0m
+[32m[     3.598][0m [34mINFO  [0m: [39m[0m[39mEvdev device support initialized[0m
+
+                                  [38;2;87;180;249m.[39m[38;2;89;185;249m.[39m[38;2;91;189;250m.[39m[38;2;93;193;250m.[39m[38;2;94;197;250m.[39m[38;2;96;201;250m.[39m
+                                [38;2;83;172;249m.[39m[38;2;85;176;249m-[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                               [38;2;82;168;249m.[39m[38;2;83;172;249m=[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                              [38;2;80;163;249m:[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m:[39m
+                            [38;2;76;155;248m.[39m[38;2;78;159;248m-[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                           [38;2;74;151;248m.[39m[38;2;76;155;248m=[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m=[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                          [38;2;73;147;248m:[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m-[39m[38;2;85;176;249m.[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                        [38;2;69;138;248m.[39m[38;2;71;142;248m=[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m+[39m[38;2;82;168;249m:[39m [38;2;85;176;249m.[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m.[39m
+                       [38;2;67;134;248m.[39m[38;2;69;138;248m+[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m=[39m[38;2;80;163;249m.[39m  [38;2;85;176;249m.[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m-[39m
+                     [38;2;63;125;247m.[39m[38;2;65;130;247m-[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m=[39m[38;2;78;159;248m.[39m   [38;2;85;176;249m:[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m-[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m:[39m[38;2;36;62;245m:[39m[38;2;38;66;245m-[39m[38;2;40;70;245m=[39m[38;2;42;75;245m=[39m[38;2;43;79;245m=[39m[38;2;45;83;246m=[39m[38;2;47;87;246m=[39m[38;2;49;92;246m=[39m[38;2;51;96;246m=[39m[38;2;53;100;246m=[39m[38;2;54;104;246m=[39m[38;2;56;108;247m=[39m[38;2;58;113;247m=[39m[38;2;60;117;247m=[39m[38;2;62;121;247m=[39m[38;2;63;125;247m+[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m+[39m[38;2;76;155;248m-[39m[38;2;78;159;248m-[39m[38;2;80;163;249m-[39m[38;2;82;168;249m-[39m[38;2;83;172;249m-[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m-[39m[38;2;98;206;250m:[39m[38;2;100;210;250m:[39m[38;2;102;214;251m:[39m[38;2;103;218;251m:[39m[38;2;105;223;251m:[39m[38;2;107;227;251m:[39m[38;2;109;231;251m:[39m[38;2;111;235;251m.[39m
+        [38;2;40;70;245m.[39m[38;2;42;75;245m.[39m[38;2;43;79;245m:[39m[38;2;45;83;246m-[39m[38;2;47;87;246m*[39m[38;2;49;92;246m#[39m[38;2;51;96;246m#[39m[38;2;53;100;246m#[39m[38;2;54;104;246m#[39m[38;2;56;108;247m#[39m[38;2;58;113;247m#[39m[38;2;60;117;247m#[39m[38;2;62;121;247m#[39m[38;2;63;125;247m#[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m=[39m[38;2;98;206;250m=[39m[38;2;100;210;250m=[39m[38;2;102;214;251m=[39m[38;2;103;218;251m=[39m[38;2;105;223;251m=[39m[38;2;107;227;251m:[39m[38;2;109;231;251m.[39m
+              [38;2;51;96;246m.[39m[38;2;53;100;246m:[39m[38;2;54;104;246m+[39m[38;2;56;108;247m*[39m[38;2;58;113;247m#[39m[38;2;60;117;247m#[39m[38;2;62;121;247m#[39m[38;2;63;125;247m#[39m[38;2;65;130;247m#[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m+[39m[38;2;76;155;248m+[39m[38;2;78;159;248m+[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m=[39m[38;2;96;201;250m=[39m[38;2;98;206;250m=[39m[38;2;100;210;250m=[39m[38;2;102;214;251m=[39m[38;2;103;218;251m-[39m[38;2;105;223;251m.[39m[38;2;107;227;251m.[39m
+                 [38;2;56;108;247m.[39m[38;2;58;113;247m.[39m[38;2;60;117;247m-[39m[38;2;62;121;247m+[39m[38;2;63;125;247m#[39m[38;2;65;130;247m*[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m=[39m[38;2;78;159;248m.[39m[38;2;80;163;249m.[39m  [38;2;85;176;249m-[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+                [38;2;54;104;246m-[39m[38;2;56;108;247m+[39m[38;2;58;113;247m=[39m[38;2;60;117;247m.[39m[38;2;62;121;247m.[39m[38;2;63;125;247m.[39m[38;2;65;130;247m:[39m[38;2;67;134;248m*[39m[38;2;69;138;248m*[39m[38;2;71;142;248m*[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m=[39m[38;2;82;168;249m.[39m[38;2;83;172;249m.[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+              [38;2;51;96;246m.[39m[38;2;53;100;246m+[39m[38;2;54;104;246m*[39m[38;2;56;108;247m+[39m[38;2;58;113;247m+[39m[38;2;60;117;247m+[39m[38;2;62;121;247m=[39m[38;2;63;125;247m.[39m [38;2;67;134;248m.[39m[38;2;69;138;248m.[39m[38;2;71;142;248m=[39m[38;2;73;147;248m*[39m[38;2;74;151;248m*[39m[38;2;76;155;248m*[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m-[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m+[39m[38;2;94;197;250m.[39m
+            [38;2;47;87;246m.[39m[38;2;49;92;246m:[39m[38;2;51;96;246m*[39m[38;2;53;100;246m*[39m[38;2;54;104;246m*[39m[38;2;56;108;247m+[39m[38;2;58;113;247m=[39m[38;2;60;117;247m.[39m[38;2;62;121;247m.[39m     [38;2;73;147;248m.[39m[38;2;74;151;248m-[39m[38;2;76;155;248m+[39m[38;2;78;159;248m*[39m[38;2;80;163;249m*[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m[38;2;94;197;250m.[39m
+           [38;2;45;83;246m.[39m[38;2;47;87;246m-[39m[38;2;49;92;246m*[39m[38;2;51;96;246m*[39m[38;2;53;100;246m*[39m[38;2;54;104;246m+[39m[38;2;56;108;247m:[39m          [38;2;76;155;248m.[39m[38;2;78;159;248m-[39m[38;2;80;163;249m+[39m[38;2;82;168;249m+[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m
+          [38;2;43;79;245m.[39m[38;2;45;83;246m*[39m[38;2;47;87;246m#[39m[38;2;49;92;246m*[39m[38;2;51;96;246m=[39m[38;2;53;100;246m.[39m              [38;2;80;163;249m.[39m[38;2;82;168;249m=[39m[38;2;83;172;249m+[39m[38;2;85;176;249m+[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m=[39m
+        [38;2;40;70;245m.[39m[38;2;42;75;245m-[39m[38;2;43;79;245m*[39m[38;2;45;83;246m#[39m[38;2;47;87;246m+[39m[38;2;49;92;246m.[39m[38;2;51;96;246m.[39m                [38;2;82;168;249m.[39m[38;2;83;172;249m:[39m[38;2;85;176;249m=[39m[38;2;87;180;249m+[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m-[39m
+       [38;2;38;66;245m.[39m[38;2;40;70;245m=[39m[38;2;42;75;245m#[39m[38;2;43;79;245m=[39m[38;2;45;83;246m.[39m                     [38;2;85;176;249m.[39m[38;2;87;180;249m=[39m[38;2;89;185;249m+[39m[38;2;91;189;250m+[39m[38;2;93;193;250m-[39m
+      [38;2;36;62;245m:[39m[38;2;38;66;245m*[39m[38;2;40;70;245m=[39m[38;2;42;75;245m.[39m                         [38;2;89;185;249m.[39m[38;2;91;189;250m.[39m[38;2;93;193;250m.[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m:[39m[38;2;36;62;245m-[39m[38;2;38;66;245m.[39m [38;2;42;75;245mP[39m[38;2;43;79;245mr[39m[38;2;45;83;246me[39m[38;2;47;87;246ms[39m[38;2;49;92;246me[39m[38;2;51;96;246mn[39m[38;2;53;100;246mt[39m[38;2;54;104;246me[39m[38;2;56;108;247md[39m [38;2;60;117;247mb[39m[38;2;62;121;247my[39m [38;2;65;130;247mt[39m[38;2;67;134;248mh[39m[38;2;69;138;248me[39m [38;2;73;147;248mA[39m[38;2;74;151;248ms[39m[38;2;76;155;248mt[39m[38;2;78;159;248me[39m[38;2;80;163;249mr[39m[38;2;82;168;249mi[39m[38;2;83;172;249mn[39m[38;2;85;176;249ma[39m[38;2;87;180;249ms[39m [38;2;91;189;250md[39m[38;2;93;193;250me[39m[38;2;94;197;250mv[39m[38;2;96;201;250me[39m[38;2;98;206;250ml[39m[38;2;100;210;250mo[39m[38;2;102;214;251mp[39m[38;2;103;218;251me[39m[38;2;105;223;251mr[39m[38;2;107;227;251ms[39m
+    [38;2;33;54;245m.[39m[38;2;34;58;245m.[39m [38;2;38;66;245mR[39m[38;2;40;70;245me[39m[38;2;42;75;245ml[39m[38;2;43;79;245me[39m[38;2;45;83;246ma[39m[38;2;47;87;246ms[39m[38;2;49;92;246me[39m[38;2;51;96;246md[39m [38;2;54;104;246mu[39m[38;2;56;108;247mn[39m[38;2;58;113;247md[39m[38;2;60;117;247me[39m[38;2;62;121;247mr[39m [38;2;65;130;247mM[39m[38;2;67;134;248mo[39m[38;2;69;138;248mz[39m[38;2;71;142;248mi[39m[38;2;73;147;248ml[39m[38;2;74;151;248ml[39m[38;2;76;155;248ma[39m [38;2;80;163;249mP[39m[38;2;82;168;249mu[39m[38;2;83;172;249mb[39m[38;2;85;176;249ml[39m[38;2;87;180;249mi[39m[38;2;89;185;249mc[39m [38;2;93;193;250mL[39m[38;2;94;197;250mi[39m[38;2;96;201;250mc[39m[38;2;98;206;250me[39m[38;2;100;210;250mn[39m[38;2;102;214;251ms[39m[38;2;103;218;251me[39m [38;2;107;227;251mv[39m[38;2;109;231;251m2[39m[38;2;111;235;251m.[39m[38;2;113;240;252m0[39m
+
+[kernel] running /init as the init process
+[32m[     3.613][0m [34mINFO  [0m: [39m[0m[39mExists components that are not initialized[0m
+[32m[     3.615][0m [34mINFO  [0m: [39m[0m[39mComponents initializing in Process stage...[0m
+[32m[     3.620][0m [34mINFO  [0m: [39m[0m[39mComponent initializing: ComponentInfo { name: "aster-simpledrm", path: "/work/kernel/comps/simpledrm", priority: 5 }[0m
+[32m[     3.627][0m [93mWARN  [0m: [39msimpledrm: [0m[39mFailed to init: boot framebuffer is unavailable[0m
+[32m[     3.631][0m [34mINFO  [0m: [39m[0m[39mComponent initialize complete[0m
+[32m[     3.635][0m [34mINFO  [0m: [39m[0m[39mAll components initialization in Process stage completed[0m
+[32m[     3.662][0m [34mINFO  [0m: [39minput: [0m[39mregistered handler class vt_keyboard[0m
+[32m[     3.678][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+No arguments were provided to the init process. Spawn a shell by default.
+Usage: /init <prog> [args...]
+[32m[     3.723][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     3.762][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     3.806][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     3.844][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     3.889][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     3.928][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     3.972][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.011][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.051][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.095][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.133][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.176][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.213][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.251][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.279][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+[32m[     4.298][0m [93mWARN  [0m: [39m[0m[39mUnimplemented syscall number: 334[0m
+~ # 

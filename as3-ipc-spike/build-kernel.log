@@ -1,0 +1,922 @@
+info: syncing channel updates for nightly-2026-07-21-x86_64-unknown-linux-gnu
+mke2fs 1.47.0 (5-Feb-2023)
+mke2fs 1.47.0 (5-Feb-2023)
+mke2fs 1.47.0 (5-Feb-2023)
+Discarding device blocks:      0/524288             done                            
+Creating filesystem with 524288 4k blocks and 131072 inodes
+Filesystem UUID: 2c6e2fd1-541f-4807-a747-b277c886dceb
+Superblock backups stored on blocks: 
+	32768, 98304, 163840, 229376, 294912
+
+Allocating group tables:  0/16     done                            
+Writing inode tables:  0/16     done                            
+Writing superblocks and filesystem accounting information:  0/16     Discarding device blocks:      0/524288             done                            
+Creating filesystem with 524288 4k blocks and 131072 inodes
+Filesystem UUID: 03da37e8-af24-47a5-9aab-814985601490
+Superblock backups stored on blocks: 
+	32768, 98304, 163840, 229376, 294912
+
+Allocating group tables:  0/16     done                            
+Discarding device blocks:      0/131072             done                            
+Creating filesystem with 131072 4k blocks and 32768 inodes
+Filesystem UUID: 23194d45-1f4e-4408-b58c-6612220af2e9
+Superblock backups stored on blocks: 
+	32768, 98304
+
+Allocating group tables: 0/4   done                            
+Writing inode tables: 0/4   done                            
+Writing superblocks and filesystem accounting information: 0/4   Writing inode tables:  0/16     done                            
+Writing superblocks and filesystem accounting information:  0/16     exfatprogs version : 1.2.2
+Creating exFAT filesystem(/root/asterinas/test/initramfs/build/exfat.img, cluster size=32768)
+
+Writing volume boot record: done
+Writing backup volume boot record: done
+Fat table creation: done
+Allocation bitmap creation: done
+Upcase table creation: done
+Writing root directory entry: done
+Synchronizing...
+
+exFAT format complete!
+done
+
+info: latest update on 2026-07-21 for version 1.99.0-nightly (87e5904f5 2026-07-20)
+done
+
+done
+
+info: component llvm-tools is up to date
+info: component rust-src is up to date
+info: component rustc-dev is up to date
+info: downloading 4 components
+these 3 derivations will be built:
+  /nix/store/alv0h0qnhwgzahv6ikz6hcybs5c3svd7-resolv-conf.drv
+  /nix/store/amq6azmi0wsp23i3n8w5scb7hf9ydiwa-runtime-deps.drv
+  /nix/store/x2lpqpc1hr4yn1k1km1znbg693z8nb5a-initramfs.drv
+building '/nix/store/alv0h0qnhwgzahv6ikz6hcybs5c3svd7-resolv-conf.drv'...
+Warning: the host's /etc/resolv.conf is not valid for the guest VM (containing loopback addresses).
+Fall back to Cloudflare's public DNS servers (1.1.1.1).
+Consider using the DNS_SERVER Makefile variable to specify DNS server explicitly.
+For example: make DNS_SERVER="192.168.1.1"
+building '/nix/store/amq6azmi0wsp23i3n8w5scb7hf9ydiwa-runtime-deps.drv'...
+structuredAttrs is enabled
+building '/nix/store/x2lpqpc1hr4yn1k1km1znbg693z8nb5a-initramfs.drv'...
+/nix/store/glbj1aqzfq23kn9dygwwm8dzds2hyw84-initramfs
+this derivation will be built:
+  /nix/store/2k35501c41m9fi6dvmfz5jp8dpmfka5i-initramfs-image.drv
+building '/nix/store/2k35501c41m9fi6dvmfz5jp8dpmfka5i-initramfs-image.drv'...
+/build/tmp.wdg0I9bH23 /build
+76239 blocks
+/build
+/nix/store/13154inz1v9qxixialrl1i2fba5cmd2k-initramfs-image
+warning: failed to connect to jobserver from environment variable `MAKEFLAGS=" -j8 --jobserver-auth=3,4 --no-print-directory -- BOOT_PROTOCOL=pvh"`: cannot open file descriptor 3 from the jobserver environment variable value: Bad file descriptor (os error 9)
+  Installing cargo-osdk v0.19.0 (/root/asterinas/osdk)
+warning: default toolchain implicitly overridden with `nightly-2026-07-21-x86_64-unknown-linux-gnu` by rustup toolchain file
+  |
+  = help: use `cargo +stable install` if you meant to use the stable toolchain
+  = note: rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+    Updating `mycrates-mirror` index
+     Locking 153 packages to latest Rust 1.99.0-nightly compatible versions
+      Adding indicatif v0.17.11 (available: v0.18.6)
+      Adding js-sys v0.3.104 (available: v0.3.107)
+      Adding libredox v0.1.14 (available: v0.1.25)
+      Adding shlex v1.3.0 (available: v2.0.1)
+      Adding signal-hook v0.3.18 (available: v0.4.6)
+      Adding syn v2.0.119 (available: v3.0.10)
+      Adding toml v0.8.23 (available: v1.2.1+spec-1.1.0)
+      Adding wasm-bindgen v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-macro-support v0.2.127 (available: v0.2.130)
+      Adding wasm-bindgen-shared v0.2.127 (available: v0.2.130)
+ Downloading crates ...
+  Downloaded anstyle-parse v1.0.0 (registry `mycrates-mirror`)
+  Downloaded bitflags v2.13.2 (registry `mycrates-mirror`)
+  Downloaded bytemuck v1.25.2 (registry `mycrates-mirror`)
+  Downloaded cfg-if v1.0.5 (registry `mycrates-mirror`)
+  Downloaded clap v4.6.7 (registry `mycrates-mirror`)
+  Downloaded clap_derive v4.6.7 (registry `mycrates-mirror`)
+  Downloaded clap_lex v1.1.1 (registry `mycrates-mirror`)
+  Downloaded crc32fast v1.5.5 (registry `mycrates-mirror`)
+  Downloaded crossbeam-channel v0.5.17 (registry `mycrates-mirror`)
+  Downloaded env_filter v2.0.0 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.3.4 (registry `mycrates-mirror`)
+  Downloaded adler2 v2.0.1 (registry `mycrates-mirror`)
+  Downloaded getrandom v0.4.3 (registry `mycrates-mirror`)
+  Downloaded iana-time-zone v0.1.65 (registry `mycrates-mirror`)
+  Downloaded indicatif v0.17.11 (registry `mycrates-mirror`)
+  Downloaded inferno v0.11.21 (registry `mycrates-mirror`)
+  Downloaded is_terminal_polyfill v1.70.2 (registry `mycrates-mirror`)
+  Downloaded itoa v1.0.19 (registry `mycrates-mirror`)
+  Downloaded ahash v0.8.12 (registry `mycrates-mirror`)
+  Downloaded anstyle v1.0.14 (registry `mycrates-mirror`)
+  Downloaded num-format v0.4.4 (registry `mycrates-mirror`)
+  Downloaded num-traits v0.2.19 (registry `mycrates-mirror`)
+  Downloaded number_prefix v0.4.0 (registry `mycrates-mirror`)
+  Downloaded once_cell v1.21.4 (registry `mycrates-mirror`)
+  Downloaded parking_lot_core v0.9.12 (registry `mycrates-mirror`)
+  Downloaded quick-xml v0.26.0 (registry `mycrates-mirror`)
+  Downloaded rgb v0.8.53 (registry `mycrates-mirror`)
+  Downloaded rustc_version v0.4.1 (registry `mycrates-mirror`)
+  Downloaded scopeguard v1.2.0 (registry `mycrates-mirror`)
+  Downloaded serde_spanned v0.6.9 (registry `mycrates-mirror`)
+  Downloaded shlex v1.3.0 (registry `mycrates-mirror`)
+  Downloaded smallvec v1.16.6 (registry `mycrates-mirror`)
+  Downloaded str_stack v0.1.0 (registry `mycrates-mirror`)
+  Downloaded crossbeam-utils v0.8.23 (registry `mycrates-mirror`)
+  Downloaded colorchoice v1.0.5 (registry `mycrates-mirror`)
+  Downloaded serde v1.0.229 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.22.27 (registry `mycrates-mirror`)
+  Downloaded indexmap v2.14.2 (registry `mycrates-mirror`)
+  Downloaded errno v0.3.15 (registry `mycrates-mirror`)
+  Downloaded which v8.0.5 (registry `mycrates-mirror`)
+  Downloaded zmij v1.0.23 (registry `mycrates-mirror`)
+  Downloaded zero v0.1.3 (registry `mycrates-mirror`)
+  Downloaded anstyle-query v1.1.5 (registry `mycrates-mirror`)
+  Downloaded console v0.15.11 (registry `mycrates-mirror`)
+  Downloaded dashmap v6.2.1 (registry `mycrates-mirror`)
+  Downloaded rev_buf_reader v0.3.0 (registry `mycrates-mirror`)
+  Downloaded unicode-ident v1.0.27 (registry `mycrates-mirror`)
+  Downloaded anstream v1.0.0 (registry `mycrates-mirror`)
+  Downloaded env_logger v0.11.11 (registry `mycrates-mirror`)
+  Downloaded fastrand v2.5.0 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.14.5 (registry `mycrates-mirror`)
+  Downloaded is-terminal v0.4.17 (registry `mycrates-mirror`)
+  Downloaded memchr v2.8.3 (registry `mycrates-mirror`)
+  Downloaded quote v1.0.47 (registry `mycrates-mirror`)
+  Downloaded signal-hook-registry v1.4.8 (registry `mycrates-mirror`)
+  Downloaded strsim v0.11.1 (registry `mycrates-mirror`)
+  Downloaded toml v0.8.23 (registry `mycrates-mirror`)
+  Downloaded whoami v1.6.1 (registry `mycrates-mirror`)
+  Downloaded aho-corasick v1.1.5 (registry `mycrates-mirror`)
+  Downloaded serde_derive v1.0.229 (registry `mycrates-mirror`)
+  Downloaded log v0.4.35 (registry `mycrates-mirror`)
+  Downloaded autocfg v1.5.1 (registry `mycrates-mirror`)
+  Downloaded equivalent v1.0.3 (registry `mycrates-mirror`)
+  Downloaded semver v1.0.28 (registry `mycrates-mirror`)
+  Downloaded toml_datetime v0.6.11 (registry `mycrates-mirror`)
+  Downloaded utf8parse v0.2.2 (registry `mycrates-mirror`)
+  Downloaded portable-atomic v1.15.0 (registry `mycrates-mirror`)
+  Downloaded proc-macro2 v1.0.107 (registry `mycrates-mirror`)
+  Downloaded version_check v0.9.5 (registry `mycrates-mirror`)
+  Downloaded arrayvec v0.7.8 (registry `mycrates-mirror`)
+  Downloaded miniz_oxide v0.8.9 (registry `mycrates-mirror`)
+  Downloaded heck v0.5.0 (registry `mycrates-mirror`)
+  Downloaded serde_core v1.0.229 (registry `mycrates-mirror`)
+  Downloaded signal-hook v0.3.18 (registry `mycrates-mirror`)
+  Downloaded tempfile v3.27.0 (registry `mycrates-mirror`)
+  Downloaded toml_write v0.1.2 (registry `mycrates-mirror`)
+  Downloaded unicode-width v0.2.3 (registry `mycrates-mirror`)
+  Downloaded lock_api v0.4.14 (registry `mycrates-mirror`)
+  Downloaded regex v1.13.2 (registry `mycrates-mirror`)
+  Downloaded chrono v0.4.45 (registry `mycrates-mirror`)
+  Downloaded serde_json v1.0.154 (registry `mycrates-mirror`)
+  Downloaded xmas-elf v0.10.0 (registry `mycrates-mirror`)
+  Downloaded clap_builder v4.6.7 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.17.1 (registry `mycrates-mirror`)
+  Downloaded jiff-core v0.1.8 (registry `mycrates-mirror`)
+  Downloaded syn v2.0.119 (registry `mycrates-mirror`)
+  Downloaded winnow v0.7.15 (registry `mycrates-mirror`)
+  Downloaded zerocopy v0.8.63 (registry `mycrates-mirror`)
+  Downloaded zerocopy-derive v0.8.63 (registry `mycrates-mirror`)
+  Downloaded regex-syntax v0.8.12 (registry `mycrates-mirror`)
+  Downloaded syn v3.0.10 (registry `mycrates-mirror`)
+  Downloaded rustix v1.1.6 (registry `mycrates-mirror`)
+  Downloaded regex-automata v0.4.19 (registry `mycrates-mirror`)
+  Downloaded jiff v0.2.46 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.191 (registry `mycrates-mirror`)
+  Downloaded linux-raw-sys v0.12.1 (registry `mycrates-mirror`)
+   Compiling quote v1.0.47
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.229
+   Compiling memchr v2.8.3
+   Compiling serde v1.0.229
+   Compiling zerocopy v0.8.63
+   Compiling utf8parse v0.2.2
+   Compiling once_cell v1.21.4
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling colorchoice v1.0.5
+   Compiling anstyle-query v1.1.5
+   Compiling crossbeam-utils v0.8.23
+   Compiling anstyle v1.0.14
+   Compiling regex-syntax v0.8.12
+   Compiling hashbrown v0.17.1
+   Compiling equivalent v1.0.3
+   Compiling parking_lot_core v0.9.12
+   Compiling getrandom v0.3.4
+   Compiling version_check v0.9.5
+   Compiling autocfg v1.5.1
+   Compiling jiff-core v0.1.8
+   Compiling portable-atomic v1.15.0
+   Compiling smallvec v1.16.6
+   Compiling strsim v0.11.1
+   Compiling zmij v1.0.23
+   Compiling clap_lex v1.1.1
+   Compiling log v0.4.35
+   Compiling itoa v1.0.19
+   Compiling scopeguard v1.2.0
+   Compiling anstyle-parse v1.0.0
+   Compiling bitflags v2.13.2
+   Compiling crc32fast v1.5.5
+   Compiling getrandom v0.4.3
+   Compiling heck v0.5.0
+   Compiling rustix v1.1.6
+   Compiling lock_api v0.4.14
+   Compiling winnow v0.7.15
+   Compiling arrayvec v0.7.8
+   Compiling anstream v1.0.0
+   Compiling toml_write v0.1.2
+   Compiling bytemuck v1.25.2
+   Compiling signal-hook v0.3.18
+   Compiling serde_json v1.0.154
+   Compiling zero v0.1.3
+   Compiling linux-raw-sys v0.12.1
+   Compiling adler2 v2.0.1
+   Compiling hashbrown v0.14.5
+   Compiling unicode-width v0.2.3
+   Compiling ahash v0.8.12
+   Compiling aho-corasick v1.1.5
+   Compiling num-traits v0.2.19
+   Compiling miniz_oxide v0.8.9
+   Compiling quick-xml v0.26.0
+   Compiling xmas-elf v0.10.0
+   Compiling iana-time-zone v0.1.65
+   Compiling fastrand v2.5.0
+   Compiling number_prefix v0.4.0
+   Compiling clap_builder v4.6.7
+   Compiling num-format v0.4.4
+   Compiling rgb v0.8.53
+   Compiling semver v1.0.28
+   Compiling align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+   Compiling str_stack v0.1.0
+   Compiling rev_buf_reader v0.3.0
+   Compiling shlex v1.3.0
+   Compiling whoami v1.6.1
+   Compiling indexmap v2.14.2
+   Compiling crossbeam-channel v0.5.17
+   Compiling rustc_version v0.4.1
+   Compiling jiff v0.2.46
+   Compiling syn v2.0.119
+   Compiling errno v0.3.15
+   Compiling console v0.15.11
+   Compiling is-terminal v0.4.17
+   Compiling which v8.0.5
+   Compiling chrono v0.4.45
+   Compiling signal-hook-registry v1.4.8
+   Compiling dashmap v6.2.1
+   Compiling syn v3.0.10
+   Compiling indicatif v0.17.11
+   Compiling regex-automata v0.4.19
+   Compiling tempfile v3.27.0
+   Compiling serde_derive v1.0.229
+   Compiling clap_derive v4.6.7
+   Compiling zerocopy-derive v0.8.63
+   Compiling ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+   Compiling padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+   Compiling regex v1.13.2
+   Compiling env_filter v2.0.0
+   Compiling clap v4.6.7
+   Compiling env_logger v0.11.11
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling toml_edit v0.22.27
+   Compiling toml v0.8.23
+   Compiling ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+   Compiling linux-bzimage-builder v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/builder)
+   Compiling inferno v0.11.21
+   Compiling cargo-osdk v0.19.0 (/root/asterinas/osdk)
+    Finished `release` profile [optimized] target(s) in 34.28s
+  Installing /root/.cargo/bin/cargo-osdk
+   Installed package `cargo-osdk v0.19.0 (/root/asterinas/osdk)` (executable `cargo-osdk`)
+warning: failed to connect to jobserver from environment variable `MAKEFLAGS=" -j8 --jobserver-auth=3,4 -- BOOT_PROTOCOL=pvh"`: cannot open file descriptor 3 from the jobserver environment variable value: Bad file descriptor (os error 9)
+[Info] [normal] Forwarded QEMU guest port: 14176->22; 18867->8080 6233->6379 10196->5201 26505->31234 28427->31236 13967->11211
+[Info] [test] Forwarded QEMU guest port: 5189->22; 23814->8080 15754->6379 2652->5201 22312->31234 22993->31236 31662->11211
+warning: failed to connect to jobserver from environment variable `MAKEFLAGS=" -j8 --jobserver-auth=3,4 -- BOOT_PROTOCOL=pvh"`: cannot open file descriptor 3 from the jobserver environment variable value: Bad file descriptor (os error 9)
+    Updating `mycrates-mirror` index
+    Updating `mycrates` index
+     Locking 203 packages to latest Rust 1.99.0-nightly compatible versions
+ Downloading crates ...
+  Downloaded byteorder v1.5.0 (registry `mycrates-mirror`)
+  Downloaded const_format v0.2.36 (registry `mycrates-mirror`)
+  Downloaded darling_macro v0.13.4 (registry `mycrates-mirror`)
+  Downloaded darling_core v0.13.4 (registry `mycrates-mirror`)
+  Downloaded defmt v1.2.0 (registry `mycrates-mirror`)
+  Downloaded bit_field v0.10.3 (registry `mycrates-mirror`)
+  Downloaded defmt-parser v1.1.0 (registry `mycrates-mirror`)
+  Downloaded either v1.19.0 (registry `mycrates-mirror`)
+  Downloaded ext-trait v1.0.1 (registry `mycrates-mirror`)
+  Downloaded ext-trait-proc_macros v1.0.1 (registry `mycrates-mirror`)
+  Downloaded extension-traits v1.0.1 (registry `mycrates-mirror`)
+  Downloaded foldhash v0.2.0 (registry `mycrates-mirror`)
+  Downloaded font8x8 v0.2.7 (registry `mycrates-mirror`)
+  Downloaded heapless v0.8.0 (registry `mycrates-mirror`)
+  Downloaded acpi v5.2.0 (registry `mycrates-mirror`)
+  Downloaded ident_case v1.0.1 (registry `mycrates-mirror`)
+  Downloaded inherit-methods-macro v0.1.0 (registry `mycrates`)
+  Downloaded inventory v0.3.25 (registry `mycrates-mirror`)
+  Downloaded json v0.12.4 (registry `mycrates-mirror`)
+  Downloaded konst v0.2.20 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute v0.1.3 (registry `mycrates-mirror`)
+  Downloaded macro_rules_attribute-proc_macro v0.1.3 (registry `mycrates-mirror`)
+  Downloaded memoffset v0.9.1 (registry `mycrates-mirror`)
+  Downloaded never-say-never v6.6.666 (registry `mycrates-mirror`)
+  Downloaded nougat v0.2.4 (registry `mycrates-mirror`)
+  Downloaded powerfmt v0.2.1 (registry `mycrates-mirror`)
+  Downloaded ppv-lite86 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded radium v0.7.0 (registry `mycrates-mirror`)
+  Downloaded allocator-api2 v0.2.21 (registry `mycrates-mirror`)
+  Downloaded bitflags v1.3.2 (registry `mycrates-mirror`)
+  Downloaded hash32 v0.3.1 (registry `mycrates-mirror`)
+  Downloaded managed v0.8.0 (registry `mycrates-mirror`)
+  Downloaded rand_core v0.9.5 (registry `mycrates-mirror`)
+  Downloaded stable_deref_trait v1.2.1 (registry `mycrates-mirror`)
+  Downloaded funty v2.0.0 (registry `mycrates-mirror`)
+  Downloaded nougat-proc_macros v0.2.4 (registry `mycrates-mirror`)
+  Downloaded thiserror v2.0.21 (registry `mycrates-mirror`)
+  Downloaded time-core v0.1.9 (registry `mycrates-mirror`)
+  Downloaded uguid v2.2.1 (registry `mycrates-mirror`)
+  Downloaded volatile v0.4.6 (registry `mycrates-mirror`)
+  Downloaded lending-iterator v0.1.7 (registry `mycrates-mirror`)
+  Downloaded const_fn v0.4.12 (registry `mycrates-mirror`)
+  Downloaded darling v0.13.4 (registry `mycrates-mirror`)
+  Downloaded itertools v0.10.5 (registry `mycrates-mirror`)
+  Downloaded polonius-the-crab v0.2.1 (registry `mycrates-mirror`)
+  Downloaded paste v1.0.15 (registry `mycrates-mirror`)
+  Downloaded rand_chacha v0.9.0 (registry `mycrates-mirror`)
+  Downloaded raw-cpuid v10.7.0 (registry `mycrates-mirror`)
+  Downloaded tdx-guest v0.5.0 (registry `mycrates-mirror`)
+  Downloaded volatile v0.6.1 (registry `mycrates-mirror`)
+  Downloaded bitvec v1.1.1 (registry `mycrates-mirror`)
+  Downloaded intrusive-collections v0.9.7 (registry `mycrates-mirror`)
+  Downloaded ptr_meta v0.3.1 (registry `mycrates-mirror`)
+  Downloaded tap v1.0.1 (registry `mycrates-mirror`)
+  Downloaded wyz v0.5.1 (registry `mycrates-mirror`)
+  Downloaded num-conv v0.2.2 (registry `mycrates-mirror`)
+  Downloaded owo-colors v4.3.0 (registry `mycrates-mirror`)
+  Downloaded ptr_meta_derive v0.3.1 (registry `mycrates-mirror`)
+  Downloaded thiserror-impl v2.0.21 (registry `mycrates-mirror`)
+  Downloaded unicode-xid v0.2.6 (registry `mycrates-mirror`)
+  Downloaded defmt v0.3.100 (registry `mycrates-mirror`)
+  Downloaded lazy_static v1.5.1 (registry `mycrates-mirror`)
+  Downloaded rand v0.9.5 (registry `mycrates-mirror`)
+  Downloaded takeable v0.2.2 (registry `mycrates-mirror`)
+  Downloaded toml v0.7.8 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.14.0 (registry `mycrates-mirror`)
+  Downloaded x86_64 v0.15.5 (registry `mycrates-mirror`)
+  Downloaded winnow v0.5.40 (registry `mycrates-mirror`)
+  Downloaded multiboot2 v0.24.1 (registry `mycrates-mirror`)
+  Downloaded const_format_proc_macros v0.2.34 (registry `mycrates-mirror`)
+  Downloaded defmt-macros v1.2.0 (registry `mycrates-mirror`)
+  Downloaded deranged v0.5.9 (registry `mycrates-mirror`)
+  Downloaded fnv v1.0.7 (registry `mycrates-mirror`)
+  Downloaded getset v0.1.7 (registry `mycrates-mirror`)
+  Downloaded hashbrown v0.16.1 (registry `mycrates-mirror`)
+  Downloaded lru v0.16.4 (registry `mycrates-mirror`)
+  Downloaded rustversion v1.0.23 (registry `mycrates-mirror`)
+  Downloaded spin v0.9.9 (registry `mycrates-mirror`)
+  Downloaded strsim v0.10.0 (registry `mycrates-mirror`)
+  Downloaded toml_edit v0.19.15 (registry `mycrates-mirror`)
+  Downloaded uefi-raw v0.12.0 (registry `mycrates-mirror`)
+  Downloaded unwinding v0.2.10 (registry `mycrates-mirror`)
+  Downloaded lending-iterator-proc_macros v0.1.7 (registry `mycrates-mirror`)
+  Downloaded syn v1.0.109 (registry `mycrates-mirror`)
+  Downloaded konst_macro_rules v0.2.19 (registry `mycrates-mirror`)
+  Downloaded gimli v0.34.0 (registry `mycrates-mirror`)
+  Downloaded gimli v0.28.1 (registry `mycrates-mirror`)
+  Downloaded time v0.3.55 (registry `mycrates-mirror`)
+  Downloaded multiboot2-common v0.3.0 (registry `mycrates-mirror`)
+  Downloaded iced-x86 v1.21.0 (registry `mycrates-mirror`)
+  Downloaded x86 v0.52.0 (registry `mycrates-mirror`)
+    Updating `mycrates-mirror` index
+ Downloading crates ...
+  Downloaded cfg-if v1.0.4 (registry `mycrates-mirror`)
+  Downloaded rustc-literal-escaper v0.0.8 (registry `mycrates-mirror`)
+  Downloaded getopts v0.2.24 (registry `mycrates-mirror`)
+  Downloaded rustc-demangle v0.1.28 (registry `mycrates-mirror`)
+  Downloaded libc v0.2.185 (registry `mycrates-mirror`)
+   Compiling compiler_builtins v0.1.160 (/root/.rustup/toolchains/nightly-2026-07-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling syn v1.0.109
+   Compiling autocfg v1.5.1
+   Compiling zerocopy v0.8.63
+   Compiling libc v0.2.191
+   Compiling getrandom v0.3.4
+   Compiling cfg-if v1.0.5
+   Compiling thiserror v2.0.21
+   Compiling rustversion v1.0.23
+   Compiling const_fn v0.4.12
+   Compiling fnv v1.0.7
+   Compiling radium v0.7.0
+   Compiling strsim v0.10.0
+   Compiling ident_case v1.0.1
+   Compiling x86 v0.52.0
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling either v1.19.0
+   Compiling equivalent v1.0.3
+   Compiling hashbrown v0.17.1
+   Compiling winnow v0.5.40
+   Compiling json v0.12.4
+   Compiling paste v1.0.15
+   Compiling heapless v0.8.0
+   Compiling smoltcp v0.11.0 (/root/asterinas/vendor/smoltcp)
+   Compiling version_check v0.9.5
+   Compiling macro_rules_attribute-proc_macro v0.1.3
+   Compiling owo-colors v4.3.0
+   Compiling unicode-xid v0.2.6
+   Compiling itertools v0.10.5
+   Compiling ahash v0.8.12
+   Compiling num-traits v0.2.19
+   Compiling memoffset v0.9.1
+   Compiling indexmap v2.14.2
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling const_format_proc_macros v0.2.34
+   Compiling rand_core v0.9.5
+   Compiling thiserror-impl v2.0.21
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling toml_edit v0.19.15
+   Compiling ppv-lite86 v0.2.21
+   Compiling darling_core v0.13.4
+   Compiling rand_chacha v0.9.0
+   Compiling rand v0.9.5
+   Compiling zerocopy-derive v0.8.63
+   Compiling ptr_meta_derive v0.3.1
+   Compiling int-to-c-enum-derive v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum/derive)
+   Compiling padding-struct v0.2.0 (/root/asterinas/ostd/libs/padding-struct)
+   Compiling ostd-pod-macros v0.4.0 (/root/asterinas/ostd/libs/ostd-pod/macros)
+   Compiling typeflags v0.1.0 (/root/asterinas/kernel/libs/typeflags)
+   Compiling aster-rights-proc v0.1.0 (/root/asterinas/kernel/libs/aster-rights-proc)
+   Compiling short-vis-path v0.1.0 (/root/asterinas/kernel/libs/short-vis-path)
+   Compiling atomic-integer-wrapper v0.1.0 (/root/asterinas/kernel/libs/atomic-integer-wrapper)
+   Compiling getset v0.1.7
+   Compiling ext-trait-proc_macros v1.0.1
+   Compiling nougat-proc_macros v0.2.4
+   Compiling lending-iterator-proc_macros v0.1.7
+   Compiling ostd-macros v0.19.0 (/root/asterinas/ostd/libs/ostd-macros)
+   Compiling toml v0.7.8
+   Compiling darling_macro v0.13.4
+   Compiling darling v0.13.4
+   Compiling inherit-methods-macro v0.1.0 (registry `mycrates`)
+   Compiling component-macro v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component-macro)
+   Compiling alloc v0.0.0 (/root/.rustup/toolchains/nightly-2026-07-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling bitflags v2.13.2
+   Compiling scopeguard v1.2.0
+   Compiling log v0.4.35
+   Compiling bitflags v1.3.2
+   Compiling bit_field v0.10.3
+   Compiling uguid v2.2.1
+   Compiling tap v1.0.1
+   Compiling funty v2.0.0
+   Compiling volatile v0.4.6
+   Compiling ptr_meta v0.3.1
+   Compiling smallvec v1.16.6
+   Compiling gimli v0.34.0
+   Compiling int-to-c-enum v0.2.0 (/root/asterinas/ostd/libs/int-to-c-enum)
+   Compiling volatile v0.6.1
+   Compiling gimli v0.28.1
+   Compiling align_ext v0.1.0 (/root/asterinas/ostd/libs/align_ext)
+   Compiling linux-boot-params v0.19.0 (/root/asterinas/ostd/libs/linux-bzimage/boot-params)
+   Compiling ostd-test v0.19.0 (/root/asterinas/ostd/libs/ostd-test)
+   Compiling inventory v0.3.25
+   Compiling typeflags-util v0.1.0 (/root/asterinas/kernel/libs/typeflags-util)
+   Compiling byteorder v1.5.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling managed v0.8.0
+   Compiling takeable v0.2.2
+   Compiling ext-trait v1.0.1
+warning: unstable feature specified for `-Ctarget-feature`: `ermsb`
+  |
+  = note: this feature is not stably supported; its behavior can change in the future
+
+   Compiling lock_api v0.4.14
+   Compiling raw-cpuid v10.7.0
+warning: `int-to-c-enum` (lib) generated 1 warning
+   Compiling macro_rules_attribute v0.1.3
+warning: `align_ext` (lib) generated 1 warning (1 duplicate)
+   Compiling jhash v0.1.0 (/root/asterinas/kernel/libs/jhash)
+   Compiling intrusive-collections v0.9.7
+   Compiling allocator-api2 v0.2.21
+   Compiling multiboot2-common v0.3.0
+   Compiling extension-traits v1.0.1
+warning: `linux-boot-params` (lib) generated 1 warning (1 duplicate)
+   Compiling wyz v0.5.1
+   Compiling konst_macro_rules v0.2.19
+   Compiling polonius-the-crab v0.2.1
+   Compiling foldhash v0.2.0
+   Compiling once_cell v1.21.4
+   Compiling nougat v0.2.4
+   Compiling never-say-never v6.6.666
+warning: `typeflags-util` (lib) generated 1 warning (1 duplicate)
+   Compiling zero v0.1.3
+   Compiling x86_64 v0.15.5
+   Compiling uefi-raw v0.12.0
+   Compiling uefi-raw v0.14.0
+   Compiling acpi v5.2.0
+   Compiling component v0.1.0 (/root/asterinas/kernel/libs/comp-sys/component)
+   Compiling aster-rights v0.1.0 (/root/asterinas/kernel/libs/aster-rights)
+   Compiling hash32 v0.3.1
+warning: `jhash` (lib) generated 1 warning (1 duplicate)
+   Compiling io-util v0.1.0 (/root/asterinas/kernel/libs/io-util)
+   Compiling adler2 v2.0.1
+   Compiling lending-iterator v0.1.7
+   Compiling spin v0.9.9
+   Compiling powerfmt v0.2.1
+   Compiling font8x8 v0.2.7
+   Compiling deranged v0.5.9
+   Compiling num-conv v0.2.2
+   Compiling time-core v0.1.9
+   Compiling miniz_oxide v0.8.9
+   Compiling xmas-elf v0.10.0
+   Compiling bitvec v1.1.1
+   Compiling sparse-id-alloc v0.1.0 (/root/asterinas/kernel/libs/sparse-id-alloc)
+   Compiling konst v0.2.20
+   Compiling logo-ascii-art v0.1.0 (/root/asterinas/kernel/libs/logo-ascii-art)
+   Compiling lazy_static v1.5.1
+   Compiling keyable-arc v0.1.0 (/root/asterinas/kernel/libs/keyable-arc)
+warning: `logo-ascii-art` (lib) generated 1 warning (1 duplicate)
+   Compiling iced-x86 v1.21.0
+   Compiling hashbrown v0.16.1
+warning: `keyable-arc` (lib) generated 1 warning (1 duplicate)
+   Compiling cpio-decoder v0.1.0 (/root/asterinas/kernel/libs/cpio-decoder)
+   Compiling chrono v0.4.45
+warning: `ostd-test` (lib) generated 1 warning (1 duplicate)
+warning: `io-util` (lib) generated 1 warning (1 duplicate)
+   Compiling const_format v0.2.36
+warning: `cpio-decoder` (lib) generated 1 warning (1 duplicate)
+warning: `aster-rights` (lib) generated 1 warning (1 duplicate)
+warning: `sparse-id-alloc` (lib) generated 1 warning (1 duplicate)
+warning: `component` (lib) generated 1 warning (1 duplicate)
+   Compiling time v0.3.55
+   Compiling lru v0.16.4
+   Compiling unwinding v0.2.10
+   Compiling multiboot2 v0.24.1
+   Compiling id-alloc v0.1.0 (/root/asterinas/ostd/libs/id-alloc)
+   Compiling ostd-pod v0.4.0 (/root/asterinas/ostd/libs/ostd-pod)
+warning: `ostd-pod` (lib) generated 1 warning (1 duplicate)
+   Compiling hashbrown v0.14.5
+warning: `id-alloc` (lib) generated 1 warning (1 duplicate)
+warning: `smoltcp` (lib) generated 1 warning (1 duplicate)
+   Compiling tdx-guest v0.5.0
+   Compiling ostd v0.19.0 (/root/asterinas/ostd)
+   Compiling osdk-heap-allocator v0.19.0 (/root/asterinas/osdk/deps/heap-allocator)
+   Compiling aster-console v0.1.0 (/root/asterinas/kernel/core/comps/console)
+   Compiling aster-fuse v0.1.0 (/root/asterinas/kernel/libs/aster-fuse)
+   Compiling aster-input v0.1.0 (/root/asterinas/kernel/core/comps/input)
+   Compiling aster-cmdline v0.1.0 (/root/asterinas/kernel/core/comps/cmdline)
+   Compiling aster-framebuffer v0.1.0 (/root/asterinas/kernel/core/comps/framebuffer)
+   Compiling xarray v0.1.0 (/root/asterinas/kernel/libs/xarray)
+   Compiling osdk-frame-allocator v0.19.0 (/root/asterinas/osdk/deps/frame-allocator)
+   Compiling ring-buffer v0.1.0 (/root/asterinas/kernel/libs/ring-buffer)
+warning: `ring-buffer` (lib) generated 1 warning (1 duplicate)
+   Compiling aster-logger v0.1.0 (/root/asterinas/kernel/core/comps/logger)
+   Compiling aster-uart v0.1.0 (/root/asterinas/kernel/comps/uart)
+warning: `xarray` (lib) generated 1 warning (1 duplicate)
+   Compiling aster-util v0.1.0 (/root/asterinas/kernel/libs/aster-util)
+   Compiling aster-softirq v0.1.0 (/root/asterinas/kernel/core/comps/softirq)
+   Compiling device-id v0.1.0 (/root/asterinas/kernel/libs/device-id)
+   Compiling aster-systree v0.1.0 (/root/asterinas/kernel/core/comps/systree)
+   Compiling aster-time v0.1.0 (/root/asterinas/kernel/core/comps/time)
+warning: `aster-logger` (lib) generated 1 warning (1 duplicate)
+warning: `aster-uart` (lib) generated 1 warning (1 duplicate)
+warning: `aster-console` (lib) generated 1 warning (1 duplicate)
+warning: `osdk-frame-allocator` (lib) generated 1 warning (1 duplicate)
+   Compiling dma-pool v0.1.0 (/root/asterinas/kernel/libs/dma-pool)
+warning: `osdk-heap-allocator` (lib) generated 1 warning (1 duplicate)
+warning: `device-id` (lib) generated 1 warning (1 duplicate)
+   Compiling aster-bigtcp v0.1.0 (/root/asterinas/kernel/libs/aster-bigtcp)
+   Compiling aster-block v0.1.0 (/root/asterinas/kernel/core/comps/block)
+warning: `aster-framebuffer` (lib) generated 1 warning (1 duplicate)
+warning: `aster-input` (lib) generated 1 warning (1 duplicate)
+warning: `dma-pool` (lib) generated 1 warning (1 duplicate)
+warning: `aster-util` (lib) generated 1 warning (1 duplicate)
+warning: `aster-cmdline` (lib) generated 1 warning (1 duplicate)
+   Compiling aster-device v0.1.0 (/root/asterinas/kernel/core/comps/device)
+warning: `aster-softirq` (lib) generated 1 warning (1 duplicate)
+warning: `aster-time` (lib) generated 1 warning (1 duplicate)
+   Compiling aster-pci v0.1.0 (/root/asterinas/kernel/core/comps/pci)
+warning: `aster-systree` (lib) generated 1 warning (1 duplicate)
+warning: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:691:41
+    |
+691 |         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+691 -         let _ = self.0.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+691 +         let _ = self.0.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+warning: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:716:39
+    |
+716 |         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |                                       ^^^^^^^^^^^^
+    |
+help: replace the use of the deprecated method
+    |
+716 -         let _ = self.inner.mark_route.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+716 +         let _ = self.inner.mark_route.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    |
+
+warning: `ostd` (lib) generated 1 warning (1 duplicate)
+warning: unused variable: `phy`
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/iface/poll.rs:226:9
+    |
+226 |         phy: &dyn PollPhy,
+    |         ^^^ help: if this is intentional, prefix it with an underscore: `_phy`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> /root/asterinas/kernel/libs/aster-bigtcp/src/iface/poll.rs:837:25
+    |
+837 |             if let Some(mut packet) = tx_packet.take() {
+    |                         ----^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling aster-nvme v0.1.0 (/root/asterinas/kernel/core/comps/nvme)
+warning: `aster-fuse` (lib) generated 1 warning (1 duplicate)
+warning: `aster-device` (lib) generated 1 warning (1 duplicate)
+warning: `aster-block` (lib) generated 1 warning (1 duplicate)
+   Compiling aster-network v0.1.0 (/root/asterinas/kernel/core/comps/network)
+   Compiling aster-virtio v0.1.0 (/root/asterinas/kernel/core/comps/virtio)
+warning: `aster-pci` (lib) generated 1 warning (1 duplicate)
+warning: `aster-network` (lib) generated 1 warning (1 duplicate)
+warning: `aster-nvme` (lib) generated 1 warning (1 duplicate)
+warning: `aster-bigtcp` (lib) generated 5 warnings (1 duplicate) (run `cargo fix --lib -p aster-bigtcp` to apply 4 suggestions)
+   Compiling aster-core v0.1.0 (/root/asterinas/kernel/core)
+warning: `aster-virtio` (lib) generated 1 warning (1 duplicate)
+warning: unused import: `string::ToString`
+ --> /root/asterinas/kernel/core/src/device/registry/block.rs:3:38
+  |
+3 | use alloc::{borrow::ToOwned, format, string::ToString};
+  |                                      ^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variant `ERESTART_RESTARTBLOCK` should have an upper camel case name
+   --> /root/asterinas/kernel/core/src/error.rs:158:5
+    |
+158 |     ERESTART_RESTARTBLOCK = 516,
+    |     ^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to upper camel case: `ErestartRestartblock`
+    |
+    = note: `#[warn(non_camel_case_types)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: unused imports: `posix_thread::AsPosixThread` and `thread::Thread`
+  --> /root/asterinas/kernel/core/src/fs/fs_impls/ramfs/fs.rs:34:25
+   |
+34 |     process::{Gid, Uid, posix_thread::AsPosixThread},
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+35 |     thread::Thread,
+   |     ^^^^^^^^^^^^^^
+
+warning: unnecessary qualification
+  --> /root/asterinas/kernel/core/src/net/iface/ext.rs:24:82
+   |
+24 | ... Option<core::result::Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: requested on the command line with `-W unused-qualifications`
+help: remove the unnecessary path segments
+   |
+24 -     fn ip_route(destination: aster_bigtcp::wire::IpAddress, mark: u32) -> Option<core::result::Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+24 +     fn ip_route(destination: aster_bigtcp::wire::IpAddress, mark: u32) -> Option<Result<(Arc<super::Iface>, aster_bigtcp::socket::IpNextHop, aster_bigtcp::iface::PathMtuRoute), ()>> {
+   |
+
+warning: the item `SpinLock` is imported redundantly
+ --> /root/asterinas/kernel/core/src/net/socket/proc_registry.rs:6:5
+  |
+6 | use ostd::sync::SpinLock;
+  |     ^^^^^^^^^^^^^^^^^^^^
+...
+9 | use crate::prelude::*;
+  |     ----------------- the item `SpinLock` is already imported here
+  |
+  = note: requested on the command line with `-W redundant-imports`
+
+warning: unnecessary qualification
+   --> /root/asterinas/kernel/core/src/net/socket/packet/mod.rs:187:61
+    |
+187 |             iface.is_none_or(|iface| iface.flags().contains(aster_bigtcp::iface::InterfaceFlags::UP)),
+    |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: remove the unnecessary path segments
+    |
+187 -             iface.is_none_or(|iface| iface.flags().contains(aster_bigtcp::iface::InterfaceFlags::UP)),
+187 +             iface.is_none_or(|iface| iface.flags().contains(InterfaceFlags::UP)),
+    |
+
+warning: the item `CurrentUserSpace` is imported redundantly
+  --> /root/asterinas/kernel/core/src/process/posix_thread/exit.rs:12:15
+   |
+12 |     context::{CurrentUserSpace, current_userspace},
+   |               ^^^^^^^^^^^^^^^^
+13 |     prelude::*,
+   |     ---------- the item `CurrentUserSpace` is already imported here
+
+warning: unused import: `ostd_pod::Pod`
+ --> /root/asterinas/kernel/core/src/syscall/clock_adjust.rs:5:5
+  |
+5 | use ostd_pod::Pod;
+  |     ^^^^^^^^^^^^^
+
+warning: unused import: `posix_thread::AsPosixThread`
+  --> /root/asterinas/kernel/core/src/syscall/clock_adjust.rs:10:65
+   |
+10 |     process::{UserNamespace, credentials::capabilities::CapSet, posix_thread::AsPosixThread},
+   |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: the item `SpinLock` is imported redundantly
+ --> /root/asterinas/kernel/core/src/syscall/gettimeofday.rs:4:22
+  |
+4 | use ostd::{mm::VmIo, sync::SpinLock};
+  |                      ^^^^^^^^^^^^^^
+...
+8 |     prelude::*,
+  |     ---------- the item `SpinLock` is already imported here
+
+warning: unnecessary qualification
+   --> /root/asterinas/kernel/core/src/time/clocks/system_wide.rs:170:41
+    |
+170 |         aster_time::disciplined_time_at(aster_time::read_raw_monotonic_time()).tai
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: remove the unnecessary path segments
+    |
+170 -         aster_time::disciplined_time_at(aster_time::read_raw_monotonic_time()).tai
+170 +         aster_time::disciplined_time_at(read_raw_monotonic_time()).tai
+    |
+
+warning: the item `Arc` is imported redundantly
+ --> /root/asterinas/kernel/core/src/time/leap.rs:5:5
+  |
+5 | use alloc::sync::Arc;
+  |     ^^^^^^^^^^^^^^^^
+...
+9 |     prelude::*,
+  |     ---------- the item `Arc` is already imported here
+
+warning: the item `SpinLock` is imported redundantly
+ --> /root/asterinas/kernel/core/src/time/leap.rs:6:36
+  |
+6 | use ostd::sync::{LocalIrqDisabled, SpinLock};
+  |                                    ^^^^^^^^
+...
+9 |     prelude::*,
+  |     ---------- the item `SpinLock` is already imported here
+
+warning: unused import: `prelude::*`
+ --> /root/asterinas/kernel/core/src/time/leap.rs:9:5
+  |
+9 |     prelude::*,
+  |     ^^^^^^^^^^
+
+warning: the item `Weak` is imported redundantly
+  --> /root/asterinas/kernel/core/src/time/timerfd.rs:10:5
+   |
+10 | use alloc::sync::Weak;
+   |     ^^^^^^^^^^^^^^^^^
+...
+19 |     prelude::*,
+   |     ---------- the item `Weak` is already imported here
+
+warning: the item `SpinLock` is imported redundantly
+  --> /root/asterinas/kernel/core/src/time/timerfd.rs:11:5
+   |
+11 | use ostd::sync::SpinLock;
+   |     ^^^^^^^^^^^^^^^^^^^^
+...
+19 |     prelude::*,
+   |     ---------- the item `SpinLock` is already imported here
+
+warning: unused variable: `uid`
+  --> /root/asterinas/kernel/core/src/fs/pipe/anon_pipe.rs:52:12
+   |
+52 |     fn new(uid: Uid, gid: Gid) -> Self {
+   |            ^^^ help: if this is intentional, prefix it with an underscore: `_uid`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `gid`
+  --> /root/asterinas/kernel/core/src/fs/pipe/anon_pipe.rs:52:22
+   |
+52 |     fn new(uid: Uid, gid: Gid) -> Self {
+   |                      ^^^ help: if this is intentional, prefix it with an underscore: `_gid`
+
+warning: unreachable pattern
+   --> /root/asterinas/kernel/core/src/net/socket/netlink/route/message/attr/addr.rs:216:13
+    |
+158 |             AddrAttrClass::ADDRESS | AddrAttrClass::LOCAL => {
+    |             ---------------------- matches all the relevant values
+...
+216 |             AddrAttrClass::ADDRESS
+    |             ^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> /root/asterinas/kernel/core/src/net/socket/netlink/route/message/attr/addr.rs:217:15
+    |
+158 |             AddrAttrClass::ADDRESS | AddrAttrClass::LOCAL => {
+    |                                      -------------------- matches all the relevant values
+...
+217 |             | AddrAttrClass::LOCAL
+    |               ^^^^^^^^^^^^^^^^^^^^ no value can reach this
+
+warning: type `SysTreeNodeKind` is more private than the item `from_node_kind`
+   --> /root/asterinas/kernel/core/src/fs/utils/systree_inode.rs:777:5
+    |
+777 |     pub(crate) fn from_node_kind(inner: &SysTreeNodeKind) -> Ino {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `from_node_kind` is reachable at visibility `pub(crate)`
+    |
+note: but type `SysTreeNodeKind` is only usable at visibility `pub(in crate::fs)`
+   --> /root/asterinas/kernel/core/src/fs/utils/systree_inode.rs:291:1
+    |
+291 | pub(in crate::fs) enum SysTreeNodeKind {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `BigtcpExt` is more private than the item `BoundDevice::iface`
+  --> /root/asterinas/kernel/core/src/net/socket/util/bound_device.rs:34:5
+   |
+34 |     pub(crate) fn iface(&self) -> Result<Option<&'static Arc<Iface>>> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `BoundDevice::iface` is reachable at visibility `pub(crate)`
+   |
+note: but type `BigtcpExt` is only usable at visibility `pub(in crate::net)`
+  --> /root/asterinas/kernel/core/src/net/iface/ext.rs:9:1
+   |
+ 9 | pub(in crate::net) struct BigtcpExt;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `rename` is never used
+   --> /root/asterinas/kernel/core/src/fs/fs_impls/ext2/inode/dir/mod.rs:259:21
+    |
+ 42 | impl Inode {
+    | ---------- method in this implementation
+...
+259 |     pub(in ext2) fn rename(
+    |                     ^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `lookup_direct_iface` is never used
+   --> /root/asterinas/kernel/core/src/net/route/mod.rs:513:15
+    |
+513 | pub(super) fn lookup_direct_iface(dst: IpAddress, device: Option<u32>) -> Result<Arc<Iface>> {
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `get_ephemeral_endpoint` is never used
+  --> /root/asterinas/kernel/core/src/net/socket/ip/common.rs:58:15
+   |
+58 | pub(super) fn get_ephemeral_endpoint(remote_endpoint: &IpEndpoint) -> Result<IpEndpoint> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated constant `ZERO` is never used
+  --> /root/asterinas/kernel/core/src/time/mod.rs:96:22
+   |
+95 | impl FileTime {
+   | ------------- associated constant in this implementation
+96 |     pub(crate) const ZERO: Self = Self { sec: 0, nsec: 0 };
+   |                      ^^^^
+
+warning: associated function `realtime_duration` is never used
+   --> /root/asterinas/kernel/core/src/vdso.rs:190:8
+    |
+118 | impl VdsoData {
+    | ------------- associated function in this implementation
+...
+190 |     fn realtime_duration(instant: Instant) -> Duration {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: this lint expectation is unfulfilled
+   --> /root/asterinas/kernel/core/src/fs/file/file_handle.rs:272:14
+    |
+272 |     #[expect(dead_code)]
+    |              ^^^^^^^^^
+    |
+    = note: `#[warn(unfulfilled_lint_expectations)]` on by default
+
+   Compiling aster-drm v0.1.0 (/root/asterinas/kernel/comps/drm)
+   Compiling aster-i8042 v0.1.0 (/root/asterinas/kernel/comps/i8042)
+warning: `aster-i8042` (lib) generated 1 warning (1 duplicate)
+   Compiling aster-simpledrm v0.1.0 (/root/asterinas/kernel/comps/simpledrm)
+   Compiling asterinas v0.1.0 (/root/asterinas/kernel)
+warning: `asterinas` (lib) generated 1 warning (1 duplicate)
+warning: `aster-simpledrm` (lib) generated 1 warning (1 duplicate)
+warning: `aster-drm` (lib) generated 1 warning (1 duplicate)
+warning: `aster-core` (lib) generated 29 warnings (1 duplicate) (run `cargo fix --lib -p aster-core` to apply 10 suggestions)
+   Compiling asterinas-osdk-bin v0.1.0 (/root/asterinas/target/osdk/asterinas-run-base)
+warning: `asterinas-osdk-bin` (bin "asterinas-osdk-bin") generated 1 warning (1 duplicate)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 40s

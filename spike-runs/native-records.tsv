@@ -1,0 +1,669 @@
+native	fixtures/futex_requeue_race	futex_requeue_race	PASS	requeued2367
+native	fixtures/futex_requeue_race	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=1 failed=0	
+native	fixtures/epoll_nested	readiness	PASS	idle=0,ready=1,drained=0
+native	fixtures/epoll_nested	blocked_wakeup	PASS	woke=200
+native	fixtures/epoll_nested	nested_race	PASS	writes=3639905,polls=7916598
+native	fixtures/epoll_nested	timeout_race	PASS	writes=3371880,polls=4064821
+native	fixtures/epoll_nested	nested_timeout_race	PASS	writes=4243749,polls=1676833
+native	fixtures/epoll_nested	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=5 failed=0	
+native	mini_chromium	process_fork	PASS	pid=15595,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=15595,child_getpid=15595,parent=15594
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=15598,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=15623,ok_pid=15627,ping_pid=15628,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	fixtures/unix_socket_review	getsockname_bad_addr	PASS	bad_addr_ret=-1_errno=EFAULT
+native	fixtures/unix_socket_review	getsockname_bad_len	PASS	bad_len_ret=-1_errno=EFAULT
+native	fixtures/unix_socket_review	getsockname_values	PASS	unbound_len=2_bound_len=13_short_copy_ok
+native	fixtures/unix_socket_review	scm_good_two_sends	PASS	two_sends_delivered_separately
+native	fixtures/unix_socket_review	scm_small_control	PASS	truncated_rights_dropped_without_installing_fds
+native	fixtures/unix_socket_review	scm_bad_control_single	PASS	ret=1_MSG_CTRUNC_no_fd_installed
+native	fixtures/unix_socket_review	scm_bad_control_after_bytes	PASS	ret=2_MSG_CTRUNC_no_fd_installed
+native	fixtures/unix_socket_review	stream_connect	PASS	connect,_EISCONN_and_ECONNREFUSED
+native	fixtures/unix_socket_review	peercred	PASS	socketpair_and_accepted_peer_report_pid/uid/gid
+native	fixtures/unix_socket_review	dgram_reconnect_stress	PASS	12000_concurrent_reconnects_ok
+native	fixtures/unix_socket_review	getsockname_unmap_race	PASS	ok=180476_efault=19524
+native	fixtures/unix_socket_review	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=11 failed=0	
+native	fixtures/scm_rights	rights_stream	PASS	sent=1 nfds=1
+native	fixtures/scm_rights	rights_seqpacket	PASS	sent=1 nfds=1
+native	fixtures/scm_rights	rights_128	PASS	sent=1 nfds=128
+native	fixtures/scm_rights	rights_253	PASS	sent=1 nfds=253
+native	fixtures/scm_rights	rights_1_single	PASS	sent=1 nfds=1
+native	fixtures/scm_rights	rights_254_einval	PASS	r=-22 errno=22
+native	fixtures/scm_rights	rights_ebadf	PASS	r=-9 errno=9
+native	fixtures/scm_rights	rights_bad_cmsg_len	PASS	small=1 overrun=1
+native	fixtures/scm_rights	rights_ctrunc	PASS	sent=1 ctrunc=1 kept=2 eof=1
+native	fixtures/scm_rights	rights_ctrunc_nospace	PASS	n=1 eof=1
+native	fixtures/scm_rights	rights_nofile_ctrunc	PASS	sent=1 status=0x0
+native	fixtures/scm_rights	rights_inflight_close	PASS	sent=1 eof=1
+native	fixtures/scm_rights	peercred_socketpair	PASS	ok1=1 ok2=1
+native	fixtures/scm_rights	peercred_connect_accept	PASS	setup=1 conn=1 ok_client=1 ok_acc=1
+native	fixtures/scm_rights	passcred_sender	PASS	n=1 pid=11826
+native	fixtures/scm_rights	passcred_receiver	PASS	n=1 pid=11826
+native	fixtures/scm_rights	explicit_creds_eperm	PASS	status=0x0
+native	fixtures/scm_rights	dontwait_eagain	PASS	n=-1 errno=11
+native	fixtures/scm_rights	seqpacket_trunc	PASS	trunc=1 ret=11
+native	fixtures/scm_rights	seqpacket_large	PASS	send=8000 recv=8000
+native	fixtures/scm_rights	stream_stops_at_rights	PASS	n1=5 n2=6
+native	fixtures/scm_rights	unknown_send_flags	FAIL	errno=0
+native	fixtures/scm_rights	RESULT	MINI_CHROMIUM_RESULT status=FAIL passed=21 failed=1	
+native	fixtures/crashpad_cmsg	crashpad_cmsg_plain	PASS	n=1 ncred=1 nrights=0 controllen=32
+native	fixtures/crashpad_cmsg	crashpad_cmsg_rights	PASS	n=1 ncred=1 nrights=1 nfds=1 controllen=56
+native	fixtures/crashpad_cmsg	crashpad_cmsg_explicit	PASS	n=1 ncred=1 nrights=0 controllen=32
+native	fixtures/crashpad_cmsg	crashpad_cmsg_no_passcred	PASS	n=1 ncred=0 nrights=0 controllen=0
+native	fixtures/crashpad_cmsg	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=4 failed=0	
+native	fixtures/pipe_lifetime	multi_reader	PASS	returned=4
+native	fixtures/pipe_lifetime	close_race	PASS	completed=1000 bad=0
+native	fixtures/pipe_lifetime	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=2 failed=0	
+native	mini_chromium	process_fork	PASS	pid=15270,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=15270,child_getpid=15270,parent=15269
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=15273,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=15297,ok_pid=15301,ping_pid=15302,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	mini_chromium	process_fork	PASS	pid=15711,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=15711,child_getpid=15711,parent=15708
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=15719,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=15975,ok_pid=15979,ping_pid=15980,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	fixtures/userns	userns_clone_map	PASS	stage=0
+native	fixtures/userns	userns_map_rules	PASS	stage=0
+native	fixtures/userns	userns_map_own_gid	PASS	stage=0
+native	fixtures/userns	userns_nested	PASS	stage=0
+native	fixtures/userns	userns_caps_scope	PASS	stage=0
+native	fixtures/userns	chroot_denied	PASS	stage=0
+native	fixtures/userns	chroot_fs	PASS	stage=0
+native	fixtures/userns	unshare_threads	PASS	stage=0
+native	fixtures/userns	unshare_flags	PASS	stage=0
+native	fixtures/userns	proc_ns_links	PASS	stage=0
+native	fixtures/userns	proc_id_maps	PASS	stage=0
+native	fixtures/userns	exec_caps	PASS	stage=0
+native	fixtures/userns	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=12 failed=0	
+native	fixtures/pidns	pidns_init	PASS	stage=0
+native	fixtures/pidns	pidns_unshare	PASS	stage=0
+native	fixtures/pidns	pidns_nested	PASS	stage=0
+native	fixtures/pidns	pidns_signals	PASS	stage=0
+native	fixtures/pidns	pidns_init_exit	PASS	stage=0
+native	fixtures/pidns	pidns_orphan	PASS	stage=0
+native	fixtures/pidns	pidns_proc_shared_view	PASS	stage=0
+native	fixtures/pidns	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=7 failed=0	
+native	fixtures/netns	netns_isolated_inet	PASS	stage=0
+native	fixtures/netns	netns_existing_sockets	PASS	tcp=1,unix=1,code=0
+native	fixtures/netns	netns_unshare	PASS	stage=0
+native	fixtures/netns	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=3 failed=0	
+native	mini_chromium	process_fork	PASS	pid=16290,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=16290,child_getpid=16290,parent=16289
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=16319,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=16430,ok_pid=16435,ping_pid=16437,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	fixtures/errno_parity	select_read	PASS	status=0x0
+native	fixtures/errno_parity	select_write	PASS	status=0x0
+native	fixtures/errno_parity	select_except	PASS	status=0x0
+native	fixtures/errno_parity	pselect_read	PASS	status=0x0
+native	fixtures/errno_parity	pselect_write	PASS	status=0x0
+native	fixtures/errno_parity	pselect_except	PASS	status=0x0
+native	fixtures/errno_parity	select_ready	PASS	status=0x0
+native	fixtures/errno_parity	uid_invalid	PASS	status=0x0
+native	fixtures/errno_parity	gid_invalid	PASS	status=0x0
+native	fixtures/errno_parity	resuid_noop	PASS	status=0x0
+native	fixtures/errno_parity	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=10 failed=0	
+native	mini_chromium	process_fork	PASS	pid=15774,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=15774,child_getpid=15774,parent=15767
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=15783,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=16038,ok_pid=16044,ping_pid=16045,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	fixtures/mprotect_cow	private_ro_pread	PASS	status=0x0
+native	fixtures/mprotect_cow	private_ro_remap	PASS	status=0x0
+native	fixtures/mprotect_cow	private_ro_child	PASS	status=0x0
+native	fixtures/mprotect_cow	private_rw_pread	PASS	status=0x0
+native	fixtures/mprotect_cow	shared_ro_denied	PASS	status=0x0
+native	fixtures/mprotect_cow	fork_isolation	PASS	status=0x0
+native	fixtures/mprotect_cow	exec_text	PASS	status=0x0
+native	fixtures/mprotect_cow	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=7 failed=0	
+native	fixtures/fork_ptes	populated_private_fork	PASS	rv=0
+native	fixtures/fork_ptes	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=1 failed=0	
+native	mini_chromium_raw	raw_fork_wait	PASS	fork=11823
+native	mini_chromium_raw	raw_wait_echild	PASS	wait4=-10
+native	mini_chromium_raw	raw_exec	PASS	fork=11824
+native	mini_chromium_raw	raw_cow	PASS	fork=11825
+native	mini_chromium_raw	raw_mprotect_denied	PASS	fork=11829
+native	mini_chromium_raw	raw_seccomp	PASS	status=0
+native	mini_chromium_raw	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=6 failed=0	
+native	mini_chromium	process_fork	PASS	pid=11832,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=11832,child_getpid=11832,parent=11831
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=11835,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=11864,ok_pid=11869,ping_pid=11871,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	fixtures/seccomp_policy	filter_to_strict	PASS	wait_status=0
+native	fixtures/seccomp_policy	prctl_filter_to_strict	PASS	wait_status=0
+native	fixtures/seccomp_policy	action_query_flags	PASS	wait_status=0
+native	fixtures/seccomp_policy	action_query_unknown	PASS	wait_status=0
+native	fixtures/seccomp_policy	action_query_data_bits	PASS	wait_status=0
+native	fixtures/seccomp_policy	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=5 failed=0	
+native	fixtures/seccomp	invalid_corpus	PASS	stage=0
+native	fixtures/seccomp	null_and_flags	PASS	stage=0
+native	fixtures/seccomp	requires_nnp	PASS	stage=0
+native	fixtures/seccomp	errno_cap	PASS	stage=0
+native	fixtures/seccomp	trap	PASS	stage=0
+native	fixtures/seccomp	trap_blocked	PASS	stage=1031
+native	fixtures/seccomp	kill_process	PASS	stage=1031
+native	fixtures/seccomp	kill_thread	PASS	stage=0
+native	fixtures/seccomp	stacking	PASS	stage=0
+native	fixtures/seccomp	ptrace_filtered	PASS	stage=0
+native	fixtures/seccomp	x32	PASS	stage=0
+native	fixtures/seccomp	inherit_fork	PASS	stage=0
+native	fixtures/seccomp	inherit_clone	PASS	stage=0
+native	fixtures/seccomp	inherit_exec	PASS	stage=0
+native	fixtures/seccomp	action_avail	PASS	stage=0
+native	fixtures/seccomp	prctl_get	PASS	stage=0
+native	fixtures/seccomp	tsync_success	PASS	stage=0
+native	fixtures/seccomp	tsync_divergent	PASS	stage=0
+native	fixtures/seccomp	tsync_esrch	PASS	stage=0
+native	fixtures/seccomp	strict_allowed	PASS	stage=0
+native	fixtures/seccomp	strict_denied	PASS	stage=1009
+native	fixtures/seccomp	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=21 failed=0	
+native	fixtures/seccomp_arch	seccomp_arch	PASS	
+native	fixtures/seccomp_arch	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=1 failed=0	
+native	mini_chromium	process_fork	PASS	pid=15847,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=15847,child_getpid=15847,parent=15843
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=15869,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=16440,ok_pid=16446,ping_pid=16447,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	fixtures/shmem_xproc	shmem_xproc_memfd_alias	PASS	
+native	fixtures/shmem_xproc	shmem_xproc_memfd_writes	PASS	parent_saw=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_memfd_futex_wake	PASS	woken=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_memfd_cmp_requeue	PASS	requeued=1,eagain=1,woken_from=0,woken_to=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_memfd_wake_bitset	PASS	second=1,first_slept=1,first=1,status=0,0,zero_einval=1,1
+native	fixtures/shmem_xproc	shmem_xproc_memfd_private_stays_private	PASS	woken=0,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_anon_writes	PASS	parent_saw=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_anon_futex_wake	PASS	woken=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_anon_cmp_requeue	PASS	requeued=1,eagain=1,woken_from=0,woken_to=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_anon_wake_bitset	PASS	second=1,first_slept=1,first=1,status=0,0,zero_einval=1,1
+native	fixtures/shmem_xproc	shmem_xproc_anon_private_stays_private	PASS	woken=0,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_futex_clock_realtime	PASS	bitset_timedout=1,wait_enosys=1,wake_enosys=1
+native	fixtures/shmem_xproc	shmem_xproc_anon_mremap_sole_owner	PASS	rounds=64,bad=0
+native	fixtures/shmem_xproc	shmem_xproc_robust_owner_died	PASS	lock_rc=130,consistent=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_robust_owner_only	PASS	owned=0x40000000,foreign=0x8007ffff,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_robust_cycle_exits	PASS	child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_seals	PASS	added=1,busy=1,sealed=1,seals=0xe,child_shrink=1,child_grow=1,child_wmap=1,child_write=1,child_rmap=1,child_mprotect=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_truncate_unmaps	PASS	truncated=1,child_status=0
+native	fixtures/shmem_xproc	shmem_xproc_memfd_flags	PASS	unknown_einval=1,all_einval=1,noexec_seals=0x20,cloexec_fd=0x1,plain_fd=0x0,plain_seals=0x1,name249=1,name250_einval=1
+native	fixtures/shmem_xproc	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=19 failed=0	
+native	mini_chromium	process_fork	PASS	pid=12650,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=12650,child_getpid=12650,parent=12649
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=12653,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=12802,ok_pid=12808,ping_pid=12809,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
+native	fixtures/session_signal	session_setsid	PASS	stage=0,parent_sid_kept=1
+native	fixtures/session_signal	session_setpgid	PASS	child_group=1,same_session=1,bad_group=1,not_child=1,negative=1,missing=1,code=0
+native	fixtures/session_signal	session_id_not_reused	PASS	leader_code=0,reused=0,setsid_failed=0
+native	fixtures/session_signal	sigaction_without_restorer	PASS	set_dfl=1,set_ign=1,ignored=1,handler_status=0xb
+native	fixtures/session_signal	signal_self_reraise	PASS	stage=0
+native	fixtures/session_signal	signal_cross_process	PASS	forged=1,forged_proc=1,queued=1,wrong_group=1,tgkill_errno=0,tkill_errno=0,code=0
+native	fixtures/session_signal	signal_thread_target	PASS	tid_distinct=1,sent=1,code=0
+native	fixtures/session_signal	exit_unmapped_clear_tid	PASS	status=0x0
+native	fixtures/session_signal	group_exit_many_threads	PASS	bad=0,last=0x0
+native	fixtures/session_signal	sched_queries	PASS	self=0,policy=0,prio=0,sched=0,missing=1,bad_policy=1,ranges=1
+native	fixtures/session_signal	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=10 failed=0	
+native	mini_chromium	process_fork	PASS	pid=16413,status=0x2a00
+native	mini_chromium	pid_identity	PASS	fork=16413,child_getpid=16413,parent=16412
+native	mini_chromium	process_exec	PASS	exit_status=0x700,enoent=1
+native	mini_chromium	process_wait	PASS	wnohang=0,wait4=16416,status=0x500,echild=1
+native	mini_chromium	process_spawn	PASS	rc=0,status=0x900
+native	mini_chromium	vm_isolation	PASS	rounds=1000,parent_bad=0,child_status=0x0
+native	mini_chromium	cow	PASS	child_status=0x0,parent_intact=1
+native	mini_chromium	shared_anon	PASS	value=0xc0ffee
+native	mini_chromium	mprotect_denied	PASS	status=0xb
+native	mini_chromium	kernel_address_fault	PASS	
+native	mini_chromium	signals	PASS	status=0xf,sigchld=1,esrch_after_reap=1
+native	mini_chromium	threads_in_child	PASS	status=0x0
+native	mini_chromium	futex_xproc	PASS	woken=1,status=0x0
+native	mini_chromium	epoll_eventfd	PASS	ready=1,value=5
+native	mini_chromium	process_limit	PASS	status=0x0
+native	mini_chromium	scm_rights_negative	PASS	ebadf=1,einval=1,epipe=1
+native	mini_chromium	credentials	PASS	status=0x0
+native	mini_chromium	seccomp_requires_nnp	PASS	status=0x0
+native	mini_chromium	fd_inheritance	PASS	
+native	mini_chromium	scm_rights	PASS	sent=1
+native	mini_chromium	peer_credentials	PASS	so_peercred=1,scm_credentials=1
+native	mini_chromium	shared_memory_fd	PASS	payload=1,notified=1
+native	mini_chromium	seal_enforcement	PASS	
+native	mini_chromium	private_stays_private	PASS	
+native	mini_chromium	seccomp_enforcement	PASS	installed=1,socket_denied=1,allowed=1
+native	mini_chromium	seccomp_trap	PASS	
+native	mini_chromium	ptrace_denied	PASS	ptrace=1,process_vm_readv=1
+native	mini_chromium	bpf_rejects_malformed	PASS	
+native	mini_chromium	nnp_state	PASS	
+native	mini_chromium	proc_status	PASS	
+native	mini_chromium	seccomp_inherit	PASS	renderer_status=0x0
+native	mini_chromium	prctl_contract	PASS	name=1,ptracer=1,dumpable_status=0x0,unknown_einval=1
+native	mini_chromium	memfd_contract	PASS	noexec=1,seals=0x6,seal_seal=1,locked=1,reopen=1,write_map_denied=1,read_map=1
+native	mini_chromium	scm_rights_bulk	PASS	received=64,values=1,ctrunc=1,kept=4
+native	mini_chromium	seqpacket	PASS	trunc=1,boundary=1,zero_len=1,eof=0
+native	mini_chromium	socket_shutdown	PASS	rdhup=1,eof=1,epipe=1
+native	mini_chromium	futex_ops	PASS	cmp_requeue=2,woke=2,wake_op=0,other=1,bitset=1
+native	mini_chromium	misc_syscalls	PASS	membarrier=0,0,uname_major=7,prlimit=1,getrandom=32
+native	mini_chromium	robust_futex_xproc	PASS	lock_rc=130
+native	mini_chromium	mojo_probes	PASS	memfd=1,eventfd2=1
+native	mini_chromium	proc_self_task	PASS	nlink=3
+native	mini_chromium	zygote_launch	PASS	boot=1,ok=1,zygote_status=0x0,outside_status=0x0
+native	mini_chromium	scm_credentials_translated	PASS	boot_pid=16586,ok_pid=16589,ping_pid=16591,browser_pid=0
+native	mini_chromium	seccomp_null_probes	PASS	
+native	mini_chromium	userns_map	PASS	nested=1,second_write_eperm=1
+native	mini_chromium	chroot_helper	PASS	helper=1,proc_hidden=1
+native	mini_chromium	pidns_isolation	PASS	
+native	mini_chromium	userns_caps_scoped	PASS	
+native	mini_chromium	kill_outside_denied	PASS	
+native	mini_chromium	netns_denied	PASS	
+native	mini_chromium	fs_restricted	PASS	
+native	mini_chromium	proc_task_nlink	PASS	
+native	mini_chromium	zygote_renderer_ipc	PASS	scm=1,payload=1,notified=1
+native	mini_chromium	zygote_renderer_seccomp	PASS	installed=1,socket=1,trap=1,fork_inherits=1
+native	mini_chromium	lifecycle_stress	PASS	bad=0,reaped=16,echild=1
+native	mini_chromium	RESULT	MINI_CHROMIUM_RESULT status=PASS passed=55 failed=0	
