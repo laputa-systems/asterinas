@@ -4,9 +4,9 @@
 # Include only tools needed to build OSDK, required by OSDK at runtime, or
 # generally useful for developing an OSDK-based kernel.
 
-FROM oci.17166969.xyz/owned-tools@sha256:be78618c72ffc8bba93ab4cab1ed965372d6a58050f749af1258f486513c2021 AS owned-tools
+FROM oci.17166969.xyz/owned-tools@sha256:17b15658eaa48a259182d74f7b3cef5269a3f706f88a29ac07ce511db32ede1e AS owned-tools
 
-FROM ubuntu:24.04 AS build-base
+FROM ubuntu:24.04 AS dev-base
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
@@ -14,9 +14,16 @@ ARG TARGETARCH
 RUN apt update && apt-get install -y --no-install-recommends \
     build-essential \
     ca-certificates \
-    git \
     python3 \
-    python3-venv \
+    python3-venv
+
+# Git comes from the owned git-build release in the owned-tools image.
+COPY --from=owned-tools /opt/laputa/git /opt/laputa/git
+ENV PATH=$PATH:/opt/laputa/git/bin
+
+FROM dev-base AS build-base
+
+RUN apt update && apt-get install -y --no-install-recommends \
     wget
 
 #= Install Cross Compilation Tools ============================================
@@ -159,7 +166,7 @@ RUN rm -rf /root/grub
 
 #= Install the shared OSDK development tools ===================================
 
-FROM build-base AS osdk-base
+FROM dev-base AS osdk-base
 
 ARG TARGETARCH
 
@@ -191,10 +198,10 @@ EOF
 RUN apt update \
     && apt install -y --no-install-recommends \
     clang               `# Used by the build script of minicov` \
-    curl \
     gdb                 `# A part of OSDK debug support` \
     grub-efi-amd64 \
     grub2-common \
+    libnghttp2-14       `# running dependency for the Graviola curl` \
     libnuma1            `# running dependency for QEMU` \
     libpixman-1-dev     `# running dependency for QEMU` \
     libsqlite3-dev      `# used by klint` \
@@ -210,6 +217,8 @@ ARG TARGETARCH
 
 # Install Rust with both nightly and stable
 ENV PATH="/root/.cargo/bin:${PATH}"
+RUN apt update && apt-get install -y --no-install-recommends \
+    curl
 ARG ASTER_RUST_VERSION
 RUN case "${TARGETARCH}" in \
         amd64) rustup_host=x86_64-unknown-linux-gnu; rustup_sha256=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71 ;; \
@@ -246,11 +255,13 @@ RUN apt update && apt-get install -y --no-install-recommends \
 COPY osdk/tools/docker/build-graviola-native.sh osdk/tools/docker/build-rust-producers.sh osdk/tools/docker/cargo-graviola.patch /tmp/osdk-rust-tls/
 RUN PATH="/opt/laputa/cmake/bin:${PATH}" sh /tmp/osdk-rust-tls/build-graviola-native.sh /tmp/graviola-native \
     && sh /tmp/osdk-rust-tls/build-rust-producers.sh /tmp/graviola-native \
+    && install -D -m755 /tmp/graviola-native/bin/curl /opt/graviola-curl/bin/curl \
     && rm -rf /tmp/graviola-native /tmp/osdk-rust-tls
 
 FROM osdk-base AS osdk-ready
 COPY --from=rust-toolchain-build /root/.cargo /root/.cargo
 COPY --from=rust-toolchain-build /root/.rustup /root/.rustup
+COPY --from=rust-toolchain-build /opt/graviola-curl/bin/curl /usr/local/bin/curl
 ENV PATH="/root/.cargo/bin:${PATH}"
 
 #= Build RustSBI ==============================================================
