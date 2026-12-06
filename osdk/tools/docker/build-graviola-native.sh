@@ -39,7 +39,7 @@ if awk '$1 ~ /^(aws-lc-rs|aws-lc-sys|ring|openssl|openssl-sys|native-tls)$/ { pr
     echo 'rustls-ffi depends on a crypto provider other than Graviola' >&2
     exit 1
 fi
-RUSTFLAGS="--print native-static-libs" cargo build --locked --release --no-default-features --features graviola \
+RUSTFLAGS="--print native-static-libs -Zstaticlib-rename-internal-symbols" cargo build --locked --release --no-default-features --features graviola \
     --target "$target" --jobs "$jobs" > "$work/rustls-build.log" 2>&1 || { cat "$work/rustls-build.log" >&2; exit 1; }
 native_libs=$(awk '/native-static-libs:/ { sub(/^.*native-static-libs: /, ""); libs = $0 } END { print libs }' "$work/rustls-build.log")
 test -n "$native_libs"
@@ -88,7 +88,7 @@ mkdir "$work/libssh2"
 fetch https://codeload.github.com/laputa-systems/libssh2/tar.gz/891fed4e00b47940f63b9703dc715cab315aa3f4 \
     6bff80327c89ecd68990c34150dbcb388afaa2191938e18be0e2d5eddf0bae1f "$work/libssh2.tar.gz"
 tar -xzf "$work/libssh2.tar.gz" -C "$work/libssh2" --strip-components=1
-cargo build --locked --release --target "$target" --jobs "$jobs" \
+RUSTFLAGS=-Zstaticlib-rename-internal-symbols cargo build --locked --release --target "$target" --jobs "$jobs" \
     --manifest-path "$work/libssh2/graviola-bridge/Cargo.toml" --target-dir "$work/libssh2-bridge"
 cmake -S "$work/libssh2" -B "$work/libssh2-build" \
     -DCMAKE_BUILD_TYPE=Release \

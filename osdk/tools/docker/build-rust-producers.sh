@@ -219,8 +219,7 @@ libssh2-sys = { path = "$work/patches/ssh2-rs/libssh2-sys" }
 EOF
 resolve_patched_lock "$work/cargo-udeps"
 reject_foreign_tls "$work/cargo-udeps"
-# Fat LTO internalizes std, so the copy of std bundled in librustls.a is linked again and its symbols collide.
-CARGO_PROFILE_RELEASE_LTO=false CARGO_HOME="$work/cargo-home" cargo install --locked --jobs 2 --root "$cargo_home" --path "$work/cargo-udeps"
+CARGO_HOME="$work/cargo-home" cargo install --locked --jobs 2 --root "$cargo_home" --path "$work/cargo-udeps"
 
 for binary in "$cargo_path" "$cargo_home/bin/rustup" "$cargo_home/bin/cargo-udeps"; do
     libraries=$(ldd "$binary")
