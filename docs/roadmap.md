@@ -97,8 +97,11 @@ restart the paused kernel lanes or remove their host requirements.
   the prebuilt-archive witness cannot clear this gate. LLVM remains the default.
 - **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
   has a validated static init and no-init control. The guest must write the
-  PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
-  LLVM stays the default; no whole-guest, linked ELF or boot claim.
+  PID-1 marker and QEMU must report debug-exit success. The LLVM OSDK
+  reference linked ELF `45aa14c4f2600d6f112f021a9517e462aabe75e86df15ffcec44068cefdf876d`
+  passed this QEMU TCG 11.0.5 control: marker and exit 33 with init, exit 65
+  with the same image and no-init archive. This qualifies the witness only,
+  not a Forge-linked or KVM-booted kernel. LLVM stays the default.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
