@@ -90,8 +90,11 @@ restart the paused kernel lanes or remove their host requirements.
   Rust sysroot and did not rebuild `core`, `alloc` or `compiler_builtins`.
   A subsequent strict build of the full `asterinas` kernel crate graph with
   `pvh_boot` also passed on the same prebuilt sysroot, in 1m 27s. It produced
-  an rlib, not an OSDK-linked or booted kernel. Next qualify OSDK build-std
-  and the actual PVH image. LLVM remains the default.
+  an rlib, not an OSDK-linked or booted kernel. A strict OSDK-style build-std
+  probe reaches compiler-builtins 0.1.160's libm `acos` helper, whose call to
+  `__muldf3` is stopped by the explicit recursion guard. Prove safe edges
+  across codegen units before permitting helper calls inside the runtime;
+  the prebuilt-archive witness cannot clear this gate. LLVM remains the default.
 - **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
   has a validated static init and no-init control. The guest must write the
   PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
