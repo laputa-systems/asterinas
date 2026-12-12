@@ -414,21 +414,23 @@ Retain applicable accepted ext4 regressions when shared infrastructure changes.
 - **O5 XFS (2026-11-29, priority superseded by O6).** XFS joined the campaign with a read-write, crash-safe, Linux-interoperable contract gated by `storage-xfs`.
 - **O6 XFS first (2026-12-03).** Pause ext4 implementation and its new qualification/optimization loops. Put writable XFS, real reflink/CoW and git-build worktrees first. XFS owns shared storage integration resources. Reuse established machinery without requiring ext4 milestones to close; preserve ext4 source, dependencies, branches and red receipts. The pause stays in force through G2X; then resume ext4 toward G2. This changes the active storage target, not the truth of past tests. A ctrs XFS mode is a separate explicit consumer integration (CC-06X), not an unchanged-agent ext4 substitution.
 - **O4 Dependencies.** Third-party crates are allowed if they are `no_std`, `#![forbid(unsafe_code)]` or otherwise compliant with the rule that `unsafe` lives only in OSTD, MIT/Apache-2.0/BSD/MPL-2.0 licensed, maintained (a release or commit within 12 months), and pass the same tests as in-tree code. Kernel image size growth over 1% per crate parks the item. Each crate is named with its license and size delta in the commit body.
-- **O7 Wi-Fi (2026-12-12).** The kernel will omit 802.11, cfg80211, and
+- **O7 Wi-Fi (2026-12-12).** <a id="o7-wi-fi"></a> The kernel will omit 802.11, cfg80211, and
   mac80211. A userspace driver process will handle Wi-Fi and expose an
   Ethernet-style interface to the system. Kernel-mediated device access
   confines the driver, and the IOMMU restricts device DMA to authorized
   buffers. Wi-Fi stays out of scope. Open a campaign only after the
   hardware-facing userspace driver is published under a compatible license
-  and the kernel provides isolated DMA and userspace device access. The
+  and the [userspace driver interface](#userspace-device-drivers) is qualified.
+  Wi-Fi is its first intended product consumer. The
   [OSTD DMA documentation](../book/src/ostd/soundness/safe-kernel-peripheral-interactions.md#dma-safety)
   describes existing remapping. Per-device DMA isolation for userspace
   drivers and userspace device access have no [Sequence](#sequence) entries.
   The owned [laputa-systems/oxwifid fork](https://github.com/laputa-systems/oxwifid/tree/3d31255b3c098488b678a9d991d8d963bd673b4c)
   uses Linux Wi-Fi interfaces and contains no hardware-facing userspace driver.
   Upstream calls it experimental and reports no independent review for
-  production use. The main crate declares MIT, the fuzz crate has no license
-  field, and the tree has no license file.
+  production use. The main crate's MIT declaration grants a license for that
+  package. The fork needs a matching license file, and the separate fuzz crate
+  has no explicit license declaration.
 
 **Prescribed** (reason; what reverses it)
 
@@ -869,3 +871,49 @@ These non-goals do not erase the extended workload inventory or ctrs's existing 
 - **Focused upstream adapters:** packetdrill, selected blktests, libdrm/IGT, libinput, minimized syzkaller reproducers, and full coverage-guided syzkaller integration, each admitted by a named failure class.
 - **Newer-Linux discovery lane:** run profiles against the latest mainline, independent of the qualification reference.
 - **Upstream fix review:** a process for reviewing new ext4/JBD2 and subsystem fixes for applicability, with no recurring task installed.
+
+### Userspace device drivers
+
+After the current XFS, VM compatibility, and lifecycle campaigns, evaluate
+a narrow [VFIO/iommufd-compatible device interface](https://docs.kernel.org/driver-api/vfio.html).
+Framekernel drivers are already written in safe Rust. Running driver processes
+in userspace lets us qualify the same driver on Linux first, contain failures,
+and restart drivers independently. Keep wireless control, USB class drivers,
+and the Bluetooth host in userspace to avoid growing kernel subsystem interfaces
+such as nl80211 and cfg80211. Either placement requires IOMMU-backed DMA
+isolation. Keep boot-critical storage in the kernel.
+
+Start on Linux with one PCIe device behind a virtual IOMMU in QEMU. Record
+the interface the driver actually needs and the evidence for device access,
+DMA isolation, and restart. Implement only that subset in Asterinas if the
+Linux spike qualifies. OSTD already remaps DMA to untyped frames on x86. Its
+[x86 DMA implementation](../ostd/src/arch/x86/iommu/dma_remapping/mod.rs)
+shares one page table across devices, so per-device address spaces and
+userspace device access are prerequisites. Use
+[uPCIe](https://github.com/safl/upcie/tree/94d75b2f6384ce0e90e4777d5fe9fc936b125f44)
+(BSD-3-Clause, active in December 2026) and
+[`pci-driver` 0.1.4](https://crates.io/crates/pci-driver/0.1.4)
+(latest release and source commit in August 2023) as references only.
+
+[O7 Wi-Fi](#o7-wi-fi) is the first intended product consumer.
+After the Linux spike, use virtual xHCI and a keyboard as the first USB
+qualification target. Start candidate evaluation with
+[CrabUSB (`crab-usb` 0.12.1)](https://crates.io/crates/crab-usb/0.12.1).
+Use [Redox's userspace xHCI](https://gitlab.redox-os.org/redox-os/drivers/-/tree/20ffe4d7f4a85b7cc1f59495d7e6e355fed4cb06/usb/xhcid)
+as a design reference. [`nusb`](https://github.com/kevinmehall/nusb) is an
+application library over Linux usbfs, which would require adding a kernel USB
+interface.
+
+- **Bluetooth.** Watch [Fuchsia Sunstone](https://fuchsia.googlesource.com/fuchsia/+/refs/heads/compat/33/src/connectivity/bluetooth/sunstone/design_docs/0000_sunstone_high_level_design.md),
+  the Rust rewrite of Sapphire's host stack, and
+  [TrouBLE](https://github.com/embassy-rs/trouble/tree/7bc1aea52117a454bf70919fd6281227357fc1f5),
+  an embedded LE-only host licensed under Apache-2.0 or MIT. Revisit when a
+  Laputa workload needs Bluetooth and the userspace driver interface is qualified.
+- **Filesystem images.** Defer
+  [composefs-rs](https://github.com/composefs/composefs-rs/tree/40d68776839223194b4c9a91075eb8700a89c947)
+  (MIT or Apache-2.0). Its kernel mount path adds EROFS and overlayfs and
+  needs fs-verity for verified file contents. Revisit only if Laputa measures
+  a generation cost that warrants revisiting that trade-off.
+- **GPU.** Track [detour](https://github.com/0x00-Community/detour/tree/94afb34ba6f88e05122559c7984e8df0e08e9ee0)
+  as a reference only. It is a Rust userspace GPU driver using kernel GPU ioctls.
+  Its package declares Apache-2.0 and the repository lacks a standalone license file.
