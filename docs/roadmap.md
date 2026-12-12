@@ -118,16 +118,16 @@ restart the paused kernel lanes or remove their host requirements.
   the final-link fixture rejects a competing provider. Next emit and
   audit the Forge-built archive, then prove providers in the final guest
   link. The recursion guard and production defaults remain unchanged.
-- **Float-width checkpoint:** [Forge review `d52914e2`](https://github.com/laputa-systems/forge/commit/d52914e2e8f5fe491ac3c5181953c6f1dfa25161)
-  independently matched pinned LLVM for binary16 transport and signs,
-  comparisons, direct binary16/binary32 casts, binary32/binary64
-  ties-to-even rounding, and ordinary binary16 multiply and add. The
-  captured OSDK build now stops at ordinary binary16 subtraction inside
-  compiler-builtins, without emitting a Forge archive; the pinned LLVM
-  control emits the archive. The same captured IR also contains ordinary
-  binary16 division, with no `__divhf3` provider. Qualify those separately
-  from fused semantics, binary128 ABI, and final guest provider proof.
-  No production backend change.
+- **Float-width checkpoint:** [Forge review `8a647937`](https://github.com/laputa-systems/forge/commit/8a6479372c92c805ab2cf3749ee90083c9a9f128)
+  independently matched pinned LLVM for the observed binary16 operations:
+  transport and signs, comparison, direct binary32 casts, and ordinary
+  add, subtract, multiply and divide. Binary32/64 ties-to-even also passed.
+  The exact OSDK replay completed the all-CGU helper-graph audit and
+  reached native emission, then rejected scalar binary128 carried as
+  `v128` in CGU .03. No Forge archive was emitted; the pinned LLVM
+  control emits it. Next prove the scalar binary128 ABI without changing
+  genuine vector or aggregate semantics. Final guest provider proof and
+  native KVM remain separate. LLVM remains the default.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
