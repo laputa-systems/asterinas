@@ -381,7 +381,7 @@ Retain applicable accepted ext4 regressions when shared infrastructure changes.
 
 **Owner (2026-11-25)**
 
-- **O1 Backend (revised 2026-12-12).** Guests run under QEMU TCG on threadripper, the owner's x86-64 Alpine Linux host (`/usr/bin/qemu-system-x86_64`), and builds run there in the dev container. The owner confirmed this on 2026-12-12. It replaces the macOS guest host (Homebrew `qemu-system-x86_64`) recorded on 2026-11-25. Supervised runs there need the delegated cgroup described in D7. Firecracker and KVM-only proof is **Needs environment**; with threadripper recorded as the Linux environment, those entries can become slices.
+- **O1 Backend (revised 2026-12-12).** Guests run under QEMU TCG on threadripper, the owner's x86-64 Alpine Linux host (`/usr/bin/qemu-system-x86_64`), and builds run there in the dev container. The owner confirmed this on 2026-12-12. It replaces the macOS guest host (Homebrew `qemu-system-x86_64`) recorded on 2026-11-25. Supervised runs there need the delegated cgroup described in D7. QEMU 11.1.2 initialized a paused, diskless VM with explicit KVM on threadripper and shut it down cleanly. That qualifies host access, not a guest boot. Asterinas QEMU/KVM qualification is ready to run; Firecracker was not found in the standard executable paths and remains unqualified.
 - **O2 Scope.** Every profile from the draft is sequenced in this campaign.
 - **O3 CI.** No `.github/` edits. The campaign delivers local commands only; CI stages are in **Later**.
 - **O5 XFS (2026-11-29, priority superseded by O6).** XFS joined the campaign with a read-write, crash-safe, Linux-interoperable contract gated by `storage-xfs`.
