@@ -125,9 +125,12 @@ restart the paused kernel lanes or remove their host requirements.
   The exact OSDK replay completed the all-CGU helper-graph audit and
   reached native emission, then rejected scalar binary128 carried as
   `v128` in CGU .03. No Forge archive was emitted; the pinned LLVM
-  control emits it. Next prove the scalar binary128 ABI without changing
-  genuine vector or aggregate semantics. Final guest provider proof and
-  native KVM remain separate. LLVM remains the default.
+  control emits it. [The binary128 ABI witness](https://github.com/laputa-systems/forge/blob/62d111032eb278b768105fd0b746516ae0c22ec9/docs/asterinas-freestanding.md#binary128-abi-checkpoint-not-enabled)
+  proves two ordered 64-bit lanes can split between a register and the
+  stack, unlike generic `i128`. The detached classifier passes; no binary128
+  codegen is enabled. Next prove scalar-only LLVM–Forge calls in both
+  directions without changing vector or aggregate semantics. Final guest
+  provider proof and native KVM remain separate. LLVM remains the default.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
