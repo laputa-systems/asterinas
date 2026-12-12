@@ -46,6 +46,8 @@ class BackendEvidence:
     execution_outcome: str
     exit_code: int | None
     teardown_state: str
+    teardown_backend: str
+    killed_descendant_pids: tuple[int, ...]
     duration_seconds: float
     ingestion_diagnostics: tuple[str, ...]
     observed: dict[str, dict[str, Any]]
@@ -654,6 +656,8 @@ def execute_backend(
         execution_outcome=execution.result.outcome,
         exit_code=execution.result.exit_code,
         teardown_state=execution.result.teardown_state,
+        teardown_backend=execution.result.teardown_backend,
+        killed_descendant_pids=tuple(execution.result.killed_descendant_pids),
         duration_seconds=execution.duration_seconds,
         ingestion_diagnostics=diagnostics,
         observed=observed,
@@ -882,6 +886,8 @@ def _backend_json(evidence: BackendEvidence) -> dict[str, Any]:
         "execution_outcome": evidence.execution_outcome,
         "exit_code": evidence.exit_code,
         "teardown_state": evidence.teardown_state,
+        "teardown_backend": evidence.teardown_backend,
+        "killed_descendant_pids": list(evidence.killed_descendant_pids),
         "duration_seconds": evidence.duration_seconds,
         "ingestion_diagnostics": list(evidence.ingestion_diagnostics),
         "final_status": evidence.final_status,

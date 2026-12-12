@@ -11,6 +11,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partialmethod
 from pathlib import Path
 from unittest import mock
 
@@ -35,6 +36,7 @@ from .gtest import parse_gtest_report
 from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND, CgroupError, CgroupUnavailable, RunCgroup, delegated_cgroup
 from .lock import _probe_rebuild_required, asterinas_source_tree_hash
 from .manifest import Selection, load_case_index, load_case_manifest, load_profile
+from .qemu import QemuError
 from .persistence import (
     durable_writes,
     enumerate_crash_cuts,
@@ -1008,14 +1010,14 @@ def selftest_main() -> int:
     if teardown_backend != LINUX_CGROUP_BACKEND:
         evaluate("fast-double-fork-setsid-unproven", regrouped_grandchild)
 
-    def run_with_descendant(label: str, detached_grandchild: bool, after_ready: str) -> tuple[supervisor_module.SupervisedResult, int, str]:
-        ready = str(bundle.work_dir / f"{label}-ready")
+    def descendant_program(label: str, detached_grandchild: bool, after_ready: str) -> tuple[str, Path]:
+        ready = bundle.work_dir / f"{label}-ready"
         descendant = (
             "import os, time\n"
             + ("os.setsid(); devnull = os.open(os.devnull, os.O_WRONLY); os.dup2(devnull, 1); os.dup2(devnull, 2)\n" if detached_grandchild else "")
             + "start = open('/proc/self/stat').read().rsplit(')', 1)[1].split()[19]\n"
-            + f"open({ready + '.tmp'!r}, 'w').write('%d %s' % (os.getpid(), start))\n"
-            + f"os.rename({ready + '.tmp'!r}, {ready!r})\n"
+            + f"open({str(ready) + '.tmp'!r}, 'w').write('%d %s' % (os.getpid(), start))\n"
+            + f"os.rename({str(ready) + '.tmp'!r}, {str(ready)!r})\n"
             + "time.sleep(30)"
         )
         spawned = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {descendant!r}])"
@@ -1024,22 +1026,34 @@ def selftest_main() -> int:
         code = (
             f"import os, time\n{spawned}\n"
             "deadline = time.monotonic() + 5\n"
-            f"while not os.path.exists({ready!r}) and time.monotonic() < deadline:\n time.sleep(0.005)\n"
-            f"print(open({ready!r}).read() if os.path.exists({ready!r}) else 'not-ready', flush=True)\n"
+            f"while not os.path.exists({str(ready)!r}) and time.monotonic() < deadline:\n time.sleep(0.005)\n"
+            f"print(open({str(ready)!r}).read() if os.path.exists({str(ready)!r}) else 'not-ready', flush=True)\n"
             + after_ready
         )
-        result = supervisor.run([python, "-c", code], timeout=10, output_budget=4096)
-        Path(ready).unlink(missing_ok=True)
-        fields = result.stdout.decode(errors="replace").split()
+        return code, ready
+
+    def parse_descendant(text: str) -> tuple[int, str]:
+        fields = text.split()
         if len(fields) < 2 or not fields[0].isdigit():
-            return result, -1, ""
-        return result, int(fields[0]), fields[1]
+            return -1, ""
+        return int(fields[0]), fields[1]
+
+    def run_with_descendant(label: str, detached_grandchild: bool, after_ready: str) -> tuple[supervisor_module.SupervisedResult, int, str]:
+        code, ready = descendant_program(label, detached_grandchild, after_ready)
+        result = supervisor.run([python, "-c", code], timeout=10, output_budget=4096)
+        ready.unlink(missing_ok=True)
+        pid, start_ticks = parse_descendant(result.stdout.decode(errors="replace"))
+        return result, pid, start_ticks
 
     def reap_if_alive(pid: int, start_ticks: str) -> bool:
         if pid <= 0 or not _linux_process_alive(pid, start_ticks):
             return False
         os.kill(pid, signal.SIGKILL)
         return True
+
+    def leftover_run_cgroups() -> list[Path]:
+        parent, _ = delegated_cgroup()
+        return sorted(path for path in parent.iterdir() if path.is_dir() and path.name.startswith(f"qual-{os.getpid()}-"))
 
     def cgroup_orphaned_child_killed() -> tuple[bool, str]:
         result, pid, start_ticks = run_with_descendant("cgroup-orphaned-child", False, "")
@@ -1066,10 +1080,16 @@ def selftest_main() -> int:
         )
 
     def cgroup_fork_panic_contained() -> tuple[bool, str]:
-        result, pid, start_ticks = run_with_descendant("cgroup-fork-panic", False, "print('kernel panic: forked control', flush=True)")
+        result, pid, start_ticks = run_with_descendant("cgroup-fork-panic", True, "print('kernel panic: forked control', flush=True)")
         survived = reap_if_alive(pid, start_ticks)
-        detected = pid > 0 and not survived and result.outcome == "panic" and result.teardown_state == "verified-empty"
-        return detected, f"outcome={result.outcome} teardown={result.teardown_state} child={pid} survived={survived}"
+        detected = (
+            pid > 0 and not survived and pid in result.killed_descendant_pids
+            and result.outcome == "panic" and result.teardown_state == "verified-empty"
+        )
+        return detected, (
+            f"outcome={result.outcome} teardown={result.teardown_state} grandchild={pid} survived={survived} "
+            f"killed={result.killed_descendant_pids}"
+        )
 
     def cgroup_undelegated_fails_closed() -> tuple[bool, str]:
         marker = bundle.work_dir / "undelegated-target-ran"
@@ -1085,14 +1105,75 @@ def selftest_main() -> int:
 
     def cgroup_placement_failure_withholds_target() -> tuple[bool, str]:
         marker = bundle.work_dir / "unplaced-target-ran"
-        with mock.patch.object(RunCgroup, "adopt", side_effect=CgroupError("injected placement failure")):
+        with mock.patch.object(RunCgroup, "adopt", side_effect=CgroupError("injected placement failure")), \
+                mock.patch.object(supervisor_module, "_stop_group"):
             result = supervisor.run([python, "-c", f"open({str(marker)!r}, 'w').close()"], timeout=3, output_budget=4096)
         ran = marker.exists()
         detected = (
-            not ran and result.outcome == "harness-error"
+            not ran and result.exit_code == 126 and result.outcome == "harness-error"
             and any("injected placement failure" in item for item in result.teardown_details)
         )
-        return detected, f"outcome={result.outcome} teardown={result.teardown_state} target_ran={ran} details={result.teardown_details}"
+        return detected, (
+            f"outcome={result.outcome} exit={result.exit_code} teardown={result.teardown_state} target_ran={ran} "
+            f"details={result.teardown_details}"
+        )
+
+    def cgroup_teardown_failure_escalates() -> tuple[bool, str]:
+        write = linux_cgroup_module._write
+
+        def refuse_kill(path: Path, data: str) -> None:
+            if path.name == "cgroup.kill":
+                raise OSError(errno.EACCES, "injected cgroup.kill failure")
+            write(path, data)
+
+        with mock.patch.object(linux_cgroup_module, "_write", side_effect=refuse_kill), \
+                mock.patch.object(RunCgroup, "teardown", partialmethod(RunCgroup.teardown, timeout=0.5)):
+            result, pid, start_ticks = run_with_descendant("cgroup-teardown-failure", True, "")
+        survived = reap_if_alive(pid, start_ticks)
+        removal_errors: list[str] = []
+        deadline = time.monotonic() + 3.0
+        for path in leftover_run_cgroups():
+            while True:
+                try:
+                    path.rmdir()
+                    break
+                except OSError as error:
+                    if time.monotonic() >= deadline:
+                        removal_errors.append(f"{path.name}: {error}")
+                        break
+                    time.sleep(0.01)
+        detected = (
+            survived and pid in result.observed_descendant_pids and not removal_errors
+            and result.teardown_state == "failed" and result.outcome == "harness-error"
+            and any("injected cgroup.kill failure" in item for item in result.teardown_details)
+        )
+        return detected, (
+            f"outcome={result.outcome} teardown={result.teardown_state} grandchild={pid} survived={survived} "
+            f"observed={result.observed_descendant_pids} details={result.teardown_details} removal={removal_errors or 'ok'}"
+        )
+
+    def cgroup_exception_teardown_kills_grandchild() -> tuple[bool, str]:
+        code, ready = descendant_program("cgroup-exception", True, "time.sleep(30)")
+        started: list[tuple[int, str]] = []
+
+        def poll_guest() -> None:
+            if ready.exists():
+                started.append(parse_descendant(ready.read_text(encoding="ascii")))
+                raise QemuError("injected guest poll failure")
+
+        propagated = ""
+        notes: list[str] = []
+        try:
+            supervisor.run([python, "-c", code], timeout=10, output_budget=4096, poll_guest=poll_guest)
+        except QemuError as error:
+            propagated = str(error)
+            notes = list(getattr(error, "__notes__", []))
+        ready.unlink(missing_ok=True)
+        pid, start_ticks = started[0] if started else (-1, "")
+        survived = reap_if_alive(pid, start_ticks)
+        leftover = [path.name for path in leftover_run_cgroups()]
+        detected = propagated == "injected guest poll failure" and pid > 0 and not survived and not leftover and not notes
+        return detected, f"propagated={propagated!r} grandchild={pid} survived={survived} leftover={leftover} notes={notes}"
 
     if teardown_backend == LINUX_CGROUP_BACKEND:
         evaluate("cgroup-orphaned-child-killed", cgroup_orphaned_child_killed)
@@ -1100,6 +1181,8 @@ def selftest_main() -> int:
         evaluate("cgroup-fork-panic-contained", cgroup_fork_panic_contained)
         evaluate("cgroup-undelegated-fails-closed", cgroup_undelegated_fails_closed)
         evaluate("cgroup-placement-failure-withholds-target", cgroup_placement_failure_withholds_target)
+        evaluate("cgroup-teardown-failure-escalates", cgroup_teardown_failure_escalates)
+        evaluate("cgroup-exception-teardown-kills-grandchild", cgroup_exception_teardown_kills_grandchild)
 
     positive_rc, positive_stdout = _wrapper_probe(_EXEC_RELEASE_BYTE)
     if positive_rc == 0 and b"target-execed" in positive_stdout:
@@ -1556,6 +1639,8 @@ def selftest_main() -> int:
             "execution_outcome": "exit",
             "exit_code": 0,
             "teardown_state": "verified-empty",
+            "teardown_backend": LINUX_CGROUP_BACKEND,
+            "killed_descendant_pids": (),
             "duration_seconds": 0.1,
             "ingestion_diagnostics": (),
             "observed": {evidence_case.case_id: valid_observed},

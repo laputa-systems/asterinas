@@ -54,6 +54,8 @@ class RealStreamControlsTest(unittest.TestCase):
             execution_outcome="exit",
             exit_code=0,
             teardown_state="verified-empty",
+            teardown_backend="linux-cgroup2",
+            killed_descendant_pids=(),
             duration_seconds=0.0,
             ingestion_diagnostics=(),
             observed={},

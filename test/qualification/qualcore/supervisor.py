@@ -233,7 +233,7 @@ class Supervisor:
         if any("\x00" in item for item in command):
             raise ValueError("argv items must not contain NUL")
         backend = _teardown_backend()
-        run_cgroup = RunCgroup.create() if backend == LINUX_CGROUP_BACKEND else None
+        run_cgroup: RunCgroup | None = None
         writer = None
         open_errors: list[OSError] = []
         if log_opener is not None:
@@ -259,6 +259,8 @@ class Supervisor:
         pass_fds: tuple[int, ...] = ()
 
         try:
+            if backend == LINUX_CGROUP_BACKEND:
+                run_cgroup = RunCgroup.create()
             if use_exec_wrapper:
                 release_read, release_write = os.pipe()
                 pipe_fds.extend((release_read, release_write))
@@ -307,9 +309,13 @@ class Supervisor:
                 cleanup_errors=cleanup_errors,
                 log_errors=sink.errors,
             )
-        except BaseException:
+        except BaseException as error:
+            for fd in pipe_fds:
+                _close_fd(fd)
             if run_cgroup is not None:
-                run_cgroup.remove()
+                for item in run_cgroup.remove():
+                    error.add_note(f"run cgroup removal: {item}")
+            sink.close()
             raise
 
         _close_fd(release_read)
@@ -333,6 +339,7 @@ class Supervisor:
         outcome = "exit"
         exec_error = b""
         group_teardown_failed = False
+        group_outlived_cgroup = False
         cgroup_errors: list[str] = []
         cgroup_teardown: CgroupTeardown | None = None
         killed_descendant_pids: list[int] = []
@@ -516,6 +523,11 @@ class Supervisor:
                 cgroup_teardown = run_cgroup.teardown()
 
             if _group_exists(pgid):
+                if cgroup_teardown is not None and cgroup_teardown.proven_empty:
+                    group_outlived_cgroup = True
+                    teardown_details.append(
+                        f"process group {pgid} outlived the emptied run cgroup: a member left the cgroup or the group ID was reused"
+                    )
                 _signal_group(pgid, signal.SIGKILL)
                 deadline = time.monotonic() + 1.0
                 while _group_exists(pgid) and time.monotonic() < deadline:
@@ -580,7 +592,7 @@ class Supervisor:
             teardown_details.extend(f"cgroup: {item}" for item in [*cgroup_errors, *cgroup_teardown.errors])
             killed_descendant_pids = list(cgroup_teardown.killed_pids)
             if killed_descendant_pids:
-                teardown_details.append(f"cgroup.kill removed processes left after the root exited: {killed_descendant_pids}")
+                teardown_details.append(f"run cgroup still held processes when the root exited: {killed_descendant_pids}")
             observed_descendant_pids = list(cgroup_teardown.survivor_pids)
         if fork_event_seen:
             teardown_details.append("supervised root process forked; recursive teardown is unproven")
@@ -590,7 +602,8 @@ class Supervisor:
             teardown_details.append(f"observed descendant processes still running: {observed_descendant_pids}")
 
         if cgroup_teardown is not None:
-            teardown_state = "verified-empty" if cgroup_teardown.proven_empty and not group_teardown_failed else "failed"
+            proven = cgroup_teardown.proven_empty and not group_teardown_failed and not group_outlived_cgroup
+            teardown_state = "verified-empty" if proven else "failed"
         elif group_teardown_failed or observed_descendant_pids:
             teardown_state = "failed"
         elif backend is None or fork_event_seen or watcher_errors or tree_errors:
