@@ -307,6 +307,10 @@ class Supervisor:
                 cleanup_errors=cleanup_errors,
                 log_errors=sink.errors,
             )
+        except BaseException:
+            if run_cgroup is not None:
+                run_cgroup.remove()
+            raise
 
         _close_fd(release_read)
         _close_fd(exec_error_write)
@@ -536,9 +540,13 @@ class Supervisor:
             reader_errors = [f"{reader.stream_name}: {reader.error}" for reader in readers if reader.error is not None]
             if outcome == "exit" and stop_reason:
                 outcome = stop_reason[0]
-        except BaseException:
+        except BaseException as error:
             _stop_group(process, pgid)
             process.wait()
+            if run_cgroup is not None and cgroup_teardown is None:
+                cgroup_teardown = run_cgroup.teardown()
+                for item in cgroup_teardown.errors:
+                    error.add_note(f"run cgroup teardown: {item}")
             raise
         finally:
             _close_fd(release_write)
