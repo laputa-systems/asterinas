@@ -95,18 +95,20 @@ restart the paused kernel lanes or remove their host requirements.
   `__muldf3` is stopped by the explicit recursion guard. Prove safe edges
   across codegen units before permitting helper calls inside the runtime;
   the prebuilt-archive witness cannot clear this gate. LLVM remains the default.
-- **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/d0a1ed4838f6ae00b17cb5f779d1f74f4738eccf/docs/forge-pvh-boot-witness.md)
-  has a validated static init and no-init control. The guest must write the
-  PID-1 marker and QEMU must report debug-exit success. The LLVM OSDK
-  reference linked ELF `45aa14c4f2600d6f112f021a9517e462aabe75e86df15ffcec44068cefdf876d`
-  passed this QEMU TCG 11.0.5 control: marker and exit 33 with init, exit 65
-  with the same image and no-init archive. The Forge-built guest kernel ELF
-  `3bf4b7d9a333e0b88391b41b5d230289f316c3cfb197180cb0dde59e4d5e41b1`
-  then passed the identical TCG positive and negative gates. Asterinas
-  `ffd189a`, Forge `b7efc558`, with a generated lock identical to the
-  LLVM reference. The diagnostic used the explicit pinned LLVM-built
-  Nov 9 guest sysroot and no guest-crate fallback; it does not qualify a
-  Forge-built sysroot or Firecracker/KVM. LLVM stays the default.
+- **Boot witness (corrected):** The [minimal PVH fixture](https://github.com/laputa-systems/asterinas/blob/d0a1ed4838f6ae00b17cb5f779d1f74f4738eccf/docs/forge-pvh-boot-witness.md)
+  passed the QEMU TCG 11.0.5 PID-1/no-init controls on two LLVM-built ELFs
+  (`45aa14c4` with OSDK build-std; `3bf4b7d9` with the prebuilt Nov 9
+  sysroot). The second was incorrectly identified as Forge: actual Cargo
+  fingerprints show OSDK dropped the backend flag.
+  A fresh isolated launcher inserted the exact Forge backend at the
+  guest Cargo invocation, verified the plugin flag in the OSDK link
+  crate and OSTD fingerprints, and linked `f3c4a058` using the same
+  generated lock and prebuilt sysroot. That ELF did not qualify to
+  boot: Forge put OSTD's Xen note into a separate archive member with
+  no provider symbol, and the linker script's `KEEP` does not extract
+  it. The note-bearing member must become reachable, then the actual
+  Forge image must pass the same positive and negative boot gates.
+  LLVM stays the default; no Firecracker/KVM qualification.
 - **Build-std audit:** The [direct pinned OSDK replay and archive staging](https://github.com/laputa-systems/forge/blob/232498d3b9bc224334a353dbb8d2a5c1027cb513/docs/asterinas-freestanding.md#compiler-builtins-scratch-publication-experiment)
   proved the software-float helper graph acyclic (15 roots, 287 reachable
   IR functions), then refused before emitting an archive. Independent
