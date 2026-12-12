@@ -88,8 +88,10 @@ restart the paused kernel lanes or remove their host requirements.
   dependency, plus the PVH object witness. The strict OSTD guest crate graph
   now compiles with direct Forge codegen; this run used the pinned prebuilt
   Rust sysroot and did not rebuild `core`, `alloc` or `compiler_builtins`.
-  Next qualify the full kernel crate graph, then OSDK build-std and the actual
-  linked and booted PVH image. LLVM remains the default.
+  A subsequent strict build of the full `asterinas` kernel crate graph with
+  `pvh_boot` also passed on the same prebuilt sysroot, in 1m 27s. It produced
+  an rlib, not an OSDK-linked or booted kernel. Next qualify OSDK build-std
+  and the actual PVH image. LLVM remains the default.
 - **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
   has a validated static init and no-init control. The guest must write the
   PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
