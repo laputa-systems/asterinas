@@ -95,7 +95,7 @@ restart the paused kernel lanes or remove their host requirements.
   `__muldf3` is stopped by the explicit recursion guard. Prove safe edges
   across codegen units before permitting helper calls inside the runtime;
   the prebuilt-archive witness cannot clear this gate. LLVM remains the default.
-- **Boot witness (corrected):** The [minimal PVH fixture](https://github.com/laputa-systems/asterinas/blob/9614926caaef437b809d468062eab5ad884ea3d9/docs/forge-pvh-boot-witness.md)
+- **Boot witness (corrected):** The [minimal PVH fixture](https://github.com/laputa-systems/asterinas/blob/76e76801ff7bdca148f8a5fd6955b8f4d8b2fa83/docs/forge-pvh-boot-witness.md)
   passed the QEMU TCG 11.0.5 PID-1/no-init controls on two LLVM-built ELFs
   (`45aa14c4` with OSDK build-std; `3bf4b7d9` with the prebuilt Nov 9
   sysroot). The second was incorrectly identified as Forge: actual Cargo
@@ -106,9 +106,12 @@ restart the paused kernel lanes or remove their host requirements.
   generated lock and prebuilt sysroot. That ELF did not qualify to
   boot: Forge put OSTD's Xen note into a separate archive member with
   no provider symbol, and the linker script's `KEEP` does not extract
-  it. The note-bearing member must become reachable, then the actual
-  Forge image must pass the same positive and negative boot gates.
-  LLVM stays the default; no Firecracker/KVM qualification.
+  it. The [co-location fix and launcher](https://github.com/laputa-systems/asterinas/commit/76e76801ff7bdca148f8a5fd6955b8f4d8b2fa83)
+  restore the exact Xen entry and enter 64-bit code under TCG. That run
+  stops before userspace because Forge's hosted CPUID filter hides
+  FSGSBASE from bare-metal kernel setup. Fix freestanding CPU discovery,
+  then rerun the same positive/no-init gates. LLVM stays the default;
+  no Firecracker/KVM qualification.
 - **Build-std audit:** The [direct pinned OSDK replay and archive staging](https://github.com/laputa-systems/forge/blob/232498d3b9bc224334a353dbb8d2a5c1027cb513/docs/asterinas-freestanding.md#compiler-builtins-scratch-publication-experiment)
   proved the software-float helper graph acyclic (15 roots, 287 reachable
   IR functions), then refused before emitting an archive. Independent
