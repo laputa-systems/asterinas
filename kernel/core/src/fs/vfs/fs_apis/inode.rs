@@ -417,6 +417,26 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     /// Sets the inode owner's group ID.
     fn set_group(&self, self_dentry: &Dentry, gid: Gid) -> Result<()>;
 
+    /// Applies a chown request and any associated set-ID bit clear.
+    fn set_ownership(
+        &self,
+        dentry: &Dentry,
+        uid: Option<Uid>,
+        gid: Option<Gid>,
+        mode: Option<InodeMode>,
+    ) -> Result<()> {
+        if let Some(mode) = mode {
+            self.set_mode(dentry, mode)?;
+        }
+        if let Some(uid) = uid {
+            self.set_owner(dentry, uid)?;
+        }
+        if let Some(gid) = gid {
+            self.set_group(dentry, gid)?;
+        }
+        Ok(())
+    }
+
     /// Returns the inode's access time.
     fn atime(&self) -> FileTime;
 

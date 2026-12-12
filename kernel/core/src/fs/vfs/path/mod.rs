@@ -364,7 +364,8 @@ impl Path {
             }
         }
 
-        if mode != metadata.mode {
+        let mode = (mode != metadata.mode).then_some(mode);
+        if mode.is_some() {
             // Clearing set-ID bits requires permission to change the file mode.
             let may_change_mode = is_owner
                 || lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
@@ -376,15 +377,9 @@ impl Path {
             if !may_change_mode {
                 return Err(errno!(EPERM, "the file mode cannot be changed"));
             }
-            self.set_mode(mode)?;
         }
 
-        if let Some(uid) = uid {
-            self.set_owner(uid)?;
-        }
-        if let Some(gid) = gid {
-            self.set_group(gid)?;
-        }
+        self.inode().set_ownership(&self.dentry, uid, gid, mode)?;
         notify::on_attr_change(self);
         Ok(())
     }
@@ -1222,20 +1217,6 @@ impl Path {
     /// Use [`Self::chmod`] instead, which will perform permission checks.
     fn set_mode(&self, mode: InodeMode) -> Result<()> {
         self.inode().set_mode(&self.dentry, mode)
-    }
-
-    /// Sets the file's owner.
-    ///
-    /// Use [`Self::chown`] instead, which will perform permission checks.
-    fn set_owner(&self, uid: Uid) -> Result<()> {
-        self.inode().set_owner(&self.dentry, uid)
-    }
-
-    /// Sets the file's group.
-    ///
-    /// Use [`Self::chown`] instead, which will perform permission checks.
-    fn set_group(&self, gid: Gid) -> Result<()> {
-        self.inode().set_group(&self.dentry, gid)
     }
 
     /// Sets the file's access time.

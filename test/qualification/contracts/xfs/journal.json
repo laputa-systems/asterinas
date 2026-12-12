@@ -337,11 +337,11 @@
       "id": "xfs.journal-chmod-linux-clean",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-linux-clean-r1",
+      "contract_revision": "xfs-journal-chmod-linux-clean-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-linux-clean-r1",
+        "revision": "xfs-journal-chmod-linux-clean-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -367,7 +367,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Mount the image last cleanly unmounted by the Linux chmod reference, change the marker from 0640 to 0600, fsync, and unmount.",
+      "procedure": "Mount the image last cleanly unmounted by the Linux chmod reference, change the marker from 0640 to 04755, fsync, and unmount.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -456,7 +456,7 @@
             {
               "id": "value",
               "type": "integer",
-              "expected": 33152,
+              "expected": 35309,
               "mode": "exact"
             }
           ]
@@ -511,11 +511,11 @@
       "id": "xfs.journal-chmod-linux-clean-readback",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-linux-clean-readback-r1",
+      "contract_revision": "xfs-journal-chmod-linux-clean-readback-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-linux-clean-readback-r1",
+        "revision": "xfs-journal-chmod-linux-clean-readback-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -608,7 +608,7 @@
             {
               "id": "value",
               "type": "integer",
-              "expected": 33152,
+              "expected": 35309,
               "mode": "exact"
             }
           ]
@@ -821,6 +821,172 @@
           "linux": true,
           "asterinas": false
         }
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-refuse-chown",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-refuse-chown-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-refuse-chown-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount the clean Linux image with a 04755 marker. Require chown to return EROFS and preserve the mode and ctime. The experimental writer must issue zero block writes and leave the image unchanged. Linux uses a read-only mount as the reference.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "chown",
+          "assertions": [
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": "EROFS",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode-unchanged",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-unchanged",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "features": "xfs_rw_experimental",
+        "reference_control": "xfs-read-only-reference",
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "linux_seed_of": "xfs.journal-chmod-linux-clean"
       },
       "validators": [
         "reference-contract"

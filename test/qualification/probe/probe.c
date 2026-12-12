@@ -109,6 +109,7 @@
 #define XFS_JOURNAL_REOPEN_CASE_ID "xfs.journal-chmod-linux-clean"
 #define XFS_JOURNAL_REOPEN_READBACK_CASE_ID "xfs.journal-chmod-linux-clean-readback"
 #define XFS_JOURNAL_REFUSAL_CASE_ID "xfs.journal-refuse-unsupported-writes"
+#define XFS_JOURNAL_CHOWN_CASE_ID "xfs.journal-refuse-chown"
 #define XFS_JOURNAL_FLUSH_ERROR_CASE_ID "xfs.journal-chmod-flush-error"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
@@ -116,7 +117,7 @@
 #define XFS_JOURNAL_MARKER_PATH "/mnt/qualification/marker"
 #define XFS_JOURNAL_ORIGINAL_MODE 0644
 #define XFS_JOURNAL_MODE 0640
-#define XFS_JOURNAL_REOPEN_MODE 0600
+#define XFS_JOURNAL_REOPEN_MODE 04755
 #define XFS_FIXTURE_EPOCH 946684800
 #define SETUP_SUBTESTS 5
 #define SETUP_ASSERTIONS 5
@@ -616,6 +617,7 @@ static bool is_xfs_journal_writer_case(void) {
            strcmp(active_case_id, XFS_JOURNAL_CHMOD_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_REOPEN_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_REFUSAL_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_CHOWN_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0;
 }
 
@@ -2349,6 +2351,35 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
                SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
 }
 
+static void run_xfs_journal_chown_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                                       const char *payload_hash, const char *control) {
+    struct storage_setup setup;
+    mount_storage_volume(&setup, strcmp(control, "xfs-read-only-reference") == 0 ? MS_RDONLY : 0);
+    emit_setup_observations(run_id, nonce, manifest_hash, payload_hash, &setup);
+    if (!storage_setup_ok(&setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+
+    struct stat before, after;
+    bool had_set_id = stat(XFS_JOURNAL_MARKER_PATH, &before) == 0
+        && before.st_mode == (S_IFREG | XFS_JOURNAL_REOPEN_MODE)
+        && before.st_uid != 1234 && before.st_gid != 1234;
+    int result = chown(XFS_JOURNAL_MARKER_PATH, 1234, 1234) == 0 ? 0 : errno;
+    bool have_after = stat(XFS_JOURNAL_MARKER_PATH, &after) == 0;
+    bool mode_unchanged = had_set_id && have_after && before.st_mode == after.st_mode;
+    bool ctime_unchanged = had_set_id && have_after
+        && before.st_ctim.tv_sec == after.st_ctim.tv_sec && before.st_ctim.tv_nsec == after.st_ctim.tv_nsec;
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "chown", "errno", result, result == EROFS);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mode-unchanged", "result", mode_unchanged, mode_unchanged);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "ctime-unchanged", "result", ctime_unchanged, ctime_unchanged);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               result == EROFS && mode_unchanged && ctime_unchanged && unmounted == 0,
+               SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
+}
+
 static void run_xfs_journal_flush_error_case(const char *run_id, const char *nonce, const char *manifest_hash,
                                             const char *payload_hash, const char *control) {
     struct storage_setup setup;
@@ -4060,6 +4091,8 @@ int main(int argc, char **argv) {
         run_xfs_rmap_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_JOURNAL_REFUSAL_CASE_ID) == 0) {
         run_xfs_journal_refusal_case(run_id, nonce, manifest_hash, payload_hash, control);
+    } else if (strcmp(active_case_id, XFS_JOURNAL_CHOWN_CASE_ID) == 0) {
+        run_xfs_journal_chown_case(run_id, nonce, manifest_hash, payload_hash, control);
     } else if (strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0) {
         run_xfs_journal_flush_error_case(run_id, nonce, manifest_hash, payload_hash, control);
     } else if (is_xfs_journal_writer_case()) {

@@ -273,6 +273,21 @@ impl Inode for XfsInode {
     fn set_owner(&self, _dentry: &Dentry, _uid: Uid) -> Result<()> { Err(errno!(EROFS)) }
     fn group(&self) -> Result<Gid> { Ok(Gid::new(self.raw.gid)) }
     fn set_group(&self, _dentry: &Dentry, _gid: Gid) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_ownership(
+        &self,
+        dentry: &Dentry,
+        uid: Option<Uid>,
+        gid: Option<Gid>,
+        mode: Option<InodeMode>,
+    ) -> Result<()> {
+        if uid.is_some() || gid.is_some() {
+            return Err(errno!(EROFS));
+        }
+        if let Some(mode) = mode {
+            self.set_mode(dentry, mode)?;
+        }
+        Ok(())
+    }
     fn atime(&self) -> FileTime { Self::file_time(self.raw.atime) }
     fn set_atime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
     fn mtime(&self) -> FileTime { Self::file_time(self.raw.mtime) }
@@ -329,4 +344,61 @@ impl Inode for XfsInode {
     }
     fn fs(&self) -> Arc<dyn FileSystem> { self.filesystem().expect("xfs inode outlives its filesystem") }
     fn extension(&self) -> &Extension { &self.extension }
+}
+
+#[cfg(ktest)]
+mod tests {
+    use aster_xfs::{BlockReader, MountMode, Superblock};
+    use ostd::prelude::ktest;
+
+    use super::*;
+
+    struct SetIdInode([u8; 512]);
+
+    impl BlockReader for SetIdInode {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
+            (offset == 4096 && len == 512).then(|| self.0.to_vec())
+        }
+    }
+
+    #[ktest]
+    fn xfs_refused_chown_preserves_set_id_and_ctime() {
+        let uuid = [1; 16];
+        let mut superblock = [0u8; 512];
+        superblock[..4].copy_from_slice(&aster_xfs::MAGIC.to_be_bytes());
+        superblock[4..8].copy_from_slice(&4096u32.to_be_bytes());
+        superblock[8..16].copy_from_slice(&8u64.to_be_bytes());
+        superblock[32..48].copy_from_slice(&uuid);
+        superblock[48..56].copy_from_slice(&2u64.to_be_bytes());
+        superblock[84..88].copy_from_slice(&8u32.to_be_bytes());
+        superblock[88..92].copy_from_slice(&1u32.to_be_bytes());
+        superblock[96..100].copy_from_slice(&1u32.to_be_bytes());
+        superblock[100..108].copy_from_slice(&[0, 5, 2, 0, 2, 0, 0, 8]);
+        superblock[120..125].copy_from_slice(&[12, 9, 9, 3, 3]);
+        let crc = aster_ext4::crc32c(0, &superblock);
+        superblock[224..228].copy_from_slice(&crc.to_le_bytes());
+        let superblock = Superblock::decode(&superblock, MountMode::ReadOnly).unwrap();
+
+        let mut raw = [0u8; 512];
+        raw[..2].copy_from_slice(b"IN");
+        raw[2..4].copy_from_slice(&0o104755u16.to_be_bytes());
+        raw[4..6].copy_from_slice(&[3, 2]);
+        raw[16..20].copy_from_slice(&1u32.to_be_bytes());
+        raw[48..52].copy_from_slice(&946684800u32.to_be_bytes());
+        raw[152..160].copy_from_slice(&8u64.to_be_bytes());
+        raw[160..176].copy_from_slice(&uuid);
+        let crc = aster_ext4::crc32c(0, &raw);
+        raw[100..104].copy_from_slice(&crc.to_le_bytes());
+        let raw = superblock.read_inode(&SetIdInode(raw), 8).unwrap();
+        let inode = Arc::new(XfsInode::new(Weak::new(), raw));
+        let dentry = Dentry::new_root(inode.clone());
+        let ctime = inode.ctime();
+        let cleared_mode = Some(InodeMode::from_bits_truncate(0o755));
+        for (uid, gid) in [(Some(Uid::new(1)), None), (None, Some(Gid::new(1)))] {
+            let result = inode.set_ownership(&dentry, uid, gid, cleared_mode);
+            assert_eq!(result.unwrap_err().error(), Errno::EROFS);
+            assert_eq!(inode.mode().unwrap().bits(), 0o4755);
+            assert_eq!(inode.ctime(), ctime);
+        }
+    }
 }
