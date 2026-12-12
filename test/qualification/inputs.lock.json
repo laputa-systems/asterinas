@@ -97,16 +97,16 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "e8092d69e56b4e74d6fa5bc52547cb71fa7b89d4ff7138c48da70859107c68f4",
+    "kernel_sha256": "62b787d2a2b625d7a96f25e51a05cf9321b2c346b101c808ba4de265da135d2b",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
-    "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
+    "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "64d3a7e17a3ce018a261645bed7e348ceaafc4348b85bd970601399138f6f290",
-    "source_tree_sha256": "b0f8c98d45ecbcf98ccc6d2866b8b580ed2e8fd235315edf4930580b096a799e",
+    "rw_kernel_sha256": "55b710a40913b083e5564bff246fdaf63b43c146a427399165ac4d790aac7eaa",
+    "source_tree_sha256": "5c346f767f484abc9dd679eb8f49a849180010d2f3cd3090fec7084a803ac8fc",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
-    "xfs_rw_kernel_sha256": "c6f04dfd28760a6fc9e1711f4767457c4a5b8edfbf5b6c275560af8cef2a4387"
+    "xfs_rw_kernel_sha256": "1692e76d3a95aab32f73a8fbf00263d5de335628b0b0b225497eb0cf503344f4"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -137,19 +137,19 @@
       "test/qualification/qualcore/inspection_container.py": "8b5cbc533e86f073d0e7474f1ed19fdec2c38a0490e0288fa81bad7c19fd0c3e",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
       "test/qualification/qualcore/linux_cgroup.py": "bb791fd052a855921a44698d8302edeb2a1ae6c23f8f6fb79110feb77d6ff54a",
-      "test/qualification/qualcore/lock.py": "352944918ee508b9c92573120619c8baa0c7fcf3aafeadf8c784279587be6c22",
+      "test/qualification/qualcore/lock.py": "d6d7a97cf23837a0f89b65923191cce3550531adb31ed7a9e124cd155ec82f8c",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "44edac22528f75e52dc8fd5855e6a3ec6dcc331f0dbb591cbecdd8d81441b790",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "bce28c8888456264212eea695683347f5942308d03af8206a9d4de9435131af0",
-      "test/qualification/qualcore/selftest.py": "799406ed9536df1967d27b3d38144f649f7e9928460b5ddc09c10bb87b78600e",
+      "test/qualification/qualcore/runner.py": "fbdebefc03c0709ef40be084127344533f202b66c89326a365e8b77fbc5a63db",
+      "test/qualification/qualcore/selftest.py": "b73263607e50526d3adb48338a1e365c4ce2b7153c8a6cab41efc2ea7e7a1b15",
       "test/qualification/qualcore/supervisor.py": "1914b257e7c42ca67320c5e432b27a1f5d8bfb615dbda5c1ad1970479a59db51",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
-      "test/qualification/qualcore/xfs_image.py": "3a2a260bdf44151e513fd843de4be2164a61cf348aad71fa6417f32fa5592dec",
+      "test/qualification/qualcore/xfs_image.py": "949da2f05405574022516ea6e729b6173e5c33f47fea39f5f273122c9a7795ec",
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
       "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
       "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",
@@ -165,12 +165,12 @@
   },
   "linux": {
     "bzimage_path": "test/qualification/linux/bzImage",
-    "bzimage_sha256": "cb074fb7ab18f0fdc5801d78a7a9e3bac796c7f58d0981f354e9b4ccdfb1d10e",
+    "bzimage_sha256": "70860be8d471c155862e7b21eeff8a21f6e7ba9be23bc745a8c2abcd793dfd21",
     "cmdline": "console=ttyS0 panic=-1",
     "config_path": "test/qualification/linux/config",
     "config_sha256": "f73a1c6865d5544fbaca2c4f64d7251bdea74c680891a68a33f626063a393a97",
     "makefile_path": "test/qualification/linux/Makefile",
-    "makefile_sha256": "97464a045afe143581ea017d39d2107302b637899057e9a903e9b251ced38741",
+    "makefile_sha256": "a0a2a0225d6ed95030f91b6e9d435185be274a75fc2343fe0f409a41e5e94c24",
     "nix_path": "test/qualification/linux/default.nix",
     "nix_sha256": "894aa638531466b12a45f67c40fabc79aa850152c90b285d7e709a7b7854092b",
     "version": "6.18.65"
@@ -178,11 +178,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "3303c54415971840056601feecf2cbea59d5a771d436cf10aeac4e292b64e28d",
+    "apps_initramfs_sha256": "4e0c1fc5223053b762cdaa5e1ec647722ab363da51bd20147a501736822a2ae7",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "c774c9a3a63bd571f413376b46a4b564f7af8d0ceee0355bcb4b5fd2dc51f97d",
+    "binary_sha256": "f0dfa1a5aceef9a31e576ca10543774a726a5864d7018eb472e31a178a6ee9fa",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "fef41afbf97519a45b0613cd1259d926e2442f6c924d25b5afa53ee9778d91de",
+    "initramfs_sha256": "d4b3175d96029927f69d42bf44e2d439e26d070c70062914e30a7c43912481ec",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -225,7 +225,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "99a8a0e28734b983eccb3df61a53397e4e791e9f120b46b245cf33b68e82c053",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "9dc5a8e94f9a28681858fe66d5d814dd5bc3c3c77a160bcd9fcd62bb9fecd068"
+    "source_sha256": "ee6c2c2d51d6821ef939e4256708182ca2c02a2cad196409ca6cf779ec412d50"
   },
   "python": {
     "minimum_version": "3.11"
@@ -2490,9 +2490,13 @@
       "case_ids": [
         "xfs.journal-chmod",
         "xfs.journal-chmod-linux-readback",
+        "xfs.journal-chmod-linux-clean",
+        "xfs.journal-chmod-linux-clean-readback",
+        "xfs.journal-refuse-unsupported-writes",
+        "xfs.journal-chmod-flush-error",
         "xfs.journal-chmod-cut",
         "xfs.journal-chmod-recover",
-        "xfs.journal-chmod-recover-interrupted"
+        "xfs.journal-chmod-checkpoint"
       ],
       "cases": [
         {
@@ -2516,6 +2520,43 @@
         },
         {
           "artifacts": [],
+          "contract_revision": "xfs-journal-chmod-linux-clean-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-chmod-linux-clean",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-chmod-linux-clean-readback-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-chmod-linux-clean-readback",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-refuse-unsupported-writes-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-refuse-unsupported-writes",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-chmod-flush-error-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-chmod-flush-error",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
           "contract_revision": "xfs-journal-chmod-cut-r1",
           "deadline_seconds": 180.0,
           "id": "xfs.journal-chmod-cut",
@@ -2525,7 +2566,7 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "xfs-journal-chmod-recover-r1",
+          "contract_revision": "xfs-journal-chmod-recover-r2",
           "deadline_seconds": 180.0,
           "id": "xfs.journal-chmod-recover",
           "validators": [
@@ -2535,9 +2576,9 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "xfs-journal-chmod-recover-interrupted-r1",
+          "contract_revision": "xfs-journal-chmod-checkpoint-r1",
           "deadline_seconds": 180.0,
-          "id": "xfs.journal-chmod-recover-interrupted",
+          "id": "xfs.journal-chmod-checkpoint",
           "validators": [
             "reference-contract",
             "xfsprogs-repair"
@@ -2545,9 +2586,9 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "ec58062a57d2279ad2e8cb7308b22eb6bd533aa5c34bbb1f3ffbe4d652160739",
+      "manifest_hash": "c0c256422299743f3a0c40d998e461dd82617bd3998b1d2560fc68954813142c",
       "normalization_rules": [],
-      "payload_hash": "053e9c2bb81f04e888d71135eb2bbd555ff8ee57740b14f3b3613117719fa451"
+      "payload_hash": "8553458f1ece2241d07b5131abab94b6ee87e6152f040a51235370e2f259f487"
     },
     "xfs-policy": {
       "case_ids": [
@@ -2796,6 +2837,48 @@
       "manifest_hash": "8743347a91610668517f5cf5f0fc5da366e83bf9f9ea533a19c70cf595915b6d",
       "normalization_rules": [],
       "payload_hash": "048dbf5f85857fcdf9d6b7d26e149f12532a800f3aa4e96ad1462b7dd5916d3a"
+    },
+    "xfs-torn-first-record": {
+      "case_ids": [
+        "xfs.journal-chmod-cut",
+        "xfs.journal-torn-first-header",
+        "xfs.journal-torn-first-data"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-chmod-cut-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-chmod-cut",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-torn-first-header-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-torn-first-header",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-torn-first-data-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-torn-first-data",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "43ab4d089694904eb5a12f81c55da3a9ebdc5d56df991cea8ce04615b7721a08",
+      "normalization_rules": [],
+      "payload_hash": "327a4b65fe6f899aa1fe172bf7501e09af2d6de1cbcd1363a05d0077fa2a40bb"
     }
   }
 }
