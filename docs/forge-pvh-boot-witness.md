@@ -198,3 +198,28 @@ single-vCPU TCG, direct guest Forge backend and explicit pinned LLVM-built
 Nov 9 guest sysroot. Forge-built sysroot archives and Firecracker/KVM
 remain separate qualification gates. No production artifact or default
 backend changed.
+
+### Opt-in Firecracker setup on the qualification host
+
+With a clean [Buildlib checkout at `c7f060e8`](https://github.com/laputa-systems/buildlib/commit/c7f060e8352fee25a262134ee8f0d3d50e29f7b9)
+and an absolute, user-private scratch or cache path:
+
+```sh
+sh test/qualification/setup-firecracker.sh "$BUILDLIB_CHECKOUT" "$PRIVATE_CACHE"
+```
+
+The helper uses Buildlib's existing bootstrap, verified source-input
+lock and safe archive extractor to prepare the official pinned
+[Firecracker v1.18.0](https://github.com/firecracker-microvm/firecracker/releases/tag/v1.18.0)
+for Linux x86-64. It does not change system packages, PATH, or KVM
+permissions. It verifies the exact member digest, architecture, lack of
+an ELF interpreter or dynamic dependencies, and executable version
+before returning the absolute binary path. Keep it local to this
+qualification setup.
+
+Threadripper cold and warm installs passed; a modified cached executable
+was rejected. The verified Firecracker process started with its default
+seccomp and a private Unix socket, reported v1.18.0 and Not started, and
+accepted and read back a one-vCPU/128-MiB machine configuration. It shut
+down without starting a guest. That proves setup and API operation, not
+Firecracker's KVM guest execution or an Asterinas boot.

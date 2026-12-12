@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "inputs": [
+    {
+      "name": "firecracker-linux-x86_64",
+      "version": "1.18.0",
+      "target": "x86_64-unknown-linux-musl",
+      "url": "https://github.com/firecracker-microvm/firecracker/releases/download/v1.18.0/firecracker-v1.18.0-x86_64.tgz",
+      "size": 7606252,
+      "sha256": "1ac8eec866dd5eea14efecf6323e22b23eea24054545338a5b34bc5bca6623cd",
+      "source_commit": "eaf83bb718a559d324613d566eaf776b31a62340",
+      "purpose": "Asterinas x86-64 PVH host qualification only"
+    }
+  ]
+}
