@@ -15,10 +15,12 @@
 #include <linux/sched.h>
 #include <net/if.h>
 #include <poll.h>
+#include <pthread.h>
 #include <sched.h>
 #include <signal.h>
 #include <sys/mman.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -2410,8 +2412,51 @@ static void run_xfs_journal_flush_error_case(const char *run_id, const char *non
     }
 }
 
+struct xfs_stat_observer {
+    pthread_barrier_t ready;
+    atomic_bool done;
+    mode_t modes[2];
+    struct timespec ctimes[2];
+    bool seen[2];
+    bool coherent;
+};
+
+static bool same_timestamp(struct timespec lhs, struct timespec rhs) {
+    return lhs.tv_sec == rhs.tv_sec && lhs.tv_nsec == rhs.tv_nsec;
+}
+
+static void observe_xfs_marker(struct xfs_stat_observer *observer) {
+    struct stat status;
+    if (stat(XFS_JOURNAL_MARKER_PATH, &status) != 0) {
+        observer->coherent = false;
+        return;
+    }
+    for (size_t i = 0; i < 2; i++) {
+        if (status.st_mode == observer->modes[i]) {
+            if (observer->seen[i] && !same_timestamp(observer->ctimes[i], status.st_ctim)) {
+                observer->coherent = false;
+            }
+            observer->ctimes[i] = status.st_ctim;
+            observer->seen[i] = true;
+            return;
+        }
+    }
+    observer->coherent = false;
+}
+
+static void *observe_xfs_chmod(void *arg) {
+    struct xfs_stat_observer *observer = arg;
+    observe_xfs_marker(observer);
+    pthread_barrier_wait(&observer->ready);
+    while (!atomic_load(&observer->done)) {
+        observe_xfs_marker(observer);
+    }
+    observe_xfs_marker(observer);
+    return NULL;
+}
+
 static void run_xfs_journal_chmod_case(const char *run_id, const char *nonce, const char *manifest_hash,
-                                       const char *payload_hash) {
+                                       const char *payload_hash, const char *control) {
     bool power_cut = strcmp(active_case_id, XFS_JOURNAL_CHMOD_CUT_CASE_ID) == 0;
     mode_t permissions = strcmp(active_case_id, XFS_JOURNAL_REOPEN_CASE_ID) == 0
                          ? XFS_JOURNAL_REOPEN_MODE : XFS_JOURNAL_MODE;
@@ -2423,6 +2468,20 @@ static void run_xfs_journal_chmod_case(const char *run_id, const char *nonce, co
     struct stat before;
     struct stat after;
     bool have_before = stat(XFS_JOURNAL_MARKER_PATH, &before) == 0;
+    bool check_snapshot = strcmp(active_case_id, XFS_JOURNAL_CHMOD_CASE_ID) == 0;
+    bool sequential_reference = strcmp(control, "xfs-stat-sequential-reference") == 0;
+    struct xfs_stat_observer observer = {
+        .done = false,
+        .modes = {S_IFREG | XFS_JOURNAL_ORIGINAL_MODE, S_IFREG | XFS_JOURNAL_MODE},
+        .coherent = true,
+    };
+    pthread_t reader;
+    bool barrier_ready = check_snapshot && !sequential_reference
+        && pthread_barrier_init(&observer.ready, NULL, 2) == 0;
+    bool observing = barrier_ready && pthread_create(&reader, NULL, observe_xfs_chmod, &observer) == 0;
+    if (observing) {
+        pthread_barrier_wait(&observer.ready);
+    }
     long chmod_result = chmod(XFS_JOURNAL_MARKER_PATH, permissions) == 0 ? 0 : errno;
     long fsync_result = -1;
     int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
@@ -2433,6 +2492,19 @@ static void run_xfs_journal_chmod_case(const char *run_id, const char *nonce, co
         diagnostic("journal marker open failed: %s", strerror(errno));
     }
     bool have_after = stat(XFS_JOURNAL_MARKER_PATH, &after) == 0;
+    bool snapshot_ok = sequential_reference && have_before && have_after
+        && before.st_mode == observer.modes[0] && after.st_mode == observer.modes[1]
+        && timespec_after(after.st_ctim, before.st_ctim);
+    if (observing) {
+        atomic_store(&observer.done, true);
+        pthread_join(reader, NULL);
+        snapshot_ok = have_before && have_after && observer.coherent && observer.seen[0] && observer.seen[1]
+            && same_timestamp(observer.ctimes[0], before.st_ctim)
+            && same_timestamp(observer.ctimes[1], after.st_ctim);
+    }
+    if (barrier_ready) {
+        pthread_barrier_destroy(&observer.ready);
+    }
     long mode = have_after ? (long)after.st_mode : -1;
     bool advanced = have_before && have_after && timespec_after(after.st_ctim, before.st_ctim);
     bool chmod_ok = chmod_result == 0;
@@ -2443,6 +2515,10 @@ static void run_xfs_journal_chmod_case(const char *run_id, const char *nonce, co
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mode", "value", mode, mode_ok);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "ctime-advanced", "result", advanced, advanced);
     bool passed = chmod_ok && fsync_ok && mode_ok && advanced;
+    if (check_snapshot) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "stat-snapshot", "result", snapshot_ok, snapshot_ok);
+        passed = passed && snapshot_ok;
+    }
     if (power_cut) {
         emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
         if (passed) {
@@ -2456,7 +2532,7 @@ static void run_xfs_journal_chmod_case(const char *run_id, const char *nonce, co
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash, passed && unmounted == 0,
-               SETUP_SUBTESTS + 5, SETUP_ASSERTIONS + 5);
+               SETUP_SUBTESTS + 5 + check_snapshot, SETUP_ASSERTIONS + 5 + check_snapshot);
 }
 
 static void run_xfs_journal_readback_case(const char *run_id, const char *nonce, const char *manifest_hash,
@@ -4096,7 +4172,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0) {
         run_xfs_journal_flush_error_case(run_id, nonce, manifest_hash, payload_hash, control);
     } else if (is_xfs_journal_writer_case()) {
-        run_xfs_journal_chmod_case(run_id, nonce, manifest_hash, payload_hash);
+        run_xfs_journal_chmod_case(run_id, nonce, manifest_hash, payload_hash, control);
     } else if (is_xfs_journal_reader_case()) {
         run_xfs_journal_readback_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0) {

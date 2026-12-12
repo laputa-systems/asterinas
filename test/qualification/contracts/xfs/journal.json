@@ -4,11 +4,11 @@
       "id": "xfs.journal-chmod",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-r1",
+      "contract_revision": "xfs-journal-chmod-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-r1",
+        "revision": "xfs-journal-chmod-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -34,7 +34,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Mount the clean image read-write on the experimental XFS writer, chmod the marker from 0644 to 0640, fsync it, check the mode and ctime, and cleanly unmount.",
+      "procedure": "Mount the clean image read-write on the experimental XFS writer, chmod the marker from 0644 to 0640, fsync it, check the mode and ctime, and cleanly unmount. Sample stat concurrently on Asterinas and require each mode and ctime pair to match one side of the chmod. Check the before and after pairs sequentially on Linux.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -140,6 +140,17 @@
           ]
         },
         {
+          "id": "stat-snapshot",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
           "id": "unmount",
           "assertions": [
             {
@@ -160,6 +171,7 @@
         "filesystem": "xfs",
         "mount_point": "/mnt/qualification",
         "expect_writes": true,
+        "reference_control": "xfs-stat-sequential-reference",
         "features": "xfs_rw_experimental"
       },
       "validators": [

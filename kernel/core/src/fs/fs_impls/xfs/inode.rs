@@ -249,11 +249,12 @@ impl Inode for XfsInode {
     fn remove_xattr(&self, _dentry: &Dentry, _name: XattrName) -> Result<()> { Err(errno!(EROFS)) }
     fn metadata(&self) -> Result<Metadata> {
         let fs = self.filesystem()?;
+        let attributes = *self.attributes.lock();
         Ok(Metadata {
             ino: self.raw.number, size: self.size(), optimal_block_size: fs.block_size(),
             nr_sectors_allocated: self.raw.blocks.saturating_mul((fs.block_size() / 512) as u64) as usize,
-            last_access_at: self.atime(), last_modify_at: self.mtime(), last_meta_change_at: self.ctime(),
-            type_: self.type_(), mode: self.mode()?, nr_hard_links: self.raw.links as usize,
+            last_access_at: self.atime(), last_modify_at: self.mtime(), last_meta_change_at: attributes.ctime,
+            type_: self.type_(), mode: InodeMode::from_bits_truncate(attributes.mode), nr_hard_links: self.raw.links as usize,
             uid: self.owner()?, gid: self.group()?, container_dev_id: fs.device().id(),
             self_dev_id: if self.type_().is_device() {
                 let major = MajorId::try_from((self.raw.rdev >> 18) as u16).map_err(|_| errno!(EIO))?;
