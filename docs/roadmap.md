@@ -95,23 +95,16 @@ restart the paused kernel lanes or remove their host requirements.
   `__muldf3` is stopped by the explicit recursion guard. Prove safe edges
   across codegen units before permitting helper calls inside the runtime;
   the prebuilt-archive witness cannot clear this gate. LLVM remains the default.
-- **Boot witness (corrected):** The [minimal PVH fixture](https://github.com/laputa-systems/asterinas/blob/76e76801ff7bdca148f8a5fd6955b8f4d8b2fa83/docs/forge-pvh-boot-witness.md)
-  passed the QEMU TCG 11.0.5 PID-1/no-init controls on two LLVM-built ELFs
-  (`45aa14c4` with OSDK build-std; `3bf4b7d9` with the prebuilt Nov 9
-  sysroot). The second was incorrectly identified as Forge: actual Cargo
-  fingerprints show OSDK dropped the backend flag.
-  A fresh isolated launcher inserted the exact Forge backend at the
-  guest Cargo invocation, verified the plugin flag in the OSDK link
-  crate and OSTD fingerprints, and linked `f3c4a058` using the same
-  generated lock and prebuilt sysroot. That ELF did not qualify to
-  boot: Forge put OSTD's Xen note into a separate archive member with
-  no provider symbol, and the linker script's `KEEP` does not extract
-  it. The [co-location fix and launcher](https://github.com/laputa-systems/asterinas/commit/76e76801ff7bdca148f8a5fd6955b8f4d8b2fa83)
-  restore the exact Xen entry and enter 64-bit code under TCG. That run
-  stops before userspace because Forge's hosted CPUID filter hides
-  FSGSBASE from bare-metal kernel setup. Fix freestanding CPU discovery,
-  then rerun the same positive/no-init gates. LLVM stays the default;
-  no Firecracker/KVM qualification.
+- **Boot witness:** The [exact Asterinas Forge PVH replay](https://github.com/laputa-systems/asterinas/blob/e190e571f4779ca584531fe5e21ae49c7aac87c5/docs/forge-pvh-boot-witness.md#verified-forge-pid-1-boot-with-the-prebuilt-sysroot)
+  verified all 129 guest Cargo fingerprints selected Forge, and the
+  linked Xen descriptor matched the physical boot entry. ELF `34e18c3d`
+  reached PID 1 with QEMU TCG 11.0.5 (exit 33); the same ELF without
+  init failed in the guest without the marker (exit 65). This uses the
+  explicit Nov 9 LLVM-built guest sysroot and the reviewed opt-in
+  launcher and [Forge CPUID fix](https://github.com/laputa-systems/forge/commit/be0fe2bc0c1ecd2589563326bbbde750eb69b36f).
+  The earlier `45aa14c4` and `3bf4b7d9` boot images are LLVM controls.
+  Next: qualify on Firecracker/KVM separately; keep the Forge-native
+  sysroot work below independent. LLVM remains the default.
 - **Build-std audit:** The [direct pinned OSDK replay and archive staging](https://github.com/laputa-systems/forge/blob/232498d3b9bc224334a353dbb8d2a5c1027cb513/docs/asterinas-freestanding.md#compiler-builtins-scratch-publication-experiment)
   proved the software-float helper graph acyclic (15 roots, 287 reachable
   IR functions), then refused before emitting an archive. Independent
