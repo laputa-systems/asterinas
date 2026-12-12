@@ -112,7 +112,9 @@
 #define XFS_JOURNAL_FLUSH_ERROR_CASE_ID "xfs.journal-chmod-flush-error"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
+#define XFS_JOURNAL_TORN_FIRST_PREFIX "xfs.journal-torn-first-"
 #define XFS_JOURNAL_MARKER_PATH "/mnt/qualification/marker"
+#define XFS_JOURNAL_ORIGINAL_MODE 0644
 #define XFS_JOURNAL_MODE 0640
 #define XFS_JOURNAL_REOPEN_MODE 0600
 #define XFS_FIXTURE_EPOCH 946684800
@@ -617,11 +619,16 @@ static bool is_xfs_journal_writer_case(void) {
            strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0;
 }
 
+static bool is_xfs_journal_torn_first_case(void) {
+    return strncmp(active_case_id, XFS_JOURNAL_TORN_FIRST_PREFIX, sizeof(XFS_JOURNAL_TORN_FIRST_PREFIX) - 1) == 0;
+}
+
 static bool is_xfs_journal_reader_case(void) {
     return strcmp(active_case_id, XFS_JOURNAL_READBACK_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_REOPEN_READBACK_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_RECOVER_CASE_ID) == 0 ||
-           strcmp(active_case_id, XFS_JOURNAL_CHECKPOINT_CASE_ID) == 0;
+           strcmp(active_case_id, XFS_JOURNAL_CHECKPOINT_CASE_ID) == 0 ||
+           is_xfs_journal_torn_first_case();
 }
 
 static bool is_ext4_dir_matrix_case(void) {
@@ -696,7 +703,7 @@ static void mount_storage_volume(struct storage_setup *setup, int mount_flags) {
     mkdir(ADAPTER_MOUNT_POINT, 0555);
     if (mount(setup->device_path, ADAPTER_MOUNT_POINT, expected_mount_filesystem(), mount_flags, NULL) != 0) {
         setup->mount_errno = errno;
-        diagnostic("filesystem mount failed: %s", strerror(errno));
+        diagnostic("filesystem mount failed: errno=%d (%s)", setup->mount_errno, strerror(setup->mount_errno));
         return;
     }
     setup->mounted = true;
@@ -2423,8 +2430,13 @@ static void run_xfs_journal_chmod_case(const char *run_id, const char *nonce, co
 
 static void run_xfs_journal_readback_case(const char *run_id, const char *nonce, const char *manifest_hash,
                                           const char *payload_hash) {
-    mode_t permissions = strcmp(active_case_id, XFS_JOURNAL_REOPEN_READBACK_CASE_ID) == 0
-                         ? XFS_JOURNAL_REOPEN_MODE : XFS_JOURNAL_MODE;
+    bool torn = is_xfs_journal_torn_first_case();
+    mode_t permissions = XFS_JOURNAL_MODE;
+    if (torn) {
+        permissions = XFS_JOURNAL_ORIGINAL_MODE;
+    } else if (strcmp(active_case_id, XFS_JOURNAL_REOPEN_READBACK_CASE_ID) == 0) {
+        permissions = XFS_JOURNAL_REOPEN_MODE;
+    }
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
         emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
@@ -2435,17 +2447,19 @@ static void run_xfs_journal_readback_case(const char *run_id, const char *nonce,
     long mode = have_status ? (long)status.st_mode : -1;
     struct timespec epoch = {XFS_FIXTURE_EPOCH, 0};
     bool advanced = have_status && timespec_after(status.st_ctim, epoch);
+    bool ctime_ok = torn ? have_status && status.st_ctim.tv_sec == epoch.tv_sec && status.st_ctim.tv_nsec == epoch.tv_nsec
+                        : advanced;
     char encoded[32];
     size_t count = read_file_base64(XFS_JOURNAL_MARKER_PATH, encoded, sizeof(encoded));
     bool marker_ok = count == 10 && strcmp(encoded, "eGZzLWNsZWFuCg==") == 0;
     bool mode_ok = mode == (S_IFREG | permissions);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mode", "value", mode, mode_ok);
-    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "ctime-advanced", "result", advanced, advanced);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, torn ? "ctime-unchanged" : "ctime-advanced", "result", ctime_ok, ctime_ok);
     emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "marker-read", "bytes", encoded, marker_ok);
     sync();
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
-    emit_final(run_id, nonce, manifest_hash, payload_hash, mode_ok && advanced && marker_ok && unmounted == 0,
+    emit_final(run_id, nonce, manifest_hash, payload_hash, mode_ok && ctime_ok && marker_ok && unmounted == 0,
                SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
 }
 

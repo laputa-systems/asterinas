@@ -56,6 +56,7 @@ LOCKED_PROFILES = (
     "xfs-recovery-refusal",
     "xfs-read-write-refusal",
     "xfs-journal",
+    "xfs-torn-first-record",
     "corpus-smoke",
 )
 LOCK_PATH = Path("test/qualification/inputs.lock.json")

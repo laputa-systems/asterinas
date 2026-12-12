@@ -20,7 +20,7 @@ from .compare import compare_value, verify_comparison_claim
 from .evidence import EvidenceBundle
 from .ext_image import inspect_ext_directory, inspect_ext_image, retained_directory_failures, verify_pinned_replay
 from .inet_retransmission import InetRetransmissionError, InetRetransmissionFixture
-from .xfs_image import inspect_xfs_image
+from .xfs_image import inspect_xfs_image, reconstruct_torn_first_record
 from .lock import (
     CACHE_DIR,
     LOCK_PATH,
@@ -949,6 +949,24 @@ def run_crash_cut_case(
     if sha256_bytes(log.read_bytes()) != artifact["sha256"]:
         raise RunFailure(f"write log of {producer.label} changed before replay")
     seed = inputs[producer_case.payload["disk_image"]]
+    torn_sector = case.payload.get("torn_first_record_sector")
+    if torn_sector is not None:
+        image = bundle.work_dir / f"{_case_label('crash', case.case_id)}.img"
+        record = reconstruct_torn_first_record(seed, log, image, torn_sector)
+        digest = sha256_bytes(image.read_bytes())
+        bundle.register_artifact(
+            f"{_case_label('crash', case.case_id)}.json",
+            (json.dumps({
+                "producer": producer.stream_run_id,
+                "write_log": artifact["sha256"],
+                "retained": torn_sector,
+                "sector": record.sector,
+                "image_sha256": digest,
+            }, indent=2) + "\n").encode(),
+        )
+        reference = execute(_case_label("reference", case.case_id), "linux", (image, digest))
+        recovered = execute(_case_label("candidate", case.case_id), candidate, (image, digest))
+        return evaluate_case(case, reference, recovered), {case.case_id: (reference, recovered)}
     try:
         cuts = crash_cuts(log)
     except ValueError as error:
