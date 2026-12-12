@@ -107,12 +107,13 @@ restart the paused kernel lanes or remove their host requirements.
   LLVM reference. The diagnostic used the explicit pinned LLVM-built
   Nov 9 guest sysroot and no guest-crate fallback; it does not qualify a
   Forge-built sysroot or Firecracker/KVM. LLVM stays the default.
-- **Build-std audit:** [Forge review `4e45e2c`](https://github.com/laputa-systems/forge/commit/4e45e2ca6b5a78aca69560e46bbb4916f1b8b4a2)
-  passes three audit controls. The pinned compiler-builtins run found 15 helper
-  roots and 280 reachable IR functions acyclic, then intentionally stopped
-  without emitting an artifact. The existing recursion guard remains in
-  force. Next qualify native symbol and relocation edges across archive
-  members before admitting a Forge-built runtime.
+- **Build-std audit:** The [direct pinned OSDK replay and archive staging](https://github.com/laputa-systems/forge/blob/232498d3b9bc224334a353dbb8d2a5c1027cb513/docs/asterinas-freestanding.md#compiler-builtins-scratch-publication-experiment)
+  proved the software-float helper graph acyclic (15 roots, 287 reachable
+  IR functions), then refused before emitting an archive. Independent
+  native audit and no-clobber staging passed on the LLVM reference;
+  the final-link fixture rejects a competing provider. Next emit and
+  audit the Forge-built archive, then prove providers in the final guest
+  link. The recursion guard and production defaults remain unchanged.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
