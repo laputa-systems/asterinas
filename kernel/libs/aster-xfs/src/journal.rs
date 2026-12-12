@@ -41,9 +41,33 @@ pub enum JournalError {
     ShutDown,
     /// A write or flush failed and the journal shut down.
     ///
-    /// `committed` reports whether the transaction record was durable before
-    /// the failure, in which case log recovery applies the update.
+    /// With `committed: true`, the transaction was durable before the failure.
+    /// With `committed: false`, the outcome is unknown; the record may still replay.
     Interrupted { committed: bool },
+}
+
+impl core::fmt::Display for JournalError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Refused(error) => write!(f, "journal update refused: {error}"),
+            Self::ShutDown => f.write_str("journal shut down after a publication failure"),
+            Self::Interrupted { committed: true } => {
+                f.write_str("journal publication failed after commit")
+            }
+            Self::Interrupted { committed: false } => {
+                f.write_str("journal publication failed with unknown commit outcome")
+            }
+        }
+    }
+}
+
+impl core::error::Error for JournalError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Refused(error) => Some(error),
+            Self::ShutDown | Self::Interrupted { .. } => None,
+        }
+    }
 }
 
 /// The writer of a clean XFS log on an exclusively held device.
