@@ -1015,13 +1015,32 @@ impl Path {
         mode: InodeMode,
         umask: u16,
     ) -> Result<Self> {
+        match self.try_new_child_bytes_inheriting(name, type_, mode, umask)? {
+            ChildCreateOutcome::Created(child) => Ok(child),
+            ChildCreateOutcome::Exists(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn try_new_child_bytes_inheriting(
+        &self,
+        name: &[u8],
+        type_: InodeType,
+        mode: InodeMode,
+        umask: u16,
+    ) -> Result<ChildCreateOutcome> {
         let creation = self.child_creation(mode, umask)?;
-        let child = self.new_child_bytes(name, type_, creation.mode)?;
+        let child = match self.new_child_bytes(name, type_, creation.mode) {
+            Ok(child) => child,
+            Err(error) if error.error() == Errno::EEXIST => {
+                return Ok(ChildCreateOutcome::Exists(error));
+            }
+            Err(error) => return Err(error),
+        };
         if let Err(error) = child.apply_inherited_acls(creation) {
             let _ = if type_ == InodeType::Dir { self.rmdir_bytes(name) } else { self.unlink_bytes(name) };
             return Err(error);
         }
-        Ok(child)
+        Ok(ChildCreateOutcome::Created(child))
     }
 
     /// Creates a device or pipe for a user request, applying this directory's default ACL or the `umask`.
@@ -1345,6 +1364,11 @@ impl Path {
 
     // This `impl` block should only contain methods that are inherited from `Inode`.
     // Do not add any unrelated methods.
+}
+
+pub(crate) enum ChildCreateOutcome {
+    Created(Path),
+    Exists(Error),
 }
 
 struct ChildCreation {

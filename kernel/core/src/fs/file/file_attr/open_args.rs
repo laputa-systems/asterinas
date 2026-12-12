@@ -6,7 +6,7 @@ use crate::{
 };
 
 /// Arguments for an open request.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct OpenArgs {
     pub creation_flags: CreationFlags,
     pub status_flags: StatusFlags,

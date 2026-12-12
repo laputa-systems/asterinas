@@ -13,11 +13,12 @@ use crate::{
             inode::HardLinkability,
             path::{
                 AT_FDCWD, EmptyPathStr, FsPath, LookupResult, OpenResolveFlags, PathResolver,
-                Path, path_lookup_read_lock,
+                ChildCreateOutcome, Path, path_lookup_read_lock,
             },
         },
     },
     prelude::*,
+    process::signal::HandlePendingSignal,
     syscall::constants::MAX_FILENAME_LEN,
     util::CopyCompat,
 };
@@ -47,6 +48,7 @@ pub(super) fn sys_openat(
             flags,
             InodeMode::from_bits_truncate(mode),
             umask,
+            ctx,
         )
         .map_err(|err| match err.error() {
             Errno::EINTR => errno!(ERESTARTSYS),
@@ -128,18 +130,21 @@ pub(super) fn sys_openat2(
         let _path_lookup_guard = path_lookup_read_lock();
         let umask = fs_ref.umask().get();
         let open_args = OpenArgs::from_flags_and_mode(flags, InodeMode::from_bits_truncate(how.mode as u16))?;
-        let lookup_res = path_resolver.lookup_unresolved_openat2(
-            dirfd,
-            path.to_bytes(),
-            open_args.follow_tail_link(),
-            resolve,
-        );
-        lookup_res
-            .and_then(|lookup_res| do_open_resolved(lookup_res, open_args, umask))
-            .map_err(|err| match err.error() {
-                Errno::EINTR => Error::new(Errno::ERESTARTSYS),
-                _ => err,
-            })?
+        resolve_and_open(
+            || path_resolver.lookup_unresolved_openat2(
+                dirfd,
+                path.to_bytes(),
+                open_args.follow_tail_link(),
+                resolve,
+            ),
+            open_args,
+            umask,
+            ctx,
+        )
+        .map_err(|err| match err.error() {
+            Errno::EINTR => Error::new(Errno::ERESTARTSYS),
+            _ => err,
+        })?
     };
 
     let fd = {
@@ -184,29 +189,51 @@ fn do_open(
     flags: u32,
     mode: InodeMode,
     umask: u16,
+    ctx: &Context,
 ) -> Result<Arc<dyn FileLike>> {
     let open_args = OpenArgs::from_flags_and_mode(flags, mode)?;
 
-    let lookup_res = if open_args.is_tmpfile() {
-        LookupResult::Resolved(if open_args.follow_tail_link() {
-            path_resolver.lookup(fs_path)?
-        } else {
-            path_resolver.lookup_no_follow(fs_path)?
-        })
-    } else if open_args.follow_tail_link() {
-        path_resolver.lookup_unresolved(fs_path)?
-    } else {
-        path_resolver.lookup_unresolved_no_follow(fs_path)?
-    };
+    resolve_and_open(
+        || {
+            if open_args.is_tmpfile() {
+                Ok(LookupResult::Resolved(if open_args.follow_tail_link() {
+                    path_resolver.lookup(fs_path)?
+                } else {
+                    path_resolver.lookup_no_follow(fs_path)?
+                }))
+            } else if open_args.follow_tail_link() {
+                path_resolver.lookup_unresolved(fs_path)
+            } else {
+                path_resolver.lookup_unresolved_no_follow(fs_path)
+            }
+        },
+        open_args,
+        umask,
+        ctx,
+    )
+}
 
-    do_open_resolved(lookup_res, open_args, umask)
+fn resolve_and_open(
+    mut lookup: impl FnMut() -> Result<LookupResult>,
+    open_args: OpenArgs,
+    umask: u16,
+    ctx: &Context,
+) -> Result<Arc<dyn FileLike>> {
+    loop {
+        if let Some(file) = do_open_resolved(lookup()?, open_args, umask)? {
+            return Ok(file);
+        }
+        if ctx.posix_thread.has_pending() {
+            return Err(errno!(EINTR, "concurrent creation was interrupted"));
+        }
+    }
 }
 
 fn do_open_resolved(
     lookup_res: LookupResult,
     open_args: OpenArgs,
     umask: u16,
-) -> Result<Arc<dyn FileLike>> {
+) -> Result<Option<Arc<dyn FileLike>>> {
     if open_args.is_tmpfile() {
         let dir_path = match lookup_res {
             LookupResult::Resolved(path) => path,
@@ -214,7 +241,7 @@ fn do_open_resolved(
                 return Err(errno!(ENOENT, "the directory does not exist"));
             }
         };
-        return do_open_tmpfile(&dir_path, &open_args, umask);
+        return Ok(Some(do_open_tmpfile(&dir_path, &open_args, umask)?));
     }
 
     let file_handle: Arc<dyn FileLike> = match lookup_res {
@@ -233,8 +260,17 @@ fn do_open_resolved(
             }
 
             let (parent, tail_name) = result.into_parent_and_basename();
-            let new_path =
-                parent.new_child_bytes_inheriting(&tail_name, InodeType::File, open_args.inode_mode, umask)?;
+            let new_path = match parent.try_new_child_bytes_inheriting(
+                &tail_name, InodeType::File, open_args.inode_mode, umask,
+            )? {
+                ChildCreateOutcome::Created(path) => path,
+                ChildCreateOutcome::Exists(error) => {
+                    if open_args.creation_flags.contains(CreationFlags::O_EXCL) {
+                        return Err(error);
+                    }
+                    return Ok(None);
+                }
+            };
             fs::vfs::notify::on_create(&parent, || tail_name.clone());
 
             // Don't check access mode for newly created file.
@@ -246,7 +282,7 @@ fn do_open_resolved(
         }
     };
 
-    Ok(file_handle)
+    Ok(Some(file_handle))
 }
 
 fn do_open_tmpfile(
