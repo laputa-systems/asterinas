@@ -83,6 +83,13 @@ restart the paused kernel lanes or remove their host requirements.
   integer-to-float conversion and now needs saturating float-to-integer
   (`ftos_sat` in `uefi-raw`, `ftou_sat` in `gimli`). Keep the separate
   Forge-built helper archive and actual OSDK guest gates.
+- **Saturation checkpoint:** [Forge `b7efc558`](https://github.com/laputa-systems/forge/commit/b7efc55828de3dc7626ff3a26f875d9961c133ad)
+  passes 8,760 matched saturating-cast wire cases without an archive
+  dependency, plus the PVH object witness. The strict OSTD guest crate graph
+  now compiles with direct Forge codegen; this run used the pinned prebuilt
+  Rust sysroot and did not rebuild `core`, `alloc` or `compiler_builtins`.
+  Next qualify the full kernel crate graph, then OSDK build-std and the actual
+  linked and booted PVH image. LLVM remains the default.
 - **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
   has a validated static init and no-init control. The guest must write the
   PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
