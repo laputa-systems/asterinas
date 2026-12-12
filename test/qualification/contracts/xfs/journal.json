@@ -321,7 +321,6 @@
         "disk_size_bytes": 335544320,
         "filesystem": "xfs",
         "mount_point": "/mnt/qualification",
-        "expect_writes": false,
         "readback_of": "xfs.journal-chmod"
       },
       "validators": [
@@ -644,7 +643,6 @@
         "disk_size_bytes": 335544320,
         "filesystem": "xfs",
         "mount_point": "/mnt/qualification",
-        "expect_writes": null,
         "crash_cuts_of": "xfs.journal-chmod-cut",
         "crash_cut_flushes": {
           "at_least": 1
@@ -814,7 +812,6 @@
         "disk_size_bytes": 335544320,
         "filesystem": "xfs",
         "mount_point": "/mnt/qualification",
-        "expect_writes": null,
         "crash_cuts_of": "xfs.journal-chmod-cut",
         "crash_cut_flushes": {
           "at_most": 0
