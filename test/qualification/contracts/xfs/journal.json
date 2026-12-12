@@ -646,7 +646,8 @@
         "crash_cuts_of": "xfs.journal-chmod-cut",
         "crash_cut_flushes": {
           "at_least": 1
-        }
+        },
+        "expect_writes": null
       },
       "validators": [
         "reference-contract",
@@ -815,6 +816,10 @@
         "crash_cuts_of": "xfs.journal-chmod-cut",
         "crash_cut_flushes": {
           "at_most": 0
+        },
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
         }
       },
       "validators": [
