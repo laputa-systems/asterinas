@@ -62,13 +62,21 @@ restart the paused kernel lanes or remove their host requirements.
   linked Xen note, atomic/assembly results, odd-size and overlapping copies,
   guard bytes and no SIMD registers in the probe object. The real OSTD crate
   with `pvh_boot` also builds when its dependencies are built with LLVM.
-  This is not a kernel-link or boot receipt.
+  With the repository-pinned vDSO (`8af571775a3d3a1df3e` in its producer repository),
+  a separate `cargo rustc -p asterinas --features pvh_boot` also built the top-level
+  kernel crate with Forge and LLVM dependencies on the fleet nightly. Neither
+  crate result is a kernel-link or boot receipt.
 - **Next blocker:** Forge-for-all-guest-crates gets past bitflags but rejects
   `core::intrinsics::fabs::<f64>` compiled by the no-std `funty` dependency.
   The scalar lane rejects floating-point ABI/IR by design. Qualify correct
   software floating-point lowering on the kernel ABI, then build the whole
   guest dependency graph without hidden fallback. LLVM remains the default;
   the codegen and probe branches are published for continuation.
+
+Run three lanes independently: restricted software-float lowering in Forge,
+paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
+integrator lands only matched evidence and owns the no-fallback whole-guest
+rerun. A mixed build and a QEMU TCG boot do not replace Firecracker qualification.
 
 | ID | Slice | Acceptance |
 | --- | --- | --- |
