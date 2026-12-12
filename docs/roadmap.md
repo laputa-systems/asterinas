@@ -135,9 +135,14 @@ restart the paused kernel lanes or remove their host requirements.
   Normal Forge separately passed the integer normalize return, including
   the actual pinned implementation. The [quad add reference](https://github.com/laputa-systems/forge/tree/a82164817ccf6a41a3eeb58b95fe6cbe7a359814/tests/asterinas-binary128-add-oracle)
   matched 108,143 operand pairs using the pinned LLVM provider. The next
-  gate is to emit only the audited quad add helper chain in Forge,
-  prove every call and data reference, and link without a competing
-  LLVM provider. No Forge-built archive or guest provider proof yet.
+  gate is to emit only the audited quad add helper chain in Forge.
+  A [no-emission diagnostic](https://github.com/laputa-systems/forge/commit/5798244674cd6b138fa0bf5282bed050a40657a0)
+  now records the resolved Rust identities and queries 33 concrete callee
+  ABIs. The two receipts corroborate all 30 reference functions; nine
+  integer MIR edges have no separate reference call relocation. Prove
+  their lowering and every emitted call and data reference, then link
+  without a competing LLVM provider. No Forge-built archive or guest
+  provider proof yet.
   Native KVM remains deferred; LLVM stays default.
 
 Run three lanes independently: restricted software-float lowering in Forge,
