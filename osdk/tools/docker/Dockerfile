@@ -4,7 +4,7 @@
 # Include only tools needed to build OSDK, required by OSDK at runtime, or
 # generally useful for developing an OSDK-based kernel.
 
-FROM oci.17166969.xyz/owned-tools@sha256:17b15658eaa48a259182d74f7b3cef5269a3f706f88a29ac07ce511db32ede1e AS owned-tools
+FROM oci.17166969.xyz/owned-tools@sha256:cd325e1e2ad50b6361cab193506fd569072ed7d5cdf0709fb941b918c639efcf AS owned-tools
 
 FROM ubuntu:24.04 AS dev-base
 
@@ -47,8 +47,7 @@ RUN apt update && apt-get install -y --no-install-recommends \
     libglib2.0-dev  `# build dependency` \
     libnuma-dev     `# optional build dependency` \
     libpixman-1-dev `# build dependency` \
-    libusb-dev      `# optional build dependency` \
-    musl            `# loader for the musl-linked owned gluon`
+    libusb-dev      `# optional build dependency`
 RUN apt clean && rm -rf /var/lib/apt/lists/*
 
 # Meson and Ninja come from the owned gluon release in the owned-tools image.
@@ -69,8 +68,8 @@ RUN wget -O qemu.tar.xz https://download.qemu.org/qemu-10.2.1.tar.xz \
     && rm qemu.tar.xz
 WORKDIR /root/qemu
 RUN ./configure --target-list=x86_64-softmmu,riscv64-softmmu,loongarch64-softmmu,aarch64-softmmu --prefix=/usr/local/qemu --enable-slirp --enable-numa \
-    && ninja -C build \
-    && ninja -C build install
+    && make -j \
+    && make install
 WORKDIR /root
 RUN rm -rf /root/qemu
 
