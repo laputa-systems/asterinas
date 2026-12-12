@@ -414,6 +414,23 @@ Retain applicable accepted ext4 regressions when shared infrastructure changes.
 - **O5 XFS (2026-11-29, priority superseded by O6).** XFS joined the campaign with a read-write, crash-safe, Linux-interoperable contract gated by `storage-xfs`.
 - **O6 XFS first (2026-12-03).** Pause ext4 implementation and its new qualification/optimization loops. Put writable XFS, real reflink/CoW and git-build worktrees first. XFS owns shared storage integration resources. Reuse established machinery without requiring ext4 milestones to close; preserve ext4 source, dependencies, branches and red receipts. The pause stays in force through G2X; then resume ext4 toward G2. This changes the active storage target, not the truth of past tests. A ctrs XFS mode is a separate explicit consumer integration (CC-06X), not an unchanged-agent ext4 substitution.
 - **O4 Dependencies.** Third-party crates are allowed if they are `no_std`, `#![forbid(unsafe_code)]` or otherwise compliant with the rule that `unsafe` lives only in OSTD, MIT/Apache-2.0/BSD/MPL-2.0 licensed, maintained (a release or commit within 12 months), and pass the same tests as in-tree code. Kernel image size growth over 1% per crate parks the item. Each crate is named with its license and size delta in the commit body.
+- **O7 Wi-Fi (2026-12-12).** <a id="o7-wi-fi"></a> The kernel will omit 802.11, cfg80211, and
+  mac80211. A userspace driver process will handle Wi-Fi and expose an
+  Ethernet-style interface to the system. Kernel-mediated device access
+  confines the driver, and the IOMMU restricts device DMA to authorized
+  buffers. Wi-Fi stays out of scope. Open a campaign only after the
+  hardware-facing userspace driver is published under a compatible license
+  and the [userspace driver interface](#userspace-device-drivers) is qualified.
+  Wi-Fi is its first intended product consumer. The
+  [OSTD DMA documentation](../book/src/ostd/soundness/safe-kernel-peripheral-interactions.md#dma-safety)
+  describes existing remapping. Per-device DMA isolation for userspace
+  drivers and userspace device access have no [Sequence](#sequence) entries.
+  The owned [laputa-systems/oxwifid fork](https://github.com/laputa-systems/oxwifid/tree/3d31255b3c098488b678a9d991d8d963bd673b4c)
+  uses Linux Wi-Fi interfaces and contains no hardware-facing userspace driver.
+  Upstream calls it experimental and reports no independent review for
+  production use. The main crate's MIT declaration grants a license for that
+  package. The fork needs a matching license file, and the separate fuzz crate
+  has no explicit license declaration.
 
 **Prescribed** (reason; what reverses it)
 
@@ -854,3 +871,86 @@ These non-goals do not erase the extended workload inventory or ctrs's existing 
 - **Focused upstream adapters:** packetdrill, selected blktests, libdrm/IGT, libinput, minimized syzkaller reproducers, and full coverage-guided syzkaller integration, each admitted by a named failure class.
 - **Newer-Linux discovery lane:** run profiles against the latest mainline, independent of the qualification reference.
 - **Upstream fix review:** a process for reviewing new ext4/JBD2 and subsystem fixes for applicability, with no recurring task installed.
+
+### Userspace device drivers
+
+Start after the current XFS, VM compatibility, and lifecycle campaigns.
+Framekernel drivers already use safe Rust. Driver processes allow the same
+binary to qualify on Linux first, contain driver failures, and restart
+independently. Keep device-specific code for Wi-Fi, USB classes, and the
+Bluetooth host out of the kernel while preserving application-facing ABIs.
+IOMMU-backed DMA isolation is required for either driver placement.
+
+#### Device ownership and DMA domains
+
+OSTD's x86 [DMA remapping](../ostd/src/arch/x86/iommu/dma_remapping/mod.rs)
+maps untyped frames. Its `map` and `unmap` at lines 84 and 106 accept no device
+identity. Initialization at lines 139–147 gives every PCI device the same
+page table. A VFIO interface over that table would give drivers access to
+one another's DMA mappings.
+
+The first Asterinas change is exclusive device or IOMMU-group ownership
+with a dedicated DMA domain. The kernel controls mapping, memory lifetime,
+and revocation. Tie [interrupt remapping](../ostd/src/arch/x86/iommu/interrupt_remapping/mod.rs)
+to the same ownership and teardown. Keep pages pinned until DMA is quiescent,
+the mappings are removed, and IOTLB invalidation has completed. Quarantine a
+device after a failed reset, prevent reassignment, and keep any memory it can
+still reach pinned.
+
+#### VFIO interface
+
+Expose the subset of Linux [VFIO cdev](https://docs.kernel.org/driver-api/vfio.html)
+and [iommufd](https://docs.kernel.org/userspace-api/iommufd.html) the reference
+driver exercises. Require exclusive DMA ownership of the group, permit device
+FD acquisition and binding to an I/O address space (IOAS), and track DMA
+map/unmap and memory lifetime. Include access to permitted BARs and bounded
+configuration space, eventfd interrupts, device reset, teardown, and
+revocation. Exclude legacy containers, SR-IOV, migration, nested translation,
+peer-to-peer DMA, and no-IOMMU mode.
+
+Use [rust-vmm/vfio](https://github.com/rust-vmm/vfio/tree/45c7cc49878a0c4214fc4768dfbf5bd6bbf68acf)
+(the cdev crate offers Apache-2.0 or BSD-3-Clause) and
+[OpenVMM's `vfio_sys` cdev](https://github.com/microsoft/openvmm/blob/0ab7d711ff4eebbfadabf1849b94a7f12edbf79d/vm/devices/user_driver/vfio_sys/src/cdev.rs)
+for the interface. Study [ixy.rs](https://github.com/ixy-languages/ixy.rs/tree/fd6e2fed9f3f824b26a033f080c89597695319c7)
+and [`virtio-drivers`](https://github.com/rcore-os/virtio-drivers/tree/bb6b113829b0f6822127aa3bbd8cd80318ed565c)
+(MIT) for driver structure. Keep
+[uPCIe](https://github.com/safl/upcie/tree/94d75b2f6384ce0e90e4777d5fe9fc936b125f44)
+and [`pci-driver` 0.1.4](https://crates.io/crates/pci-driver/0.1.4) as
+secondary references. These are design references.
+
+#### Qualification order
+
+1. Drive one [QEMU EDU device](https://www.qemu.org/docs/master/specs/edu.html)
+   with a Rust userspace driver on Linux under a pinned virtual IOMMU
+   configuration. Record the device operations the driver needs.
+2. Qualify OSTD ownership, device or group DMA domains, and interrupt
+   remapping and revocation.
+3. Run the same driver binary on Asterinas through the VFIO subset.
+4. Use two devices to show that cross-domain DMA is denied, driver death
+   revokes access, and a replacement driver starts without reboot after a
+   successful reset. Exercise in-flight DMA at teardown and the failed-reset
+   quarantine path against the memory lifetime and ownership rules above.
+5. Qualify a real xHCI controller with a named Laputa consumer. Start USB
+   qualification with virtual xHCI and a keyboard. Run xHCI in userspace
+   over the ownership interface and evaluate
+   [CrabUSB](https://crates.io/crates/crab-usb/0.12.1) or
+   [Redox's userspace xHCI](https://gitlab.redox-os.org/redox-os/drivers/-/tree/20ffe4d7f4a85b7cc1f59495d7e6e355fed4cb06/usb/xhcid)
+   for the Rust host path. Class services expose the ordinary interfaces used
+   by Tinyland input and by block and audio consumers. Do not add usbfs.
+
+[O7 Wi-Fi](#o7-wi-fi) remains the first intended product consumer when its
+hardware-facing driver is available. xHCI is the first physical qualification
+target. Later, ask whether one virtio driver implementation can run in
+Linux userspace, Asterinas userspace, and in the kernel. The ownership work
+does not require restructuring existing virtio drivers.
+
+| Direction | Decision |
+| --- | --- |
+| [composefs-rs](https://github.com/composefs/composefs-rs/tree/40d68776839223194b4c9a91075eb8700a89c947) | Park. The kernel mount path adds EROFS and overlayfs and uses fs-verity for verified content. Revisit only for a measured Laputa generation cost. |
+| [udevrs](https://crates.io/crates/udevrs/0.5.0) | Park while Laputa checks whether it can remove libudev. |
+| [nusb](https://github.com/kevinmehall/nusb/tree/main/src/platform/linux_usbfs) | Optional application library on platforms that already provide its backend. Linux uses usbfs. |
+| [TrouBLE](https://github.com/embassy-rs/trouble/tree/7bc1aea52117a454bf70919fd6281227357fc1f5) and [Sunstone](https://fuchsia.googlesource.com/fuchsia/+/refs/heads/compat/33/src/connectivity/bluetooth/sunstone/design_docs/0000_sunstone_high_level_design.md) | Watch. TrouBLE is an embedded LE-only host. Sunstone is the Rust rewrite of Sapphire's host stack. Revisit for a named Laputa workload once the device interface qualifies. |
+| [detour](https://github.com/0x00-Community/detour/tree/94afb34ba6f88e05122559c7984e8df0e08e9ee0) | Watch. It is a Rust userspace GPU driver that uses kernel GPU ioctls. |
+| General-purpose sound server | Reject. Qualify direct PCM for the current consumer. |
+| Userspace boot-critical NVMe | Defer. Boot-critical storage stays in the kernel. |
+| Full VFIO | Reject. Qualify only the cdev and iommufd subset above. |
