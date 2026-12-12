@@ -139,3 +139,38 @@ final output has an empty `.note.Xen` while the boot entry symbol still
 exists. Fix member reachability, verify the final note, and rerun the
 same positive/no-init controls. Firecracker/KVM and Forge-built sysroot
 qualification remain separate. No hardware or default change.
+
+### Explicit launcher and Xen note compatibility
+
+From a tracked-clean checkout with a same-checkout `OSDK_LOCAL_DEV=1`
+`cargo-osdk`, Linux x86-64 musl Nov 9 Rust, the reviewed Forge backend,
+GNU binutils, the pinned vDSO directory and an offline Cargo cache:
+
+```sh
+sh test/qualification/forge-pvh-prebuilt.sh \
+  "$SCRATCH" "$ASTERINAS" "$CARGO" "$TOOLCHAIN" "$CARGO_OSDK" \
+  "$FORGE_BACKEND" "$INITRAMFS" "$VDSO_DIR" "$CARGO_CACHE_SEED"
+```
+
+Paths are absolute. The launcher checks the generated guest command,
+inserts the exact backend at that invocation, and removes only the two
+build-std arguments to select the pinned LLVM-built guest sysroot. It
+writes receipts only to a fresh private scratch directory. It builds and
+checks the ELF; it does not start a VM. The shell fixture passed the mock
+positive and eight negative controls, including swallowed build, changed
+flags and an OSDK built against a different checkout.
+
+The x86 boot source now puts the optional Xen note in the live BSP
+assembly member. The reduced pinned linker control proved a split note
+is dropped, the non-PVH build emits no note, and the co-located PVH
+descriptor matches the linked `__pvh_boot`. The fresh full kernel link
+verified 129 guest Cargo fingerprints with the exact Forge backend and
+ELF SHA-256 `a915d819e9074e34452ff3d943705892c679a645b957bef89a019b2679bb4cc8`.
+Its loadable Xen note points to `0x08001238`, the linked boot entry.
+
+The first true Forge TCG replay entered 64-bit guest code but did not
+reach userspace. It shut down after an invalid instruction at
+`GS::read_base` with CR4.FSGSBASE unset; QEMU's uninformative exit 0 is
+not a pass. The LLVM controls above still pass. The next gate is fixing
+that divergence and rerunning the same positive and no-init controls.
+No default changed or Firecracker/KVM tested.
