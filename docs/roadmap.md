@@ -127,13 +127,14 @@ restart the paused kernel lanes or remove their host requirements.
   `v128` in CGU .03. No Forge archive was emitted; the pinned LLVM
   control emits it. [The binary128 ABI witness](https://github.com/laputa-systems/forge/blob/62d111032eb278b768105fd0b746516ae0c22ec9/docs/asterinas-freestanding.md#binary128-abi-checkpoint-not-enabled)
   proves two ordered 64-bit lanes can split between a register and the
-  stack, unlike generic `i128`. The separate [binary128 transport spike](https://github.com/laputa-systems/forge/tree/26788af163850c314ab80a792acc90f08230d8c5/tests/asterinas-binary128-wire)
-  passed 90 mixed LLVM–Forge checks in both calling directions using
-  non-unwinding external C signatures. Nine unsupported cases emitted no
-  object; the default backend behavior is unchanged. It does not qualify
-  Rust ABI, arithmetic or compiler-builtins. Keep the typed Rust ABI and
-  helper proof separate from final guest provider and native KVM gates.
-  LLVM remains the default.
+  stack, unlike generic `i128`. The separate [binary128 transport spike](https://github.com/laputa-systems/forge/tree/4261b1336f3abe6684f730ca781b201c7f4129c5/tests/asterinas-binary128-wire)
+  passed 126 mixed LLVM–Forge checks per ABI for direct non-unwinding C
+  and direct Rust with panic=abort, including fresh outbound spill
+  frames. Ten unsupported cases emitted no object; default behavior is
+  unchanged. Numeric casts, aggregates, memory operations and arithmetic
+  are outside this transport proof. Next qualify typed bit transport and
+  the exact runtime helper chain; no Forge-built archive or guest
+  provider proof yet. Native KVM remains deferred; LLVM stays default.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
