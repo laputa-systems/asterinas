@@ -64,6 +64,13 @@ impl XfsInode {
         Self { fs, raw, attributes, entries: Mutex::new(None), mapping: None, cache: None, _backend: None, extension: Extension::new() }
     }
 
+    pub(super) fn apply_committed_mode(&self, permissions: u16, ctime: FileTime) {
+        *self.attributes.lock() = Attributes {
+            mode: (self.raw.mode & 0o170000) | permissions,
+            ctime,
+        };
+    }
+
     fn load(fs: &Arc<Xfs>, number: u64) -> Result<Arc<dyn Inode>> {
         if let Some(inode) = fs.inodes().lock().get(&number).and_then(Weak::upgrade) {
             return Ok(inode);
@@ -260,9 +267,7 @@ impl Inode for XfsInode {
     fn mode(&self) -> Result<InodeMode> { Ok(InodeMode::from_bits_truncate(self.attributes.lock().mode)) }
     fn set_mode(&self, _dentry: &Dentry, mode: InodeMode) -> Result<()> {
         let permissions = mode.bits() & 0o7777;
-        self.filesystem()?.set_mode(self.raw.number, permissions, |ctime| {
-            *self.attributes.lock() = Attributes { mode: (self.raw.mode & 0o170000) | permissions, ctime };
-        })
+        self.filesystem()?.set_mode(self, permissions)
     }
     fn owner(&self) -> Result<Uid> { Ok(Uid::new(self.raw.uid)) }
     fn set_owner(&self, _dentry: &Dentry, _uid: Uid) -> Result<()> { Err(errno!(EROFS)) }
