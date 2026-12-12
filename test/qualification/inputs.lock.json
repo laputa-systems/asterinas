@@ -97,16 +97,16 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "62b787d2a2b625d7a96f25e51a05cf9321b2c346b101c808ba4de265da135d2b",
+    "kernel_sha256": "d81cedf1fad6f79a9cc779948e72d7cf1080d963b6dddffcf3368f50ff443b5a",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
-    "rw_kernel_sha256": "55b710a40913b083e5564bff246fdaf63b43c146a427399165ac4d790aac7eaa",
-    "source_tree_sha256": "5c346f767f484abc9dd679eb8f49a849180010d2f3cd3090fec7084a803ac8fc",
+    "rw_kernel_sha256": "96676612213b87b429b7ce11d207dc7273827d0350db9873d97554e76aad5a63",
+    "source_tree_sha256": "fd3db2dc982399ed4de716256ef131eae17ccf5a0940d622bf7df00bbf7dfa07",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
-    "xfs_rw_kernel_sha256": "1692e76d3a95aab32f73a8fbf00263d5de335628b0b0b225497eb0cf503344f4"
+    "xfs_rw_kernel_sha256": "e63d7b2d2b1fdc0cad78d0cbe168928615c77973e4aa3ea3fc8a4e64d276e9c7"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -178,11 +178,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "4e0c1fc5223053b762cdaa5e1ec647722ab363da51bd20147a501736822a2ae7",
+    "apps_initramfs_sha256": "67a7c819f6b6a4e26c997de6ae743a23d7e8a06aea1f220d3b8c00fdb1481af9",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "f0dfa1a5aceef9a31e576ca10543774a726a5864d7018eb472e31a178a6ee9fa",
+    "binary_sha256": "8a8fb7a5c07516e16cd0052f18cf874f5ffae17ad1f78f37a12a4787081526e7",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "d4b3175d96029927f69d42bf44e2d439e26d070c70062914e30a7c43912481ec",
+    "initramfs_sha256": "ad1a8839fb5ba58929f4e5daa286d8e1321f72c7536d3e2003de77a5108a26d2",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -225,7 +225,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "99a8a0e28734b983eccb3df61a53397e4e791e9f120b46b245cf33b68e82c053",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "ee6c2c2d51d6821ef939e4256708182ca2c02a2cad196409ca6cf779ec412d50"
+    "source_sha256": "b6940d9c2e3ea8905fdbadcaa9202277312118e2ba8a2d3b005a602e8c438cef"
   },
   "python": {
     "minimum_version": "3.11"
@@ -2493,6 +2493,7 @@
         "xfs.journal-chmod-linux-clean",
         "xfs.journal-chmod-linux-clean-readback",
         "xfs.journal-refuse-unsupported-writes",
+        "xfs.journal-refuse-chown",
         "xfs.journal-chmod-flush-error",
         "xfs.journal-chmod-cut",
         "xfs.journal-chmod-recover",
@@ -2501,7 +2502,7 @@
       "cases": [
         {
           "artifacts": [],
-          "contract_revision": "xfs-journal-chmod-r1",
+          "contract_revision": "xfs-journal-chmod-r2",
           "deadline_seconds": 180.0,
           "id": "xfs.journal-chmod",
           "validators": [
@@ -2520,7 +2521,7 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "xfs-journal-chmod-linux-clean-r1",
+          "contract_revision": "xfs-journal-chmod-linux-clean-r2",
           "deadline_seconds": 180.0,
           "id": "xfs.journal-chmod-linux-clean",
           "validators": [
@@ -2530,7 +2531,7 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "xfs-journal-chmod-linux-clean-readback-r1",
+          "contract_revision": "xfs-journal-chmod-linux-clean-readback-r2",
           "deadline_seconds": 180.0,
           "id": "xfs.journal-chmod-linux-clean-readback",
           "validators": [
@@ -2542,6 +2543,15 @@
           "contract_revision": "xfs-journal-refuse-unsupported-writes-r1",
           "deadline_seconds": 180.0,
           "id": "xfs.journal-refuse-unsupported-writes",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-refuse-chown-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-refuse-chown",
           "validators": [
             "reference-contract"
           ]
@@ -2586,9 +2596,9 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "c0c256422299743f3a0c40d998e461dd82617bd3998b1d2560fc68954813142c",
+      "manifest_hash": "6fb1efce5df31d9e99ece46d17629abc43a561fd02e2aa9e20174a32bee7fab2",
       "normalization_rules": [],
-      "payload_hash": "8553458f1ece2241d07b5131abab94b6ee87e6152f040a51235370e2f259f487"
+      "payload_hash": "250ff2fff516415ccd470b6cd13c821f551adb129325ce1af72b67438e656ec2"
     },
     "xfs-policy": {
       "case_ids": [
