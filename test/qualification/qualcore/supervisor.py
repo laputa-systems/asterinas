@@ -176,25 +176,31 @@ def _kill_live_group(pgid: int, cgroup_empty: bool) -> list[str]:
     except CgroupError as error:
         _signal_group(pgid, signal.SIGKILL)
         return [f"cannot scan process group {pgid}: {error}"]
-    if not live:
-        return []
     failures: list[str] = []
-    if cgroup_empty:
+    if live and cgroup_empty:
         failures.append(
             f"live members {live} of process group {pgid} outlived the emptied run cgroup: "
             "they left the cgroup or the group ID was reused"
         )
     _signal_group(pgid, signal.SIGKILL)
     deadline = time.monotonic() + 1.0
-    while time.monotonic() < deadline:
-        time.sleep(0.01)
+    while True:
         try:
             live = live_process_group_members(pgid)
         except CgroupError as error:
             return [*failures, f"cannot scan process group {pgid} after SIGKILL: {error}"]
         if not live:
-            return failures
-    return [*failures, f"process group {pgid} still has live members {live} after SIGKILL"]
+            break
+        if time.monotonic() >= deadline:
+            return [*failures, f"process group {pgid} still has live members {live} after SIGKILL"]
+        time.sleep(0.01)
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        failures.append(f"process group {pgid} still has members this user cannot see or signal")
+    return failures
 
 
 def _close_fd(fd: int | None) -> None:

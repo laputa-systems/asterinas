@@ -1193,10 +1193,12 @@ def selftest_main() -> int:
         detected = propagated == "injected guest poll failure" and pid > 0 and not survived and not leftover and not notes
         return detected, f"propagated={propagated!r} grandchild={pid} survived={survived} leftover={leftover} notes={notes}"
 
-    def cgroup_escaped_group_member_fails(label: str, hold: str, after_ready: str, marker: str) -> tuple[bool, str]:
+    def escape_to_harness_cgroup() -> str:
         parent, _ = delegated_cgroup()
-        escape = f"os.write(os.open({str(parent / 'cgroup.procs')!r}, os.O_WRONLY), b'%d' % os.getpid())\n"
-        result, pid, start_ticks = run_with_descendant(label, False, after_ready, escape, hold)
+        return f"os.write(os.open({str(parent / 'cgroup.procs')!r}, os.O_WRONLY), b'%d' % os.getpid())\n"
+
+    def cgroup_escaped_group_member_fails(label: str, hold: str, after_ready: str, marker: str) -> tuple[bool, str]:
+        result, pid, start_ticks = run_with_descendant(label, False, after_ready, escape_to_harness_cgroup(), hold)
         survived = reap_if_alive(pid, start_ticks)
         stdout = result.stdout.decode(errors="replace")
         outlived = [item for item in result.teardown_details if f"live members [{pid}] of process group" in item]
@@ -1227,6 +1229,58 @@ def selftest_main() -> int:
             "print('leader-state', state, flush=True)\n"
         )
         return cgroup_escaped_group_member_fails("cgroup-escaped-thread", leader_exits, leader_zombie, "leader-state Z")
+
+    def cgroup_fork_hop_member_killed() -> tuple[bool, str]:
+        heartbeat = bundle.work_dir / "cgroup-fork-hop-heartbeat"
+        heartbeat.unlink(missing_ok=True)
+        detach_output = "devnull = os.open(os.devnull, os.O_WRONLY); os.dup2(devnull, 1); os.dup2(devnull, 2)\n"
+        hop = (
+            f"beat = os.open({str(heartbeat)!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)\n"
+            "end = time.monotonic() + 10\n"
+            "while time.monotonic() < end:\n"
+            " if os.fork() != 0:\n"
+            "  os._exit(0)\n"
+            " os.write(beat, b'.')\n"
+            " time.sleep(0.002)\n"
+        )
+        hopping = (
+            "deadline = time.monotonic() + 5\n"
+            f"while (not os.path.exists({str(heartbeat)!r}) or os.path.getsize({str(heartbeat)!r}) < 20) and time.monotonic() < deadline:\n"
+            " time.sleep(0.005)\n"
+            f"print('hops', os.path.getsize({str(heartbeat)!r}) if os.path.exists({str(heartbeat)!r}) else 0, 'pgid', os.getpgrp(), flush=True)\n"
+        )
+        result, _, _ = run_with_descendant("cgroup-fork-hop", False, hopping, escape_to_harness_cgroup() + detach_output, hop)
+        fields = result.stdout.decode(errors="replace").split()
+        hops = int(fields[fields.index("hops") + 1]) if "hops" in fields[:-1] else 0
+        pgid = int(fields[fields.index("pgid") + 1]) if "pgid" in fields[:-1] else -1
+        before = heartbeat.stat().st_size if heartbeat.exists() else 0
+        time.sleep(0.3)
+        after = heartbeat.stat().st_size if heartbeat.exists() else 0
+        if after != before and pgid > 0:
+            os.killpg(pgid, signal.SIGKILL)
+        heartbeat.unlink(missing_ok=True)
+        detected = hops >= 20 and after == before
+        return detected, (
+            f"outcome={result.outcome} teardown={result.teardown_state} hops_at_root_exit={hops} "
+            f"heartbeat_after_run={before}->{after} details={result.teardown_details}"
+        )
+
+    def cgroup_unsignalable_group_fails() -> tuple[bool, str]:
+        killpg = os.killpg
+
+        def refuse_probe(pgid: int, sig: int) -> None:
+            if sig == 0:
+                raise PermissionError(errno.EPERM, "injected killpg permission failure")
+            killpg(pgid, sig)
+
+        with mock.patch.object(supervisor_module, "live_process_group_members", return_value=[]), \
+                mock.patch.object(supervisor_module.os, "killpg", side_effect=refuse_probe):
+            result = supervisor.run([python, "-c", "print('unsignalable group control')"], timeout=3, output_budget=4096)
+        detected = (
+            result.teardown_state == "failed" and result.outcome == "harness-error"
+            and any("cannot see or signal" in item for item in result.teardown_details)
+        )
+        return detected, f"outcome={result.outcome} teardown={result.teardown_state} details={result.teardown_details}"
 
     def cgroup_zombie_group_member_verified() -> tuple[bool, str]:
         code = (
@@ -1270,6 +1324,8 @@ def selftest_main() -> int:
         evaluate("cgroup-escaped-group-member-fails", cgroup_escaped_member_fails)
         evaluate("cgroup-escaped-thread-group-fails", cgroup_escaped_thread_group_fails)
         evaluate("cgroup-zombie-group-member-verified", cgroup_zombie_group_member_verified)
+        evaluate("cgroup-fork-hop-member-killed", cgroup_fork_hop_member_killed)
+        evaluate("cgroup-unsignalable-group-fails", cgroup_unsignalable_group_fails)
 
     positive_rc, positive_stdout = _wrapper_probe(_EXEC_RELEASE_BYTE)
     if positive_rc == 0 and b"target-execed" in positive_stdout:
