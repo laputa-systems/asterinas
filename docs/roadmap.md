@@ -793,6 +793,8 @@ These non-goals do not erase the extended workload inventory or ctrs's existing 
 
 ## Later
 
+- **OverlayFS timestamp copy-up errors:** propagate failures from `writable_real_object` in the timestamp setters. Add a regression that forces copy-up to fail and checks that the timestamp syscall returns the error.
+- **VirtioFS timestamp setter errors:** return the host `setattr` error to the caller. Add a regression for a refused timestamp change so the syscall reports the failure.
 - **Qualification input-copy hardening:** compare copied input hashes with the policy lock before boot, closing the narrow post-verify substitution window.
 - **Probe toolchain reuse:** treat the dev-container digest as a probe build input when deciding whether a cached probe can be reused.
 - **CI progression** (O3): add per-change manifest/parser controls; after G1, a bounded paired ext2/core suite on KVM; after G2, the ext4 short list and durability controls; scheduled longer runs. Started by the owner with "fix ci".
