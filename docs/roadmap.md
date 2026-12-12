@@ -35,6 +35,31 @@ or the macOS and Hydrogen holds. Reuse the existing harness and ownership sets.
 | Host transport and networking | Continue LC-33–LC-35. Stage virtiofs/vsock semantics on supported backends ahead of backend-specific CC-05/07 product integration. | Coherent host edits, correct file and connection lifetimes, and bounded cleanup on each named backend. |
 | Virtual desktop and audio | Keep LC-47–LC-51 as follow-on work. Start with the existing DRM/input path, then qualify shared-buffer stages for named Laputa or bctl consumers. | Software-rendered Wayland first; accelerated presentation and content-checked ALSA audio are separate gates. |
 
+### Forge compiler dogfood
+
+**Owner: Dot. Start now as an independent opt-in toolchain lane.** This does not
+restart the paused kernel lanes or remove their host requirements.
+
+- Follow [XSH's rollout](https://github.com/laputa-systems/xsh/commit/edbaf8fda6ac680e0b7809b414bd34e3e908142e):
+  qualify Forge for developer/test builds first. Keep LLVM as the reference,
+  rollback, and shipped-artifact backend until separately promoted. This is a
+  Rust codegen change, not removal of the linker or the OSDK ELF tools.
+- Asterinas pins `nightly-2026-11-16`; XSH's [owned musl Forge producer lock](https://github.com/laputa-systems/forge/blob/aaf861b4359779e39baf840737882b4073bbb10c/sources.lock.json)
+  pins `nightly-2026-11-09`. Start by building the owned backend for Asterinas's
+  exact rustc ABI and publishing/verifying the pinned musl inputs through the
+  existing tool path. Do not change the project or OSDK template nightly just
+  to load an existing plugin; do not use upstream glibc Forge binaries.
+
+| ID | Slice | Acceptance |
+| --- | --- | --- |
+| FG-1 | Match the compiler ABI and prove the real freestanding targets | Pin Forge source, host artifact/digest and exact `rustc -vV`. With LLVM fallback prohibited, compare minimal x86-64 `no_std` codegen against the same rustc with LLVM; include Asterinas's target flags, atomics, inline/global assembly, linker script and the PVH setup target. Report arm64 soft-float separately; no Mac requirement for x86 preflight. |
+| FG-2 | Build and boot the actual x86-64 PVH kernel with an opt-in Forge backend | Scope the backend to OSDK's kernel/boot builds; track host helpers, build scripts and proc macros separately. Keep the existing linker, ELF conversion, initramfs and profile unchanged. Use isolated target/cache directories, prove there was no silent guest-code fallback, inspect PVH ELF and boot markers, and replay focused kernel and musl userspace checks against LLVM on the same inputs. Reduce divergences into reusable Forge tests. |
+| FG-3 | Promote development/test builds after qualification | Match the default production-shaped kernel build and report clean/warm build time, binary size and a bounded runtime comparison. Keep explicit LLVM rollback, LLVM coverage and shipped artifacts; any default/CI change has a separate review and must respect O3. Distinguish unsupported targets from tested targets. |
+
+Do not infer kernel or boot support from a hosted musl program. Keep Forge's
+store distinct from LLVM/Kache, and carry separate receipts for the two
+backends. Source review or a green host test is not an accepted kernel boot.
+
 ## Charter
 
 - Decide and keep going. Record a decision only when a later slice depends on it, by editing **Decisions** in place.
