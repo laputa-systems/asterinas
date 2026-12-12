@@ -55,14 +55,20 @@ restart the paused kernel lanes or remove their host requirements.
   passes its LLVM control on the previous November 16 musl toolchain. It checks
   the actual Xen note and linker script plus a native atomic/assembly result;
   the witness does not build or boot the kernel.
-- **FG-1 blocker:** In the earlier Alpine preflight, the checksum-verified owned
-  November 9 bundle and matching musl rustc (`5b7b37aef`) gave a passing LLVM
-  control. The Forge plugin loaded and refused Asterinas's `x86_64-unknown-none`
-  target (reported as `x86_64-unknown-none-elf`) before generating an object.
-  [The owned Forge source rejects freestanding targets](https://github.com/laputa-systems/forge/blob/aaf861b4359779e39baf840737882b4073bbb10c/crates/forge/src/lib.rs#L150-L165).
-  Next: implement real x86-64 freestanding target support in the fork and replay
-  the witness. Do not alias the kernel target to Linux: the kernel ABI, code
-  model, red-zone and register constraints must be supported explicitly.
+- **FG-1 checkpoint:** [Forge review branch `1d6f63bb`](https://github.com/laputa-systems/forge/commit/1d6f63bbd02641fc883fe67d653d5b6cb5512bf4)
+  adds explicit, opt-in freestanding x86-64 LLVM-free Rust codegen for a scalar
+  subset, with the pinned rustc integrated assembler for handwritten assembly.
+  The November 9 musl pair passes the [expanded PVH witness](https://github.com/laputa-systems/asterinas/blob/c85a28120d1e677f083e83b10ed5fcd872de94c6/test/qualification/forge-pvh-probe.sh):
+  linked Xen note, atomic/assembly results, odd-size and overlapping copies,
+  guard bytes and no SIMD registers in the probe object. The real OSTD crate
+  with `pvh_boot` also builds when its dependencies are built with LLVM.
+  This is not a kernel-link or boot receipt.
+- **Next blocker:** Forge-for-all-guest-crates gets past bitflags but rejects
+  `core::intrinsics::fabs::<f64>` compiled by the no-std `funty` dependency.
+  The scalar lane rejects floating-point ABI/IR by design. Qualify correct
+  software floating-point lowering on the kernel ABI, then build the whole
+  guest dependency graph without hidden fallback. LLVM remains the default;
+  the codegen and probe branches are published for continuation.
 
 | ID | Slice | Acceptance |
 | --- | --- | --- |
