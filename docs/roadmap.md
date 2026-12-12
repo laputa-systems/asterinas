@@ -55,6 +55,14 @@ restart the paused kernel lanes or remove their host requirements.
   passes its LLVM control on the previous November 16 musl toolchain. It checks
   the actual Xen note and linker script plus a native atomic/assembly result;
   the witness does not build or boot the kernel.
+- **FG-1 blocker:** In the earlier Alpine preflight, the checksum-verified owned
+  November 9 bundle and matching musl rustc (`5b7b37aef`) gave a passing LLVM
+  control. The Forge plugin loaded and refused Asterinas's `x86_64-unknown-none`
+  target (reported as `x86_64-unknown-none-elf`) before generating an object.
+  [The owned Forge source rejects freestanding targets](https://github.com/laputa-systems/forge/blob/aaf861b4359779e39baf840737882b4073bbb10c/crates/forge/src/lib.rs#L150-L165).
+  Next: implement real x86-64 freestanding target support in the fork and replay
+  the witness. Do not alias the kernel target to Linux: the kernel ABI, code
+  model, red-zone and register constraints must be supported explicitly.
 
 | ID | Slice | Acceptance |
 | --- | --- | --- |
