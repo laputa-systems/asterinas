@@ -95,7 +95,7 @@ restart the paused kernel lanes or remove their host requirements.
   `__muldf3` is stopped by the explicit recursion guard. Prove safe edges
   across codegen units before permitting helper calls inside the runtime;
   the prebuilt-archive witness cannot clear this gate. LLVM remains the default.
-- **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
+- **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/d0a1ed4838f6ae00b17cb5f779d1f74f4738eccf/docs/forge-pvh-boot-witness.md)
   has a validated static init and no-init control. The guest must write the
   PID-1 marker and QEMU must report debug-exit success. The LLVM OSDK
   reference linked ELF `45aa14c4f2600d6f112f021a9517e462aabe75e86df15ffcec44068cefdf876d`
