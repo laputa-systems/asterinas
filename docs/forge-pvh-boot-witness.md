@@ -174,3 +174,27 @@ reach userspace. It shut down after an invalid instruction at
 not a pass. The LLVM controls above still pass. The next gate is fixing
 that divergence and rerunning the same positive and no-init controls.
 No default changed or Firecracker/KVM tested.
+
+### Verified Forge PID-1 boot with the prebuilt sysroot
+
+The [Forge CPUID fix](https://github.com/laputa-systems/forge/commit/be0fe2bc0c1ecd2589563326bbbde750eb69b36f)
+separates kernel hardware discovery from hosted Rust feature dispatch.
+The exact Linux musl Nov 9 plugin (`8c65638e532d0a71546b8e204cbef777184048095d430f2b613d9464f58483e8`)
+matched all four hardware registers in 12 canonical and nine
+alternative-form CPUID queries. Hosted masking remained unchanged.
+
+Fresh opt-in OSDK link on the co-located note source verified all 129
+guest lib/bin Cargo fingerprints include that exact plugin, including
+OSTD and the OSDK link crate. Generated lock SHA-256 remained
+`4507d7da1a39eb2e416070cbd8e29cf9b31023c7a7b801ccd20591925f181d17`.
+The final Xen descriptor matched linked `__pvh_boot=0x08001238`.
+
+| Exact ELF SHA-256 | Positive | Same ELF, no init |
+| --- | --- | --- |
+| `34e18c3d7cfb741b112c8db8bbc8544bba05c016d8a1de90ab2d0e5167bda963` | PID 1 marker and exit 33 | No marker, exit 65 |
+
+This is the first confirmed Forge guest boot in this witness: QEMU 11.0.5
+single-vCPU TCG, direct guest Forge backend and explicit pinned LLVM-built
+Nov 9 guest sysroot. Forge-built sysroot archives and Firecracker/KVM
+remain separate qualification gates. No production artifact or default
+backend changed.
