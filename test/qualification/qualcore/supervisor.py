@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
+from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND, CgroupError, CgroupTeardown, RunCgroup
 from .proctree import ProcessTreeError, ProcessTreeTracker
 
 
@@ -63,6 +64,7 @@ class SupervisedResult:
     tree_errors: list[str] = field(default_factory=list)
     teardown_details: list[str] = field(default_factory=list)
     observed_descendant_pids: list[int] = field(default_factory=list)
+    killed_descendant_pids: list[int] = field(default_factory=list)
 
 
 class _LogSink:
@@ -188,6 +190,12 @@ def _proc_fork_backend() -> str | None:
     return None
 
 
+def _teardown_backend() -> str | None:
+    if sys.platform.startswith("linux"):
+        return LINUX_CGROUP_BACKEND
+    return _proc_fork_backend()
+
+
 class Supervisor:
     def __init__(self) -> None:
         if not hasattr(os, "killpg") or not hasattr(signal, "SIGKILL"):
@@ -224,6 +232,8 @@ class Supervisor:
             raise ValueError("argv must not be empty")
         if any("\x00" in item for item in command):
             raise ValueError("argv items must not contain NUL")
+        backend = _teardown_backend()
+        run_cgroup = RunCgroup.create() if backend == LINUX_CGROUP_BACKEND else None
         writer = None
         open_errors: list[OSError] = []
         if log_opener is not None:
@@ -239,7 +249,6 @@ class Supervisor:
         sink = _LogSink(writer)
         sink.errors.extend(open_errors)
 
-        backend = _proc_fork_backend()
         use_exec_wrapper = backend is not None
         release_read = None
         release_write = None
@@ -280,6 +289,8 @@ class Supervisor:
                     cleanup_errors.append(str(cleanup_error))
             else:
                 cleanup_errors = []
+            if run_cgroup is not None:
+                cleanup_errors.extend(run_cgroup.remove())
             sink.close()
             return SupervisedResult(
                 argv=command,
@@ -318,6 +329,9 @@ class Supervisor:
         outcome = "exit"
         exec_error = b""
         group_teardown_failed = False
+        cgroup_errors: list[str] = []
+        cgroup_teardown: CgroupTeardown | None = None
+        killed_descendant_pids: list[int] = []
         last_output = time.monotonic()
         scan_tails = {"stdout": b"", "stderr": b""}
         if backend is None:
@@ -328,32 +342,40 @@ class Supervisor:
                 pgid = os.getpgid(process.pid)
             except OSError:
                 pgid = process.pid
-            tracker = ProcessTreeTracker(process.pid)
+            tracker = ProcessTreeTracker(process.pid) if run_cgroup is None else None
 
             def record_watcher_error(message: str) -> None:
                 if len(watcher_errors) < 4:
                     watcher_errors.append(message)
 
             if use_exec_wrapper:
+                if run_cgroup is None:
+                    try:
+                        fork_watcher = select.kqueue()
+                        fork_event = select.kevent(
+                            process.pid,
+                            filter=select.KQ_FILTER_PROC,
+                            flags=select.KQ_EV_ADD | select.KQ_EV_ENABLE,
+                            fflags=_PROC_NOTE_FORK,
+                        )
+                        fork_watcher.control([fork_event], 0, 0)
+                    except (OSError, ValueError, OverflowError) as error:
+                        record_watcher_error(f"process fork watcher registration failed: {error}")
+                        if fork_watcher is not None:
+                            try:
+                                fork_watcher.close()
+                            except OSError:
+                                pass
+                            fork_watcher = None
+                else:
+                    try:
+                        run_cgroup.adopt(process.pid)
+                    except CgroupError as error:
+                        cgroup_errors.append(f"target withheld: {error}")
+                        if not stop_reason:
+                            stop_reason.append("harness-error")
                 try:
-                    fork_watcher = select.kqueue()
-                    fork_event = select.kevent(
-                        process.pid,
-                        filter=select.KQ_FILTER_PROC,
-                        flags=select.KQ_EV_ADD | select.KQ_EV_ENABLE,
-                        fflags=_PROC_NOTE_FORK,
-                    )
-                    fork_watcher.control([fork_event], 0, 0)
-                except (OSError, ValueError, OverflowError) as error:
-                    record_watcher_error(f"process fork watcher registration failed: {error}")
-                    if fork_watcher is not None:
-                        try:
-                            fork_watcher.close()
-                        except OSError:
-                            pass
-                        fork_watcher = None
-                try:
-                    if release_write is not None:
+                    if release_write is not None and not cgroup_errors:
                         os.write(release_write, _EXEC_RELEASE_BYTE)
                 except OSError as error:
                     record_watcher_error(f"controlled exec release failed: {error}")
@@ -412,6 +434,8 @@ class Supervisor:
                 reader.start()
 
             def update_tree() -> None:
+                if tracker is None:
+                    return
                 try:
                     tracker.update()
                 except ProcessTreeError as error:
@@ -422,6 +446,8 @@ class Supervisor:
 
             def observe_survivors() -> None:
                 nonlocal observed_descendant_pids
+                if tracker is None:
+                    return
                 try:
                     observed_descendant_pids = tracker.survivors()
                 except ProcessTreeError as error:
@@ -482,6 +508,8 @@ class Supervisor:
                 _stop_group(process, pgid)
             process.wait()
             drain_fork_events()
+            if run_cgroup is not None:
+                cgroup_teardown = run_cgroup.teardown()
 
             if _group_exists(pgid):
                 _signal_group(pgid, signal.SIGKILL)
@@ -515,6 +543,8 @@ class Supervisor:
         finally:
             _close_fd(release_write)
             release_write = None
+            if run_cgroup is not None and cgroup_teardown is None:
+                cgroup_teardown = run_cgroup.teardown()
             stop_readers.set()
             for reader in readers:
                 reader.join(timeout=0.2)
@@ -538,6 +568,12 @@ class Supervisor:
                     cleanup_errors.append(str(error))
             sink.close()
 
+        if cgroup_teardown is not None:
+            teardown_details.extend(f"cgroup: {item}" for item in [*cgroup_errors, *cgroup_teardown.errors])
+            killed_descendant_pids = list(cgroup_teardown.killed_pids)
+            if killed_descendant_pids:
+                teardown_details.append(f"cgroup.kill removed processes left after the root exited: {killed_descendant_pids}")
+            observed_descendant_pids = list(cgroup_teardown.survivor_pids)
         if fork_event_seen:
             teardown_details.append("supervised root process forked; recursive teardown is unproven")
         teardown_details.extend(f"fork watcher: {item}" for item in watcher_errors)
@@ -545,13 +581,15 @@ class Supervisor:
         if observed_descendant_pids:
             teardown_details.append(f"observed descendant processes still running: {observed_descendant_pids}")
 
-        if group_teardown_failed or observed_descendant_pids:
+        if cgroup_teardown is not None:
+            teardown_state = "verified-empty" if cgroup_teardown.proven_empty and not group_teardown_failed else "failed"
+        elif group_teardown_failed or observed_descendant_pids:
             teardown_state = "failed"
         elif backend is None or fork_event_seen or watcher_errors or tree_errors:
             teardown_state = "fork-tainted-unproven"
         else:
             teardown_state = "verified-empty"
-        if teardown_state != "verified-empty" or sink.errors or cleanup_errors or hook_errors or reader_errors:
+        if teardown_state != "verified-empty" or sink.errors or cleanup_errors or hook_errors or reader_errors or cgroup_errors:
             if outcome != "harness-error":
                 teardown_details.append(f"runtime outcome before harness-error escalation: {outcome}")
             outcome = "harness-error"
@@ -582,6 +620,7 @@ class Supervisor:
             tree_errors=tree_errors,
             teardown_details=teardown_details,
             observed_descendant_pids=observed_descendant_pids,
+            killed_descendant_pids=killed_descendant_pids,
         )
 
 
