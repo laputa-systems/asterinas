@@ -35,7 +35,7 @@ global_asm!(include_str!("note.S"),
     ".globl probe_asm",
     ".type probe_asm, @function",
     "probe_asm:",
-    "lea rax, [rdi + 7]",
+    "lea rax, [rdi + 7]  // Rust integrated-assembler syntax",
     "ret",
     ".size probe_asm, .-probe_asm",
 );
