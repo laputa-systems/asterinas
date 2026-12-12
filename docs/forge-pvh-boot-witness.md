@@ -4,7 +4,7 @@ Purpose: bounded diagnostic for one known Asterinas PVH ELF. An Asterinas kernel
 
 Source baseline: Asterinas ffd189aad0deb2de2994658acab6f95c00267303; kernel/core/src/syscall/reboot.rs and syscall/arch/x86.rs validate poweroff syscall 169, while ostd/src/arch/x86/power.rs maps isa-debug-exit success/failure to host statuses 33/65. Initramfs setup ensures /dev/console. Marker is not a command line argument or part of the kernel, and init writes it only after observing PID 1 and opening /dev/console; exact full write plus status 33 is success. No file or VM host settings outside a dedicated scratch directory.
 
-Mechanically tested on an x86-64 build host: GNU as and ld built a static ELF without PT_INTERP/dynamic section; excluded native non-PID1 returned 97 silently; Python validated entry/data/padding and the trailer-only control; sizes ELF 8,960 B, compressed positive 549 B, negative 51 B in this build. No QEMU boot was run because the environment has neither QEMU nor KVM. The positive guest marker and exit test below remain proposed.
+Mechanically tested on an x86-64 build host: GNU as and ld built a static ELF without PT_INTERP/dynamic section; excluded native non-PID1 returned 97 silently; Python validated entry/data/padding and the trailer-only control; sizes ELF 8,960 B, compressed positive 549 B, negative 51 B in this build. The original fixture-only environment did not have QEMU or KVM; later exact replay results are below.
 
 From empty scratch, save as init.S:
 
@@ -82,7 +82,7 @@ python3 pack.py init init.cpio.gz no-init.cpio.gz
 sha256sum init init.cpio.gz no-init.cpio.gz
 ```
 
-Use matching already-built OSDK, and VDSO_LIBRARY_DIR pointing at repo-pinned linux_vdso 8af571775a3d3a1df3e84fc9709b9d6b160c771a (vdso_x86_64.so SHA256 27cd7bf576a92fa48a891c05988f52fac35b7374d5b9650d6b035e477c5d93a3). From Asterinas kernel directory, `cargo osdk build --boot-method vmm-direct --features pvh_boot --initramfs /absolute/path/init.cpio.gz` (LLVM reference first; OSDK appends the environment's RUSTFLAGS to its guest build config, so Forge only on the candidate boot lane, with exact plugin and no silent fallback). Direct OSDK avoids Make's Nix-built full initramfs; don't bypass its Rust/link flags. Read actual ELF output path and check `readelf -l -n` for LOAD and NOTE, including Xen PVH descriptor. Pin QEMU binary by version and hash if making a receipt.
+Use matching already-built OSDK, and VDSO_LIBRARY_DIR pointing at repo-pinned linux_vdso 8af571775a3d3a1df3e84fc9709b9d6b160c771a (vdso_x86_64.so SHA256 27cd7bf576a92fa48a891c05988f52fac35b7374d5b9650d6b035e477c5d93a3). From Asterinas kernel directory, `cargo osdk build --boot-method vmm-direct --features pvh_boot --initramfs /absolute/path/init.cpio.gz` for the LLVM reference. For Forge, verify the actual guest Cargo invocation explicitly selects the backend; a parent RUSTFLAGS setting alone did not survive OSDK.. Direct OSDK avoids Make's Nix-built full initramfs; don't bypass its Rust/link flags. Read actual ELF output path and check `readelf -l -n` for LOAD and NOTE, including Xen PVH descriptor. Pin QEMU binary by version and hash if making a receipt.
 
 ```sh
 KERNEL=/absolute/path/to/asterinas-osdk-bin.elf
@@ -109,35 +109,33 @@ printf 'positive=%s negative=%s\n' "$positive" "$negative"
 
 Expected positive only: marker and 33. Panic 65, generic QEMU 1 and timeout 124/137 are not positive. Negative control uses the same guest ELF and exact same boot arguments with only the archive replaced, so a serial line replay or kernel-command-line echo cannot masquerade as scheduled userspace. A negative generic host setup error isn't informative; collect log to confirm the negative got into the guest (panic or no-init diagnostic is useful). Repeat positive on exact same inputs under LLVM and Forge. Only try SMP separately after the single-vCPU diagnostic.
 
-### Executed Forge diagnostic
+### Executed controls and Forge link blocker
 
-The branch validated the controls with both backends on QEMU 11.0.5 TCG. The
-source was Asterinas `ffd189aad0deb2de2994658acab6f95c00267303`, with
-`OSDK_LOCAL_DEV=1` when building the host `cargo-osdk` and the pinned vDSO
-above. The Forge plugin was built from
-[`b7efc558`](https://github.com/laputa-systems/forge/commit/b7efc55828de3dc7626ff3a26f875d9961c133ad)
-for nightly-2026-11-09, SHA-256
-`7312609abaa55ac050d043f843eeffcda51dbc553f096fe1b26ac091472ad9b1`.
-Both OSDK-generated Cargo.lock files matched at
-`4507d7da1a39eb2e416070cbd8e29cf9b31023c7a7b801ccd20591925f181d17`.
-
-The LLVM-only reference kept OSDK's default sysroot build. The Forge
-diagnostic used a separate target directory and an explicit scratch Cargo
-launcher. For the generated `asterinas-run-base` checkout only, it removed
-exactly `-Zbuild-std=core,alloc,compiler_builtins` and
-`-Zbuild-std-features=compiler-builtins-mem`, failing unless both were
-present. It delegated all other arguments unchanged to the same pinned
-Cargo. This selects the stock LLVM-built November 9 guest sysroot openly;
-it is not a production flag. The guest build was given only the Forge
-plugin via `RUSTFLAGS=-Zcodegen-backend=<pinned-absolute-plugin>`,
-`FORGE_EXPERIMENTAL_X86_NONE=1` and `FORGE_NO_LLVM_FALLBACK=1`,
-with `__FORGE_LLVM_CODEGEN` unset.
+Both controls passed single-vCPU QEMU 11.0.5 TCG at Asterinas
+`ffd189aad0deb2de2994658acab6f95c00267303`, with the pinned vDSO and
+a same-checkout `OSDK_LOCAL_DEV=1` host OSDK. A previous version of
+this receipt called the second control Forge-compiled. That was wrong:
+Cargo fingerprints show the wrapper omitted the build-std arguments but
+OSDK dropped the parent backend flag.
 
 | Build | ELF SHA-256 | Positive | Same-ELF no-init |
 | --- | --- | --- | --- |
-| LLVM reference | `45aa14c4f2600d6f112f021a9517e462aabe75e86df15ffcec44068cefdf876d` | Exact PID 1 marker, exit 33 | No marker, exit 65 |
-| Forge guest crates with prebuilt sysroot | `3bf4b7d9a333e0b88391b41b5d230289f316c3cfb197180cb0dde59e4d5e41b1` | Exact PID 1 marker, exit 33 | No marker, exit 65 |
+| LLVM guest and rebuilt sysroot | `45aa14c4f2600d6f112f021a9517e462aabe75e86df15ffcec44068cefdf876d` | PID 1 marker, exit 33 | No marker, exit 65 |
+| LLVM guest and prebuilt sysroot | `3bf4b7d9a333e0b88391b41b5d230289f316c3cfb197180cb0dde59e4d5e41b1` | PID 1 marker, exit 33 | No marker, exit 65 |
+| Explicit Forge guest and prebuilt sysroot | `f3c4a058863a8ad332eb2a0d9f7dd0b9e47da08aa566a10cef6e83797a5057f5` | Not booted: missing Xen PVH note | Not run |
 
-The Forge ELF contained the Xen PVH entry note. This was a single-vCPU TCG
-boot diagnostic, not Firecracker/KVM or Forge-built sysroot qualification.
-No artifact promotion or default changes were made.
+The fresh launcher injected the Forge plugin directly into the validated
+guest Cargo command. OSDK-link crate and OSTD fingerprints both include
+the exact [Forge plugin](https://github.com/laputa-systems/forge/commit/b7efc55828de3dc7626ff3a26f875d9961c133ad),
+SHA-256 `7312609abaa55ac050d043f843eeffcda51dbc553f096fe1b26ac091472ad9b1`.
+Lock SHA-256 matched the earlier controls
+(`4507d7da1a39eb2e416070cbd8e29cf9b31023c7a7b801ccd20591925f181d17`).
+This verified Forge compilation and the final linked output, not boot.
+
+Forge emits the Xen note into a separate OSTD assembly archive member.
+That member defines no symbol to trigger archive extraction. The
+linker's `KEEP` retains sections only from extracted members, so the
+final output has an empty `.note.Xen` while the boot entry symbol still
+exists. Fix member reachability, verify the final note, and rerun the
+same positive/no-init controls. Firecracker/KVM and Forge-built sysroot
+qualification remain separate. No hardware or default change.
