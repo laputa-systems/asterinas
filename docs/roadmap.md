@@ -118,6 +118,14 @@ restart the paused kernel lanes or remove their host requirements.
   the final-link fixture rejects a competing provider. Next emit and
   audit the Forge-built archive, then prove providers in the final guest
   link. The recursion guard and production defaults remain unchanged.
+- **Float-width checkpoint:** [Forge review `aa5a2d51`](https://github.com/laputa-systems/forge/commit/aa5a2d5123224f57a451ddd0ebeb7ef1cb6b368a)
+  independently matched pinned LLVM for binary16 transport and signs,
+  comparisons, direct binary16/binary32 casts, and binary32/binary64
+  ties-to-even rounding. The captured OSDK build now passes those prior
+  gates and stops at binary16 multiply in `libm_math::fmaf16`; it emits no
+  Forge-built archive. The pinned LLVM control still emits the archive.
+  Keep general half arithmetic, binary128 ABI, and final guest provider
+  proof separate. No production backend change.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
