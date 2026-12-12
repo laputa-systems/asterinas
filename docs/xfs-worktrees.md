@@ -18,8 +18,25 @@ This review changed documentation only; it ran no kernel or consumer tests.
 git-build's [roadmap](https://github.com/laputa-systems/git-build/blob/d67bfd2959086a52096295a5192e7f0c6ee284c7/docs/roadmap.md)
 records published Git 2.56.0 archives and installed CoW worktree hooks on APFS Macs and Threadripper's XFS.
 Those are consumer results on existing operating systems, not Asterinas results.
-Pin the chosen archive, manifest, source revision, patch and test revision before a new run.
-The current source contains changes after release `877cea1`; do not combine one binary's results with another's identity.
+Do not combine one binary's results with another's identity.
+
+### Frozen consumer (XF-00)
+
+The x86-64 QEMU consumer is release
+[`release-de7a318531a35ad7bca91afcb54b7963780eb931`](https://github.com/laputa-systems/git-build/releases/tag/release-de7a318531a35ad7bca91afcb54b7963780eb931),
+built from source `de7a318531a35ad7bca91afcb54b7963780eb931`.
+The audited pin `d67bfd2` differs from it only in `.gitignore`,
+so the patch and test corpus at `de7a318` are the ones audited here.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `git-2.56.0-x86_64-unknown-linux-musl.tar.xz` | `ff70781276799649fb691e195264197bb17b2255ac4b0977ce6b2a33ed8982e4` |
+| `git-2.56.0-x86_64-unknown-linux-musl.manifest.json` | `af297712203b3c30eb4d17b74e0e63045a6d6040413c102b401bc941d50e2f48` |
+| `SHA256SUMS` | `1078429787104626b1372670b0471fa6855495c4a6ac4f3d287c2ee6dc22e4e0` |
+
+Tests come from `tests/cow-probe.c`, `tests/cow-blocks.c`, `tests/cow-fault.c` and `tests/cow-worktree.py` at `de7a318`.
+XF-13 binds these hashes in `inputs.lock.json` when it creates the `xfs-worktrees` profile.
+Moving to a later release is its own change with before/after evidence.
 
 ## The useful target
 
@@ -122,6 +139,33 @@ Keep the existing atomic-NVMe recovery proof as a scoped result.
 An unsupported capability must not be asserted merely to make a mount succeed.
 Cached+Fsync, a guest restart and a host power-loss guarantee are different contracts.
 This design work should proceed alongside the transaction writer, not wait until a VZ promotion attempt.
+
+### Device contract diagnosis (XF-14, 2026-12-03)
+
+This is a source reading of Linux v6.18 `fs/xfs/xfs_log_recover.c`, `xfs_log.c`, `xfs_log_cil.c` and `xfs_buf.c` and the Virtio 1.2 block section; no runtime test was involved.
+
+| Guarantee | Linux 6.18 XFS relies on it | Asterinas at `ed218ee` |
+| --- | --- | --- |
+| Multi-sector atomicity | No. Log records are written non-atomically. | Yes. Recovery publishes a synthesized 2-sector unmount record with an atomic write. |
+| Single-sector atomicity | Not for the log. Only implicitly for torn home metadata. | Yes. It refuses recovery unless every home sector is declared atomic. |
+| FLUSH ordering | Yes. A checkpoint's first iclog carries PREFLUSH, so home writeback is durable before the tail moves. | Yes. |
+| FUA | Requested, but emulated with a post-flush when the device lacks it. Virtio has no FUA. | Not modeled (P6). |
+
+How Linux tolerates torn writes:
+
+- **Log head.** Per-512-byte cycle stamps locate the head. `xlog_verify_head` then CRC-checks the last records, treats a failure as a torn write, and trims the head.
+- **Recovery completion.** Nothing is published to mark recovery done. Replay is idempotent through LSN comparison, so a crash during recovery simply replays again.
+- **Clean state.** A log is clean only when an intact unmount record sits at the head. A torn unmount record reads as dirty.
+
+Virtio 1.2 makes a write stable only after a later completed FLUSH and promises no write atomicity. With FLUSH negotiated, it meets the contract Linux needs.
+
+The VZ path therefore needs three changes, with no new device capability:
+
+- CRC-verified head walk-back in `log::discover`. It currently rejects a CRC mismatch as corruption.
+- LSN-idempotent replay without the atomic recovery checkpoint.
+- An unmount record written only at unmount, after a flush.
+
+Torn single-sector home writes of objects the log does not fully cover remain a gap even in Linux. Resolve them by logging full images or by an explicit declared limit, never by asserting atomicity. Existing atomic-NVMe receipts stay valid within their declared model. A virtio claim needs new crash cuts that include torn-sector subsets of unflushed writes.
 
 At the ctrs pin, the [guest mount/growth path](https://github.com/joshuarli/ctrs/blob/22c6795271a915c86bd754e3211d822113085fb5/crates/ctrs-init/src/linux/mod.rs)
 mounts ext4 with `noinit_itable`, reads ext4 geometry and uses EXT4_IOC_RESIZE_FS.
