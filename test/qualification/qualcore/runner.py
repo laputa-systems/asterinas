@@ -8,9 +8,10 @@ import subprocess
 import sys
 import time
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from .filecopy import copy_file
 from .accounting import CaseOutcome, RoleResult, reconcile
@@ -477,8 +478,8 @@ def execute_backend(
     input_failures = verify_copied_input_hashes(used_inputs, snapshot.expected_hashes)
     if producer is not None:
         artifact = bundle.registry.get(f"{producer.label}/adapter-disk.img")
-        if not adapter_enabled or backend != "linux" or artifact is None:
-            raise RunFailure("Linux readback requires a captured producer image")
+        if not adapter_enabled or artifact is None:
+            raise RunFailure("storage case requires a captured producer image")
         adapter_image = bundle.root / artifact["path"]
         input_failures.extend(verify_copied_input_hashes({"producer disk": adapter_image}, {"producer disk": artifact["sha256"]}))
         bundle.register_artifact(
@@ -560,7 +561,7 @@ def execute_backend(
             isolated_network=adapter_enabled,
             inject_read_errors=control == "failed-mount",
             inject_writeback_eio=bool(case.payload.get("inject_writeback_eio")),
-            inject_flush_eio=bool(case.payload.get("inject_flush_eio")),
+            inject_flush_eio=bool(case.payload.get("inject_flush_eio")) and control != "xfs-healthy-flush-reference",
             inject_stalled_write=bool(case.payload.get("inject_stalled_write")),
             kernel_kind=backend,
             power_cut_on_result=(
@@ -607,9 +608,13 @@ def execute_backend(
             write_log = execution.adapter_disk.write_log
             if write_log.is_file():
                 bundle.register_file(f"{label}/blklogwrites.log", write_log)
-            storage_failures.extend(
-                validate_blklogwrites(write_log, expect_writes=expected_storage_writes(case.payload, backend))
-            )
+            expect_writes = expected_storage_writes(case.payload, backend)
+            storage_failures.extend(validate_blklogwrites(write_log, expect_writes=expect_writes))
+            if expect_writes is False and adapter_image is not None:
+                original = sha256_bytes(adapter_image.read_bytes())
+                actual = bundle.registry[f"{label}/adapter-disk.img"]["sha256"]
+                if actual != original:
+                    storage_failures.append(f"unexpected disk image change: {original} -> {actual}")
     storage_diagnostics = tuple(storage_failures)
     stream_text = stream_bytes.decode("utf-8", errors="replace")
     ingestion = ingest_result_stream(stream_text, result_context())
@@ -1040,17 +1045,23 @@ def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool 
                     state.outcomes[case.case_id] = outcome
                     continue
                 producer_case = case.payload.get("readback_of")
+                linux_seed_case = case.payload.get("linux_seed_of")
+                if producer_case is not None and linux_seed_case is not None:
+                    raise RunFailure("readback and Linux seed dependencies are mutually exclusive")
                 reference_producer = None
                 candidate_producer = None
-                if producer_case is not None:
-                    reference_producer = state.reference_evidence.get(producer_case)
-                    candidate_producer = state.candidate_evidence.get(producer_case)
+                seed_case = producer_case if producer_case is not None else linux_seed_case
+                if seed_case is not None:
+                    reference_producer = state.reference_evidence.get(seed_case)
+                    candidate_producer = (
+                        reference_producer if linux_seed_case is not None else state.candidate_evidence.get(seed_case)
+                    )
                     if any(
                         result is None or _backend_role(result)[0] != "pass" or evidence_compromise(result)
                         for result in (reference_producer, candidate_producer)
                     ):
                         state.outcomes[case.case_id] = CaseOutcome(
-                            case.case_id, "NOT_RUN", reason=f"missing usable producer evidence: {producer_case}",
+                            case.case_id, "NOT_RUN", reason=f"missing usable producer evidence: {seed_case}",
                         )
                         continue
                 reference_evidence = execute_backend(
@@ -1060,6 +1071,7 @@ def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool 
                     snapshot,
                     selection,
                     _case_label("reference", case.case_id),
+                    control=case.payload.get("reference_control", "none"),
                     case=case,
                     backend="linux",
                     producer=reference_producer,
@@ -1073,7 +1085,7 @@ def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool 
                     selection,
                     _case_label("candidate", case.case_id),
                     case=case,
-                    backend="linux" if candidate_producer is not None else candidate,
+                    backend="linux" if producer_case is not None else candidate,
                     producer=candidate_producer,
                 )
                 state.candidate_evidence[case.case_id] = candidate_evidence
