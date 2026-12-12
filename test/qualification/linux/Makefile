@@ -9,7 +9,7 @@
 
 SHELL := /bin/sh
 
-EXPECTED_BZIMAGE_SHA256 := cb074fb7ab18f0fdc5801d78a7a9e3bac796c7f58d0981f354e9b4ccdfb1d10e
+EXPECTED_BZIMAGE_SHA256 := 70860be8d471c155862e7b21eeff8a21f6e7ba9be23bc745a8c2abcd793dfd21
 
 .PHONY: all verify clean
 
