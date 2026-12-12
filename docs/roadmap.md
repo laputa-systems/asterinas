@@ -77,6 +77,12 @@ restart the paused kernel lanes or remove their host requirements.
   (`stof`). Next: qualify scalar casts, then retry the strict build. The OSDK
   link and a Forge-built `compiler_builtins` archive still need independent
   qualification, including the helper-cycle guard.
+- **Cast checkpoint:** [Forge `e836cf2e`](https://github.com/laputa-systems/forge/commit/e836cf2e635c15a67c59943159f24f5d51bef846)
+  passes 17 target tests and 6,400 matched integer-to-float and float-width
+  wire cases on the pinned guest helper archive. Strict OSTD advances through
+  integer-to-float conversion and now needs saturating float-to-integer
+  (`ftos_sat` in `uefi-raw`, `ftou_sat` in `gimli`). Keep the separate
+  Forge-built helper archive and actual OSDK guest gates.
 - **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
   has a validated static init and no-init control. The guest must write the
   PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
