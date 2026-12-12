@@ -4,7 +4,7 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-**XF-05A awaiting independent review 2026-12-12** in the XFS campaign (O6; ext4 paused). Retry conditions (1)–(5) pass on threadripper at `dec0dd597` on `feat/xf05a-inode-transaction`; the coordinator runs (6). Resume with “resume the roadmap”: `git fetch origin feat/xf05a-inode-transaction`, `git worktree add .work/wt/xf05a-inode-txn feat/xf05a-inode-transaction`, then XF-05A condition (6) below.
+**XF-05A review fixes in qualification 2026-12-12.** The XFS writer is still experimental and ext4 remains parked. Resume with “resume the roadmap”: fetch `feat/xf05a-inode-transaction`, check it out in `.work/wt/xf05a-inode-txn`, and complete the XF-05A retry conditions below.
 Last accepted qualification lock: `ae7a06366b244`. Its lock verifies only with the original kernels restored from `~/.local/share/asterinas/vacation-20261203/archives/primary-qualification-inputs.tar.zst`. Main is at 9a2c3ac11 plus docs commits. It adds XF-00R (`fix(qual)`: a fixed build hostname makes kernel builds bit-reproducible) but has not been re-locked. Doc commits drift `source_tree_sha256`, so run `run.py lock --update` on the first integrated slice. Since `ae7a06366`, main changed only docs and that build flag, so no kernel or host test reran there; XF-00R was verified by two identical kernel builds.
 - XF-00 done 2026-12-03. Replay at `ae7a06366`: `xfs-read` 7/7, `xfs-recovery` 4/4, `xfs-policy` 3/4. The policy failure is `xfs.bad-agf`, which returns EROFS where Linux returns EIO: a regression since XF-02 `8a13ed801`. Its fix is unverified on the parked XF-05A branch. git-build consumer frozen in [xfs-worktrees.md](xfs-worktrees.md#frozen-consumer-xf-00).
 - XF-14 diagnosis done; see [xfs-worktrees.md](xfs-worktrees.md#device-contract-diagnosis-xf-14-2026-12-03). Linux XFS needs only FLUSH ordering. Asterinas's atomic checkpoint and home-sector demands are stricter. XF-14A and XF-14B follow XF-05A.
@@ -24,6 +24,80 @@ Last accepted qualification lock: `ae7a06366b244`. Its lock verifies only with t
 - Earlier comparison branches, with evidence via `git show ae7a06366b244:docs/roadmap.md`: `feat/lc31-file-advice`, `fix/lc31-direct-enospc`, `fix/lc31-writeback-batching`, `integration/lc31-dirty`, `test/lc31-pressure-profile`, `feat/lc35-netcfg`, `integration/lc35-netcfg`, `test/lc35-neighbor-replace`, `integration/lc47-job`, `test/lc41-identity`, `integration/lc30-inotify`, `integration/compat-storage-tty`, `feat/xf03-unwritten-seek`, `feat/xf05-rui-restart-profile`, `test/xf05-rmap-fragments`.
 - Separate owner work: `campaign/ctrs-vz-admission`, `feat/bctl-as1-seccomp`, `feat/bctl-as2-pidns`, `feat/bctl-as2-userns`, `feat/bctl-as3-ipc`, `fleet/scoped-clean`, `upstream-pidns`. Local edits are preserved on `build/consume-graviola-rustup`, `build/osdk-sasl-package` and `lane/ovmf-hash2`.
 - Archives: `archive/asterinas-scratch` and `archive/asterinas-vacation-20261203`. The owner's private `~/.local/share/asterinas/vacation-20261203/` (see its README) is the only copy of the original storage evidence, the parked checkouts and the stopped engines.
+
+### Priorities on resume
+
+Build a common memory-safe, Linux-compatible kernel for Laputa, bctl and ctrs,
+qualified by their real workloads and packaged git-build, not by a general Linux
+parity checklist. This changes priority, not execution status, promotion gates,
+or the macOS and Hydrogen holds. Reuse the existing harness and ownership sets.
+
+| Lane | First checkpoint on resume | Product exit |
+| --- | --- | --- |
+| Storage | Resume XF-05A and prepare XF-14A/B device-model work in parallel. Acceptance remains ordered XF-05A, XF-14A, XF-14B; the NVMe path need not wait on virtio. | G2X: durable writable XFS plus real reflink in packaged git-build, with crash recovery and edit isolation. Ext4 toward G2 is next, not concurrent. |
+| Process, IPC and memory | Promote LC-26–LC-32 alongside XFS. Use the locked baseline filesystem for narrow gates; reconcile existing lanes before assigning work. | Laputa boot, update, recovery and networking; pinned musl Laputa/XSH workloads survive process churn and pressure. |
+| Isolation | Start LC-41/43 and focused LC-44/45 evidence as their own prerequisites allow. Refresh BCTL-84 before deciding which parked fixes are still needed. | bctl: unmodified, owned musl Hydrogen with real sandbox, CDP, renderer recovery and durable profiles. Reactor stays in production; LC-46/G4 remains separate. |
+| ARM64 platform | LC-52A and CC-13A/B platform/ABI work are independent of writable XFS. Actual HVF/VZ work waits for an owner-connected Mac. | ctrs: native ARM64 VZ appliance with lifecycle, resource limits and qualified storage. Linux remains the reference and fallback. |
+| Host transport and networking | Continue LC-33–LC-35. Stage virtiofs/vsock semantics on supported backends ahead of backend-specific CC-05/07 product integration. | Coherent host edits, correct file and connection lifetimes, and bounded cleanup on each named backend. |
+| Virtual desktop and audio | Keep LC-47–LC-51 as follow-on work. Start with the existing DRM/input path, then qualify shared-buffer stages for named Laputa or bctl consumers. | Software-rendered Wayland first; accelerated presentation and content-checked ALSA audio are separate gates. |
+
+### Forge compiler dogfood
+
+**Owner: Dot. Start now as an independent opt-in toolchain lane.** This does not
+restart the paused kernel lanes or remove their host requirements.
+
+- Follow [XSH's rollout](https://github.com/laputa-systems/xsh/commit/edbaf8fda6ac680e0b7809b414bd34e3e908142e):
+  qualify Forge for developer/test builds first. Keep LLVM as the reference,
+  rollback, and shipped-artifact backend until separately promoted. This is a
+  Rust codegen change, not removal of the linker or the OSDK ELF tools.
+- The owner aligned both Asterinas toolchain pins to `nightly-2026-11-09`,
+  matching the [canonical fleet musl builder](https://github.com/laputa-systems/stuff/blob/main/docker/musl/rust-toolchain.toml)
+  and [owned musl Forge bundle](https://github.com/laputa-systems/forge/blob/aaf861b4359779e39baf840737882b4073bbb10c/sources.lock.json).
+  This was a pin-only decision, not a kernel qualification or Forge cutover.
+  Keep the fork on the fleet pin. FG-1 uses the shared November 9 pair with LLVM
+  as the same-nightly control. The old November 16 LLVM result is historical.
+  No glibc Forge binaries.
+- The [focused PVH codegen witness](https://github.com/laputa-systems/asterinas/blob/6ce945cd4fb7dea395f4da9228f33deaa169d1d3/test/qualification/forge-pvh-probe.sh)
+  passes its LLVM control on the previous November 16 musl toolchain. It checks
+  the actual Xen note and linker script plus a native atomic/assembly result;
+  the witness does not build or boot the kernel.
+- **FG-1 checkpoint:** [Forge review branch `1d6f63bb`](https://github.com/laputa-systems/forge/commit/1d6f63bbd02641fc883fe67d653d5b6cb5512bf4)
+  adds explicit, opt-in freestanding x86-64 LLVM-free Rust codegen for a scalar
+  subset, with the pinned rustc integrated assembler for handwritten assembly.
+  The November 9 musl pair passes the [expanded PVH witness](https://github.com/laputa-systems/asterinas/blob/c85a28120d1e677f083e83b10ed5fcd872de94c6/test/qualification/forge-pvh-probe.sh):
+  linked Xen note, atomic/assembly results, odd-size and overlapping copies,
+  guard bytes and no SIMD registers in the probe object. The real OSTD crate
+  with `pvh_boot` also builds when its dependencies are built with LLVM.
+  With the repository-pinned vDSO (`8af571775a3d3a1df3e` in its producer repository),
+  a separate `cargo rustc -p asterinas --features pvh_boot` also built the top-level
+  kernel crate with Forge and LLVM dependencies on the fleet nightly. Neither
+  crate result is a kernel-link or boot receipt.
+- **Soft-float checkpoint:** [Forge `163659df`](https://github.com/laputa-systems/forge/commit/163659dfb60f1808c1d0d2fb79995f91a34761ac)
+  implements scalar sign operations using integer bit carriers. Fifteen
+  target tests and 70 matched LLVM/Forge bit cases passed, including Rust and
+  C ABI, stack argument spill, signed zero and NaN payloads. The strict guest
+  retry now gets past `fabs` to `funty`'s `f32::to_degrees`, which needs
+  `fmul`. Keep a separate link and ABI gate for compiler-builtins arithmetic
+  and a symbol-cycle check on the actual Forge-built helper archive.
+- **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
+  has a validated static init and no-init control. The guest must write the
+  PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
+  LLVM stays the default; no whole-guest, linked ELF or boot claim.
+
+Run three lanes independently: restricted software-float lowering in Forge,
+paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
+integrator lands only matched evidence and owns the no-fallback whole-guest
+rerun. A mixed build and a QEMU TCG boot do not replace Firecracker qualification.
+
+| ID | Slice | Acceptance |
+| --- | --- | --- |
+| FG-1 | Match the compiler ABI and prove the real freestanding targets | Pin Forge source, host artifact/digest and exact `rustc -vV`. With LLVM fallback prohibited, compare minimal x86-64 `no_std` codegen against the same rustc with LLVM; include Asterinas's target flags, atomics, inline/global assembly, linker script and PVH note. Check the kernel target's no-red-zone and no-vector-register requirements. Report arm64 soft-float separately; no Mac requirement for x86 preflight. |
+| FG-2 | Build and boot the actual x86-64 PVH kernel with an opt-in Forge backend | Scope the backend to OSDK's kernel/boot builds; track host helpers, build scripts and proc macros separately. Keep the existing linker, ELF conversion, initramfs and profile unchanged. Use isolated target/cache directories, prove there was no silent guest-code fallback, inspect PVH ELF and boot markers, and replay focused kernel and musl userspace checks against LLVM on the same inputs. Reduce divergences into reusable Forge tests. |
+| FG-3 | Promote development/test builds after qualification | Match the default production-shaped kernel build and report clean/warm build time, binary size and a bounded runtime comparison. Keep explicit LLVM rollback, LLVM coverage and shipped artifacts; any default/CI change has a separate review and must respect O3. Distinguish unsupported targets from tested targets. |
+
+Do not infer kernel or boot support from a hosted musl program. Keep Forge's
+store distinct from LLVM/Kache, and carry separate receipts for the two
+backends. Source review or a green host test is not an accepted kernel boot.
 
 ## Charter
 
@@ -123,12 +197,12 @@ Split each large row into bounded reviewed sub-slices under D3; keep the full ex
 | XF-14B | Virtio crash model: cut enumeration that includes torn-sector subsets of unflushed writes, then the recovery and writer cases on virtio | `Q`, `XF`, `BLK` | XF-14A | `run.py run --profile xfs-recovery --candidate asterinas` and `xfs-journal` on the virtio adapter with torn-sector cuts, independent Linux recovery and `xfs_repair -n` |
 
 XF-12 can start as soon as its dependencies exist; reflink is a required consumer milestone, not optional later optimization.
-XF-14 diagnosis proceeds alongside the transaction writer so device constraints shape the implementation early.
+XF-14A/B design, fixtures and device-model review proceed alongside the transaction writer without a second writer on XF files. Keep the existing XF-14A/B acceptance order.
 XF-11 closes the declared filesystem/device matrix only; CC-06X and the VZ gates separately close ctrs integration.
 
 **Phase 2, parity: ext4 (G2), paused by the owner on 2026-12-03.**
 LC-14–LC-25A are retained as historical contracts and future resumption points.
-Do not start new ext4 implementation, optimization or qualification loops.
+Do not start new ext4 implementation, optimization or qualification loops before G2X. After G2X, resume the preserved ext4 lane toward G2 as the next storage campaign.
 Preserve accepted source, fixtures, failure evidence and reusable infrastructure;
 shared-code changes retain their applicable existing regressions.
 Ext4 completion is not a prerequisite of the active XFS path.
@@ -159,7 +233,13 @@ Ext4 completion is not a prerequisite of the active XFS path.
 | LC-25 | Cross-mount and cross-recovery matrix; application durability (SQLite rollback and WAL, atomic publish, rename, open-unlink, concurrent writers, mmap/truncate, full volume); bounded crash campaign | `X4` | LC-24 | `run.py run --profile storage-ext4 --controls` → **G2** |
 | LC-25A | Independent validation of the retained overwrite image using pinned e2fsprogs and a Linux guest on separate clones. Extend the handoff to directory, alias and xattr checkpoints. | `Q`, `X4` | LC-11A, LC-14 | `run.py run --profile ext4-journal --candidate asterinas` |
 
-**Phase 2, parity: services (G3).** May start after G1 in parallel with `XF`; integrated storage qualification uses G2X.
+**Phase 2, parity: services (G3).** Prioritize LC-26–LC-32 after G1 in parallel with `XF`; integrated LC-38 storage qualification still uses G2X.
+
+Reuse paired Linux, Asterinas and Reactor behavioral fixtures where applicable.
+Add pinned Laputa/XSH process churn to the services exit, including fork/exec and
+reaping, readiness/FD lifetime, shared mappings and pressure. Measure futex
+wakeups, context switches, page faults/COW, address-space switches and Unix IPC
+early as diagnostics only. Do not gate or claim improvements before PF-1/PF-2.
 
 | ID | Item | Set | Needs | Acceptance |
 | --- | --- | --- | --- | --- |
@@ -179,6 +259,15 @@ Ext4 completion is not a prerequisite of the active XFS path.
 
 **Phase 2, parity: confined services (G4)**
 
+LC-41–LC-46 are a parallel priority. Keep LC-42's filesystem prerequisite,
+LC-44's full dependencies and the LC-46 integration gate. Replay the BCTL-84
+behavioral fixtures against current Asterinas, Linux and Reactor with the
+existing harness. The historical 29/55 and 55/55 are not current results.
+Use [the four parked bctl branches](handoff-bctl-branches.md) as source
+references and integrate only still-needed fixes. Run the pinned owner-built
+Hydrogen with its normal sandbox only once the artifact and host hold clears.
+Do not infer isolation from implementation presence or a successful launch.
+
 | ID | Item | Set | Needs | Acceptance |
 | --- | --- | --- | --- | --- |
 | LC-39 | CPU weight and quota enforcement and statistics | `CG` | LC-32 | `run.py run --profile m1-cpu --candidate asterinas` |
@@ -192,6 +281,11 @@ Ext4 completion is not a prerequisite of the active XFS path.
 
 **Phase 2, parity: virtual desktop and audio (G5)**
 
+LC-49/50 remain the first graphics gate. Afterwards, admit GEM/PRIME buffer
+sharing, dma-buf lifetime, fences/synchronization and then virtio-GPU on a
+qualified Linux renderer, one stage at a time. Venus or a macOS shared-buffer
+path is a later experiment, not a zero-copy claim. Keep LC-51 audio separate.
+
 | ID | Item | Set | Needs | Acceptance |
 | --- | --- | --- | --- | --- |
 | LC-47 | PTY/TTY: sessions, job control, window changes, hangup, canonical/raw, permissions | `DEV` | LC-37, LC-41 | `run.py run --profile d0-tty --candidate asterinas` |
@@ -204,7 +298,8 @@ Ext4 completion is not a prerequisite of the active XFS path.
 
 | ID | Item | Set | Needs | Acceptance |
 | --- | --- | --- | --- | --- |
-| LC-52 | AArch64: `vm-core` and `storage-xfs` under `qemu-system-aarch64 -accel hvf` against a source-built Linux arm64 reference | `ARCH`, `L` | XF-11 | Implement the architecture adapter and run `run.py run --arch aarch64 --profile storage-xfs --candidate asterinas`; VZ remains separate |
+| LC-52A | AArch64 core: boot, console, block, entropy, networking and musl process/SMP ABI | `ARCH`, `L` | LC-05, LC-13; no XFS prerequisite | Implement the architecture adapter and qualify the `vm-core` subset against source-built Linux arm64, including pthread/TLS, clone child-TID and futex behavior on at least two vCPUs. Use CC-13A/B for native VZ boot, PCI and device admission including vsock; Linux/QEMU receipts do not qualify VZ. |
+| LC-52 | AArch64 storage: `storage-xfs` under `qemu-system-aarch64 -accel hvf` against matched Linux arm64 | `ARCH`, `L` | LC-52A, XF-11; owned Apple Silicon with HVF | `run.py run --arch aarch64 --profile storage-xfs --candidate asterinas`; VZ storage separately needs XF-14 and CC-06Xb |
 
 **Phase 3, hardening**
 
@@ -231,7 +326,7 @@ Ext4 completion is not a prerequisite of the active XFS path.
 
 **State:** active.
 
-Make Asterinas a dependable Linux-compatible kernel for persistent VMs, development and service workloads, restricted processes, and a bounded virtual desktop. One reusable qualification harness proves each subsystem against a pinned Linux reference; XFS is the active writable-storage target, including the git-build CoW worktree consumer. Ext4 is paused with its evidence preserved.
+Make Asterinas a dependable Linux-compatible kernel for persistent VMs, development and service workloads, restricted processes, and a bounded virtual desktop. One reusable qualification harness proves each subsystem against a pinned Linux reference; XFS is the active writable-storage target, including the git-build CoW worktree consumer. Ext4 is paused with its evidence preserved until G2X; it is the next storage target afterward.
 
 "Port a subsystem" means reproduce the selected observable Linux contract, including failure, concurrency, permission, resource, and persistence behavior. It does not mean adopting Linux's internal architecture or source. A profile is qualified when every required case and assertion executes and passes, its negative controls detect failures, and previously qualified exact case IDs still pass.
 
@@ -245,7 +340,7 @@ Target profiles are manifests in `test/qualification/profiles/` with explicit in
 | `confined-services` | Credentials, Landlock, seccomp, selected namespaces, enforced cgroup v2 limits | G4 |
 | `virtual-desktop` | Software-rendered Wayland session, PTY, evdev, DRM/KMS events and mediation on named QEMU devices | G5 |
 | `virtual-audio` | Small ALSA PCM/control surface on virtio-snd | G5 (separate) |
-| `arm64-vm` | `vm-core` and `storage-xfs` on AArch64 | G6 |
+| `arm64-vm` | `vm-core` first (LC-52A), then `storage-xfs` (LC-52); VZ is separate | G6 |
 | `storage-xfs` | Primary `xfs-v5-v1`: format, transactions/recovery, operations, reflink/CoW, git-build worktrees and Linux interoperability | G2X |
 
 `services` inherits `vm-core` and `storage-xfs`; `confined-services` inherits `services`;
@@ -262,7 +357,7 @@ Retain applicable accepted ext4 regressions when shared infrastructure changes.
 - **O2 Scope.** Every profile from the draft is sequenced in this campaign.
 - **O3 CI.** No `.github/` edits. The campaign delivers local commands only; CI stages are in **Later**.
 - **O5 XFS (2026-11-29, priority superseded by O6).** XFS joined the campaign with a read-write, crash-safe, Linux-interoperable contract gated by `storage-xfs`.
-- **O6 XFS first (2026-12-03).** Pause ext4 implementation and its new qualification/optimization loops. Put writable XFS, real reflink/CoW and git-build worktrees first. XFS owns shared storage integration resources. Reuse established machinery without requiring ext4 milestones to close; preserve ext4 source, dependencies, branches and red receipts. This changes the active storage target, not the truth of past tests. A ctrs XFS mode is a separate explicit consumer integration (CC-06X), not an unchanged-agent ext4 substitution.
+- **O6 XFS first (2026-12-03).** Pause ext4 implementation and its new qualification/optimization loops. Put writable XFS, real reflink/CoW and git-build worktrees first. XFS owns shared storage integration resources. Reuse established machinery without requiring ext4 milestones to close; preserve ext4 source, dependencies, branches and red receipts. The pause stays in force through G2X; then resume ext4 toward G2. This changes the active storage target, not the truth of past tests. A ctrs XFS mode is a separate explicit consumer integration (CC-06X), not an unchanged-agent ext4 substitution.
 - **O4 Dependencies.** Third-party crates are allowed if they are `no_std`, `#![forbid(unsafe_code)]` or otherwise compliant with the rule that `unsafe` lives only in OSTD, MIT/Apache-2.0/BSD/MPL-2.0 licensed, maintained (a release or commit within 12 months), and pass the same tests as in-tree code. Kernel image size growth over 1% per crate parks the item. Each crate is named with its license and size delta in the commit body.
 
 **Prescribed** (reason; what reverses it)
@@ -282,8 +377,8 @@ Retain applicable accepted ext4 regressions when shared infrastructure changes.
 - **P13 Audio.** `virtio-sound-pci` with `-audiodev wav`: playback is validated from the recorded file (frames and samples). Capture is qualified locally for frame counts and timing with the `none` backend; content-checked capture is NE-4.
 - **P14 Performance.** TCG numbers are relative only. An optimization lands when the named PF-1 workload improves by at least 10% median over 5 trials with non-overlapping min/max ranges, and `run.py run --profile all --candidate asterinas` is green. Claims against Linux need KVM (NE-2). Budgets are frozen in PF-1 before any optimization. Never select seeds, discard timeouts, change fsync or security settings, or shrink the workload.
 - **P15 Landlock.** ABI 6 exactly, per the draft. It restricts the installing thread and its future descendants, not existing siblings. Newer requested rights are rejected at admission, not downgraded. Never implemented as path-string prefix checks.
-- **P16 AArch64 host.** HVF on this Apple-silicon host is real hardware virtualization, so LC-52 runs locally. If HVF is unavailable to QEMU, LC-52 moves to **Needs environment**.
-- **P17 Libc.** Paired cases run the same executable on both kernels. The glibc lane is default (`pkgsCross.gnu64`, as the regression suite already uses); musl lanes (`pkgsCross.musl64`) exist where an item names them. Never compare binaries built against different libcs.
+- **P16 AArch64 host.** LC-52A starts with core/ABI work independent of XFS. Actual HVF (LC-52) and native VZ (CC-13A/B) require an available, owner-connected Apple Silicon host. Preserve the macOS hold; no hosted Mac runners or inference from Linux/QEMU evidence.
+- **P17 Libc.** Paired cases run the same executable on both kernels. Keep the existing glibc lane (`pkgsCross.gnu64`) for paired differential and inherited regression coverage. Use musl (`pkgsCross.musl64`) for Laputa/XSH and Hydrogen product qualification. Never compare binaries built against different libcs or treat a glibc-only pass as product proof.
 - **P19 XFS layout and consumer.** The `no_std` `kernel/libs/aster-xfs` crate owns format/log logic; I/O and VFS glue live in `kernel/core/src/fs/fs_impls/xfs/`. Keep XF-01's pinned xfsprogs v5 recipe and recorded feature set, including reflink/rmapbt. Sparse raw fixtures are at least 300 MiB. The Git workload needs donor and destination on one directly visible XFS filesystem; overlayfs and Mac virtiofs do not satisfy git-build's XFS detection. Shared CRC32C code currently comes from `aster-ext4`; pausing ext4 does not authorize deleting it or starting a gratuitous extraction.
 - **P20 Device scope.** The existing XFS recovery path requires atomic 512-byte home sectors and a 1024-byte checkpoint. NVMe exposes that capability; current virtio block does not. XF-14 must resolve the actual target contract before VZ promotion. Preserve model-qualified NVMe results without extending them to virtio or host power loss.
 - **P18 Image.** Use the cached `asterinas/dev:0.19.0-20261012`, which AGENTS.md documents. `DOCKER_IMAGE_VERSION` says `0.19.0-20261119`; do not change either pin. Pull the `DOCKER_IMAGE_VERSION` tag only if the cached image is gone.
@@ -336,7 +431,7 @@ Each item's command is in **Sequence**. Gates:
 | G3 reliable services | LC-26–LC-38: the services scenario survives declared resource, process, clock, network, and storage disruptions. |
 | G4 confined services | LC-39–LC-46: policy, namespace, and resource restrictions are enforced against unmodified consumers, and unsupported policy fails closed. |
 | G5 virtual desktop | LC-47–LC-50: weston scenario with input, presentation, pixel, permission, and recovery evidence. Audio (LC-51) is gated separately. |
-| G6 portability and performance | LC-52 runtime receipts on AArch64; PF-2 before/after evidence for each claimed improvement. |
+| G6 portability and performance | Separate LC-52A core and LC-52 storage runtime receipts on AArch64; PF-2 before/after evidence for each claimed improvement. |
 
 Every gate requires: no unexplained panic, hang, lost acknowledgment, resource leak, or validator repair; a Linux reference failure blocks that comparison and never waives the candidate; the promoted artifact is the one tested, never a dirty or stale build; and the report states the tested bounds instead of claiming complete parity.
 
@@ -356,7 +451,7 @@ Item exits that must not be lost when a slice is narrowed:
 - **LC-40:** an unprivileged workload cannot escape its limits; enforcement is measured with competing workloads against tolerances fixed before measuring, not by attribute readback. PSI, if exposed, is real.
 - **LC-42/LC-43:** both denial and permitted operation are tested; unsupported actions and flags follow their documented failure, never allow-all.
 - **LC-44/LC-45:** a confined tree cannot observe or modify resources outside its boundary; limits hold across namespace operations; teardown leaks no tasks, network state, mounts, or references. A namespace handle without isolation does not count.
-- **LC-50:** unsupported graphics capabilities are reported accurately.
+- **LC-50:** unsupported graphics capabilities are reported accurately. Passing software-rendered Wayland does not qualify shared buffers or acceleration.
 
 ### Needs environment
 
@@ -384,12 +479,12 @@ These do not hold the campaign open. When the owner records a Linux x86-64 KVM h
 - eBPF and its JIT, verifier, and observability (classic-BPF seccomp is in scope).
 - nftables/iptables/NAT/bridging/overlays, VPN/IPsec, MPTCP, RDMA, DPDK, offloads, congestion-control breadth.
 - Native GPU drivers, GPU compute, Wi-Fi/Bluetooth/USB breadth, cameras, physical laptops, suspend/hibernate, power management.
-- 32-bit ABIs, new architectures beyond AArch64, new TEEs, a KVM host, a new VMM; runtime claims for RISC-V, LoongArch, confidential VMs, or physical hardware.
+- 32-bit ABIs, new architectures beyond AArch64, new TEEs, a KVM host, a new VMM; runtime claims for RISC-V, LoongArch, confidential VMs, or physical hardware. Keep glibc only in isolated historical or differential checks, not as product qualification; no NixOS integration expansion.
 - Init systems, service managers, package managers, shells, compositors, sound servers, libc, TLS, Mesa, codecs, distribution images.
 - Remote execution services, distributed schedulers, new build systems, custom hypervisors, a universal test DSL.
 - Parity with all syscalls, every upstream test, every ioctl, bit-identical disk allocation, identical scheduler decisions, or identical packet traces.
 
-**Deferred until admitted** (admission needs a named workload, a bounded contract, an upstream oracle, a resource cost, and its own item in **Sequence** through `campaign-plan` and preflight): ext4 fast commits, external journals, bigalloc, inline data, casefold, fscrypt, fs-verity, DAX, online resize, quotas, other journal modes, `orphan_file`, `metadata_csum_seed`, other geometries; io_uring, rseq, futex_waitv, PI futexes, userfaultfd, direct-I/O optimization, swap/zram, huge pages, NUMA; seccomp user notification, time namespaces, cgroup v1, SELinux/AppArmor/audit; TUN/TAP, `process_vm_readv/writev`, SysV shared memory, fanotify; PRIME/dma-buf/fences/render nodes, native audio, MIDI. Their absence is represented in the feature policy, never silently ignored. Never remove a required feature because its tests fail.
+**Deferred until admitted** (admission needs a named workload, a bounded contract, an upstream oracle, a resource cost, and its own item in **Sequence** through `campaign-plan` and preflight): ext4 fast commits, external journals, bigalloc, inline data, casefold, fscrypt, fs-verity, DAX, online resize, quotas, other journal modes, `orphan_file`, `metadata_csum_seed`, other geometries; io_uring, rseq, futex_waitv, PI futexes, userfaultfd, direct-I/O optimization, swap/zram, huge pages, NUMA; seccomp user notification, time namespaces, cgroup v1, SELinux/AppArmor/audit; TUN/TAP, `process_vm_readv/writev`, SysV shared memory, fanotify; PRIME/dma-buf/fences/render nodes (staged after LC-49/50 as above), native audio, MIDI. Their absence is represented in the feature policy, never silently ignored. Never remove a required feature because its tests fail.
 
 ### Qualification rules
 
@@ -635,6 +730,11 @@ Each source gap is a bounded sub-slice with its own effect test and integration 
 CC-01's harness writer owns profiles/adapters/locks and merges fixture contributions.
 CC-02a/03 share clone and namespace files and run serially there.
 Controller sub-slices in CC-02b may use disjoint files, with process/scheduler hooks integrated by one owner.
+Before CC-05/07 product integration, qualify the narrow transport contracts
+without waiting for XFS wherever the backend supports them. For virtiofs, cover
+mmap coherence, host-side edits and notifications, inode lifetimes, errors and
+teardown. For vsock, cover connection lifecycle, cancellation and reconnect.
+This evidence does not replace the VZ or full ctrs product proofs.
 CC-04/06X/07 share VFS/storage and serialize conflicting edits; XF owns active filesystem transactions. CC-06 ext4 remains paused.
 CC-09/10/11 share networking and follow their dependencies.
 CC-13A/13B own architecture/platform work and coordinate device hooks.
