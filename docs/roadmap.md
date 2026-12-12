@@ -103,8 +103,14 @@ restart the paused kernel lanes or remove their host requirements.
   explicit Nov 9 LLVM-built guest sysroot and the reviewed opt-in
   launcher and [Forge CPUID fix](https://github.com/laputa-systems/forge/commit/be0fe2bc0c1ecd2589563326bbbde750eb69b36f).
   The earlier `45aa14c4` and `3bf4b7d9` boot images are LLVM controls.
-  Next: qualify on Firecracker/KVM separately; keep the Forge-native
-  sysroot work below independent. LLVM remains the default.
+  **Portable Firecracker preflight:** Independently verified the same
+  ELF's Xen entry and both initramfs inputs. The launcher emitted diskless,
+  network-free configurations differing only in the initramfs. The cloud
+  supervisor refused launch before starting a VM without delegated cgroup
+  v2. Native Firecracker/KVM is deferred, not passed: rerun the paired
+  PID 1 and no-init cases under D7, and judge by the guest marker and
+  diagnostic rather than VMM exit code alone. Continue the Forge-native
+  sysroot work independently. LLVM remains the default.
 - **Build-std audit:** The [direct pinned OSDK replay and archive staging](https://github.com/laputa-systems/forge/blob/232498d3b9bc224334a353dbb8d2a5c1027cb513/docs/asterinas-freestanding.md#compiler-builtins-scratch-publication-experiment)
   proved the software-float helper graph acyclic (15 roots, 287 reachable
   IR functions), then refused before emitting an archive. Independent
