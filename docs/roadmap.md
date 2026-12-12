@@ -45,14 +45,22 @@ restart the paused kernel lanes or remove their host requirements.
   rollback, and shipped-artifact backend until separately promoted. This is a
   Rust codegen change, not removal of the linker or the OSDK ELF tools.
 - Asterinas pins `nightly-2026-11-16`; XSH's [owned musl Forge producer lock](https://github.com/laputa-systems/forge/blob/aaf861b4359779e39baf840737882b4073bbb10c/sources.lock.json)
-  pins `nightly-2026-11-09`. Start by building the owned backend for Asterinas's
-  exact rustc ABI and publishing/verifying the pinned musl inputs through the
-  existing tool path. Do not change the project or OSDK template nightly just
-  to load an existing plugin; do not use upstream glibc Forge binaries.
+  pins `nightly-2026-11-09`, the same date as the
+  [canonical fleet musl builder](https://github.com/laputa-systems/stuff/blob/main/docker/musl/rust-toolchain.toml).
+  Keep the Forge fork aligned with the canonical fleet pin. First qualify
+  Asterinas against the existing owned November 9 Forge bundle, with LLVM on
+  both nightlies to separate a compiler-date regression from a backend difference.
+  If the shared-pair baseline passes, update the repository and OSDK template
+  pins together in the opt-in lane. If November 16 is actually required, record
+  the blocker before considering a fleet-wide pin change. No glibc Forge binaries.
+- The [focused PVH codegen witness](https://github.com/laputa-systems/asterinas/blob/6ce945cd4fb7dea395f4da9228f33deaa169d1d3/test/qualification/forge-pvh-probe.sh)
+  passes its LLVM control on the current November 16 musl toolchain. It checks
+  the actual Xen note and linker script plus a native atomic/assembly result;
+  the witness does not build or boot the kernel.
 
 | ID | Slice | Acceptance |
 | --- | --- | --- |
-| FG-1 | Match the compiler ABI and prove the real freestanding targets | Pin Forge source, host artifact/digest and exact `rustc -vV`. With LLVM fallback prohibited, compare minimal x86-64 `no_std` codegen against the same rustc with LLVM; include Asterinas's target flags, atomics, inline/global assembly, linker script and the PVH setup target. Report arm64 soft-float separately; no Mac requirement for x86 preflight. |
+| FG-1 | Match the compiler ABI and prove the real freestanding targets | Pin Forge source, host artifact/digest and exact `rustc -vV`. With LLVM fallback prohibited, compare minimal x86-64 `no_std` codegen against the same rustc with LLVM; include Asterinas's target flags, atomics, inline/global assembly, linker script and PVH note. Check the kernel target's no-red-zone and no-vector-register requirements. Report arm64 soft-float separately; no Mac requirement for x86 preflight. |
 | FG-2 | Build and boot the actual x86-64 PVH kernel with an opt-in Forge backend | Scope the backend to OSDK's kernel/boot builds; track host helpers, build scripts and proc macros separately. Keep the existing linker, ELF conversion, initramfs and profile unchanged. Use isolated target/cache directories, prove there was no silent guest-code fallback, inspect PVH ELF and boot markers, and replay focused kernel and musl userspace checks against LLVM on the same inputs. Reduce divergences into reusable Forge tests. |
 | FG-3 | Promote development/test builds after qualification | Match the default production-shaped kernel build and report clean/warm build time, binary size and a bounded runtime comparison. Keep explicit LLVM rollback, LLVM coverage and shipped artifacts; any default/CI change has a separate review and must respect O3. Distinguish unsupported targets from tested targets. |
 
