@@ -104,7 +104,7 @@
     "rust_toolchain_sha256": "cc5eab44d5b5fda1e11e191cced1461ddf409b90e09560ebb79f44a86c744524",
     "rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-rw",
     "rw_kernel_sha256": "64d3a7e17a3ce018a261645bed7e348ceaafc4348b85bd970601399138f6f290",
-    "source_tree_sha256": "43d4505bcfefc117f4e10c67f68cb1522fedd73e3c46056349c029efa2efb46b",
+    "source_tree_sha256": "510429247542d0c78c777abf8adad5fcc920b95cb29849acf8bf0de18c9c1a22",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
     "xfs_rw_kernel_sha256": "c6f04dfd28760a6fc9e1711f4767457c4a5b8edfbf5b6c275560af8cef2a4387"
   },
@@ -2545,9 +2545,9 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "74d7009f854a3e262d84e89a1befb44e591ecc61b5b007313c7bdc5da6816abb",
+      "manifest_hash": "ec58062a57d2279ad2e8cb7308b22eb6bd533aa5c34bbb1f3ffbe4d652160739",
       "normalization_rules": [],
-      "payload_hash": "86de7727fa3f0065a7c7667b87e335c6a3d5d84abb8cbef387032e0e5521c86a"
+      "payload_hash": "053e9c2bb81f04e888d71135eb2bbd555ff8ee57740b14f3b3613117719fa451"
     },
     "xfs-policy": {
       "case_ids": [
