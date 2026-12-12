@@ -32,6 +32,7 @@ from .lock import (
 from .manifest import CaseSpec, Selection, load_case_index, load_profile
 from .persistence import reconstruct_after_flush
 from .qemu import VmExclusion, qemu_version, resolve_qemu_path, run_qemu
+from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND
 from .supervisor import Supervisor
 from .results import ResultContext, ingest_result_stream, make_result_line
 from .util import sha256_bytes
@@ -45,6 +46,8 @@ class BackendEvidence:
     execution_outcome: str
     exit_code: int | None
     teardown_state: str
+    teardown_backend: str
+    killed_descendant_pids: tuple[int, ...]
     duration_seconds: float
     ingestion_diagnostics: tuple[str, ...]
     observed: dict[str, dict[str, Any]]
@@ -653,6 +656,8 @@ def execute_backend(
         execution_outcome=execution.result.outcome,
         exit_code=execution.result.exit_code,
         teardown_state=execution.result.teardown_state,
+        teardown_backend=execution.result.teardown_backend,
+        killed_descendant_pids=tuple(execution.result.killed_descendant_pids),
         duration_seconds=execution.duration_seconds,
         ingestion_diagnostics=diagnostics,
         observed=observed,
@@ -881,6 +886,8 @@ def _backend_json(evidence: BackendEvidence) -> dict[str, Any]:
         "execution_outcome": evidence.execution_outcome,
         "exit_code": evidence.exit_code,
         "teardown_state": evidence.teardown_state,
+        "teardown_backend": evidence.teardown_backend,
+        "killed_descendant_pids": list(evidence.killed_descendant_pids),
         "duration_seconds": evidence.duration_seconds,
         "ingestion_diagnostics": list(evidence.ingestion_diagnostics),
         "final_status": evidence.final_status,
@@ -1407,12 +1414,16 @@ def run_adapter_controls(repo: Path, profile_name: str) -> int:
             orphan_log = bundle.work_dir / "orphaned-vm.log"
             orphan_result = Supervisor().run(orphan_command, timeout=5, output_budget=8192, log_path=orphan_log)
             bundle.register_file("orphaned-vm/output.log", orphan_log)
-            orphan_detected = orphan_result.outcome == "harness-error" and orphan_result.teardown_state != "verified-empty"
+            if orphan_result.teardown_backend == LINUX_CGROUP_BACKEND:
+                orphan_detected = orphan_result.teardown_state == "verified-empty" and bool(orphan_result.killed_descendant_pids)
+            else:
+                orphan_detected = orphan_result.outcome == "harness-error" and orphan_result.teardown_state != "verified-empty"
             controls["adapter:orphaned-vm"] = {
                 "detected": orphan_detected,
                 "detail": (
                     f"outcome={orphan_result.outcome} teardown={orphan_result.teardown_state} "
-                    f"descendants={orphan_result.observed_descendant_pids} details={orphan_result.teardown_details[:2]}"
+                    f"descendants={orphan_result.observed_descendant_pids} killed={orphan_result.killed_descendant_pids} "
+                    f"details={orphan_result.teardown_details[:2]}"
                 ),
             }
 
