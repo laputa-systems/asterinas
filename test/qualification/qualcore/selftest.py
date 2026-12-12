@@ -1,4 +1,5 @@
 import copy
+import ctypes
 import errno
 import json
 import os
@@ -33,7 +34,7 @@ from .errors import EvidenceError, ManifestError
 from .evidence import EvidenceBundle
 from . import lock as lock_module
 from .gtest import parse_gtest_report
-from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND, CgroupError, CgroupUnavailable, RunCgroup, delegated_cgroup
+from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND, CgroupError, CgroupUnavailable, RunCgroup, delegated_cgroup, process_is_live
 from .lock import _probe_rebuild_required, asterinas_source_tree_hash
 from .manifest import Selection, load_case_index, load_case_manifest, load_profile
 from .qemu import QemuError
@@ -238,7 +239,18 @@ def _linux_process_alive(pid: int, start_ticks: str) -> bool:
         fields = Path(f"/proc/{pid}/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()
     except FileNotFoundError:
         return False
-    return fields[0] not in {"Z", "X"} and fields[19] == start_ticks
+    return fields[19] == start_ticks and process_is_live(pid)
+
+
+_PR_SET_CHILD_SUBREAPER = 36
+
+
+def _set_child_subreaper(enabled: bool) -> None:
+    libc = ctypes.CDLL(None, use_errno=True)
+    unused = ctypes.c_ulong(0)
+    if libc.prctl(_PR_SET_CHILD_SUBREAPER, ctypes.c_ulong(int(enabled)), unused, unused, unused) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, f"prctl(PR_SET_CHILD_SUBREAPER, {int(enabled)}): {os.strerror(error)}")
 
 
 def selftest_main() -> int:
@@ -1010,15 +1022,18 @@ def selftest_main() -> int:
     if teardown_backend != LINUX_CGROUP_BACKEND:
         evaluate("fast-double-fork-setsid-unproven", regrouped_grandchild)
 
-    def descendant_program(label: str, detached_grandchild: bool, after_ready: str) -> tuple[str, Path]:
+    def descendant_program(
+        label: str, detached_grandchild: bool, after_ready: str, prelude: str = "", hold: str = "time.sleep(30)"
+    ) -> tuple[str, Path]:
         ready = bundle.work_dir / f"{label}-ready"
         descendant = (
             "import os, time\n"
             + ("os.setsid(); devnull = os.open(os.devnull, os.O_WRONLY); os.dup2(devnull, 1); os.dup2(devnull, 2)\n" if detached_grandchild else "")
+            + prelude
             + "start = open('/proc/self/stat').read().rsplit(')', 1)[1].split()[19]\n"
             + f"open({str(ready) + '.tmp'!r}, 'w').write('%d %s' % (os.getpid(), start))\n"
             + f"os.rename({str(ready) + '.tmp'!r}, {str(ready)!r})\n"
-            + "time.sleep(30)"
+            + hold
         )
         spawned = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {descendant!r}])"
         if detached_grandchild:
@@ -1027,7 +1042,8 @@ def selftest_main() -> int:
             f"import os, time\n{spawned}\n"
             "deadline = time.monotonic() + 5\n"
             f"while not os.path.exists({str(ready)!r}) and time.monotonic() < deadline:\n time.sleep(0.005)\n"
-            f"print(open({str(ready)!r}).read() if os.path.exists({str(ready)!r}) else 'not-ready', flush=True)\n"
+            f"descendant = open({str(ready)!r}).read() if os.path.exists({str(ready)!r}) else 'not-ready'\n"
+            "print(descendant, flush=True)\n"
             + after_ready
         )
         return code, ready
@@ -1038,8 +1054,10 @@ def selftest_main() -> int:
             return -1, ""
         return int(fields[0]), fields[1]
 
-    def run_with_descendant(label: str, detached_grandchild: bool, after_ready: str) -> tuple[supervisor_module.SupervisedResult, int, str]:
-        code, ready = descendant_program(label, detached_grandchild, after_ready)
+    def run_with_descendant(
+        label: str, detached_grandchild: bool, after_ready: str, prelude: str = "", hold: str = "time.sleep(30)"
+    ) -> tuple[supervisor_module.SupervisedResult, int, str]:
+        code, ready = descendant_program(label, detached_grandchild, after_ready, prelude, hold)
         result = supervisor.run([python, "-c", code], timeout=10, output_budget=4096)
         ready.unlink(missing_ok=True)
         pid, start_ticks = parse_descendant(result.stdout.decode(errors="replace"))
@@ -1175,6 +1193,126 @@ def selftest_main() -> int:
         detected = propagated == "injected guest poll failure" and pid > 0 and not survived and not leftover and not notes
         return detected, f"propagated={propagated!r} grandchild={pid} survived={survived} leftover={leftover} notes={notes}"
 
+    def escape_to_harness_cgroup() -> str:
+        parent, _ = delegated_cgroup()
+        return f"os.write(os.open({str(parent / 'cgroup.procs')!r}, os.O_WRONLY), b'%d' % os.getpid())\n"
+
+    def cgroup_escaped_group_member_fails(label: str, hold: str, after_ready: str, marker: str) -> tuple[bool, str]:
+        result, pid, start_ticks = run_with_descendant(label, False, after_ready, escape_to_harness_cgroup(), hold)
+        survived = reap_if_alive(pid, start_ticks)
+        stdout = result.stdout.decode(errors="replace")
+        outlived = [item for item in result.teardown_details if f"live members [{pid}] of process group" in item]
+        detected = (
+            pid > 0 and not survived and bool(outlived) and pid not in result.killed_descendant_pids
+            and marker in stdout and result.teardown_state == "failed" and result.outcome == "harness-error"
+        )
+        return detected, (
+            f"outcome={result.outcome} teardown={result.teardown_state} escapee={pid} survived={survived} "
+            f"killed={result.killed_descendant_pids} marker={marker in stdout} details={result.teardown_details}"
+        )
+
+    def cgroup_escaped_member_fails() -> tuple[bool, str]:
+        return cgroup_escaped_group_member_fails("cgroup-escaped-member", "time.sleep(30)", "", "")
+
+    def cgroup_escaped_thread_group_fails() -> tuple[bool, str]:
+        leader_exits = (
+            "import ctypes, threading\n"
+            "threading.Thread(target=time.sleep, args=(30,)).start()\n"
+            "ctypes.CDLL(None).pthread_exit(None)"
+        )
+        leader_zombie = (
+            "state = ''\n"
+            "deadline = time.monotonic() + 5\n"
+            "while state != 'Z' and time.monotonic() < deadline:\n"
+            " state = open('/proc/%s/stat' % descendant.split()[0]).read().rsplit(')', 1)[1].split()[0]\n"
+            " time.sleep(0.005)\n"
+            "print('leader-state', state, flush=True)\n"
+        )
+        return cgroup_escaped_group_member_fails("cgroup-escaped-thread", leader_exits, leader_zombie, "leader-state Z")
+
+    def cgroup_fork_hop_member_killed() -> tuple[bool, str]:
+        heartbeat = bundle.work_dir / "cgroup-fork-hop-heartbeat"
+        heartbeat.unlink(missing_ok=True)
+        detach_output = "devnull = os.open(os.devnull, os.O_WRONLY); os.dup2(devnull, 1); os.dup2(devnull, 2)\n"
+        hop = (
+            f"beat = os.open({str(heartbeat)!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)\n"
+            "end = time.monotonic() + 10\n"
+            "while time.monotonic() < end:\n"
+            " if os.fork() != 0:\n"
+            "  os._exit(0)\n"
+            " os.write(beat, b'.')\n"
+            " time.sleep(0.002)\n"
+        )
+        hopping = (
+            "deadline = time.monotonic() + 5\n"
+            f"while (not os.path.exists({str(heartbeat)!r}) or os.path.getsize({str(heartbeat)!r}) < 20) and time.monotonic() < deadline:\n"
+            " time.sleep(0.005)\n"
+            f"print('hops', os.path.getsize({str(heartbeat)!r}) if os.path.exists({str(heartbeat)!r}) else 0, 'pgid', os.getpgrp(), flush=True)\n"
+        )
+        result, _, _ = run_with_descendant("cgroup-fork-hop", False, hopping, escape_to_harness_cgroup() + detach_output, hop)
+        fields = result.stdout.decode(errors="replace").split()
+        hops = int(fields[fields.index("hops") + 1]) if "hops" in fields[:-1] else 0
+        pgid = int(fields[fields.index("pgid") + 1]) if "pgid" in fields[:-1] else -1
+        before = heartbeat.stat().st_size if heartbeat.exists() else 0
+        time.sleep(0.3)
+        after = heartbeat.stat().st_size if heartbeat.exists() else 0
+        if after != before and pgid > 0:
+            os.killpg(pgid, signal.SIGKILL)
+        heartbeat.unlink(missing_ok=True)
+        detected = hops >= 20 and after == before
+        return detected, (
+            f"outcome={result.outcome} teardown={result.teardown_state} hops_at_root_exit={hops} "
+            f"heartbeat_after_run={before}->{after} details={result.teardown_details}"
+        )
+
+    def cgroup_unsignalable_group_fails() -> tuple[bool, str]:
+        killpg = os.killpg
+
+        def refuse_probe(pgid: int, sig: int) -> None:
+            if sig == 0:
+                raise PermissionError(errno.EPERM, "injected killpg permission failure")
+            killpg(pgid, sig)
+
+        with mock.patch.object(supervisor_module, "live_process_group_members", return_value=[]), \
+                mock.patch.object(supervisor_module.os, "killpg", side_effect=refuse_probe):
+            result = supervisor.run([python, "-c", "print('unsignalable group control')"], timeout=3, output_budget=4096)
+        detected = (
+            result.teardown_state == "failed" and result.outcome == "harness-error"
+            and any("cannot see or signal" in item for item in result.teardown_details)
+        )
+        return detected, f"outcome={result.outcome} teardown={result.teardown_state} details={result.teardown_details}"
+
+    def cgroup_zombie_group_member_verified() -> tuple[bool, str]:
+        code = (
+            "import os, time\n"
+            "child = os.fork()\n"
+            "if child == 0:\n os._exit(0)\n"
+            "state = ''\n"
+            "deadline = time.monotonic() + 5\n"
+            "while state != 'Z' and time.monotonic() < deadline:\n"
+            " state = open('/proc/%d/stat' % child).read().rsplit(')', 1)[1].split()[0]\n"
+            " time.sleep(0.005)\n"
+            "print(child, state, flush=True)\n"
+        )
+        _set_child_subreaper(True)
+        try:
+            result = supervisor.run([python, "-c", code], timeout=10, output_budget=4096)
+        finally:
+            _set_child_subreaper(False)
+        fields = result.stdout.decode(errors="replace").split()
+        zombie = int(fields[0]) if fields and fields[0].isdigit() else -1
+        held = False
+        if zombie > 0:
+            try:
+                held = os.waitpid(zombie, os.WNOHANG)[0] == zombie
+            except ChildProcessError:
+                held = False
+        detected = held and fields[1:2] == ["Z"] and result.outcome == "exit" and result.teardown_state == "verified-empty"
+        return detected, (
+            f"outcome={result.outcome} teardown={result.teardown_state} zombie={zombie} state={fields[1:2]} "
+            f"held_until_reaped={held} details={result.teardown_details}"
+        )
+
     if teardown_backend == LINUX_CGROUP_BACKEND:
         evaluate("cgroup-orphaned-child-killed", cgroup_orphaned_child_killed)
         evaluate("cgroup-setsid-grandchild-killed", cgroup_setsid_grandchild_killed)
@@ -1183,6 +1321,11 @@ def selftest_main() -> int:
         evaluate("cgroup-placement-failure-withholds-target", cgroup_placement_failure_withholds_target)
         evaluate("cgroup-teardown-failure-escalates", cgroup_teardown_failure_escalates)
         evaluate("cgroup-exception-teardown-kills-grandchild", cgroup_exception_teardown_kills_grandchild)
+        evaluate("cgroup-escaped-group-member-fails", cgroup_escaped_member_fails)
+        evaluate("cgroup-escaped-thread-group-fails", cgroup_escaped_thread_group_fails)
+        evaluate("cgroup-zombie-group-member-verified", cgroup_zombie_group_member_verified)
+        evaluate("cgroup-fork-hop-member-killed", cgroup_fork_hop_member_killed)
+        evaluate("cgroup-unsignalable-group-fails", cgroup_unsignalable_group_fails)
 
     positive_rc, positive_stdout = _wrapper_probe(_EXEC_RELEASE_BYTE)
     if positive_rc == 0 and b"target-execed" in positive_stdout:
