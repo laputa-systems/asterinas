@@ -748,19 +748,25 @@ impl Inode for Ext4Inode {
         Self::file_time(self.atime.load(Ordering::Acquire))
     }
 
-    fn set_atime(&self, _self_dentry: &Dentry, _time: FileTime) {}
+    fn set_atime(&self, _self_dentry: &Dentry, _time: FileTime) -> Result<()> {
+        Ok(())
+    }
 
     fn mtime(&self) -> FileTime {
         Self::file_time(self.mtime.load(Ordering::Acquire))
     }
 
-    fn set_mtime(&self, _self_dentry: &Dentry, _time: FileTime) {}
+    fn set_mtime(&self, _self_dentry: &Dentry, _time: FileTime) -> Result<()> {
+        Ok(())
+    }
 
     fn ctime(&self) -> FileTime {
         Self::file_time(self.ctime.load(Ordering::Acquire))
     }
 
-    fn set_ctime(&self, _self_dentry: &Dentry, _time: FileTime) {}
+    fn set_ctime(&self, _self_dentry: &Dentry, _time: FileTime) -> Result<()> {
+        Ok(())
+    }
 
     fn create(
         &self,

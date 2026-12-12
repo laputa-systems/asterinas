@@ -427,12 +427,12 @@ impl Path {
             TimestampUpdate::Explicit { atime, mtime, now } => (atime, mtime, now),
         };
         if let Some(atime) = atime {
-            self.set_atime(atime);
+            self.set_atime(atime)?;
         }
         if let Some(mtime) = mtime {
-            self.set_mtime(mtime);
+            self.set_mtime(mtime)?;
         }
-        self.set_ctime(ctime);
+        self.set_ctime(ctime)?;
         notify::on_attr_change(self);
         Ok(())
     }
@@ -1241,21 +1241,21 @@ impl Path {
     /// Sets the file's access time.
     ///
     /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_atime(&self, time: FileTime) {
+    fn set_atime(&self, time: FileTime) -> Result<()> {
         self.inode().set_atime(&self.dentry, time)
     }
 
     /// Sets the file's modification time.
     ///
     /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_mtime(&self, time: FileTime) {
+    fn set_mtime(&self, time: FileTime) -> Result<()> {
         self.inode().set_mtime(&self.dentry, time)
     }
 
     /// Sets the file's change time.
     ///
     /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_ctime(&self, time: FileTime) {
+    fn set_ctime(&self, time: FileTime) -> Result<()> {
         self.inode().set_ctime(&self.dentry, time)
     }
 

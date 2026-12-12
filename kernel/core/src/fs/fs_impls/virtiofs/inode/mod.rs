@@ -314,24 +314,27 @@ impl Inode for VirtioFsInode {
         self.inner.read().metadata.last_access_at
     }
 
-    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.set_time(TimeField::Access, time);
+        Ok(())
     }
 
     fn mtime(&self) -> FileTime {
         self.inner.read().metadata.last_modify_at
     }
 
-    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.set_time(TimeField::Modify, time);
+        Ok(())
     }
 
     fn ctime(&self) -> FileTime {
         self.inner.read().metadata.last_meta_change_at
     }
 
-    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.set_time(TimeField::Change, time);
+        Ok(())
     }
 
     fn page_cache(&self) -> Option<Arc<Vmo>> {

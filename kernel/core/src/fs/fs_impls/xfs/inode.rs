@@ -7,7 +7,7 @@ use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
 use super::fs::Xfs;
 use crate::{
     fs::{
-        file::{InodeMode, InodeType, StatusFlags, SyncMode},
+        file::{AccessMode, InodeMode, InodeType, PerOpenFileOps, StatusFlags, SyncMode},
         utils::DirentVisitor,
         vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
     },
@@ -260,8 +260,7 @@ impl Inode for XfsInode {
     fn mode(&self) -> Result<InodeMode> { Ok(InodeMode::from_bits_truncate(self.attributes.lock().mode)) }
     fn set_mode(&self, _dentry: &Dentry, mode: InodeMode) -> Result<()> {
         let permissions = mode.bits() & 0o7777;
-        let ctime = FileTime::now();
-        self.filesystem()?.set_mode(self.raw.number, permissions, ctime, || {
+        self.filesystem()?.set_mode(self.raw.number, permissions, |ctime| {
             *self.attributes.lock() = Attributes { mode: (self.raw.mode & 0o170000) | permissions, ctime };
         })
     }
@@ -270,11 +269,22 @@ impl Inode for XfsInode {
     fn group(&self) -> Result<Gid> { Ok(Gid::new(self.raw.gid)) }
     fn set_group(&self, _dentry: &Dentry, _gid: Gid) -> Result<()> { Err(errno!(EROFS)) }
     fn atime(&self) -> FileTime { Self::file_time(self.raw.atime) }
-    fn set_atime(&self, _dentry: &Dentry, _time: FileTime) {}
+    fn set_atime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
     fn mtime(&self) -> FileTime { Self::file_time(self.raw.mtime) }
-    fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) {}
+    fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
     fn ctime(&self) -> FileTime { self.attributes.lock().ctime }
-    fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) {}
+    fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
+    fn open(
+        &self,
+        _dentry: &Dentry,
+        access_mode: AccessMode,
+        _status_flags: StatusFlags,
+    ) -> Option<Result<Box<dyn PerOpenFileOps>>> {
+        if self.type_().is_regular_file() && access_mode.is_writable() {
+            return Some(Err(errno!(EROFS, "xfs file data is read-only")));
+        }
+        None
+    }
     fn sync(&self, _mode: SyncMode) -> Result<()> { self.filesystem()?.check_running() }
     fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Data) }
     fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Hole) }

@@ -134,24 +134,27 @@ impl Inode for Ext2Inode {
         self.atime()
     }
 
-    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) {
-        self.set_atime(time)
+    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.set_atime(time);
+        Ok(())
     }
 
     fn mtime(&self) -> FileTime {
         self.mtime()
     }
 
-    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) {
-        self.set_mtime(time)
+    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.set_mtime(time);
+        Ok(())
     }
 
     fn ctime(&self) -> FileTime {
         self.ctime()
     }
 
-    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) {
-        self.set_ctime(time)
+    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.set_ctime(time);
+        Ok(())
     }
 
     fn advise_dontneed(&self, offset: i64, len: usize) {

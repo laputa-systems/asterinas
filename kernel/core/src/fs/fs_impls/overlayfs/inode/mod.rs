@@ -420,15 +420,15 @@ impl Inode for OverlayInode {
         self.set_group_impl(self_dentry, gid)
     }
 
-    fn set_atime(&self, self_dentry: &Dentry, time: FileTime) {
+    fn set_atime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.set_atime_impl(self_dentry, time)
     }
 
-    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime) {
+    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.set_mtime_impl(self_dentry, time)
     }
 
-    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime) {
+    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.set_ctime_impl(self_dentry, time)
     }
 

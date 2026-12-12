@@ -137,24 +137,27 @@ impl Inode for Ptmx {
         self.metadata.read().last_access_at
     }
 
-    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.write().last_access_at = time;
+        Ok(())
     }
 
     fn mtime(&self) -> FileTime {
         self.metadata.read().last_modify_at
     }
 
-    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.write().last_modify_at = time;
+        Ok(())
     }
 
     fn ctime(&self) -> FileTime {
         self.metadata.read().last_meta_change_at
     }
 
-    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.write().last_meta_change_at = time;
+        Ok(())
     }
 
     fn fs(&self) -> Arc<dyn FileSystem> {

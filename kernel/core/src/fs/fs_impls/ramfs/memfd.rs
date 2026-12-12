@@ -151,11 +151,11 @@ impl Inode for MemfdInode {
     fn metadata(&self) -> Result<Metadata>;
     fn size(&self) -> usize;
     fn atime(&self) -> FileTime;
-    fn set_atime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_atime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
     fn mtime(&self) -> FileTime;
-    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
     fn ctime(&self) -> FileTime;
-    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
     fn ino(&self) -> u64;
     fn type_(&self) -> InodeType;
     fn mode(&self) -> Result<InodeMode>;

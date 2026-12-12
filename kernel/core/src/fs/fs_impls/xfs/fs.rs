@@ -49,14 +49,15 @@ impl Xfs {
     ///
     /// `apply` updates the in-memory inode whenever the change will survive,
     /// including when publication fails after its log record became durable.
-    pub(super) fn set_mode(&self, inode: u64, permissions: u16, ctime: FileTime, apply: impl FnOnce()) -> Result<()> {
+    pub(super) fn set_mode(&self, inode: u64, permissions: u16, apply: impl FnOnce(FileTime)) -> Result<()> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
         let mut journal = journal.lock();
+        let ctime = FileTime::now();
         let time = Timestamp { seconds: ctime.sec(), nanoseconds: ctime.nsec() };
         let reader = self.reader();
         let result = journal.set_mode(&mut RecoveryDevice::new(&reader, &self.access), inode, permissions, time);
         if matches!(result, Ok(()) | Err(JournalError::Interrupted { committed: true })) {
-            apply();
+            apply(ctime);
         }
         result.map_err(journal_error)
     }
