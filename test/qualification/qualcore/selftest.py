@@ -1481,6 +1481,30 @@ def selftest_main() -> int:
         ),
     )
     evaluate(
+        "evidence-requested-power-cut-exit",
+        lambda: evidence_precedence(
+            "requested-power-cut",
+            {"execution_outcome": "power-cut", "exit_code": -signal.SIGKILL},
+            "PASS",
+        ),
+    )
+    evaluate(
+        "evidence-power-cut-without-sigkill",
+        lambda: evidence_precedence(
+            "power-cut-without-sigkill",
+            {"execution_outcome": "power-cut", "exit_code": 0},
+            "HARNESS_ERROR",
+        ),
+    )
+    evaluate(
+        "evidence-power-cut-after-failed-final",
+        lambda: evidence_precedence(
+            "power-cut-failed-final",
+            {"execution_outcome": "power-cut", "exit_code": -signal.SIGKILL, "final_status": "fail"},
+            "FAIL",
+        ),
+    )
+    evaluate(
         "evidence-timeout-plus-corrupt-block-log",
         lambda: evidence_precedence(
             "timeout-corrupt-log",

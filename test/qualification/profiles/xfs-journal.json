@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "name": "xfs-journal",
+  "inherits": [],
+  "cases": [
+    "xfs.journal-chmod",
+    "xfs.journal-chmod-linux-readback",
+    "xfs.journal-chmod-cut",
+    "xfs.journal-chmod-recover",
+    "xfs.journal-chmod-recover-interrupted"
+  ]
+}
