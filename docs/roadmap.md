@@ -414,6 +414,21 @@ Retain applicable accepted ext4 regressions when shared infrastructure changes.
 - **O5 XFS (2026-11-29, priority superseded by O6).** XFS joined the campaign with a read-write, crash-safe, Linux-interoperable contract gated by `storage-xfs`.
 - **O6 XFS first (2026-12-03).** Pause ext4 implementation and its new qualification/optimization loops. Put writable XFS, real reflink/CoW and git-build worktrees first. XFS owns shared storage integration resources. Reuse established machinery without requiring ext4 milestones to close; preserve ext4 source, dependencies, branches and red receipts. The pause stays in force through G2X; then resume ext4 toward G2. This changes the active storage target, not the truth of past tests. A ctrs XFS mode is a separate explicit consumer integration (CC-06X), not an unchanged-agent ext4 substitution.
 - **O4 Dependencies.** Third-party crates are allowed if they are `no_std`, `#![forbid(unsafe_code)]` or otherwise compliant with the rule that `unsafe` lives only in OSTD, MIT/Apache-2.0/BSD/MPL-2.0 licensed, maintained (a release or commit within 12 months), and pass the same tests as in-tree code. Kernel image size growth over 1% per crate parks the item. Each crate is named with its license and size delta in the commit body.
+- **O7 Wi-Fi (2026-12-12).** The kernel will omit 802.11, cfg80211, and
+  mac80211. A userspace driver process will handle Wi-Fi and expose an
+  Ethernet-style interface to the system. Kernel-mediated device access
+  confines the driver, and the IOMMU restricts device DMA to authorized
+  buffers. Wi-Fi stays out of scope. Open a campaign only after the
+  hardware-facing userspace driver is published under a compatible license
+  and the kernel provides isolated DMA and userspace device access. The
+  [OSTD DMA documentation](../book/src/ostd/soundness/safe-kernel-peripheral-interactions.md#dma-safety)
+  describes existing remapping. Per-device DMA isolation for userspace
+  drivers and userspace device access have no [Sequence](#sequence) entries.
+  The owned [laputa-systems/oxwifid fork](https://github.com/laputa-systems/oxwifid/tree/3d31255b3c098488b678a9d991d8d963bd673b4c)
+  uses Linux Wi-Fi interfaces and contains no hardware-facing userspace driver.
+  Upstream calls it experimental and reports no independent review for
+  production use. The main crate declares MIT, the fuzz crate has no license
+  field, and the tree has no license file.
 
 **Prescribed** (reason; what reverses it)
 
