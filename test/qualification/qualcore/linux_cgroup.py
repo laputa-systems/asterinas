@@ -83,6 +83,55 @@ def _raise(error: OSError) -> None:
     raise error
 
 
+_EXITED_STATES = frozenset({b"Z", b"X"})
+
+
+def _stat_fields(path: Path) -> list[bytes] | None:
+    try:
+        return path.read_bytes().rsplit(b")", 1)[1].split()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    except OSError as error:
+        raise CgroupError(f"cannot read {path}: {error}") from error
+
+
+def _has_live_thread(pid: int, leader_fields: list[bytes]) -> bool:
+    if leader_fields[0] not in _EXITED_STATES:
+        return True
+    tasks = Path(f"/proc/{pid}/task")
+    try:
+        with os.scandir(tasks) as entries:
+            tids = [entry.name for entry in entries]
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    except OSError as error:
+        raise CgroupError(f"cannot list {tasks}: {error}") from error
+    for tid in tids:
+        fields = _stat_fields(tasks / tid / "stat")
+        if fields is not None and fields[0] not in _EXITED_STATES:
+            return True
+    return False
+
+
+def process_is_live(pid: int) -> bool:
+    fields = _stat_fields(Path(f"/proc/{pid}/stat"))
+    return fields is not None and _has_live_thread(pid, fields)
+
+
+def live_process_group_members(pgid: int) -> list[int]:
+    try:
+        with os.scandir("/proc") as entries:
+            pids = [int(entry.name) for entry in entries if entry.name.isdigit()]
+    except OSError as error:
+        raise CgroupError(f"cannot list /proc: {error}") from error
+    members: list[int] = []
+    for pid in pids:
+        fields = _stat_fields(Path(f"/proc/{pid}/stat"))
+        if fields is not None and int(fields[2]) == pgid and _has_live_thread(pid, fields):
+            members.append(pid)
+    return sorted(members)
+
+
 class RunCgroup:
     def __init__(self, directory: Path, path: str) -> None:
         self.directory = directory

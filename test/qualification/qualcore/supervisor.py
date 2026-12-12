@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
-from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND, CgroupError, CgroupTeardown, RunCgroup
+from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND, CgroupError, CgroupTeardown, RunCgroup, live_process_group_members
 from .proctree import ProcessTreeError, ProcessTreeTracker
 
 
@@ -168,6 +168,33 @@ def _stop_group(process: subprocess.Popen, pgid: int) -> None:
             time.sleep(0.01)
     if process.poll() is None or _group_exists(pgid):
         _signal_group(pgid, signal.SIGKILL)
+
+
+def _kill_live_group(pgid: int, cgroup_empty: bool) -> list[str]:
+    try:
+        live = live_process_group_members(pgid)
+    except CgroupError as error:
+        _signal_group(pgid, signal.SIGKILL)
+        return [f"cannot scan process group {pgid}: {error}"]
+    if not live:
+        return []
+    failures: list[str] = []
+    if cgroup_empty:
+        failures.append(
+            f"live members {live} of process group {pgid} outlived the emptied run cgroup: "
+            "they left the cgroup or the group ID was reused"
+        )
+    _signal_group(pgid, signal.SIGKILL)
+    deadline = time.monotonic() + 1.0
+    while time.monotonic() < deadline:
+        time.sleep(0.01)
+        try:
+            live = live_process_group_members(pgid)
+        except CgroupError as error:
+            return [*failures, f"cannot scan process group {pgid} after SIGKILL: {error}"]
+        if not live:
+            return failures
+    return [*failures, f"process group {pgid} still has live members {live} after SIGKILL"]
 
 
 def _close_fd(fd: int | None) -> None:
@@ -339,7 +366,6 @@ class Supervisor:
         outcome = "exit"
         exec_error = b""
         group_teardown_failed = False
-        group_outlived_cgroup = False
         cgroup_errors: list[str] = []
         cgroup_teardown: CgroupTeardown | None = None
         killed_descendant_pids: list[int] = []
@@ -522,12 +548,11 @@ class Supervisor:
             if run_cgroup is not None:
                 cgroup_teardown = run_cgroup.teardown()
 
-            if _group_exists(pgid):
-                if cgroup_teardown is not None and cgroup_teardown.proven_empty:
-                    group_outlived_cgroup = True
-                    teardown_details.append(
-                        f"process group {pgid} outlived the emptied run cgroup: a member left the cgroup or the group ID was reused"
-                    )
+            if cgroup_teardown is not None:
+                group_failures = _kill_live_group(pgid, cgroup_teardown.proven_empty)
+                teardown_details.extend(group_failures)
+                group_teardown_failed = bool(group_failures)
+            elif _group_exists(pgid):
                 _signal_group(pgid, signal.SIGKILL)
                 deadline = time.monotonic() + 1.0
                 while _group_exists(pgid) and time.monotonic() < deadline:
@@ -602,7 +627,7 @@ class Supervisor:
             teardown_details.append(f"observed descendant processes still running: {observed_descendant_pids}")
 
         if cgroup_teardown is not None:
-            proven = cgroup_teardown.proven_empty and not group_teardown_failed and not group_outlived_cgroup
+            proven = cgroup_teardown.proven_empty and not group_teardown_failed
             teardown_state = "verified-empty" if proven else "failed"
         elif group_teardown_failed or observed_descendant_pids:
             teardown_state = "failed"
