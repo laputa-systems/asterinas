@@ -100,8 +100,19 @@ restart the paused kernel lanes or remove their host requirements.
   PID-1 marker and QEMU must report debug-exit success. The LLVM OSDK
   reference linked ELF `45aa14c4f2600d6f112f021a9517e462aabe75e86df15ffcec44068cefdf876d`
   passed this QEMU TCG 11.0.5 control: marker and exit 33 with init, exit 65
-  with the same image and no-init archive. This qualifies the witness only,
-  not a Forge-linked or KVM-booted kernel. LLVM stays the default.
+  with the same image and no-init archive. The Forge-built guest kernel ELF
+  `3bf4b7d9a333e0b88391b41b5d230289f316c3cfb197180cb0dde59e4d5e41b1`
+  then passed the identical TCG positive and negative gates. Asterinas
+  `ffd189a`, Forge `b7efc558`, with a generated lock identical to the
+  LLVM reference. The diagnostic used the explicit pinned LLVM-built
+  Nov 9 guest sysroot and no guest-crate fallback; it does not qualify a
+  Forge-built sysroot or Firecracker/KVM. LLVM stays the default.
+- **Build-std audit:** [Forge review `4e45e2c`](https://github.com/laputa-systems/forge/commit/4e45e2ca6b5a78aca69560e46bbb4916f1b8b4a2)
+  passes three audit controls. The pinned compiler-builtins run found 15 helper
+  roots and 280 reachable IR functions acyclic, then intentionally stopped
+  without emitting an artifact. The existing recursion guard remains in
+  force. Next qualify native symbol and relocation edges across archive
+  members before admitting a Forge-built runtime.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
