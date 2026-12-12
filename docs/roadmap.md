@@ -66,13 +66,17 @@ restart the paused kernel lanes or remove their host requirements.
   a separate `cargo rustc -p asterinas --features pvh_boot` also built the top-level
   kernel crate with Forge and LLVM dependencies on the fleet nightly. Neither
   crate result is a kernel-link or boot receipt.
-- **Soft-float checkpoint:** [Forge `163659df`](https://github.com/laputa-systems/forge/commit/163659dfb60f1808c1d0d2fb79995f91a34761ac)
-  implements scalar sign operations using integer bit carriers. Fifteen
-  target tests and 70 matched LLVM/Forge bit cases passed, including Rust and
-  C ABI, stack argument spill, signed zero and NaN payloads. The strict guest
-  retry now gets past `fabs` to `funty`'s `f32::to_degrees`, which needs
-  `fmul`. Keep a separate link and ABI gate for compiler-builtins arithmetic
-  and a symbol-cycle check on the actual Forge-built helper archive.
+- **Soft-float checkpoint:** [Forge `91a01dea`](https://github.com/laputa-systems/forge/commit/91a01dea05d833faaff1b4dc226fe3bb4a72d089)
+  now lowers sign operations, comparisons, min/max, copy-sign and basic
+  arithmetic. Nov 9 musl: 16 target tests, 70 sign/ABI cases, 100,400 comparison
+  pairs and 10,144 min/max/copy-sign pairs per width passed. Arithmetic passed
+  34 cases with eight helper definitions traced to the pinned LLVM-built
+  guest `compiler_builtins` archive; removing the archive failed the link.
+  The strict OSTD crate-graph retry passed `funty` and reached
+  `uefi-raw` time formatting, which needs signed integer-to-float conversion
+  (`stof`). Next: qualify scalar casts, then retry the strict build. The OSDK
+  link and a Forge-built `compiler_builtins` archive still need independent
+  qualification, including the helper-cycle guard.
 - **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
   has a validated static init and no-init control. The guest must write the
   PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
