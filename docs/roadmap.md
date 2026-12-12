@@ -66,12 +66,17 @@ restart the paused kernel lanes or remove their host requirements.
   a separate `cargo rustc -p asterinas --features pvh_boot` also built the top-level
   kernel crate with Forge and LLVM dependencies on the fleet nightly. Neither
   crate result is a kernel-link or boot receipt.
-- **Next blocker:** Forge-for-all-guest-crates gets past bitflags but rejects
-  `core::intrinsics::fabs::<f64>` compiled by the no-std `funty` dependency.
-  The scalar lane rejects floating-point ABI/IR by design. Qualify correct
-  software floating-point lowering on the kernel ABI, then build the whole
-  guest dependency graph without hidden fallback. LLVM remains the default;
-  the codegen and probe branches are published for continuation.
+- **Soft-float checkpoint:** [Forge `163659df`](https://github.com/laputa-systems/forge/commit/163659dfb60f1808c1d0d2fb79995f91a34761ac)
+  implements scalar sign operations using integer bit carriers. Fifteen
+  target tests and 70 matched LLVM/Forge bit cases passed, including Rust and
+  C ABI, stack argument spill, signed zero and NaN payloads. The strict guest
+  retry now gets past `fabs` to `funty`'s `f32::to_degrees`, which needs
+  `fmul`. Keep a separate link and ABI gate for compiler-builtins arithmetic
+  and a symbol-cycle check on the actual Forge-built helper archive.
+- **Boot witness:** [minimal PVH test](https://github.com/laputa-systems/asterinas/blob/3ac61f31753d45042316b6a2e9a8863116eb6dc1/docs/forge-pvh-boot-witness.md)
+  has a validated static init and no-init control. The guest must write the
+  PID-1 marker and QEMU must report debug-exit success. QEMU has not run here.
+  LLVM stays the default; no whole-guest, linked ELF or boot claim.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
