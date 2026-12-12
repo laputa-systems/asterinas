@@ -44,17 +44,15 @@ restart the paused kernel lanes or remove their host requirements.
   qualify Forge for developer/test builds first. Keep LLVM as the reference,
   rollback, and shipped-artifact backend until separately promoted. This is a
   Rust codegen change, not removal of the linker or the OSDK ELF tools.
-- Asterinas pins `nightly-2026-11-16`; XSH's [owned musl Forge producer lock](https://github.com/laputa-systems/forge/blob/aaf861b4359779e39baf840737882b4073bbb10c/sources.lock.json)
-  pins `nightly-2026-11-09`, the same date as the
-  [canonical fleet musl builder](https://github.com/laputa-systems/stuff/blob/main/docker/musl/rust-toolchain.toml).
-  Keep the Forge fork aligned with the canonical fleet pin. First qualify
-  Asterinas against the existing owned November 9 Forge bundle, with LLVM on
-  both nightlies to separate a compiler-date regression from a backend difference.
-  If the shared-pair baseline passes, update the repository and OSDK template
-  pins together in the opt-in lane. If November 16 is actually required, record
-  the blocker before considering a fleet-wide pin change. No glibc Forge binaries.
+- The owner aligned both Asterinas toolchain pins to `nightly-2026-11-09`,
+  matching the [canonical fleet musl builder](https://github.com/laputa-systems/stuff/blob/main/docker/musl/rust-toolchain.toml)
+  and [owned musl Forge bundle](https://github.com/laputa-systems/forge/blob/aaf861b4359779e39baf840737882b4073bbb10c/sources.lock.json).
+  This was a pin-only decision, not a kernel qualification or Forge cutover.
+  Keep the fork on the fleet pin. FG-1 uses the shared November 9 pair with LLVM
+  as the same-nightly control. The old November 16 LLVM result is historical.
+  No glibc Forge binaries.
 - The [focused PVH codegen witness](https://github.com/laputa-systems/asterinas/blob/6ce945cd4fb7dea395f4da9228f33deaa169d1d3/test/qualification/forge-pvh-probe.sh)
-  passes its LLVM control on the current November 16 musl toolchain. It checks
+  passes its LLVM control on the previous November 16 musl toolchain. It checks
   the actual Xen note and linker script plus a native atomic/assembly result;
   the witness does not build or boot the kernel.
 
