@@ -237,16 +237,19 @@ restart the paused kernel lanes or remove their host requirements.
   passed 1,312,244 independent round-to-even checks and rejected a wrong tie
   result and an actual function-pointer substitution.
   None of these isolated proofs grants whole-crate admission.
-- **Earlier opt-in guest gate:** Replacing only the exact stock compiler-builtins
-  archive in the pinned OSDK link leaves eight live external symbols: five
-  memory helpers and three 128-bit divide/remainder helpers. The
-  [native memory provider](https://github.com/laputa-systems/forge/commit/d888ee5ed131e041a6b7cbc0a0d1ab443f412bbf)
-  removes all five memory references from that failure. Verify the remaining
-  integer providers, link with only those Forge-built runtime objects, then
-  run the [paired TCG boot check](https://github.com/laputa-systems/asterinas/commit/0066d22ebd951c7557a9bb74a45e60184f417de0).
-  The positive and missing-init controls already pass on the mixed baseline.
-  This route retains stock LLVM-built core and alloc and is not full-sysroot
-  acceptance. It does not change defaults or require KVM.
+- **Opt-in runtime guest gate passed (QEMU 11.0.5 TCG):** The real pinned OSDK
+  guest boot reached PID 1 after replacing the stock compiler-builtins archive
+  with only the reviewed Forge-built [memory](https://github.com/laputa-systems/forge/commit/d888ee5ed131e041a6b7cbc0a0d1ab443f412bbf)
+  and [i128 divide/remainder](https://github.com/laputa-systems/forge/commit/503049cc277576726d9b4ebb0515bae705af8dde)
+  objects. All eight live public roots and 65 reachable runtime code sections
+  traced to those two objects, with no stock compiler-builtins input and no
+  unresolved or external runtime edge. OSDK ELF SHA-256:
+  `6b08c6859d7d092f3e91431ef77cd94864c670163468c5ca23a495a7dec8ce90`.
+  The [paired boot check](https://github.com/laputa-systems/asterinas/commit/0066d22ebd951c7557a9bb74a45e60184f417de0)
+  returned 33 with the PID 1 marker and 65 without `/init` or a marker,
+  on both the mixed baseline and the candidate. This qualifies this exact
+  opt-in runtime link only: stock LLVM-built core and alloc remain. Full
+  Forge-built sysroot, defaults, and native KVM are unchanged.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
