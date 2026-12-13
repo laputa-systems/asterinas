@@ -278,6 +278,12 @@ restart the paused kernel lanes or remove their host requirements.
   verified normal Rustc linking with a code-free metadata carrier and proved
   a real dependency must rebuild against the changed core identity. Keep a
   clean target dependency tree and explicitly audit the native providers.
+  The [cold OSDK runner](https://github.com/laputa-systems/asterinas/tree/7f3f0c12243df50f1a9a69dc046197e5341c700e)
+  completed 126 strict Forge target compiler invocations before a nested
+  host-only Cargo metadata call inherited guest backend flags. Scoping the
+  flags to the target passes the actual metadata regression after the cloud
+  reset. Regenerate the pinned native inputs, then rerun the guest link and
+  paired TCG gate; no second guest boot is credited yet.
   The complete native compiler-builtins archive remains separate.
 
 Run three lanes independently: restricted software-float lowering in Forge,
