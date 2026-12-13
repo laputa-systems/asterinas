@@ -342,8 +342,11 @@ and filesystem behavior. The [first XSH process and filesystem witness](https://
 matched the exact Crabc and same-codegen musl builds on all three kernels:
 spawn/reap, binary stdin through EOF, and temporary file
 create/read/rename/unlink, with deliberate wrong-status negatives (12 cases).
-Next: verify clean-reboot persistence on a pinned scratch disk, separately
-from crash durability and broad LC acceptance.
+[Disk-backed restart witness](https://github.com/laputa-systems/asterinas/blob/d0c80727436ae1c443d93b4b0178bd9c643ef7db/docs/forge-pvh-xsh-ext2.md):
+both LLVM and native Forge guests wrote, unmounted, and powered off cleanly;
+fresh VMs recovered the exact bytes. Both returned EIO unmounting the
+read-only virtio disk. The complete reader lifecycle stays open; diagnose
+this shared behavior separately from Forge and crash durability.
 Crabc stays in guest userspace. No default,
 allocator, KVM, or release gate changes.
 
