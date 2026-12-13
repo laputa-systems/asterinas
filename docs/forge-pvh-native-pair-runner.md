@@ -92,3 +92,98 @@ using its rebuilt object. The memory C guard-page/overlap checks and 52-body
 graph audit must also pass independently. Restore no LLVM target objects
 into the candidate guest sysroot; the assembly-only memory compiler child
 may see its exact, separate LLVM-control metadata pair, not their RLIBs.
+
+### Rollback-safe execution order
+
+On the one bounded recovery attempt, the new OSDK capture again reproduced
+all three pinned command hashes and both stock control metadata hashes.
+The integrated Forge build reached its backend crates after isolating its
+Cargo config, but the Cloud executor rolled back before a sealed plugin
+or runtime pair was observed. No portable binary archive was made, and
+no cold rerun, final link or boot was accepted. Keep the existing reviewed
+source revisions as authority.
+
+1. **Use separate writable parents for OSDK and Forge.** Bind the surviving
+   pinned Alpine toolchain/registry inputs read-only at `/work`. For the
+   integrated Forge build bind its own writable scratch at `/mnt`, check
+   out the exact d3fd647 source at `/mnt/forge`, and symlink
+   `/mnt/cargo-home/registry` to `/work/cargo-home/registry`. Do not share the
+   OSDK capture's parent `.cargo/config.toml`: it changes Forge's offline
+   registry selection and causes a false dependency error. Build from
+   `/mnt/forge` without that config:
+
+   ```sh
+   export PATH=/work/tc09/bin:/usr/bin:/bin LD_LIBRARY_PATH=/work/tc09/lib
+   export CARGO_HOME=/mnt/cargo-home CARGO_TARGET_DIR=/mnt/target
+   export CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+   export RUSTFLAGS=-Ctarget-feature=-crt-static
+   cargo build --locked --offline -p rustc_codegen_forge
+   sha256sum /mnt/target/debug/librustc_codegen_forge.so
+   ```
+
+   Use exactly this backend build for the full guest and paired native
+   core/alloc. Build the separate 503049cc division checkout with the same
+   canonical Alpine paths and command in its own fresh scratch.
+   Do not run a workspace-wide Cargo fetch; the selected backend's exact
+   lock closure is already in the preserved cache.
+2. **Checkpoint pinned stage outputs before starting the next long stage.**
+   Retrieve the actual OSDK capture using the capture wrapper and exact
+   generated flags in the paired witness. Its old LLVM-control metadata
+   copies are only used for the reviewed memory fixture and its assembler
+   stub: core
+   `3862bfc86290b2c5c8d2d8337d8c4b2146991f7224c20aa5fa7c78d2e0a3be17`,
+   compiler_builtins
+   `0d84ae4c48d95bc57aaddbe5861585f423b61cc027bee77c0b177c4195a88833`.
+   Keep these metadata files separate from the candidate pair. Preserve
+   captured source/argv receipts before reclaiming only the private Cargo
+   capture target. Do not remove the original OSDK/PVH baseline or another
+   lane's artifacts. Stage the native pair and carrier using the checked-in
+   commands above. Regenerate the exact memory and division objects and run
+   their independent checks before adding them to the candidate.
+3. **Seal only the exact artifacts.** Stage a private envelope containing
+   these relative paths and no logs, credentials, raw build directory,
+   absolute host paths, original LLVM object archives, or unrelated files:
+
+   ```text
+   plugin/librustc_codegen_forge.so
+   sysroot/libcore-2c2044010f3fdaf7.rlib
+   sysroot/libcore-2c2044010f3fdaf7.rmeta
+   sysroot/liballoc-4726be96f0d1a99a.rlib
+   sysroot/liballoc-4726be96f0d1a99a.rmeta
+   sysroot/libcompiler_builtins-ec5498c06180fc36.rlib
+   providers/mem-forge.o
+   providers/forge-i128-div-probe.o
+   SHA256SUMS
+   ```
+
+   Put the **expected**, not self-reported, hashes from the table in
+   SHA256SUMS. Require exactly these eight explicit payload files and
+   `sha256sum -c SHA256SUMS` before packaging. To make a repeatable
+   capsule, from the envelope root, pass the following fixed list to
+   GNU tar and a bounded compression worker:
+
+   ```sh
+   set -eu
+   sha256sum -c SHA256SUMS
+   tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - \
+       SHA256SUMS plugin/librustc_codegen_forge.so \
+       sysroot/libcore-2c2044010f3fdaf7.rlib \
+       sysroot/libcore-2c2044010f3fdaf7.rmeta \
+       sysroot/liballoc-4726be96f0d1a99a.rlib \
+       sysroot/liballoc-4726be96f0d1a99a.rmeta \
+       sysroot/libcompiler_builtins-ec5498c06180fc36.rlib \
+       providers/mem-forge.o providers/forge-i128-div-probe.o |
+       zstd -T1 -3 -o ../forge-native-pair-inputs.tar.zst
+   sha256sum ../forge-native-pair-inputs.tar.zst
+   ```
+
+   Store only a verified capsule privately if a workspace checkpoint
+   destination is available. On restore, require matching capsule digest,
+   the exact listed files, and all individual pins; no artifact release
+   or public sharing is needed. The source revisions and individual
+   hashes stay authoritative.
+4. **Retry only once all pins survive.** Start a fresh guarded receiver with
+   the recorded capacity margin and target-only Forge flags. Require every
+   expected compiler receipt, a real audited native final link, and
+   OSDK's two-byte-only header change before paired TCG. Do not substitute
+   the earlier runtime-only guest for this result.
