@@ -40,5 +40,24 @@ before OSDK's e_machine rewrite; the shipped diagnostic checks that no
 other bytes changed and that the Xen PVH note survives. The resulting pair,
 if any, goes to the separately pinned TCG harness.
 
-**Status:** bounded runner staged; no accepted native-pair kernel link or
-boot is recorded at this checkpoint.
+## First cold run
+
+After the capacity gate cleared, a fresh target compiled 126 guest Rustc
+invocations with direct Forge and no fallback, then stopped at aster-core.
+The generated Cargo.lock, Cargo.toml, and x86_64.ld were byte-identical to the
+preserved verified mixed-guest configuration. The first compiler-visible error
+was three component proc-macro panics in init.rs (26, 43, 267):
+"cannot get metadata." No kernel link ran.
+
+Replaying the hidden host subprocess with the same inherited environment
+isolated the cause: `cargo metadata --format-version 1` started a host rustc
+capability probe with the **global guest RUSTFLAGS**. The strict wrapper
+correctly refused "Forge backend leaked to host target". Without those
+inherited flags the host metadata command succeeds. The runner now routes the
+same guest flags through `CARGO_TARGET_X86_64_UNKNOWN_NONE_RUSTFLAGS`, not
+`RUSTFLAGS`, and pins the three generated configuration files before and
+after Cargo. Recheck the host subprocess and repeat the bounded cold target
+before claiming a link or boot.
+
+**Status:** first cold target reached aster-core; no accepted native-pair
+kernel link or boot is recorded.
