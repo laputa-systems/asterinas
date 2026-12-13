@@ -55,3 +55,47 @@ from PID 1 with code 0 and identical required output; the missing-init
 control reached initramfs and rejected without launching `/init`. All
 three QEMU process exits were also 0. This distinguishes the pure LLVM
 comparator from the previously tested mixed `34e18c3d…` kernel.
+
+## Exact Crabc-linked XSH
+
+The independently rebuilt no-store executable matched the Crabc joint
+qualification's previous SHA-256 **`cea5da89749987c2ed474c3a68b283f3cea1de559698af9a42ba5ac3754fc0d7`**
+and size 32,169,328 bytes before any guest run. The checkout pins were Crabc
+`3a986f00b08672e72d0c863a83ea82bc6ee99145` and XSH
+`5cfbcda1b38030662a7b9135a9b4e225c169f90a`. The reviewed Forge
+`release-f69f189183dca49437143aad9144c8ffb0cbc62e` built the fresh locked
+`dist` target with `--no-store --no-llvm-fallback`,
+`SOURCE_DATE_EPOCH=1797109913` and features `net,ssh,tools` using the
+[owned-link recipe](https://github.com/joshuarli/crabc/blob/3a986f00b08672e72d0c863a83ea82bc6ee99145/docs/evidence/native-consumer-closure.md#build-recipe).
+The production linker remained unmodified. The new receipt names the same
+final executable and the extracted `crabc-unwind.o`; readelf verified
+static PIE with no interpreter or NEEDED entries, plus TLS, RELRO and BIND_NOW.
+
+The cloud worker could not run the product coordinator's ptrace-based source
+guard. Instead, the unmodified inner product producer ran as an isolated
+diagnostic with verified Alpine packages, the exact November 9 Rust and
+the same 935 Linux UAPI header bytes. This is **execution of the previously
+attested exact XSH bytes**, not a fresh source-completeness attestation or a
+claim that the reconstructed product has the old OCI/manifest identity.
+The diagnostic product manifest `88237bea…` differs from the previous
+`7ad6645b…`. All three published prerequisite code pins matched:
+`libc.a` `056c94e7…`, `rcrt1.o` `c8732e14…` and the unwind archive
+`48c22269…`.
+
+The same validated initramfs bytes ran on all three immutable kernels:
+
+| Case | Exact initramfs SHA-256 | LLVM `3bf4b7d9…` | Mixed `34e18c3d…` | Native-pair alternate `33ea85a4…` |
+|---|---|---|---|---|
+| Startup | `9f09eb4875276edcacd03fcb0c5f2c577cda90c9e84c7d3bc3b39b7031a1b763` | PID 1 / `ready` / init code 0 | same | same |
+| SQLite | `a8c11952b0bfcee9a82f3c8e9aa40c784a869177ce034f4e328d2cc752316bbc` | PID 1 / `1 rows updated` then `feature = enabled` / init code 0 | same | same |
+| Missing init | `fca45c36c7b788497c27b802987c5373919622b40efe83225cd7c2406b5fb27c` | initramfs ready / no init or workload markers / explicit missing init/rootfs | same | same |
+
+QEMU 11.0.5 TCG exited 0 for each of the nine runs. Exit, actual init and
+output checks ran via the same committed consumer harness above. Hashes of
+the initramfs inputs were unchanged after the matrix. This establishes
+the identical Crabc executable on the **separately qualified native-pair
+alternate**, not recovery of the exact original `6b08c685…` kernel. The
+earlier Crabc-vs-musl comparison on fixed stock `fdd83111…` remains separate;
+the distribution XSH lane above is not a matched-codegen musl experiment.
+No support, release, allocator, default-kernel, full builtins or KVM gate
+is changed by this receipt.
