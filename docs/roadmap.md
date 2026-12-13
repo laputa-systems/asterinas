@@ -230,7 +230,12 @@ restart the paused kernel lanes or remove their host requirements.
   passed 44,560 cases using the actual verified native multiply and divide
   providers, with missing and competing LLVM providers rejected. Preserve the
   exact upstream panic boundaries, local data and native traps while
-  qualifying the remaining families.
+  qualifying the remaining families. The [integrated power and int64-to-quad
+  paths](https://github.com/laputa-systems/forge/commit/d9cabdcfd8c4e49a67fa68524d391c37bcee9262)
+  reproduced the earlier provider objects and passed 204,096 integer-to-quad
+  cases. The [standalone signed/unsigned int128-to-quad pair](https://github.com/laputa-systems/forge/commit/30aa540524580c3dda45d67f4e062a7ded6d2b7c)
+  passed 1,312,244 independent round-to-even checks and rejected a wrong tie
+  result and an actual function-pointer substitution.
   None of these isolated proofs grants whole-crate admission.
 - **Earlier opt-in guest gate:** Replacing only the exact stock compiler-builtins
   archive in the pinned OSDK link leaves eight live external symbols: five
