@@ -53,3 +53,23 @@ sh "$case_dir/run.sh" mismatch KERNEL CPIO LOG KERNEL_SHA256 CPIO_SHA256
 This compares **kernel** behavior with fixed Crabc userspace. The original
 runtime-only `6b08c685…` guest was not recovered; this still uses the newer
 audited alternate. No KVM, release, or default was changed.
+
+## Matching musl control
+
+An independent clean offline Forge `--no-store --no-llvm-fallback` build
+reproduced the [previously attested musl control](https://github.com/joshuarli/crabc/blob/main/docs/evidence/native-consumer-closure.md#joint-guest-qualification-2026-12-13)
+byte-for-byte: SHA-256
+`7a0777644116bf6748d4756f4b7f54c7f06eda91999d36bc3f130c5427d402e6`,
+31,981,168 bytes, no ELF interpreter or needed shared library. It uses the
+same XSH source and Forge codegen as the Crabc executable, with the documented
+musl link and allocator configuration and `SOURCE_DATE_EPOCH=1797109913`.
+This compares the two runtime-and-allocator configurations, not only libc.
+
+Two fresh packings using the same fixture scripts produced the musl initramfs
+SHA-256 `9c7bb90f1b2bc90beee11fa6e46c843c9dd74ffd54597a93f60c3ab4562594d9`.
+Both runtimes matched the expected outcomes on each of the three kernels:
+both success markers and init 0 on the positive case; the expected failed
+assertion, no success markers, and raw wait status 768 on the negative.
+All twelve runs verified the exact kernel and initramfs before and after use.
+This adds a fixed-kernel runtime control to the Step 4 witness, not disk
+persistence, general libc compatibility or KVM evidence.
