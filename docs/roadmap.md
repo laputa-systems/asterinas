@@ -211,11 +211,13 @@ restart the paused kernel lanes or remove their host requirements.
   [linked audit](https://github.com/laputa-systems/forge/commit/61122aab534f6ce2e1340607925bbb24c51d)
   treats the two exact four-byte tables as data and rejects transfers into
   them. Continue division and independent conversions, including the
-  [pinned narrowing reference and typed inventory](https://github.com/laputa-systems/forge/commit/c4144b81f0c4259986f15b708ac7f4464a350034).
-  The [division inventory](https://github.com/laputa-systems/forge/commit/43e848fb30dd4e2334d77828c72b1526bd30e85c)
-  identifies the [actual wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/31dcfc490979330da2e4227c8bb387420d1d6d6c).
-  Both typed inventories are diagnostic-only. Preserve the exact upstream
-  panic boundaries, local data and native traps; none grants whole-crate admission.
+  [native quad-to-double conversion](https://github.com/laputa-systems/forge/commit/5c1d0e4d5936b3448672712c8c91da85f75c0f45),
+  which matched 299,632 cases and preserved the actual invalid-shift trap.
+  The [native wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/742165ad25d89ed092fd6e6eb69770c5977588e4)
+  passed 12,288 cases through direct and Forge-generated callers. The
+  [full division inventory](https://github.com/laputa-systems/forge/commit/43e848fb30dd4e2334d77828c72b1526bd30e85c)
+  remains diagnostic-only. Preserve the exact upstream panic boundaries,
+  local data and native traps; none grants whole-crate admission.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
