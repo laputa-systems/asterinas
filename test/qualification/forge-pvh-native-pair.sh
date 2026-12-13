@@ -66,13 +66,16 @@ guest_cargo() {
         [[ $(safe_path "$path") == "$Q_REPO/$rel" ]] ||
             die "unexpected generated dependency path: $dep"
     done
+    # OSDK writes its manifest and linker script, not the resolved lock.
+    # Supply only the exact historical guest lock to a fresh generated dir.
+    if [[ ! -e Cargo.lock ]]; then cp "$Q_RESOLVED_LOCK" Cargo.lock; fi
     pin Cargo.lock 4507d7da1a39eb2e416070cbd8e29cf9b31023c7a7b801ccd20591925f181d17
     pin Cargo.toml 3a79bddb3b2ee10dbfda8cd7307722399e615223a113a1a641ea50a68fd5c483
     pin x86_64.ld 515b7f1d1943e7d8b9eb59b5194c02023bce5c9e021865ddf3ab6815327c833c
     mkdir "$Q_RUN/forward" || die 'more than one OSDK guest Cargo build'
     sha256sum Cargo.lock Cargo.toml x86_64.ld >"$Q_RUN/forward/same-input.sha256"
     printf '%s\0' "$@" >"$Q_RUN/forward/original-argv.nul"
-    set -- "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${10}"
+    set -- "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${10}" --locked
     printf '%s\0' "$@" >"$Q_RUN/forward/forwarded-argv.nul"
     # The component proc macro runs host-only cargo metadata. Do not
     # leak guest codegen into its Rustc capability probe.
@@ -187,12 +190,12 @@ case "${0##*/}" in
     pvh-linker) pvh_linker "$@"; exit;;
 esac
 if [[ ${1:-} == --budget-probe && $# == 2 ]]; then budget "$(safe_path "$2")" 2621440; exit; fi
-[[ $# == 8 ]] || die 'usage: SCRATCH REPO OSDK PLUGIN MEMORY_OBJ DIVISION_OBJ INITRD READONLY_CARGO_HOME'
+[[ $# == 9 ]] || die 'usage: SCRATCH REPO OSDK PLUGIN MEMORY_OBJ DIVISION_OBJ INITRD READONLY_CARGO_HOME RESOLVED_GUEST_LOCK'
 scratch=$(safe_path "$1")
 # Fail before creating any output; allowance includes independent lane pressure.
 budget "$scratch" 2621440
 repo=$(safe_path "$2"); osdk=$(safe_path "$3"); plugin=$(safe_path "$4")
-mem=$(safe_path "$5"); div=$(safe_path "$6"); initrd=$(safe_path "$7"); cache=$(safe_path "$8")
+mem=$(safe_path "$5"); div=$(safe_path "$6"); initrd=$(safe_path "$7"); cache=$(safe_path "$8"); lock=$(safe_path "$9")
 [[ $repo == /work/asterinas && $(git -C "$repo" rev-parse HEAD) == 0fb0860c0af7433a74af51f55e46dd0c69907b49 &&
    -z $(git -C "$repo" status --porcelain --untracked-files=no) ]] || die 'expected pristine exact guest source'
 pin "$cargo" 581047db3fcbc3729c5749c5862428518612ff10ee2198f4da105fd4163f6f55
@@ -204,19 +207,20 @@ pin "$initrd" 461de04aa5f2889ccdde29c68d8c3bf4fc1eecad5823c10d37cd357e44f43486
 pin /work/linux_vdso/vdso_x86_64.so 27cd7bf576a92fa48a891c05988f52fac35b7374d5b9650d6b035e477c5d93a3
 pin "$mem" cf6cd4444492d6369a7c75bf710e24e7b635e52e6449d2515d62bf2f7afa8139
 pin "$div" a7f0f1022db13e309d8d6269bb061f2d2ff12d258fcab971bc58ea28d3974c91
+pin "$lock" 4507d7da1a39eb2e416070cbd8e29cf9b31023c7a7b801ccd20591925f181d17
 check_sysroot
 run=$(mktemp -d "$scratch/forge-native-pair.XXXXXXXX")
 printf 'private diagnostic run: %s\n' "$run"
 mkdir "$run"/{bin,home,tmp,target,osdk,rustc,.cargo}
 for name in cargo record-rustc pvh-linker; do install -m 500 "$0" "$run/bin/$name"; done
 cp "$repo/.cargo/config.toml" "$run/.cargo/config.toml"
-sha256sum "$stdlib"/* "$cargo" "$rustc" "$lld" "$osdk" "$plugin" "$mem" "$div" "$initrd" /work/linux_vdso/vdso_x86_64.so >"$run/inputs.sha256"
+sha256sum "$stdlib"/* "$cargo" "$rustc" "$lld" "$osdk" "$plugin" "$mem" "$div" "$initrd" "$lock" /work/linux_vdso/vdso_x86_64.so >"$run/inputs.sha256"
 (
     cd "$repo/kernel"
     exec env -i PATH="$run/bin:/work/tc09/bin:/usr/bin:/bin" HOME="$run/home" TMPDIR="$run/tmp" CARGO_HOME="$cache" \
       CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$run/target" CARGO_BUILD_BUILD_DIR="$run/target/build" \
       RUSTC="$rustc" VDSO_LIBRARY_DIR=/work/linux_vdso FORGE_EXPERIMENTAL_X86_NONE=1 FORGE_NO_LLVM_FALLBACK=1 \
-      Q_RUN="$run" Q_REPO="$repo" Q_PLUGIN="$plugin" Q_MEM="$mem" Q_DIV="$div" \
+      Q_RUN="$run" Q_REPO="$repo" Q_PLUGIN="$plugin" Q_MEM="$mem" Q_DIV="$div" Q_RESOLVED_LOCK="$lock" \
       "$osdk" osdk build --boot-method vmm-direct --features pvh_boot --initramfs "$initrd" --output "$run/osdk"
 ) >"$run/osdk.log" 2>&1 || die "OSDK failed: $run/osdk.log"
 [[ -f $run/forward/completed && -s $run/link/raw-pvh.elf ]] || die 'missing audited final-link output'
