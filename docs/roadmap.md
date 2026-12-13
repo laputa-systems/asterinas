@@ -295,7 +295,9 @@ restart the paused kernel lanes or remove their host requirements.
   also rebuilt the historical host tool, both initramfs files, three
   generated configuration hashes and three captured Rustc argv hashes
   byte-for-byte. This does not itself source-rebuild the historical mixed
-  kernel or establish a hosted CI lane. The normalized ELF SHA-256 is
+  kernel or establish a hosted CI lane. The [opt-in qualification review](https://github.com/laputa-systems/asterinas/blob/250b2cae43977836faf2e4cf83702f22e74787ca/docs/forge-pvh-qualification.md)
+  collects the verified bootstrap, narrow native-pair replay and released XSH
+  test, with their different input requirements. The normalized ELF SHA-256 is
   `33ea85a42856e90bc50b47458aa933222a4944aceff1e33fbd462ac97086db9b`.
   In pinned QEMU 11.0.5 TCG, both candidate and control reached PID 1
   (exit 33) and rejected the same initramfs without `/init` (exit 65,
