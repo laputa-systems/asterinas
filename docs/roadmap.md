@@ -188,13 +188,13 @@ restart the paused kernel lanes or remove their host requirements.
   even when lazy. This closes the isolated add-provider gate, not the full
   sysroot. Next emit and audit the remaining pinned `compiler_builtins`
   archive as a whole with no fallback, then run actual OSDK/paired TCG.
-  On a fresh runner, the [Forge setup action](https://github.com/laputa-systems/forge/blob/085709f08a917db4427607ecbe5382892ba37033/setup/README.md)
-  selects a minimal private toolchain, not this repo's component set.
-  Add `rust-src` and required OSDK tools explicitly to that toolchain for
-  build-std; use the stock bare-target libraries only for the mixed control.
-  Verify the candidate backend and its digest separately from the action's
-  default released bundle. The current Alpine replay verifies these inputs;
-  it does not stand in for a clean hosted OSDK build.
+  The [Buildlib-backed setup was qualified](https://github.com/laputa-systems/asterinas/blob/ff04fdabde015bd2db2bf78d5a678423833dff46/docs/roadmap.md):
+  hosted x86-64 and arm64 passed, and the Alpine replay rejected wrong
+  nightly or missing backend before export. Native hosted OSDK still
+  requires explicit components and an approved signed, immutable Nov 9
+  bare-metal plugin with exact asset and installed digests (FRG-3).
+  The existing release refuses this target. Package attestation alone
+  is not final provider ownership or paired TCG qualification.
 - **Whole-archive admission:** The [exact all-CGU preflight](https://github.com/laputa-systems/forge/commit/d8fcb31ab3d055d4e39b70d2efce4c8966b1d3d7)
   found all 37 reviewed Add instances, then refused 223 other typed quad
   functions before emitting IR or objects. Use the [archive cohort map and
@@ -252,7 +252,11 @@ restart the paused kernel lanes or remove their host requirements.
   [ordinary native min/max pair](https://github.com/laputa-systems/forge/commit/71a4c151867a732007b8612180e4d121745a5048)
   passed 1,000,400 input pairs per root, including NaN and signed-zero
   controls, with only the reviewed compare and multiply providers. Other
-  min/max variants and whole-archive admission remain unqualified. Use the
+  min/max variants remain unqualified. A separate [native sign review](https://github.com/laputa-systems/forge/blob/baa50844f6355240cbed4195c489311a417256c4/docs/asterinas-quad-sign-tranche.md)
+  passed 524,288 cases per root for absolute value and copy-sign. This
+  is not whole-archive qualification: default `cbrtf` recursion protection
+  still refuses; the trusted staged check next stops at the internal Rust
+  `cmp::<f128>` ABI. Use the
   [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
   to prioritize shared lowering and prove cross-CGU helper ownership
   without weakening the recursion guard.
