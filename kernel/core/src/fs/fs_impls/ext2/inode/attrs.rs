@@ -16,6 +16,7 @@ use crate::{
         ext2::{inode::Inode, prelude::*, utils},
         file::InodeMode,
         vfs::{
+            file_system::FsFlags,
             inode::Metadata,
             inode_ext::InodeExt,
             posix_acl::{self, AccessAclUpdate, PosixAcl},
@@ -135,6 +136,17 @@ impl Inode {
     /// Sets the last access time.
     pub(in ext2) fn set_atime(&self, time: FileTime) {
         self.inner.write().set_atime(time);
+    }
+
+    /// Records implicit atime without turning reads on a read-only filesystem
+    /// into dirty inode metadata that unmount would try to write back.
+    pub(in ext2) fn touch_atime_on_access(&self) {
+        if self
+            .fs()
+            .is_ok_and(|fs| !fs.fs_flags().contains(FsFlags::RDONLY))
+        {
+            self.set_atime(utils::now());
+        }
     }
 
     /// Returns the last data modification time.
