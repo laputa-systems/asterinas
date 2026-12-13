@@ -193,6 +193,14 @@ restart the paused kernel lanes or remove their host requirements.
   Verify the candidate backend and its digest separately from the action's
   default released bundle. The current Alpine replay verifies these inputs;
   it does not stand in for a clean hosted OSDK build.
+- **Whole-archive admission:** The [exact all-CGU preflight](https://github.com/laputa-systems/forge/commit/d8fcb31ab3d055d4e39b70d2efce4c8966b1d3d7)
+  found all 37 reviewed Add instances, then refused 223 other typed quad
+  functions before emitting IR or objects. Use the [archive cohort map and
+  Complex reference](https://github.com/laputa-systems/forge/commit/888cd1b9c363d14e1ccee53797ab5ec56ef65501)
+  and [FpResult reference](https://github.com/laputa-systems/forge/commit/13d8011fcd013d625f0e3340c92a796edb09a733)
+  to qualify exact scalar and compound layouts separately. The next scalar
+  slice is the pinned `__subtf3` sign flip plus reuse of the native Add
+  closure, not broad quad transport admission.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
