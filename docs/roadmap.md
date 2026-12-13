@@ -167,6 +167,13 @@ restart the paused kernel lanes or remove their host requirements.
   on intentional shift overflow, and failed without a provider. Next
   lower the remaining typed helper bodies and produce the actual
   `__addtf3` provider; no archive or guest proof yet.
+  [Unified Forge review `c0039e37`](https://github.com/laputa-systems/forge/commit/c0039e375749bcaf9c319143910beee2bd358392)
+  independently reran these checks with the boot fixes and both ELF
+  audits on one branch. It reproduced the exact Normalize object bytes
+  and rejected that object as an incomplete `__addtf3` provider. The
+  post-link audit detects direct calls without relocations and rejected
+  a wrapped reference that still passed all 108,143 arithmetic vectors.
+  Use this branch for integration once the remaining native bodies exist.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
