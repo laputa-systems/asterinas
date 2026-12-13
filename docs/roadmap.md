@@ -253,8 +253,10 @@ restart the paused kernel lanes or remove their host requirements.
   passed 1,000,400 input pairs per root, including NaN and signed-zero
   controls, with only the reviewed compare and multiply providers. Other
   min/max variants remain unqualified. A separate [native sign review](https://github.com/laputa-systems/forge/blob/baa50844f6355240cbed4195c489311a417256c4/docs/asterinas-quad-sign-tranche.md)
-  passed 524,288 cases per root for absolute value and copy-sign. This
-  is not whole-archive qualification: default `cbrtf` recursion protection
+  passed 524,288 cases per root for absolute value and copy-sign. The
+  [review integration replay](https://github.com/laputa-systems/forge/blob/0094124f37eaaf3fbd38141ab43485286fff587b/docs/asterinas-quad-sign-regression.md)
+  verified all 23 previous provider objects byte-for-byte before advancing
+  the review-only branch. This is not whole-archive qualification: default `cbrtf` recursion protection
   still refuses; the trusted staged check next stops at the internal Rust
   `cmp::<f128>` ABI. Use the
   [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
