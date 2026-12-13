@@ -245,7 +245,7 @@ restart the paused kernel lanes or remove their host requirements.
   traced to those two objects, with no stock compiler-builtins input and no
   unresolved or external runtime edge. OSDK ELF SHA-256:
   `6b08c6859d7d092f3e91431ef77cd94864c670163468c5ca23a495a7dec8ce90`.
-  The [paired boot check](https://github.com/laputa-systems/asterinas/commit/0066d22ebd951c7557a9bb74a45e60184f417de0)
+  The [reproducible link replay and paired boot check](https://github.com/laputa-systems/asterinas/tree/a9ca5325ff0bc0c421b1f3d7e312c03b73c85041)
   returned 33 with the PID 1 marker and 65 without `/init` or a marker,
   on both the mixed baseline and the candidate. This qualifies this exact
   opt-in runtime link only: stock LLVM-built core and alloc remain. Full
