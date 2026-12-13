@@ -144,6 +144,16 @@ restart the paused kernel lanes or remove their host requirements.
   without a competing LLVM provider. No Forge-built archive or guest
   provider proof yet.
   Native KVM remains deferred; LLVM stays default.
+- **Sysroot closure and guest-link checkpoint:** The
+  [integer leaf witness](https://github.com/laputa-systems/forge/tree/d3af81ec56ac5bf2f51a19b9d65fc85425948bd3/tests/asterinas-binary128-add-oracle)
+  matches a limb oracle at O0 and O2 and rejects an otherwise locally resolved
+  call. It does not prove that the same edges disappear in the pinned Rust
+  closure. The [standalone ELF audit](https://github.com/laputa-systems/forge/commit/7409b4a097505d03d8bc68e76c367e3ec79d4ca5)
+  and [OSDK final-link gate](https://github.com/laputa-systems/asterinas/blob/02a9e2f02da24f5f3b381e7ba6818e5db72caacb/docs/forge-pvh-provider-handoff.md)
+  passed their controls, including real stock LLVM-provider rejection.
+  The old PID-1 witness contains no `__addtf3`. Next emit the exact pinned
+  Forge helper closure, pass both independent gates on its artifacts, then
+  rerun paired QEMU TCG controls on the resulting kernel. No default change.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
