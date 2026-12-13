@@ -173,7 +173,9 @@ restart the paused kernel lanes or remove their host requirements.
   and rejected that object as an incomplete `__addtf3` provider. The
   post-link audit detects direct calls without relocations and rejected
   a wrapped reference that still passed all 108,143 arithmetic vectors.
-  Use this branch for integration once the remaining native bodies exist.
+  The [current unified tip `720d6e53`](https://github.com/laputa-systems/forge/commit/720d6e53cb8eb83e027285e4905c9e2c9d5da105)
+  includes the native add provider and reran boot-focused controls and
+  all 108,143 arithmetic cases with identical provider object bytes.
 - **Native quad-add root verified:** [Forge `8a33de16`](https://github.com/laputa-systems/forge/tree/8a33de167d8e0a5b50e301c8b36cad8365d3661d/tests/asterinas-binary128-add-oracle)
   independently reproduced the isolated native object from the exact pinned
   rustc invocation and typed closure. The explicit Forge-only link passed
