@@ -284,7 +284,7 @@ restart the paused kernel lanes or remove their host requirements.
   bitcode; the code-free compiler-builtins carrier contributed no sections.
   The two reviewed Forge runtime objects supplied all five memory and four
   i128 entry points, including [`__umodti3`](https://github.com/laputa-systems/forge/commit/f01665126781d0a36dd8ac7bc6adf66273e55b06).
-  The [review runner](https://github.com/laputa-systems/asterinas/tree/8d9564f0e634ed80aa37e863fd61e019f38ff315)
+  The [review runner and boot receipt](https://github.com/laputa-systems/asterinas/blob/995bde3eddf13d2e16f2a2d9b0dbf41f44a67c0c/docs/forge-pvh-native-pair-opt0.md)
   uses an explicitly distinct host backend build while retaining the
   verified guest input pins. The normalized ELF SHA-256 is
   `33ea85a42856e90bc50b47458aa933222a4944aceff1e33fbd462ac97086db9b`.
