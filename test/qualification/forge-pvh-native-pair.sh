@@ -66,13 +66,22 @@ guest_cargo() {
         [[ $(safe_path "$path") == "$Q_REPO/$rel" ]] ||
             die "unexpected generated dependency path: $dep"
     done
+    pin Cargo.lock 4507d7da1a39eb2e416070cbd8e29cf9b31023c7a7b801ccd20591925f181d17
+    pin Cargo.toml 3a79bddb3b2ee10dbfda8cd7307722399e615223a113a1a641ea50a68fd5c483
+    pin x86_64.ld 515b7f1d1943e7d8b9eb59b5194c02023bce5c9e021865ddf3ab6815327c833c
     mkdir "$Q_RUN/forward" || die 'more than one OSDK guest Cargo build'
+    sha256sum Cargo.lock Cargo.toml x86_64.ld >"$Q_RUN/forward/same-input.sha256"
     printf '%s\0' "$@" >"$Q_RUN/forward/original-argv.nul"
     set -- "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${10}"
     printf '%s\0' "$@" >"$Q_RUN/forward/forwarded-argv.nul"
-    export RUSTFLAGS="$rf -Zcodegen-backend=$Q_PLUGIN -Clinker=$Q_RUN/bin/pvh-linker"
+    # The component proc macro runs host-only cargo metadata. Do not
+    # leak guest codegen into its Rustc capability probe.
+    [[ -z ${CARGO_TARGET_X86_64_UNKNOWN_NONE_RUSTFLAGS:-} ]] || die 'competing target flags'
+    unset RUSTFLAGS
+    export CARGO_TARGET_X86_64_UNKNOWN_NONE_RUSTFLAGS="$rf -Zcodegen-backend=$Q_PLUGIN -Clinker=$Q_RUN/bin/pvh-linker"
     export RUSTC_WRAPPER="$Q_RUN/bin/record-rustc"
     "$cargo" "$@"
+    sha256sum -c "$Q_RUN/forward/same-input.sha256" >/dev/null
     touch "$Q_RUN/forward/completed"
 }
 
