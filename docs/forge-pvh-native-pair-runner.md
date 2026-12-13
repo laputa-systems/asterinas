@@ -56,8 +56,11 @@ correctly refused "Forge backend leaked to host target". Without those
 inherited flags the host metadata command succeeds. The runner now routes the
 same guest flags through `CARGO_TARGET_X86_64_UNKNOWN_NONE_RUSTFLAGS`, not
 `RUSTFLAGS`, and pins the three generated configuration files before and
-after Cargo. Recheck the host subprocess and repeat the bounded cold target
-before claiming a link or boot.
+after Cargo. A fresh host-subprocess replay on the pinned surviving OSDK input reproduced
+the rejection with global flags and accepted the same flags when target
+scoped. The Cloud executor rolled back before the full retry entered
+codegen, losing local native artifacts; regenerate and recheck the pinned
+pair/runtime inputs before repeating the full bounded cold target.
 
 **Status:** first cold target reached aster-core; no accepted native-pair
 kernel link or boot is recorded.
