@@ -232,6 +232,16 @@ restart the paused kernel lanes or remove their host requirements.
   exact upstream panic boundaries, local data and native traps while
   qualifying the remaining families.
   None of these isolated proofs grants whole-crate admission.
+- **Earlier opt-in guest gate:** Replacing only the exact stock compiler-builtins
+  archive in the pinned OSDK link leaves eight live external symbols: five
+  memory helpers and three 128-bit divide/remainder helpers. The
+  [native memory provider](https://github.com/laputa-systems/forge/commit/d888ee5ed131e041a6b7cbc0a0d1ab443f412bbf)
+  removes all five memory references from that failure. Verify the remaining
+  integer providers, link with only those Forge-built runtime objects, then
+  run the [paired TCG boot check](https://github.com/laputa-systems/asterinas/commit/0066d22ebd951c7557a9bb74a45e60184f417de0).
+  The positive and missing-init controls already pass on the mixed baseline.
+  This route retains stock LLVM-built core and alloc and is not full-sysroot
+  acceptance. It does not change defaults or require KVM.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
