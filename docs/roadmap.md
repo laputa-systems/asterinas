@@ -198,9 +198,13 @@ restart the paused kernel lanes or remove their host requirements.
   functions before emitting IR or objects. Use the [archive cohort map and
   Complex reference](https://github.com/laputa-systems/forge/commit/888cd1b9c363d14e1ccee53797ab5ec56ef65501)
   and [FpResult reference](https://github.com/laputa-systems/forge/commit/13d8011fcd013d625f0e3340c92a796edb09a733)
-  to qualify exact scalar and compound layouts separately. The next scalar
-  slice is the pinned `__subtf3` sign flip plus reuse of the native Add
-  closure, not broad quad transport admission.
+  to qualify exact scalar and compound layouts separately. The [native
+  subtraction extension](https://github.com/laputa-systems/forge/commit/c1a94b5dcdaf852d210a4a0e1716d8fc909ba0cf)
+  adds just two typed functions and four calls, reusing Add; its isolated
+  Forge-only link matched all 108,143 cases. Next qualify multiplication
+  and other independent families, including the [pinned narrowing
+  reference](https://github.com/laputa-systems/forge/commit/e8dd27982ea9542c855aefc4bdfa6cae149c67cf)
+  (LLVM reference only). Neither slice grants whole-crate admission.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
