@@ -159,6 +159,14 @@ restart the paused kernel lanes or remove their host requirements.
   pinned Alpine build, hardware CPUID, lazy archive controls and exact
   no-emission quad diagnostic pass. The mixed-codegen boot was replayed
   separately; these checks do not qualify a new Forge sysroot.
+- **First native quad-add helper:** [Forge `3214d5fa`](https://github.com/laputa-systems/forge/tree/3214d5fa9c7815533073979cf2bbb06156d86fbb/tests/asterinas-binary128-add-oracle)
+  emits the exact pinned Normalize instance in isolation. The 108-byte
+  body preserves the hidden-return ABI, inlines its three integer calls,
+  and has no text relocations or undefined symbols. Separate Forge-only
+  and LLVM-only links each passed 65,648 valid subnormal inputs, trapped
+  on intentional shift overflow, and failed without a provider. Next
+  lower the remaining typed helper bodies and produce the actual
+  `__addtf3` provider; no archive or guest proof yet.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
