@@ -216,15 +216,21 @@ restart the paused kernel lanes or remove their host requirements.
   which matched 299,632 cases and preserved the actual invalid-shift trap.
   The [three additional native float-width conversions](https://github.com/laputa-systems/forge/commit/6633cb25eda081c4eae2bc28b331e66b8a438c60)
   passed 426,198 exact cases total, with separate trap and data audits.
-  The [signed/unsigned quad-to-64-bit conversions](https://github.com/laputa-systems/forge/commit/c1ed211e2022b080e09d77432492d8e56791b001)
-  matched 1,049,068 saturated/truncated results in isolated Forge-only links.
+  The signed/unsigned quad-to-[64-bit](https://github.com/laputa-systems/forge/commit/c1ed211e2022b080e09d77432492d8e56791b001)
+  and [128-bit](https://github.com/laputa-systems/forge/commit/596e5f9761fb9215d0d52af2dd155bf4aaf63811)
+  conversions matched 1,049,068 and 1,049,044 results respectively in isolated
+  Forge-only links. The [integrated Forge candidate](https://github.com/laputa-systems/forge/commit/e8eeee48df0af679c57f36adb8a72d4fd4ade3f8)
+  reproduced every earlier proof object byte-for-byte and rejected mixed modes.
   The [native wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/742165ad25d89ed092fd6e6eb69770c5977588e4)
   passed 12,288 cases through direct and Forge-generated callers. The
   [native division closure](https://github.com/laputa-systems/forge/commit/0a34af6f2d659d6f0cb66f5974dda29e38e00af5)
   now passes 84,716 Forge-only cases, with the actual wide-shift call,
   74 linked functions and 60 audited read-only data references. Basic quad
-  arithmetic is covered; preserve the exact upstream panic boundaries,
-  local data and native traps while qualifying the remaining families.
+  arithmetic is covered. The [integer-power closure](https://github.com/laputa-systems/forge/commit/58b8d1480a06178d79e4e1ad302033c8f3346168)
+  passed 44,560 cases using the actual verified native multiply and divide
+  providers, with missing and competing LLVM providers rejected. Preserve the
+  exact upstream panic boundaries, local data and native traps while
+  qualifying the remaining families.
   None of these isolated proofs grants whole-crate admission.
 
 Run three lanes independently: restricted software-float lowering in Forge,
