@@ -246,7 +246,9 @@ restart the paused kernel lanes or remove their host requirements.
   reproduced both provider objects and passed 65,536 widening and 585,024
   narrowing cases. The separate [native ceil/floor status proof](https://github.com/laputa-systems/forge/commit/441446c30d3a90c230c003f0a1eae8b1ee753cb1)
   passed 393,216 encodings per operation through both public value and Rust
-  status entry points. Use the
+  status entry points. The [integrated rounding and half-width backend](https://github.com/laputa-systems/forge/commit/5c42a836dce508b20cb8728251a506058d7c36ff)
+  independently reproduced all 22 provider object hashes and refused
+  conflicting, unselected, and default archive emission. Use the
   [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
   to prioritize shared lowering and prove cross-CGU helper ownership
   without weakening the recursion guard.
