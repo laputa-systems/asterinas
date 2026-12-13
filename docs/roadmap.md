@@ -338,7 +338,11 @@ Continue the [joint guest sequence](https://github.com/joshuarli/crabc/blob/main
 in parallel with full Forge sysroot qualification. The same-codegen musl
 comparison remains the fixed-kernel runtime control. Expand only to named
 XSH needs through the relevant LC gates, beginning with process lifecycle
-and filesystem behavior. Crabc stays in guest userspace. No default,
+and filesystem behavior. The [first XSH process and filesystem witness](https://github.com/laputa-systems/asterinas/blob/8315b97d683a3e3f96790bfa5f7c805410668d60/docs/forge-pvh-xsh-step4.md)
+passed on all three kernels: spawn/reap, binary stdin through EOF, and
+single-boot temporary filesystem create/read/rename/unlink, with deliberate
+wrong-status negatives. This is not disk durability or broad LC acceptance.
+Crabc stays in guest userspace. No default,
 allocator, KVM, or release gate changes.
 
 ## Charter
