@@ -318,6 +318,13 @@ backends. Source review or a green host test is not an accepted kernel boot.
 
 ### Crabc-linked XSH guest qualification
 
+A [released XSH control](https://github.com/laputa-systems/asterinas/blob/75739e0578010d28dbe01e4b0bd6c7414d460cfe/docs/forge-pvh-xsh-consumer.md)
+passed PID 1 startup and SQLite on the recovered mixed kernel and the exact
+native Forge core/alloc kernel, and both rejected the missing-init fixture.
+This establishes real consumer evidence for that exact pair. It does not
+qualify the Crabc-linked XSH digest or substitute this native kernel for the
+original runtime-only comparison pin.
+
 Follow the [joint guest sequence](https://github.com/joshuarli/crabc/blob/main/docs/roadmap.md#joint-guest-qualification)
 in parallel with, not behind, full Forge-built kernel sysroot work. Crabc is
 guest userspace only; do not link it into the kernel or replace the default
