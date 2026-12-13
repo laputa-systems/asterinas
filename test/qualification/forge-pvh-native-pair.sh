@@ -170,7 +170,7 @@ pvh_linker() {
     for tag in memory division; do
         case "$tag" in
             memory) f=$Q_MEM; set -- memcpy memmove memset memcmp strlen;;
-            division) f=$Q_DIV; set -- __divti3 __modti3 __udivti3;;
+            division) f=$Q_DIV; set -- __divti3 __modti3 __udivti3 __umodti3;;
         esac
         for sym in "$@"; do
             matches=$(awk -v suffix=":(.text.$sym)" -v owner="$f" '$5 ~ /:\(/ && substr($5,length($5)-length(suffix)+1)==suffix {if($5!=owner suffix) bad=1; n++} END{if(bad) exit 2; print n+0}' "$Q_RUN/link/kernel.map") ||
@@ -206,7 +206,7 @@ pin "$plugin" 2f3ccff8580f27ec37ecff241a104285f366181c81a3bb609247b50b860bfa77
 pin "$initrd" 461de04aa5f2889ccdde29c68d8c3bf4fc1eecad5823c10d37cd357e44f43486
 pin /work/linux_vdso/vdso_x86_64.so 27cd7bf576a92fa48a891c05988f52fac35b7374d5b9650d6b035e477c5d93a3
 pin "$mem" cf6cd4444492d6369a7c75bf710e24e7b635e52e6449d2515d62bf2f7afa8139
-pin "$div" a7f0f1022db13e309d8d6269bb061f2d2ff12d258fcab971bc58ea28d3974c91
+pin "$div" 4f33f989d9ea85cd70528d7049e586152b16a78104e4b73b27662cdd31465f9d
 pin "$lock" 4507d7da1a39eb2e416070cbd8e29cf9b31023c7a7b801ccd20591925f181d17
 check_sysroot
 run=$(mktemp -d "$scratch/forge-native-pair.XXXXXXXX")
