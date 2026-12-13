@@ -188,13 +188,33 @@ restart the paused kernel lanes or remove their host requirements.
   even when lazy. This closes the isolated add-provider gate, not the full
   sysroot. Next emit and audit the remaining pinned `compiler_builtins`
   archive as a whole with no fallback, then run actual OSDK/paired TCG.
-  On a fresh runner, the [Forge setup action](https://github.com/laputa-systems/forge/blob/085709f08a917db4427607ecbe5382892ba37033/setup/README.md)
-  selects a minimal private toolchain, not this repo's component set.
-  Add `rust-src` and required OSDK tools explicitly to that toolchain for
-  build-std; use the stock bare-target libraries only for the mixed control.
-  Verify the candidate backend and its digest separately from the action's
-  default released bundle. The current Alpine replay verifies these inputs;
-  it does not stand in for a clean hosted OSDK build.
+  **Host setup qualified; native consumer integration waits on FRG-3.**
+  The [merged Forge setup action](https://github.com/laputa-systems/forge/blob/6adb92f2c641d84883da5875318fb9b3a2e93992/setup/README.md)
+  reuses [Buildlib setup](https://github.com/laputa-systems/buildlib/tree/251b059ba139c87f4e0b7c41ada8b852d32357c4/setup).
+  [Hosted setup CI](https://github.com/laputa-systems/forge/actions/runs/49053314440)
+  passed on x86-64 and arm64. Independent x86-64 Alpine replay of
+  `release-aaf861b4359779e39baf840737882b4073bbb10c` checked the locked
+  archive size and SHA-256, selected musl Rust commit
+  `5b7b37aefcb5b2fba3c2392bc9065b9e4602d494`, and compiled and ran a
+  fresh offline host program without LLVM fallback. Wrong nightly and
+  missing backend refused before compiler selection or environment
+  exports. The Forge CLI has no ELF interpreter or NEEDED library;
+  the loaded Rust backend is a musl-linked shared object, not a shipped
+  standalone executable. The same release backend refused the actual
+  Asterinas `x86_64-unknown-none` target and emitted no object.
+  Use the action only for provisioning its private host toolchain, not
+  as proof of bare-metal support. Add the OSDK-required components
+  (including `rust-src`) explicitly to that toolchain. Native hosted CI
+  needs a separately approved, signed immutable Nov 9 release of the
+  reviewed bare-metal backend, locked by exact release, target archive
+  digest/size and installed backend digest, then a fresh OSDK native
+  no-fallback build, prevailing-provider link audit, and paired TCG.
+  The current native-pair evidence used Forge source
+  `d3fd647fd51661a3f245e423609a811590400751` (isolated host opt0),
+  a reference for the first package candidate, not a released tool.
+  A successor would need independent qualification. Neither the old
+  released plugin nor a scratch review binary is eligible. No native
+  consumer or workflow has been switched.
 - **Whole-archive admission:** The [exact all-CGU preflight](https://github.com/laputa-systems/forge/commit/d8fcb31ab3d055d4e39b70d2efce4c8966b1d3d7)
   found all 37 reviewed Add instances, then refused 223 other typed quad
   functions before emitting IR or objects. Use the [archive cohort map and
