@@ -236,6 +236,12 @@ restart the paused kernel lanes or remove their host requirements.
   cases. The [standalone signed/unsigned int128-to-quad pair](https://github.com/laputa-systems/forge/commit/30aa540524580c3dda45d67f4e062a7ded6d2b7c)
   passed 1,312,244 independent round-to-even checks and rejected a wrong tie
   result and an actual function-pointer substitution.
+  The [native truncation proof](https://github.com/laputa-systems/forge/commit/83ca8c85fd93f4065a136db35e9ed7cf2e22dab5)
+  separately verifies the scalar result and Rust's `FpResult<f128>` return
+  layout, including the status byte, across 393,216 input encodings. Use the
+  [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
+  to prioritize shared lowering and prove cross-CGU helper ownership
+  without weakening the recursion guard.
   None of these isolated proofs grants whole-crate admission.
 - **Opt-in runtime guest gate passed (QEMU 11.0.5 TCG):** The real pinned OSDK
   guest boot reached PID 1 after replacing the stock compiler-builtins archive
@@ -250,6 +256,11 @@ restart the paused kernel lanes or remove their host requirements.
   on both the mixed baseline and the candidate. This qualifies this exact
   opt-in runtime link only: stock LLVM-built core and alloc remain. Full
   Forge-built sysroot, defaults, and native KVM are unchanged.
+- **Native core/alloc frontier:** The [OSDK capture recipe](https://github.com/laputa-systems/asterinas/tree/3809a51cc5d0d68d42c90b6378ad1e0748c18826)
+  records separate strict Forge archive emissions as an initial diagnostic.
+  The alloc probe used stock control metadata. Next replay against
+  Forge-built core metadata and link a no-LLVM-object witness with
+  reachable code from both archives. No paired native sysroot is credited.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
