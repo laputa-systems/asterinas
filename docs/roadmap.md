@@ -207,8 +207,11 @@ restart the paused kernel lanes or remove their host requirements.
   matched 140,826 cases in a Forge-only link; the independent ELF audits
   checked its 34 functions, 75 transfers and 24 local data references.
   Continue division, comparisons and independent conversions, including the
-  [pinned narrowing reference](https://github.com/laputa-systems/forge/commit/e8dd27982ea9542c855aefc4bdfa6cae149c67cf)
-  (LLVM reference only). None of these grants whole-crate admission.
+  [pinned narrowing reference and typed inventory](https://github.com/laputa-systems/forge/commit/c4144b81f0c4259986f15b708ac7f4464a350034).
+  The [division inventory](https://github.com/laputa-systems/forge/commit/43e848fb30dd4e2334d77828c72b1526bd30e85c)
+  identifies the [actual wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/31dcfc490979330da2e4227c8bb387420d1d6d6c).
+  Both typed inventories are diagnostic-only. Preserve the exact upstream
+  panic boundaries, local data and native traps; none grants whole-crate admission.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
