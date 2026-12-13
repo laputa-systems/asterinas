@@ -244,7 +244,9 @@ restart the paused kernel lanes or remove their host requirements.
   and truncation cases, including 32-bit conversions in both directions.
   The separate [native half↔quad proof](https://github.com/laputa-systems/forge/commit/fabc74fce334bce491dde24f9be724e69874cf43)
   reproduced both provider objects and passed 65,536 widening and 585,024
-  narrowing cases. Use the
+  narrowing cases. The separate [native ceil/floor status proof](https://github.com/laputa-systems/forge/commit/441446c30d3a90c230c003f0a1eae8b1ee753cb1)
+  passed 393,216 encodings per operation through both public value and Rust
+  status entry points. Use the
   [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
   to prioritize shared lowering and prove cross-CGU helper ownership
   without weakening the recursion guard.
@@ -272,7 +274,11 @@ restart the paused kernel lanes or remove their host requirements.
   inputs. The separate LLVM control agreed and wrong-core, missing-provider
   and competing-runtime controls were rejected. Next rebuild dependent
   OSDK guest crates against the paired metadata and qualify the real guest
-  link; the complete native compiler-builtins archive remains separate.
+  link. The [guest preflight](https://github.com/laputa-systems/asterinas/commit/b1caebcd964cee7271e49c7234357bf2cc91908a)
+  verified normal Rustc linking with a code-free metadata carrier and proved
+  a real dependency must rebuild against the changed core identity. Keep a
+  clean target dependency tree and explicitly audit the native providers.
+  The complete native compiler-builtins archive remains separate.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
