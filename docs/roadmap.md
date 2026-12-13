@@ -278,15 +278,20 @@ restart the paused kernel lanes or remove their host requirements.
   verified normal Rustc linking with a code-free metadata carrier and proved
   a real dependency must rebuild against the changed core identity. Keep a
   clean target dependency tree and explicitly audit the native providers.
-  The [cold OSDK runner](https://github.com/laputa-systems/asterinas/tree/7f3f0c12243df50f1a9a69dc046197e5341c700e)
-  completed 126 strict Forge target compiler invocations before a nested
-  host-only Cargo metadata call inherited guest backend flags. Scoping the
-  flags to the target passes the actual metadata regression after the cloud
-  reset. Repeated cloud rollbacks prevented the retry from preserving its
-  regenerated inputs. The [portable recovery handoff](https://github.com/laputa-systems/asterinas/tree/d505b2a8f2b2dac89377f7f009fbcf28fc5a9a99)
-  pins the exact inputs and checkpoint checks. Resume on a stable Linux
-  executor, then rerun the guest link and paired TCG gate; no second guest
-  boot is credited yet.
+  The same-input x86-64 OSDK guest then rebuilt all 131 target Rustc
+  invocations with Forge against native core and alloc. Its full link had
+  136 audited inputs and no stock executable LLVM objects or LLVM
+  bitcode; the code-free compiler-builtins carrier contributed no sections.
+  The two reviewed Forge runtime objects supplied all five memory and four
+  i128 entry points, including [`__umodti3`](https://github.com/laputa-systems/forge/commit/f01665126781d0a36dd8ac7bc6adf66273e55b06).
+  The [review runner](https://github.com/laputa-systems/asterinas/tree/8d9564f0e634ed80aa37e863fd61e019f38ff315)
+  uses an explicitly distinct host backend build while retaining the
+  verified guest input pins. The normalized ELF SHA-256 is
+  `33ea85a42856e90bc50b47458aa933222a4944aceff1e33fbd462ac97086db9b`.
+  In pinned QEMU 11.0.5 TCG, both candidate and control reached PID 1
+  (exit 33) and rejected the same initramfs without `/init` (exit 65,
+  no marker). This qualifies the exact opt-in guest, not general kernel
+  support, native KVM, release, or a default change.
   The complete native compiler-builtins archive remains separate.
 
 Run three lanes independently: restricted software-float lowering in Forge,
