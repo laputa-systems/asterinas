@@ -186,6 +186,13 @@ restart the paused kernel lanes or remove their host requirements.
   even when lazy. This closes the isolated add-provider gate, not the full
   sysroot. Next emit and audit the remaining pinned `compiler_builtins`
   archive as a whole with no fallback, then run actual OSDK/paired TCG.
+  On a fresh runner, the [Forge setup action](https://github.com/laputa-systems/forge/blob/085709f08a917db4427607ecbe5382892ba37033/setup/README.md)
+  selects a minimal private toolchain, not this repo's component set.
+  Add `rust-src` and required OSDK tools explicitly to that toolchain for
+  build-std; use the stock bare-target libraries only for the mixed control.
+  Verify the candidate backend and its digest separately from the action's
+  default released bundle. The current Alpine replay verifies these inputs;
+  it does not stand in for a clean hosted OSDK build.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
