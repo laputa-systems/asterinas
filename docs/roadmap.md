@@ -262,11 +262,17 @@ restart the paused kernel lanes or remove their host requirements.
   on both the mixed baseline and the candidate. This qualifies this exact
   opt-in runtime link only: stock LLVM-built core and alloc remain. Full
   Forge-built sysroot, defaults, and native KVM are unchanged.
-- **Native core/alloc frontier:** The [OSDK capture recipe](https://github.com/laputa-systems/asterinas/tree/3809a51cc5d0d68d42c90b6378ad1e0748c18826)
-  records separate strict Forge archive emissions as an initial diagnostic.
-  The alloc probe used stock control metadata. Next replay against
-  Forge-built core metadata and link a no-LLVM-object witness with
-  reachable code from both archives. No paired native sysroot is credited.
+- **Paired native core/alloc witness passed:** The [exact OSDK capture and
+  link replay](https://github.com/laputa-systems/asterinas/tree/202aa445caa5773c387fe959fb362275c5340dc9)
+  rebuilt `core` and `alloc` with Forge, binding alloc to Forge's core
+  metadata; only matching `compiler_builtins` metadata was used at compile
+  time. Two cold pairs reproduced both archives and the executable. It
+  exercised IPv4 parsing in native core and heap-backed UTF-8 repair in
+  native alloc, with the reviewed Forge memory provider and no LLVM object
+  inputs. The separate LLVM control agreed and wrong-core, missing-provider
+  and competing-runtime controls were rejected. Next rebuild dependent
+  OSDK guest crates against the paired metadata and qualify the real guest
+  link; the complete native compiler-builtins archive remains separate.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
