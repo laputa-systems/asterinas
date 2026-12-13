@@ -282,8 +282,11 @@ restart the paused kernel lanes or remove their host requirements.
   completed 126 strict Forge target compiler invocations before a nested
   host-only Cargo metadata call inherited guest backend flags. Scoping the
   flags to the target passes the actual metadata regression after the cloud
-  reset. Regenerate the pinned native inputs, then rerun the guest link and
-  paired TCG gate; no second guest boot is credited yet.
+  reset. Repeated cloud rollbacks prevented the retry from preserving its
+  regenerated inputs. The [portable recovery handoff](https://github.com/laputa-systems/asterinas/tree/d505b2a8f2b2dac89377f7f009fbcf28fc5a9a99)
+  pins the exact inputs and checkpoint checks. Resume on a stable Linux
+  executor, then rerun the guest link and paired TCG gate; no second guest
+  boot is credited yet.
   The complete native compiler-builtins archive remains separate.
 
 Run three lanes independently: restricted software-float lowering in Forge,
