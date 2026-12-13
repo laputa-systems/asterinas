@@ -215,9 +215,12 @@ restart the paused kernel lanes or remove their host requirements.
   which matched 299,632 cases and preserved the actual invalid-shift trap.
   The [native wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/742165ad25d89ed092fd6e6eb69770c5977588e4)
   passed 12,288 cases through direct and Forge-generated callers. The
-  [full division inventory](https://github.com/laputa-systems/forge/commit/43e848fb30dd4e2334d77828c72b1526bd30e85c)
-  remains diagnostic-only. Preserve the exact upstream panic boundaries,
-  local data and native traps; none grants whole-crate admission.
+  [native division closure](https://github.com/laputa-systems/forge/commit/0a34af6f2d659d6f0cb66f5974dda29e38e00af5)
+  now passes 84,716 Forge-only cases, with the actual wide-shift call,
+  74 linked functions and 60 audited read-only data references. Basic quad
+  arithmetic is covered; preserve the exact upstream panic boundaries,
+  local data and native traps while qualifying the remaining families.
+  None of these isolated proofs grants whole-crate admission.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
