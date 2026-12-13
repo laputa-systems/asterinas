@@ -38,8 +38,14 @@ use crate::{
     },
 };
 
+// Keep the optional Xen note in the same archive member as the live BSP
+// entry points. Linker KEEP rules do not extract a note-only member.
 global_asm!(
     include_str!("bsp_boot.S"),
+    ".if {PVH_BOOT}",
+    include_str!("pvh/note.S"),
+    ".endif",
+    PVH_BOOT = const cfg!(feature = "pvh_boot") as u8,
     KCODE64 = const super::trap::gdt::KCODE64,
     KDATA = const super::trap::gdt::KDATA,
     KCODE32 = const super::trap::gdt::KCODE32,
