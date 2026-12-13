@@ -346,8 +346,11 @@ create/read/rename/unlink, with deliberate wrong-status negatives (12 cases).
 both LLVM and native Forge guests wrote, unmounted, and powered off cleanly;
 fresh VMs recovered the exact bytes. Both returned EIO unmounting the
 read-only virtio disk. The [traced LLVM replay](https://github.com/laputa-systems/asterinas/blob/be2645f1acc5bd844e18285a2ac0750e395c8e6b/docs/forge-pvh-xsh-ext2.md#independent-llvm-control-readonly-atime-writeback)
-identified a rejected inode-table WRITE due to atime. Fix and replay the
-read-only unmount separately from Forge and crash durability.
+identified a rejected inode-table WRITE due to atime. The
+[scoped ext2 fix](https://github.com/laputa-systems/asterinas/blob/93d8ae00f454af95a293dcd8c46ef91365d363d3/docs/ext2-readonly-atime-verification.md)
+passes buffered read, read-only unmount, blank-disk rejection, and writable
+readback/fsck in paired LLVM TCG. It remains in review; native Forge/KVM
+and crash durability are separate.
 Crabc stays in guest userspace. No default,
 allocator, KVM, or release gate changes.
 
