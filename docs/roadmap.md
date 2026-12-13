@@ -201,10 +201,13 @@ restart the paused kernel lanes or remove their host requirements.
   to qualify exact scalar and compound layouts separately. The [native
   subtraction extension](https://github.com/laputa-systems/forge/commit/c1a94b5dcdaf852d210a4a0e1716d8fc909ba0cf)
   adds just two typed functions and four calls, reusing Add; its isolated
-  Forge-only link matched all 108,143 cases. Next qualify multiplication
-  and other independent families, including the [pinned narrowing
-  reference](https://github.com/laputa-systems/forge/commit/e8dd27982ea9542c855aefc4bdfa6cae149c67cf)
-  (LLVM reference only). Neither slice grants whole-crate admission.
+  Forge-only link matched all 108,143 cases. The [native multiplication
+  closure](https://github.com/laputa-systems/forge/commit/8731b9ece71f84613f37016213146ae4708a6c5b)
+  matched 140,826 cases in a Forge-only link; the independent ELF audits
+  checked its 34 functions, 75 transfers and 24 local data references.
+  Continue division, comparisons and independent conversions, including the
+  [pinned narrowing reference](https://github.com/laputa-systems/forge/commit/e8dd27982ea9542c855aefc4bdfa6cae149c67cf)
+  (LLVM reference only). None of these grants whole-crate admission.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
