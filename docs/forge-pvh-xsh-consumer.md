@@ -45,3 +45,13 @@ checked guest serial init termination, not QEMU's process code alone. The
 SQLite workload performs a committed upsert, rollback and query from
 `/tmp/settings.sqlite`; this is not disk persistence or application-suite
 qualification.
+
+## Independent LLVM kernel comparison
+
+The same three initramfs archives also passed on the retained LLVM PVH
+kernel `3bf4b7d9a333e0b88391b41b5d230289f316c3cfb197180cb0dde59e4d5e41b1`
+with the same pinned QEMU and VM arguments. Startup and SQLite each exited
+from PID 1 with code 0 and identical required output; the missing-init
+control reached initramfs and rejected without launching `/init`. All
+three QEMU process exits were also 0. This distinguishes the pure LLVM
+comparator from the previously tested mixed `34e18c3d…` kernel.
