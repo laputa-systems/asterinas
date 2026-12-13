@@ -213,6 +213,8 @@ restart the paused kernel lanes or remove their host requirements.
   them. Continue division and independent conversions, including the
   [native quad-to-double conversion](https://github.com/laputa-systems/forge/commit/5c1d0e4d5936b3448672712c8c91da85f75c0f45),
   which matched 299,632 cases and preserved the actual invalid-shift trap.
+  The [three additional native float-width conversions](https://github.com/laputa-systems/forge/commit/6633cb25eda081c4eae2bc28b331e66b8a438c60)
+  passed 426,198 exact cases total, with separate trap and data audits.
   The [native wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/742165ad25d89ed092fd6e6eb69770c5977588e4)
   passed 12,288 cases through direct and Forge-generated callers. The
   [native division closure](https://github.com/laputa-systems/forge/commit/0a34af6f2d659d6f0cb66f5974dda29e38e00af5)
