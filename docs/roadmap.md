@@ -268,6 +268,19 @@ restart the paused kernel lanes or remove their host requirements.
   Forge-built core metadata and link a no-LLVM-object witness with
   reachable code from both archives. No paired native sysroot is credited.
 
+### Crabc-linked XSH guest qualification
+
+Follow the [joint guest sequence](https://github.com/joshuarli/crabc/blob/main/docs/roadmap.md#joint-guest-qualification)
+in parallel with, not behind, full Forge-built kernel sysroot work. Crabc is
+guest userspace only; do not link it into the kernel or replace the default
+initramfs. Reuse the existing TCG runtime replay and pin the exact control
+and Forge-runtime kernel ELFs. Boot the same static Crabc-linked XSH digest
+as PID 1 on both: require the expected marker and SQLite result, plus the
+missing-init negative. On a fixed kernel, keep a musl-linked XSH control to
+separate runtime failures from kernel ABI failures. The existing musl/glibc
+qualification lanes and Firecracker/KVM gates are unchanged. Expand only
+to named XSH requirements through the relevant LC gates after the pair passes.
+
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
 integrator lands only matched evidence and owns the no-fallback whole-guest
