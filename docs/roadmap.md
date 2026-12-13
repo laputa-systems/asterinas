@@ -287,7 +287,13 @@ restart the paused kernel lanes or remove their host requirements.
   The [review runner and boot receipt](https://github.com/laputa-systems/asterinas/blob/995bde3eddf13d2e16f2a2d9b0dbf41f44a67c0c/docs/forge-pvh-native-pair-opt0.md)
   uses an explicitly distinct host backend build while retaining the
   verified guest input pins. The [offline replay](https://github.com/laputa-systems/asterinas/tree/f4fa43da459f4c2cb4d7fbbff5cf786edbb049b7)
-  independently reproduced both kernel ELFs byte-for-byte. The normalized ELF SHA-256 is
+  independently reproduced both kernel ELFs byte-for-byte.
+  A fresh Cloud workspace restored that proof and passed all four TCG
+  controls again. The [source-only OSDK bootstrap](https://github.com/laputa-systems/asterinas/tree/238ae82beb8edca4a51998e1892aa83ecbd8cf6a)
+  also rebuilt the historical host tool, both initramfs files, three
+  generated configuration hashes and three captured Rustc argv hashes
+  byte-for-byte. This does not itself source-rebuild the historical mixed
+  kernel or establish a hosted CI lane. The normalized ELF SHA-256 is
   `33ea85a42856e90bc50b47458aa933222a4944aceff1e33fbd462ac97086db9b`.
   In pinned QEMU 11.0.5 TCG, both candidate and control reached PID 1
   (exit 33) and rejected the same initramfs without `/init` (exit 65,
