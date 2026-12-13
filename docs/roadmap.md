@@ -154,6 +154,11 @@ restart the paused kernel lanes or remove their host requirements.
   The old PID-1 witness contains no `__addtf3`. Next emit the exact pinned
   Forge helper closure, pass both independent gates on its artifacts, then
   rerun paired QEMU TCG controls on the resulting kernel. No default change.
+  The [Forge boot integration](https://github.com/laputa-systems/forge/commit/be1958d41643bf5c785a470e9947ed8a0b84e5eb)
+  brings both boot fixes onto the current experimental runtime branch:
+  pinned Alpine build, hardware CPUID, lazy archive controls and exact
+  no-emission quad diagnostic pass. The mixed-codegen boot was replayed
+  separately; these checks do not qualify a new Forge sysroot.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
