@@ -173,8 +173,9 @@ restart the paused kernel lanes or remove their host requirements.
   and rejected that object as an incomplete `__addtf3` provider. The
   post-link audit detects direct calls without relocations and rejected
   a wrapped reference that still passed all 108,143 arithmetic vectors.
-  The [current unified tip `e071938a`](https://github.com/laputa-systems/forge/commit/e071938a0c67166d4e48bd5753a8dc9c33dc6b38)
-  reproduces the independent Add, Sub, Mul, comparison and Narrow objects byte-for-byte and
+  The [current unified tip `6e1136a0`](https://github.com/laputa-systems/forge/commit/6e1136a09aa58a5344d018d91bbd89f3fc9c527a)
+  reproduces all seven covered object sets (Add, Sub, Mul, compare, Narrow,
+  Div and wide shift) byte-for-byte and
   refuses conflicting experiment modes. The boot regressions and reusable
   ELF audits remain in the same review branch.
 - **Native quad-add root verified:** [Forge `8a33de16`](https://github.com/laputa-systems/forge/tree/8a33de167d8e0a5b50e301c8b36cad8365d3661d/tests/asterinas-binary128-add-oracle)
@@ -215,6 +216,8 @@ restart the paused kernel lanes or remove their host requirements.
   which matched 299,632 cases and preserved the actual invalid-shift trap.
   The [three additional native float-width conversions](https://github.com/laputa-systems/forge/commit/6633cb25eda081c4eae2bc28b331e66b8a438c60)
   passed 426,198 exact cases total, with separate trap and data audits.
+  The [signed/unsigned quad-to-64-bit conversions](https://github.com/laputa-systems/forge/commit/c1ed211e2022b080e09d77432492d8e56791b001)
+  matched 1,049,068 saturated/truncated results in isolated Forge-only links.
   The [native wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/742165ad25d89ed092fd6e6eb69770c5977588e4)
   passed 12,288 cases through direct and Forge-generated callers. The
   [native division closure](https://github.com/laputa-systems/forge/commit/0a34af6f2d659d6f0cb66f5974dda29e38e00af5)
