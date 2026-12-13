@@ -326,23 +326,20 @@ backends. Source review or a green host test is not an accepted kernel boot.
 
 ### Crabc-linked XSH guest qualification
 
-A [released XSH control](https://github.com/laputa-systems/asterinas/blob/75739e0578010d28dbe01e4b0bd6c7414d460cfe/docs/forge-pvh-xsh-consumer.md)
-passed PID 1 startup and SQLite on the recovered mixed kernel and the exact
-native Forge core/alloc kernel, and both rejected the missing-init fixture.
-This establishes real consumer evidence for that exact pair. It does not
-qualify the Crabc-linked XSH digest or substitute this native kernel for the
-original runtime-only comparison pin.
+The [exact Crabc-linked XSH replay](https://github.com/laputa-systems/asterinas/blob/c798aeed70a56b3a32ad049fcc2b383c0f0cbf9a/docs/forge-pvh-xsh-consumer.md#exact-crabc-linked-xsh)
+passed all nine Cloud QEMU TCG cases. Byte-identical static XSH
+`cea5da89…` ran as PID 1 and passed startup and SQLite on the LLVM
+reference `3bf4b7d9…`, recovered mixed control `34e18c3d…`, and newer
+native Forge core/alloc candidate `33ea85a4…`. Each kernel also rejected
+the same missing-init fixture. The newer audited candidate qualifies an
+explicit alternate pair, not the original runtime-only kernel `6b08c685…`.
 
-Follow the [joint guest sequence](https://github.com/joshuarli/crabc/blob/main/docs/roadmap.md#joint-guest-qualification)
-in parallel with, not behind, full Forge-built kernel sysroot work. Crabc is
-guest userspace only; do not link it into the kernel or replace the default
-initramfs. Reuse the existing TCG runtime replay and pin the exact control
-and Forge-runtime kernel ELFs. Boot the same static Crabc-linked XSH digest
-as PID 1 on both: require the expected marker and SQLite result, plus the
-missing-init negative. On a fixed kernel, keep a musl-linked XSH control to
-separate runtime failures from kernel ABI failures. The existing musl/glibc
-qualification lanes and Firecracker/KVM gates are unchanged. Expand only
-to named XSH requirements through the relevant LC gates after the pair passes.
+Continue the [joint guest sequence](https://github.com/joshuarli/crabc/blob/main/docs/roadmap.md#joint-guest-qualification)
+in parallel with full Forge sysroot qualification. The same-codegen musl
+comparison remains the fixed-kernel runtime control. Expand only to named
+XSH needs through the relevant LC gates, beginning with process lifecycle
+and filesystem behavior. Crabc stays in guest userspace. No default,
+allocator, KVM, or release gate changes.
 
 ## Charter
 
