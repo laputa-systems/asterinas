@@ -248,7 +248,11 @@ restart the paused kernel lanes or remove their host requirements.
   passed 393,216 encodings per operation through both public value and Rust
   status entry points. The [integrated rounding and half-width backend](https://github.com/laputa-systems/forge/commit/5c42a836dce508b20cb8728251a506058d7c36ff)
   independently reproduced all 22 provider object hashes and refused
-  conflicting, unselected, and default archive emission. Use the
+  conflicting, unselected, and default archive emission. The separate
+  [ordinary native min/max pair](https://github.com/laputa-systems/forge/commit/71a4c151867a732007b8612180e4d121745a5048)
+  passed 1,000,400 input pairs per root, including NaN and signed-zero
+  controls, with only the reviewed compare and multiply providers. Other
+  min/max variants and whole-archive admission remain unqualified. Use the
   [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
   to prioritize shared lowering and prove cross-CGU helper ownership
   without weakening the recursion guard.
