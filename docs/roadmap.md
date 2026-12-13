@@ -174,6 +174,16 @@ restart the paused kernel lanes or remove their host requirements.
   post-link audit detects direct calls without relocations and rejected
   a wrapped reference that still passed all 108,143 arithmetic vectors.
   Use this branch for integration once the remaining native bodies exist.
+- **Native quad-add root verified:** [Forge `8a33de16`](https://github.com/laputa-systems/forge/tree/8a33de167d8e0a5b50e301c8b36cad8365d3661d/tests/asterinas-binary128-add-oracle)
+  independently reproduced the isolated native object from the exact pinned
+  rustc invocation and typed closure. The explicit Forge-only link passed
+  108,143 independent arithmetic cases; both object and linked-code audits
+  verified the actual provider and retained Normalize calls. Source-location
+  data matched the pinned reference. A [reduced Asterinas final-link replay](https://github.com/laputa-systems/asterinas/blob/26686d0aca1d8fe876fa079e9ef07a66cba5b26f/docs/forge-pvh-provider-handoff.md#reduced-replay-with-the-actual-forge-quad-add-member)
+  selected the real Forge member and rejected the competing stock archive
+  even when lazy. This closes the isolated add-provider gate, not the full
+  sysroot. Next emit and audit the remaining pinned `compiler_builtins`
+  archive as a whole with no fallback, then run actual OSDK/paired TCG.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
