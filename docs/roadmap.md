@@ -144,6 +144,162 @@ restart the paused kernel lanes or remove their host requirements.
   without a competing LLVM provider. No Forge-built archive or guest
   provider proof yet.
   Native KVM remains deferred; LLVM stays default.
+- **Sysroot closure and guest-link checkpoint:** The
+  [integer leaf witness](https://github.com/laputa-systems/forge/tree/d3af81ec56ac5bf2f51a19b9d65fc85425948bd3/tests/asterinas-binary128-add-oracle)
+  matches a limb oracle at O0 and O2 and rejects an otherwise locally resolved
+  call. It does not prove that the same edges disappear in the pinned Rust
+  closure. The [standalone ELF audit](https://github.com/laputa-systems/forge/commit/7409b4a097505d03d8bc68e76c367e3ec79d4ca5)
+  and [OSDK final-link gate](https://github.com/laputa-systems/asterinas/blob/02a9e2f02da24f5f3b381e7ba6818e5db72caacb/docs/forge-pvh-provider-handoff.md)
+  passed their controls, including real stock LLVM-provider rejection.
+  The old PID-1 witness contains no `__addtf3`. Next emit the exact pinned
+  Forge helper closure, pass both independent gates on its artifacts, then
+  rerun paired QEMU TCG controls on the resulting kernel. No default change.
+  The [Forge boot integration](https://github.com/laputa-systems/forge/commit/be1958d41643bf5c785a470e9947ed8a0b84e5eb)
+  brings both boot fixes onto the current experimental runtime branch:
+  pinned Alpine build, hardware CPUID, lazy archive controls and exact
+  no-emission quad diagnostic pass. The mixed-codegen boot was replayed
+  separately; these checks do not qualify a new Forge sysroot.
+- **First native quad-add helper:** [Forge `3214d5fa`](https://github.com/laputa-systems/forge/tree/3214d5fa9c7815533073979cf2bbb06156d86fbb/tests/asterinas-binary128-add-oracle)
+  emits the exact pinned Normalize instance in isolation. The 108-byte
+  body preserves the hidden-return ABI, inlines its three integer calls,
+  and has no text relocations or undefined symbols. Separate Forge-only
+  and LLVM-only links each passed 65,648 valid subnormal inputs, trapped
+  on intentional shift overflow, and failed without a provider. Next
+  lower the remaining typed helper bodies and produce the actual
+  `__addtf3` provider; no archive or guest proof yet.
+  [Unified Forge review `c0039e37`](https://github.com/laputa-systems/forge/commit/c0039e375749bcaf9c319143910beee2bd358392)
+  independently reran these checks with the boot fixes and both ELF
+  audits on one branch. It reproduced the exact Normalize object bytes
+  and rejected that object as an incomplete `__addtf3` provider. The
+  post-link audit detects direct calls without relocations and rejected
+  a wrapped reference that still passed all 108,143 arithmetic vectors.
+  The [current unified tip `6e1136a0`](https://github.com/laputa-systems/forge/commit/6e1136a09aa58a5344d018d91bbd89f3fc9c527a)
+  reproduces all seven covered object sets (Add, Sub, Mul, compare, Narrow,
+  Div and wide shift) byte-for-byte and
+  refuses conflicting experiment modes. The boot regressions and reusable
+  ELF audits remain in the same review branch.
+- **Native quad-add root verified:** [Forge `8a33de16`](https://github.com/laputa-systems/forge/tree/8a33de167d8e0a5b50e301c8b36cad8365d3661d/tests/asterinas-binary128-add-oracle)
+  independently reproduced the isolated native object from the exact pinned
+  rustc invocation and typed closure. The explicit Forge-only link passed
+  108,143 independent arithmetic cases; both object and linked-code audits
+  verified the actual provider and retained Normalize calls. Source-location
+  data matched the pinned reference. A [reduced Asterinas final-link replay](https://github.com/laputa-systems/asterinas/blob/26686d0aca1d8fe876fa079e9ef07a66cba5b26f/docs/forge-pvh-provider-handoff.md#reduced-replay-with-the-actual-forge-quad-add-member)
+  selected the real Forge member and rejected the competing stock archive
+  even when lazy. This closes the isolated add-provider gate, not the full
+  sysroot. Next emit and audit the remaining pinned `compiler_builtins`
+  archive as a whole with no fallback, then run actual OSDK/paired TCG.
+  On a fresh runner, the [Forge setup action](https://github.com/laputa-systems/forge/blob/085709f08a917db4427607ecbe5382892ba37033/setup/README.md)
+  selects a minimal private toolchain, not this repo's component set.
+  Add `rust-src` and required OSDK tools explicitly to that toolchain for
+  build-std; use the stock bare-target libraries only for the mixed control.
+  Verify the candidate backend and its digest separately from the action's
+  default released bundle. The current Alpine replay verifies these inputs;
+  it does not stand in for a clean hosted OSDK build.
+- **Whole-archive admission:** The [exact all-CGU preflight](https://github.com/laputa-systems/forge/commit/d8fcb31ab3d055d4e39b70d2efce4c8966b1d3d7)
+  found all 37 reviewed Add instances, then refused 223 other typed quad
+  functions before emitting IR or objects. Use the [archive cohort map and
+  Complex reference](https://github.com/laputa-systems/forge/commit/888cd1b9c363d14e1ccee53797ab5ec56ef65501)
+  and [FpResult reference](https://github.com/laputa-systems/forge/commit/13d8011fcd013d625f0e3340c92a796edb09a733)
+  to qualify exact scalar and compound layouts separately. The [native
+  subtraction extension](https://github.com/laputa-systems/forge/commit/c1a94b5dcdaf852d210a4a0e1716d8fc909ba0cf)
+  adds just two typed functions and four calls, reusing Add; its isolated
+  Forge-only link matched all 108,143 cases. The [native multiplication
+  closure](https://github.com/laputa-systems/forge/commit/8731b9ece71f84613f37016213146ae4708a6c5b)
+  matched 140,826 cases in a Forge-only link; the independent ELF audits
+  checked its 34 functions, 75 transfers and 24 local data references.
+  [Forge's seven native comparison roots](https://github.com/laputa-systems/forge/commit/568dbf1b4ef142e09a0a8d3e001ea7f2c86dc789)
+  passed 3,222,128 signed-word checks in one Forge-only link. The
+  [linked audit](https://github.com/laputa-systems/forge/commit/61122aab534f6ce2e1340607925bbb24c51d)
+  treats the two exact four-byte tables as data and rejects transfers into
+  them. Continue division and independent conversions, including the
+  [native quad-to-double conversion](https://github.com/laputa-systems/forge/commit/5c1d0e4d5936b3448672712c8c91da85f75c0f45),
+  which matched 299,632 cases and preserved the actual invalid-shift trap.
+  The [three additional native float-width conversions](https://github.com/laputa-systems/forge/commit/6633cb25eda081c4eae2bc28b331e66b8a438c60)
+  passed 426,198 exact cases total, with separate trap and data audits.
+  The signed/unsigned quad-to-[64-bit](https://github.com/laputa-systems/forge/commit/c1ed211e2022b080e09d77432492d8e56791b001)
+  and [128-bit](https://github.com/laputa-systems/forge/commit/596e5f9761fb9215d0d52af2dd155bf4aaf63811)
+  conversions matched 1,049,068 and 1,049,044 results respectively in isolated
+  Forge-only links. The [integrated Forge candidate](https://github.com/laputa-systems/forge/commit/e8eeee48df0af679c57f36adb8a72d4fd4ade3f8)
+  reproduced every earlier proof object byte-for-byte and rejected mixed modes.
+  The [native wide-shift Pair/indirect-return witness](https://github.com/laputa-systems/forge/commit/742165ad25d89ed092fd6e6eb69770c5977588e4)
+  passed 12,288 cases through direct and Forge-generated callers. The
+  [native division closure](https://github.com/laputa-systems/forge/commit/0a34af6f2d659d6f0cb66f5974dda29e38e00af5)
+  now passes 84,716 Forge-only cases, with the actual wide-shift call,
+  74 linked functions and 60 audited read-only data references. Basic quad
+  arithmetic is covered. The [integer-power closure](https://github.com/laputa-systems/forge/commit/58b8d1480a06178d79e4e1ad302033c8f3346168)
+  passed 44,560 cases using the actual verified native multiply and divide
+  providers, with missing and competing LLVM providers rejected. Preserve the
+  exact upstream panic boundaries, local data and native traps while
+  qualifying the remaining families. The [integrated power and int64-to-quad
+  paths](https://github.com/laputa-systems/forge/commit/d9cabdcfd8c4e49a67fa68524d391c37bcee9262)
+  reproduced the earlier provider objects and passed 204,096 integer-to-quad
+  cases. The [standalone signed/unsigned int128-to-quad pair](https://github.com/laputa-systems/forge/commit/30aa540524580c3dda45d67f4e062a7ded6d2b7c)
+  passed 1,312,244 independent round-to-even checks and rejected a wrong tie
+  result and an actual function-pointer substitution.
+  The [native truncation proof](https://github.com/laputa-systems/forge/commit/83ca8c85fd93f4065a136db35e9ed7cf2e22dab5)
+  separately verifies the scalar result and Rust's `FpResult<f128>` return
+  layout, including the status byte, across 393,216 input encodings.
+  The [combined proof backend](https://github.com/laputa-systems/forge/blob/d3fd647fd51661a3f245e423609a811590400751/docs/asterinas-wide-si-trunc-integration.md)
+  reproduced 18 native object digests and passed 2,885,990 new conversion
+  and truncation cases, including 32-bit conversions in both directions.
+  The separate [native half↔quad proof](https://github.com/laputa-systems/forge/commit/fabc74fce334bce491dde24f9be724e69874cf43)
+  reproduced both provider objects and passed 65,536 widening and 585,024
+  narrowing cases. The separate [native ceil/floor status proof](https://github.com/laputa-systems/forge/commit/441446c30d3a90c230c003f0a1eae8b1ee753cb1)
+  passed 393,216 encodings per operation through both public value and Rust
+  status entry points. Use the
+  [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
+  to prioritize shared lowering and prove cross-CGU helper ownership
+  without weakening the recursion guard.
+  None of these isolated proofs grants whole-crate admission.
+- **Opt-in runtime guest gate passed (QEMU 11.0.5 TCG):** The real pinned OSDK
+  guest boot reached PID 1 after replacing the stock compiler-builtins archive
+  with only the reviewed Forge-built [memory](https://github.com/laputa-systems/forge/commit/d888ee5ed131e041a6b7cbc0a0d1ab443f412bbf)
+  and [i128 divide/remainder](https://github.com/laputa-systems/forge/commit/503049cc277576726d9b4ebb0515bae705af8dde)
+  objects. All eight live public roots and 65 reachable runtime code sections
+  traced to those two objects, with no stock compiler-builtins input and no
+  unresolved or external runtime edge. OSDK ELF SHA-256:
+  `6b08c6859d7d092f3e91431ef77cd94864c670163468c5ca23a495a7dec8ce90`.
+  The [reproducible link replay and paired boot check](https://github.com/laputa-systems/asterinas/tree/a9ca5325ff0bc0c421b1f3d7e312c03b73c85041)
+  returned 33 with the PID 1 marker and 65 without `/init` or a marker,
+  on both the mixed baseline and the candidate. This qualifies this exact
+  opt-in runtime link only: stock LLVM-built core and alloc remain. Full
+  Forge-built sysroot, defaults, and native KVM are unchanged.
+- **Paired native core/alloc witness passed:** The [exact OSDK capture and
+  link replay](https://github.com/laputa-systems/asterinas/tree/202aa445caa5773c387fe959fb362275c5340dc9)
+  rebuilt `core` and `alloc` with Forge, binding alloc to Forge's core
+  metadata; only matching `compiler_builtins` metadata was used at compile
+  time. Two cold pairs reproduced both archives and the executable. It
+  exercised IPv4 parsing in native core and heap-backed UTF-8 repair in
+  native alloc, with the reviewed Forge memory provider and no LLVM object
+  inputs. The separate LLVM control agreed and wrong-core, missing-provider
+  and competing-runtime controls were rejected. Next rebuild dependent
+  OSDK guest crates against the paired metadata and qualify the real guest
+  link. The [guest preflight](https://github.com/laputa-systems/asterinas/commit/b1caebcd964cee7271e49c7234357bf2cc91908a)
+  verified normal Rustc linking with a code-free metadata carrier and proved
+  a real dependency must rebuild against the changed core identity. Keep a
+  clean target dependency tree and explicitly audit the native providers.
+  The same-input x86-64 OSDK guest then rebuilt all 131 target Rustc
+  invocations with Forge against native core and alloc. Its full link had
+  136 audited inputs and no stock executable LLVM objects or LLVM
+  bitcode; the code-free compiler-builtins carrier contributed no sections.
+  The two reviewed Forge runtime objects supplied all five memory and four
+  i128 entry points, including [`__umodti3`](https://github.com/laputa-systems/forge/commit/f01665126781d0a36dd8ac7bc6adf66273e55b06).
+  The [review runner and boot receipt](https://github.com/laputa-systems/asterinas/blob/995bde3eddf13d2e16f2a2d9b0dbf41f44a67c0c/docs/forge-pvh-native-pair-opt0.md)
+  uses an explicitly distinct host backend build while retaining the
+  verified guest input pins. The [offline replay](https://github.com/laputa-systems/asterinas/tree/f4fa43da459f4c2cb4d7fbbff5cf786edbb049b7)
+  independently reproduced both kernel ELFs byte-for-byte.
+  A fresh Cloud workspace restored that proof and passed all four TCG
+  controls again. The [source-only OSDK bootstrap](https://github.com/laputa-systems/asterinas/tree/238ae82beb8edca4a51998e1892aa83ecbd8cf6a)
+  also rebuilt the historical host tool, both initramfs files, three
+  generated configuration hashes and three captured Rustc argv hashes
+  byte-for-byte. This does not itself source-rebuild the historical mixed
+  kernel or establish a hosted CI lane. The normalized ELF SHA-256 is
+  `33ea85a42856e90bc50b47458aa933222a4944aceff1e33fbd462ac97086db9b`.
+  In pinned QEMU 11.0.5 TCG, both candidate and control reached PID 1
+  (exit 33) and rejected the same initramfs without `/init` (exit 65,
+  no marker). This qualifies the exact opt-in guest, not general kernel
+  support, native KVM, release, or a default change.
+  The complete native compiler-builtins archive remains separate.
 
 Run three lanes independently: restricted software-float lowering in Forge,
 paired ABI and fail-closed fixtures, and the OSDK/PVH link-and-boot setup. The
@@ -159,6 +315,19 @@ rerun. A mixed build and a QEMU TCG boot do not replace Firecracker qualificatio
 Do not infer kernel or boot support from a hosted musl program. Keep Forge's
 store distinct from LLVM/Kache, and carry separate receipts for the two
 backends. Source review or a green host test is not an accepted kernel boot.
+
+### Crabc-linked XSH guest qualification
+
+Follow the [joint guest sequence](https://github.com/joshuarli/crabc/blob/main/docs/roadmap.md#joint-guest-qualification)
+in parallel with, not behind, full Forge-built kernel sysroot work. Crabc is
+guest userspace only; do not link it into the kernel or replace the default
+initramfs. Reuse the existing TCG runtime replay and pin the exact control
+and Forge-runtime kernel ELFs. Boot the same static Crabc-linked XSH digest
+as PID 1 on both: require the expected marker and SQLite result, plus the
+missing-init negative. On a fixed kernel, keep a musl-linked XSH control to
+separate runtime failures from kernel ABI failures. The existing musl/glibc
+qualification lanes and Firecracker/KVM gates are unchanged. Expand only
+to named XSH requirements through the relevant LC gates after the pair passes.
 
 ## Charter
 
