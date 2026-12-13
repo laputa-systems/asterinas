@@ -64,3 +64,31 @@ pair/runtime inputs before repeating the full bounded cold target.
 
 **Status:** first cold target reached aster-core; no accepted native-pair
 kernel link or boot is recorded.
+
+## Recover the pinned inputs after a Cloud reset
+
+Keep each artifact in a separate private directory and compare the bytes
+before starting the runner. Missing pins are a stop condition, not permission
+to select a stock archive or an alternate backend. The first native guest
+link still has to pass the complete LLD/provider audit.
+
+| Input | Rebuild entry point | Required SHA-256 |
+| --- | --- | --- |
+| Integrated Forge plugin | Forge source `d3fd647fd51661a3f245e423609a811590400751`, pinned Nov 9 musl build with the backend feature, same reviewed toolchain and environment | `6e2e2933ee9f9df7cbc2df23570e0d97a85478ba3f1c6bca174761f8ee555dbb` |
+| Core RLIB / RMETA | Cold OSDK capture; paired witness `replay.sh core CAPTURE OUT forge` | `28d50a021b9a91876852f8ce14090807a58094d00f5e6906a662c454f37cd804` / `112c5e597fb034b6ea713ca1d8c8549b273e086dd669f04bd86c81499e8f895d` |
+| Paired builtins RMETA | `replay.sh compiler_builtins CAPTURE OUT metadata-only CORE_RMETA` | `e8e848e84f64c74ac120226668a1b18d625bc1b21bac3077a8c2caa6fa7a7d32` |
+| Alloc RLIB / RMETA | `replay.sh alloc CAPTURE OUT forge CORE_RMETA PAIRED_BUILTINS_RMETA` | `97dc449dd1e5ef5241b7b2b28a9514046cfe34f9a7def948d8f87b89ad1b280f` / `9c5097e9695c4aafc78d2d1b844fc3185820c8f152af93d82c0e6c2013ba3669` |
+| Builtins metadata carrier | `carrier.sh PAIRED_BUILTINS_RMETA FRESH_OUT` | `7d379443662112d5b4cd8314051512927a0d7cbc21bfc0043f8b0a949dfef870` |
+| Native memory object | Reviewed memory source fixture from Forge `d888ee5ed131e041a6b7cbc0a0d1ab443f412bbf`, compiled using the integrated plugin above as in the paired witness | `cf6cd4444492d6369a7c75bf710e24e7b635e52e6449d2515d62bf2f7afa8139` |
+| Native integer division object | Forge `503049cc277576726d9b4ebb0515bae705af8dde`, `tests/asterinas-binary128-add-oracle/emit-quad-add.sh CAPTURE NEW_OUT FORGE_PLUGIN i128-div` | `a7f0f1022db13e309d8d6269bb061f2d2ff12d258fcab971bc58ea28d3974c91` |
+
+The paired replay commands, exact capture hashes and mount paths are in the
+[published witness](forge-pvh-core-alloc-witness.md). The narrow original
+compiler_builtins capture used by the division fixture is the pinned Nov 9
+OSDK capture with argv SHA-256
+`f82ba3bb581ffe564611a725b477587365e6c5447684003c6628ae5d49029a0c`.
+Run the division fixture's `run-i128-div-reference.sh FORGE_OBJECT` before
+using its rebuilt object. The memory C guard-page/overlap checks and 52-body
+graph audit must also pass independently. Restore no LLVM target objects
+into the candidate guest sysroot; the assembly-only memory compiler child
+may see its exact, separate LLVM-control metadata pair, not their RLIBs.
