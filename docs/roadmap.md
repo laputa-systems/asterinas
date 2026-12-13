@@ -238,7 +238,13 @@ restart the paused kernel lanes or remove their host requirements.
   result and an actual function-pointer substitution.
   The [native truncation proof](https://github.com/laputa-systems/forge/commit/83ca8c85fd93f4065a136db35e9ed7cf2e22dab5)
   separately verifies the scalar result and Rust's `FpResult<f128>` return
-  layout, including the status byte, across 393,216 input encodings. Use the
+  layout, including the status byte, across 393,216 input encodings.
+  The [combined proof backend](https://github.com/laputa-systems/forge/blob/d3fd647fd51661a3f245e423609a811590400751/docs/asterinas-wide-si-trunc-integration.md)
+  reproduced 19 native object digests and passed 2,885,990 new conversion
+  and truncation cases, including 32-bit conversions in both directions.
+  The separate [native half↔quad proof](https://github.com/laputa-systems/forge/commit/fabc74fce334bce491dde24f9be724e69874cf43)
+  reproduced both provider objects and passed 65,536 widening and 585,024
+  narrowing cases. Use the
   [all-CGU closure plan](https://github.com/laputa-systems/forge/blob/594498da1df552e4c4051e62ab98312865718ade/tests/asterinas-binary128-add-oracle/full-archive-plan.md)
   to prioritize shared lowering and prove cross-CGU helper ownership
   without weakening the recursion guard.
