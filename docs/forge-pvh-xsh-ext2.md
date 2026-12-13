@@ -71,3 +71,30 @@ initramfs were independently packed twice with byte-identical outcomes.
 The synthetic disk images and logs were not retained by the cloud executor.
 The exact helper source, XSH source and shell runner were reconstructed
 and matched their pre-reset SHA-256 values. No binaries are included.
+
+## Independent LLVM control: readonly atime writeback
+
+A subsequent Cloud replay recovered the attested Crabc-linked XSH and the
+exact LLVM ELF. The signed e2fsprogs recipe reproduced the blank ext2 hash
+above. It used a freshly compiled helper and one shared diagnostic initramfs
+(`8e3bac3a7d7d9dc9023d1d6bd1b8d3db15c5b59dc7563e4aa9b54fb5219cfc3d`).
+This was not a second run with the earlier helper/initramfs byte hashes.
+
+| Condition | Guest result | QEMU block trace |
+|---|---|---|
+| Mount RO on a read-only device; skip file read | Clean unmount and poweroff | No WRITE |
+| Same mount and device; read the known record | Exact bytes, then unmount EIO / raw status 768 | One WRITE: sector 32, 8 sectors; device completion status 1 |
+| Mount RO on a fresh read-only disk; check missing file | NotFound, then clean unmount and poweroff | No WRITE |
+| Read identical record from a writable device clone mounted RO | Exact bytes; clean unmount and poweroff | Same one WRITE; the only changed on-disk byte was in the record inode's atime field |
+
+QEMU traced `virtio_blk_handle_read`, `virtio_blk_handle_write`,
+`virtio_blk_req_complete` and `blk_co_pwritev`. The read-only refusal
+was a rejected WRITE to the inode table, not an unexplained flush failure.
+Independent ext2 parsing found inode 12, atime offset 17800. The clone
+changed atime from 1797155761 to 1797155787 with no other image byte changed.
+The immutable control image digest remained
+`6f92aaa63cc7da78cb793d3aa6526eca1c13a1e9098f102da0a40dc649a64b91`.
+This identifies atime writeback on the LLVM control; the earlier native
+Forge observation established the same unmount symptom, not a second
+instrumented trace. Fix the atime path without suppressing real writable
+writeback errors, and rerun the controls before closing this gate.
