@@ -494,6 +494,68 @@ Smallest next action (Asterinas): run the reproducer against
 integration moves children to the reaper. Then rerun `xsh-workload.sh okay`
 on both kernels. No Crabc-only or Forge-only failure was found.
 
+## PID 1 orphan reaping fix
+
+On 2026-12-14 branch `fix/orphan-reparent` removed the orphan hang. It
+cherry-picks the PVH note (`d46f828004`, from `ba75324a78`) and the
+read-only ext2 fix (`b68130519d`, from `a0dedcc658`), so the kernel source
+is the ext2 fix lane's source plus `e5b89a99a2`.
+
+The hang was a self-deadlock, not a reparenting rule. `exit_internal` takes
+`pid_ns_graph_lock` when the exiting thread is not the main thread, so that it
+can remove that thread's IDs. It held the guard until the function returned,
+including across `exit_process`. When the process still had a child,
+`move_children_to_reaper_process` locked the same non-reentrant mutex and the
+task slept forever. Every later wait, clone and reap then blocked on that
+lock, which is why the vCPU idled. XSH calls `exit_group` from its main
+thread while worker threads run, so a worker thread is usually the last one
+to exit. Processes without children return before taking the lock, which is
+why the lifecycle cases passed. `e5b89a99a2` holds the guard only while the
+thread's IDs are removed and the task set is updated. `origin/main` has the
+same code.
+
+The regression test `test/initramfs/src/regression/process/exit/exit_reparent.c`
+is listed in `process/run_test.sh`. A subreaper forks a child. The child
+forks a grandchild that exits at once, waits for it with `WNOWAIT`, starts a
+thread and exits its main thread. The thread then calls `exit_group(7)`. The
+subreaper must reap the child with status 7 and the grandchild with status 5.
+The binary was built with the host Alpine GCC 15.2.0 (`gcc -static -Wall
+-Werror -D__asterinas__ ... -lpthread`,
+`e165cd4e9ce3a114f7e5e6bba628fd7eee47883e508f2ce332054c7d7a0f5e06`) and
+booted as `/init` from a one-file archive
+(`b10fd5c4417541e69cd961586a76a1b5b5d568a8c09ae7bfd40314cc0a0c2748`). A scratch
+driver called `kvm_vm` from `common.sh` with a 60 s limit. The Nix
+regression suite was not run.
+
+| Kernel | Result |
+|---|---|
+| Linux host (native) | PASS: `2 tests passed, 0 tests failed` |
+| Base: the ext2 lane's fresh LLVM `bd65e088…` (same kernel source as `b68130519d`) | **FAIL**: no output after `running /init`; killed at 60 s (`timed_out: true`) |
+| Fresh LLVM from `e5b89a99a2` | PASS: `2 tests passed, 0 tests failed`, init code 0 |
+| Fresh Forge PR #8 from `e5b89a99a2` | PASS: `2 tests passed, 0 tests failed`, init code 0 |
+| Fresh LLVM from `fix/orphan-reparent-main` plus the PVH note (detached, not pushed) | PASS: `2 tests passed, 0 tests failed`, init code 0 |
+
+The committed `build-kernel.sh` (`d18e0905…`) built the kernels, 129 guest
+units each. They used a fresh `cargo-osdk`
+`b58321821060a87b64b22b3c3db0b3ed7e1fecda69be356f02e0f6928b08ab60`, built from
+`e5b89a99a2` with `OSDK_LOCAL_DEV=1`.
+
+| Fresh kernel from `e5b89a99a2` | ELF SHA-256 |
+|---|---|
+| LLVM | `94a8f5a37e2b4f8b1f2dbb52466cfb818de2f382a0fd547f1c690aead882c663` |
+| Forge PR #8, plugin A `49726868…` | `dd61043ca959c4fa64f6ff3b04bcd3168de56e66541d478b738519e97e003a5d` |
+| LLVM, `fix/orphan-reparent-main` plus PVH note `e55a3ebb0a` | `2366c0b77ef968154ad6134dba7c312f5ba5fa30d6b35f510e48b1947e222a49` |
+
+| Gate (both fresh kernels, Crabc `c3081da4…` and musl `d17a0525…`) | Result |
+|---|---|
+| `xsh-workload.sh okay` | PASS `okay 112 cases`: `passed=111 failed=0`, then `ASTER_XSH_WL_PASS pid1::orphan parent=1 outcome=reaped`, init code 0 in both boots |
+| `xsh-workload.sh mismatch` | PASS `mismatch 112 cases`: `passed=110 failed=1`, init code 256 |
+| `xsh.sh startup` (Crabc `6b88ef53…`, musl `44797025…`) | PASS |
+| `ext2-matrix.sh` from `fix/ext2-ro-atime` (`98f642e7…`) | exit 0, 40 `ok`, no `FAIL` |
+
+All 36 QEMU processes reported KVM present and enabled, and none timed out.
+Timings are waived; the host load average was 18 to 28.
+
 ## Reproduce
 
 The runners live in `test/qualification/forge-pvh-kvm/`. Build the container
