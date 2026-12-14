@@ -379,6 +379,121 @@ byte 17802 because the low byte wrapped. Written images:
 Each image embeds the wall-clock atime, so these digests differ per run.
 Compared with `cea5da89`, every outcome, marker and block trace is unchanged.
 
+## XSH guest workload
+
+On 2026-12-14 a bounded XSH workload ran as PID 1 on both kernels with both
+pinned XSH binaries. It is step 4 of the joint XSH and Asterinas guest
+qualification. The XSH source is
+`5cfbcda1b38030662a7b9135a9b4e225c169f90a`; the binaries are Crabc
+`df64629c5d27674bc5c7b9659fa57e28e9d65c6c9c6cfc4f87101e2943be50fc` and the
+musl control `7a0777644116bf6748d4756f4b7f54c7f06eda91999d36bc3f130c5427d402e6`.
+No kernel or XSH was rebuilt. The kernels are LLVM `0b817cb1…` and Forge PR #8
+`0c57f041…` from the fresh rerun above.
+
+The pinned binaries have no native-test support, so
+`test/qualification/forge-pvh-xsh-workload/pack.py` ports XSH's own stdlib
+test files mechanically onto the `qt` module. The port only renames the
+`xsht` test calls; no test body changes. The archive
+holds the binary at `/init`, the XSH core tools in `/bin` and no POSIX
+shell. The driver mounts `/proc`, because Asterinas does not mount it for
+init. It then runs each case in a child `xsh` and prints one marker per
+case: `ASTER_XSH_WL_PASS ID`, `ASTER_XSH_WL_FAIL ID` or
+`ASTER_XSH_WL_SKIP ID`, then `ASTER_XSH_WL_SUMMARY`.
+`test/qualification/forge-pvh-kvm/xsh-workload.sh` needs exactly one PASS
+marker for every id in `cases.txt`. It also requires a zero-failure summary,
+init code 0 and no `FAIL`, `SKIP` or assertion text. The PID 1 orphan
+case boots separately, with a 120 s limit, so that a hang there cannot hide
+the other results. In `mismatch` mode the driver corrupts the expected
+output of `exact::startup`. The runner then requires that case to fail,
+110 others to pass and init to exit with code 256.
+
+Fresh archives, each packed twice with identical bytes:
+
+| Archive | SHA-256 |
+|---|---|
+| musl `7a077764…` | `d17a0525cc35de635275aeaa3742b85f1827fe5fae4c0393d0e2804507a9d4b7` |
+| Crabc `df64629c…` | `c3081da4d1910b71f6a7e272ddee3ab229d293fbd8b5ad150b0f8bf07b7ac219` |
+
+| Selected cases (112) | Count | LLVM musl | LLVM Crabc | Forge musl | Forge Crabc |
+|---|---|---|---|---|---|
+| `exact::startup`, `exact::sqlite-settings` | 2 | PASS | PASS | PASS | PASS |
+| `core::core-{wc,sort,awk,traversal,json}-small` | 5 | PASS | PASS | PASS | PASS |
+| `consolidation::{spawn,pipeline}` | 2 | PASS | PASS | PASS | PASS |
+| `par-map-work-list` | 15 | PASS | PASS | PASS | PASS |
+| `stdlib/sqlite` | 19 | PASS | PASS | PASS | PASS |
+| `stdlib/numeric` | 5 | PASS | PASS | PASS | PASS |
+| `stdlib/regex` | 6 | PASS | PASS | PASS | PASS |
+| `stdlib/fs` | 19 | PASS | PASS | PASS | PASS |
+| `stdlib/process` | 15 | PASS | PASS | PASS | PASS |
+| `stdlib/unix_process` | 13 | PASS | PASS | PASS | PASS |
+| `stdlib/unix_poll` | 6 | PASS | PASS | PASS | PASS |
+| `guest/lifecycle`: exit statuses, TERM/INT/KILL, pipeline through EOF, files | 4 | PASS | PASS | PASS | PASS |
+| `pid1::orphan` | 1 | **FAIL** (hang) | **FAIL** (hang) | **FAIL** (hang) | **FAIL** (hang) |
+| `mismatch` negative | — | PASS | PASS | PASS | PASS |
+
+Every one of the 12 QEMU processes reported KVM present and enabled before
+execution. The eight case and negative boots exited 0 through a guest
+`SHUTDOWN` (`guest-reset`). The four orphan boots hit the 120 s limit and
+were killed (`timed_out: true`). Each `okay` runner exited 1 with
+`missing PASS pid1::orphan` after the summary
+`ASTER_XSH_WL_SUMMARY passed=111 failed=0 skipped=0 total=111` and init
+code 0. Each `mismatch` runner exited 0 with `PASS mismatch 112 cases`.
+Timings are waived; the host load average was 28 to 48.
+
+The following 61 cases were not run. `not-run.tsv` lists each id with its
+reason, and `pack.py` rejects any case that is neither selected nor listed.
+
+| Reason | Count |
+|---|---|
+| Needs an `xsht` facility the plain runner lacks: trace, mocks, fakes, `run_xsh` options, child environment overlays or in-process error kinds | 27 |
+| Runs `sh`; the guest has no POSIX shell | 24 |
+| The guest runs as root, so the test skips itself | 4 |
+| Needs `unshare` | 1 |
+| `stdlib/net_redirects`: needs Perl and guest networking, and the guest has no network device | 5 |
+
+### PID 1 orphan reaping hangs: Asterinas kernel
+
+The orphan case fails on both kernels with both binaries, so it is not a
+Crabc or Forge failure. It hangs the guest whenever a process exits while it
+still has a child. The child is never moved to init, and PID 1 can no longer
+reap the exited parent. This reproducer run as `/init`'s script
+(`9486d2a12a15447b43461c2817d5653ce3c7a8bc578edea5cc5dfcdc441939e2`) shows it:
+
+```xsh
+if !p"/proc/self".exists()? {
+  linux.mount(b"proc", p"/proc", fstype: "proc")?
+}
+p"/tmp/r".mkdir(parents: true)?
+p"/tmp/r/child.xsh".write("time.sleep(1s)\nexit 5\n")?
+p"/tmp/r/parent.xsh".write("let c = spawn process.command_argv(p\"/init\", [\"/init\", \"/tmp/r/child.xsh\"], detach: true)?\nprint f\"{c.pid}\"\ntime.sleep(2s)\n")?
+let parent = spawn process.command_argv(p"/init", ["/init", "/tmp/r/parent.xsh"], stdout: p"/tmp/r/out")?
+time.sleep(4s)
+let rows = process.list()? |> where .pid >= parent.pid
+let table = [f"{r.pid}:{r.parent_pid}:{r.status}" for r in rows].join(" ")
+print f"REPRO {table}"
+let status = wait parent?
+print f"REPRO parent reaped ok={status.ok}"
+```
+
+On the Linux host the same musl XSH prints `REPRO 21372:21359:Z`, then
+`REPRO parent reaped ok=true`: the orphan was reparented and reaped. In the
+guest, all four kernel and binary pairs print `REPRO 3:1:Z 5:3:Z`, and the
+`wait` never returns. Child 5 still names its exited parent 3, and each VM
+ran until its 30 s limit with KVM enabled. If the child is still running when its parent exits
+(a detached or new-session child), it shows state `D` and never finishes.
+If XSH cancels and reaps its children before exiting, nothing goes wrong,
+which is why the lifecycle cases pass. In the workload's orphan boot the
+guest prints `ASTER_XSH_WL_INIT mounted /proc` and nothing more. QMP
+`info registers` sampling of two hung runs put RIP in
+`ostd::arch::irq::ops::enable_local_and_halt` in 75 of 80 samples. The vCPU
+is idle, so the tasks are blocked rather than spinning.
+
+Smallest next action (Asterinas): run the reproducer against
+`move_children_to_reaper_process` and the PID 1 wait path in
+`kernel/core/src/process/exit.rs` at `68256e43c`, where the PID namespace
+integration moves children to the reaper. Then rerun `xsh-workload.sh okay`
+on both kernels. No Crabc-only or Forge-only failure was found.
+
 ## Reproduce
 
 The runners live in `test/qualification/forge-pvh-kvm/`. Build the container
@@ -392,11 +507,13 @@ sh $d/build-kernel.sh SCRATCH ASTERINAS_68256e43 CARGO TOOLCHAIN CARGO_OSDK llvm
 python3 -I $d/kvm-probe.py
 sh $d/boot-pair.sh KERNEL KERNEL_SHA256 init.cpio.gz no-init.cpio.gz OUT
 sh $d/xsh.sh startup|sqlite|negative|okay|mismatch KERNEL KERNEL_SHA256 ARCHIVE ARCHIVE_SHA256 PREFIX
+sh $d/xsh-workload.sh okay|mismatch KERNEL KERNEL_SHA256 ARCHIVE ARCHIVE_SHA256 PREFIX
 sh $d/firecracker.sh FIRECRACKER tools/firecracker_args.sh KERNEL KERNEL_SHA256 init.cpio.gz no-init.cpio.gz OUT
 sh $d/ext2-matrix.sh KERNEL KERNEL_SHA256 INITRD INITRD_SHA256 NOREAD_INITRD NOREAD_SHA256 BLANK_SEED /mnt/OUT
 ```
 
-Pack XSH archives with `forge-pvh-xsh-initramfs.py`. Pack ext2 archives with
+Pack XSH archives with `forge-pvh-xsh-initramfs.py`. Pack the workload archive from `test/qualification` with
+`PYTHONPATH=. python3 -B forge-pvh-xsh-workload/pack.py XSH XSH_SHA256 XSH_REPOSITORY 5cfbcda1b38030662a7b9135a9b4e225c169f90a OUT.cpio`. Pack ext2 archives with
 `forge-pvh-xsh-ext2/pack.py`, using a fixture copy whose `persist.xsh` is
 replaced by `persist-noread.xsh` for the no-read variant. Disk images, logs and
 binaries are kept out of Git.
