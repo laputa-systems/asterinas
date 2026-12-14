@@ -64,6 +64,7 @@ pub(super) fn set_bit_lsb0(buf: &mut [u8], bit: usize) {
 pub(super) struct Ext2MemoryDisk {
     segment: Segment<()>,
     flush_count: AtomicUsize,
+    write_count: AtomicUsize,
     fail_flush: AtomicBool,
     reject_write_sector: AtomicUsize,
 }
@@ -78,6 +79,7 @@ impl Ext2MemoryDisk {
         Self {
             segment,
             flush_count: AtomicUsize::new(0),
+            write_count: AtomicUsize::new(0),
             fail_flush: AtomicBool::new(false),
             reject_write_sector: AtomicUsize::new(usize::MAX),
         }
@@ -85,6 +87,10 @@ impl Ext2MemoryDisk {
 
     pub(super) fn segment(&self) -> &Segment<()> {
         &self.segment
+    }
+
+    pub(super) fn write_count(&self) -> usize {
+        self.write_count.load(Ordering::Relaxed)
     }
 
     pub(super) fn reject_next_write_at(&self, bid: u32) {
@@ -124,6 +130,9 @@ impl BlockDevice for Ext2MemoryDisk {
             };
             bio.complete(status);
             return Ok(());
+        }
+        if bio.type_() == BioType::Write {
+            self.write_count.fetch_add(1, Ordering::Relaxed);
         }
         if bio.type_() == BioType::Write
             && self
