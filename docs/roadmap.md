@@ -360,6 +360,26 @@ and crash durability are separate.
 Crabc stays in guest userspace. No default,
 allocator, KVM, or release gate changes.
 
+### Laputa agent workload and fast kernel handoff
+
+Use the [Laputa preview-to-promotion loop](https://github.com/laputa-systems/laputa/blob/master/docs/roadmap.md#agent-first-preview-and-promotion) as a named
+consumer of the existing lifecycle and confinement lanes, not a new kernel
+subsystem. Run a disposable XSH service under churn, cancel it and check that
+children are reaped (LC-26); then show enforced resource limits and isolation
+as the relevant LC-39–LC-46 capabilities land. Keep the outer VM boundary
+during prototyping and record only kernel gaps demonstrated by this workload.
+Laputa owns activation and the host owns boot recovery.
+
+Once the host-driven direct-kernel reboot and rollback are repeatable, the
+fork can prototype Linux-compatible `kexec_file_load` and `KEXEC` reboot on
+one VM profile. Start with authorized, signed inputs and ordinary handoff,
+not legacy unrestricted image loading, crash kernels, or process preservation.
+Require matching next-generation identity and health, rejection of unauthorized
+or invalid inputs, and host recovery when the replacement kernel fails to
+boot. Compare request-to-healthy and request-to-SSH-reconnect with the
+host-driven baseline before adopting it. Keep cold boot and independent host
+rollback available; this does not change current kernel gates or priorities.
+
 ## Charter
 
 - Decide and keep going. Record a decision only when a later slice depends on it, by editing **Decisions** in place.
