@@ -362,6 +362,8 @@ and crash durability are separate.
 Crabc stays in guest userspace. No default,
 allocator, KVM, or release gate changes.
 
+For the [P0 Crabc runtime slice](https://github.com/joshuarli/crabc/blob/main/docs/roadmap.md#consumer-owned-static-runtime-p0), use the existing guest runner and exact same userspace bytes when varying the kernel. Add named clock/timer and inherited/recycled descriptor checks beside the existing PID 1, process and filesystem rows; attribute Linux/Asterinas divergences to the relevant ABI before changing either side. No new devices, KVM prerequisite, Forge archive gate, kernel libc or default change.
+
 ### Laputa agent workload and fast kernel handoff
 
 Use the [Laputa preview-to-promotion loop](https://github.com/laputa-systems/laputa/blob/master/docs/roadmap.md#agent-first-preview-and-promotion) as a named
