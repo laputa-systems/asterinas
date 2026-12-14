@@ -32,13 +32,23 @@ fi
 cp "$out/written.ext2" "$out/clone.ext2"
 sha256sum "$out/written.ext2" >"$out/written.sha256"
 boot read ro "$initrd" "$isha" "$out/written.ext2" reader
-expect reader mount=ro; expect reader data=yes; expect reader disk=unchanged; expect reader panic=no; expect reader qemu=0
+expect reader mount=ro; expect reader data=yes; expect reader unmount=ok; expect reader poweroff=yes
+expect reader writes=0; expect reader disk=unchanged; expect reader panic=no; expect reader qemu=0
 boot blank ro "$initrd" "$isha" "$out/blank.ext2" blank
 expect blank mount=ro; expect blank data=yes; expect blank unmount=ok; expect blank poweroff=yes
 expect blank writes=0; expect blank disk=unchanged; expect blank qemu=0
 boot noread ro "$noread" "$nsha" "$out/written.ext2" noread
+expect noread mount=ro; expect noread data=yes; expect noread unmount=ok; expect noread poweroff=yes
+expect noread writes=0; expect noread disk=unchanged; expect noread panic=no; expect noread qemu=0
 boot read rw "$initrd" "$isha" "$out/clone.ext2" clone-reader
-cmp -l "$out/written.ext2" "$out/clone.ext2" >"$out/clone.cmp" || true
+expect clone-reader mount=ro; expect clone-reader data=yes; expect clone-reader unmount=ok; expect clone-reader poweroff=yes
+expect clone-reader writes=0; expect clone-reader disk=unchanged; expect clone-reader panic=no; expect clone-reader qemu=0
+if cmp -l "$out/written.ext2" "$out/clone.ext2" >"$out/clone.cmp"; then
+    printf 'ok   clone-reader bytes-unchanged\n'
+else
+    printf 'FAIL clone-reader bytes-unchanged\n'
+    status=1
+fi
 debugfs -R 'stat /xsh-clean-reboot.bin' "$out/written.ext2" >"$out/written.stat" 2>&1
 debugfs -R 'stat /xsh-clean-reboot.bin' "$out/clone.ext2" >"$out/clone.stat" 2>&1
 debugfs -R 'imap /xsh-clean-reboot.bin' "$out/written.ext2" >"$out/record.imap" 2>&1
