@@ -137,6 +137,13 @@ impl Inode {
         self.inner.write().set_atime(time);
     }
 
+    /// Records a read access unless the filesystem is read-only.
+    pub(in ext2) fn touch_atime(&self) {
+        if self.fs().is_ok_and(|fs| !fs.is_read_only()) {
+            self.set_atime(utils::now());
+        }
+    }
+
     /// Returns the last data modification time.
     pub(in ext2) fn mtime(&self) -> FileTime {
         self.inner.read().mtime()
