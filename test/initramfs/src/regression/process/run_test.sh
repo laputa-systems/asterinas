@@ -27,6 +27,7 @@ fi
 
 ./exit/exit_code
 ./exit/exit_procfs
+./exit/exit_reparent
 
 [ "$(uname -m)" = "x86_64" ] && ./fork/fork
 ./fork_c/fork
