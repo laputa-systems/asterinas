@@ -315,6 +315,70 @@ while preserving writable errors. Require clean unmount and zero writes on both 
 | llvm-repeat-crabc | `7b49ff02707c7b83a17434a62f85d4ed08e925113c74a0859408775acda826a7` | 353 to 356 |
 | llvm-repeat-musl | `b49b2d3f074165092e8cd16641b25f5c19552428a790e1ee2f0e7acc43c8b543` | 357 to 362 |
 
+## Crabc XSH after the N3 scope cuts
+
+On 2026-12-14 the gates were rerun with a Crabc-linked XSH built by crabc
+`257a4bba9` (after the N3 scope cuts), replacing the `cea5da89` XSH. The
+new XSH is `df64629c5d27674bc5c7b9659fa57e28e9d65c6c9c6cfc4f87101e2943be50fc`
+(32,169,200 bytes; its `libc.a` is `dce05c231bb9ae5961af6e09ced5f60b9a040d4ba5e4e7be96e5aca3757599fc`).
+The musl control stays `7a077764…` with its existing archives. Kernels are the
+two from the fresh rerun above: LLVM
+`0b817cb1697c4035bd54c8b37e04245a20a1333bb93ccc757ea4d63a33ebf482` and Forge PR #8
+`0c57f041688e919b1f024d156a5ec6cf451e5e0fe793560d838041a1e8162377`.
+
+Archives were packed with the tools named under Reproduce, each twice with
+identical bytes. The same tools first reproduced every `cea5da89` archive
+digest above. Only `/init` differs.
+
+| Archive | SHA-256 |
+|---|---|
+| `crabc-startup.1.cpio` | `6b88ef53d4f462e63828a6873265e3bd8145d51171fe8311b4e0922d51f20b60` |
+| `crabc-sqlite.1.cpio` | `60d25495834fb882b5a96432750aabf1cf9cf411318ddf47a002a1d0f16334ad` |
+| `crabc-step4.1.cpio` | `920f37c7c57b2aa9287d163b183d05aa8d08528f1c1490d3de136b6b8bead42c` |
+| `crabc-negative.1.cpio` | `fca45c36c7b788497c27b802987c5373919622b40efe83225cd7c2406b5fb27c` (no `/init`, so unchanged) |
+| `crabc-ext2.1.cpio` | `22c67ff5bd0a59be998da2eff3af7fa2351a97f0600459f8da700465bb08d245` |
+| `crabc-ext2-noread.1.cpio` | `887075eec8d763819b61636d18bc9a929a1a15dd0ab2d8705736e915fd9c358f` |
+
+The ext2 archives reuse the `disk-helper` `9a91cff3…`. All 40 QEMU processes
+(20 XSH, 20 disk) reported KVM present and enabled before execution, exited 0 and
+did not time out. No run used TCG. The runs happened under host load average 48,
+so each took 1.4 to 3.7 s instead of the 0.3 to 0.6 s of the `cea5da89` runs;
+the musl control slowed the same way.
+
+| Case (both kernels, Crabc `df64629c` and musl control) | Result | Serial markers |
+|---|---|---|
+| XSH startup | PASS | one `ready`, init code 0 |
+| XSH SQLite | PASS | consecutive `1 rows updated`, `feature = enabled`, init code 0 |
+| XSH missing init | PASS | missing init/rootfs diagnostic; no `running /init`, `ready` or SQLite lines |
+| Step 4 okay | PASS | `ASTER_STEP4_SPAWN_REAP_7_0_EOF_OK` and `ASTER_STEP4_CREATE_READ_RENAME_UNLINK_OK`, init code 0 |
+| Step 4 mismatch (`--expected 8`) | PASS | `assertion failed: status.exited_with(expected): evaluated to false`, init code 768, no `ASTER_STEP4_` |
+| ext2 writer, then `e2fsck -fn` | PASS | `ASTER_XSH_DISK_WRITE_CLOSED_OK`, `ASTER_XSH_EXT2_UNMOUNT_OK`, `ASTER_XSH_EXT2_POWER_OFF_REQUEST`; 12 WRITE, 5 OTHER; e2fsck clean |
+| ext2 RO reader | **FAIL** | `ASTER_XSH_DISK_FRESH_BOOT_READ_OK`, then `unmount ext2: I/O error`, init code 768; 1 failed WRITE (sector 32, 8 sectors); QMP `BLOCK_IO_ERROR`; image unchanged |
+| ext2 writable-clone discriminator | PASS | exact data, clean unmount, power off; the same 1 WRITE succeeds |
+| ext2 no-read | PASS | `ASTER_XSH_DISK_NOREAD_OK`, clean unmount, 0 WRITE |
+| ext2 blank negative | PASS | `ASTER_XSH_DISK_BLANK_READ_REJECTED`, clean unmount, 0 WRITE |
+
+Hypervisor exits: every QEMU process exited 0, and QMP reported
+`SHUTDOWN` with `guest-reset` (22) or `guest-shutdown` (18), both
+guest-initiated under `-no-reboot`. Nothing ended by the harness timeout.
+The reader's only extra event is the `BLOCK_IO_ERROR` for the rejected write.
+All four `ext2-matrix.sh` invocations exited 1 with `FAIL reader panic=no`,
+as at `cea5da89`. The failure is kept visible and was not changed.
+
+The clone differs from the written image by one `i_atime` low byte of inode 12
+(offset 17801 one-based) in each run; the Forge musl clone also carries into
+byte 17802 because the low byte wrapped. Written images:
+
+| Kernel and runtime | Written image SHA-256 |
+|---|---|
+| llvm-repeat Crabc `df64629c` | `b1e9204b4b605046ebe6f9c60e6bd9086241a772b242cda37d1fdffec5c1bf84` |
+| llvm-repeat musl | `109767cc3a50efb5fa1c58c5e437c0b27f376a922358104ce4d46739174355a4` |
+| forge-pr8 Crabc `df64629c` | `fd54d6d332a03e907d6cd162bb0a14963ad6a4479f2414598c039d68ccd908f6` |
+| forge-pr8 musl | `d57855efbff24ca72fc9502a303da1e08aee62f47a33391590883258291291fe` |
+
+Each image embeds the wall-clock atime, so these digests differ per run.
+Compared with `cea5da89`, every outcome, marker and block trace is unchanged.
+
 ## Reproduce
 
 The runners live in `test/qualification/forge-pvh-kvm/`. Build the container
