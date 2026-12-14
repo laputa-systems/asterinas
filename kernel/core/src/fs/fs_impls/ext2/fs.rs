@@ -275,6 +275,11 @@ impl Ext2 {
         self.flags.load(Ordering::Relaxed)
     }
 
+    /// Returns whether the filesystem is currently mounted read-only.
+    pub(super) fn is_read_only(&self) -> bool {
+        self.fs_flags().contains(FsFlags::RDONLY)
+    }
+
     /// Sets the per file system flags.
     pub(super) fn set_fs_flags(&self, flags: FsFlags) {
         self.flags.store(flags, Ordering::Relaxed);
@@ -1109,6 +1114,49 @@ mod test {
 
         let reloaded = f.ext2.read_inode(child_ino).unwrap();
         assert_eq!(reloaded.ino(), child_ino);
+    }
+
+    #[ktest]
+    fn read_only_mount_reads_without_writing() {
+        let (f, root) = default_fixture();
+        let payload: &[u8] = b"aster-xsh-ext2\0\xff\n";
+        let file = create_file(&root, "record");
+        let mut reader = VmReader::from(payload).to_fallible();
+        assert_eq!(file.write_at(0, &mut reader).unwrap(), payload.len());
+        let old_atime = utils::ext2_secs_to_time(1);
+        file.set_atime(old_atime);
+        root.set_atime(old_atime);
+        let ino = file.ino();
+        drop(file);
+        drop(root);
+        FileSystemTrait::sync(f.ext2.as_ref()).unwrap();
+        f.ext2.end_write_session().unwrap();
+
+        let ro = Ext2::open(
+            f.disk.clone() as Arc<dyn BlockDevice>,
+            FsFlags::RDONLY,
+            None,
+        )
+        .unwrap();
+        let writes_before = f.disk.write_count();
+        let file = ro.read_inode(ino).unwrap();
+        let root = ro.root_inode().unwrap();
+        assert_eq!((file.atime(), root.atime()), (old_atime, old_atime));
+
+        let mut bytes = vec![0; payload.len()];
+        let mut writer = VmWriter::from(bytes.as_mut_slice()).to_fallible();
+        assert_eq!(file.read_at(0, &mut writer).unwrap(), payload.len());
+        assert_eq!(bytes, payload);
+        let mut names = Vec::<String>::new();
+        root.readdir_at(0, &mut names).unwrap();
+        assert!(names.iter().any(|name| name == "record"));
+
+        FileSystemTrait::sync(ro.as_ref()).unwrap();
+        FileSystemTrait::put_super(ro.as_ref()).unwrap();
+        assert_eq!(
+            (file.atime(), root.atime(), f.disk.write_count()),
+            (old_atime, old_atime, writes_before)
+        );
     }
 
     #[ktest]
