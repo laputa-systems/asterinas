@@ -101,9 +101,9 @@ fn exit_internal(
     // the main thread stays until the process is reaped (see `reap_zombie_child`).
     let tid_chain =
         (posix_thread.tid() != posix_process.pid()).then(|| posix_thread.tid_chain().clone());
-    let _pid_ns_graph_guard = tid_chain.as_ref().map(|_| pid_ns_graph_lock().lock());
 
     let is_last_thread = {
+        let _pid_ns_graph_guard = tid_chain.as_ref().map(|_| pid_ns_graph_lock().lock());
         let mut children = posix_process.children().lock();
         let mut tasks = posix_process.tasks().lock();
         let has_exited_group = tasks.has_exited_group();
