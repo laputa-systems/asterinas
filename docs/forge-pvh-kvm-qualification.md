@@ -10,6 +10,7 @@ No default, release, merge or host configuration changed.
 On 2026-12-13 the new Forge PR #8 head and LLVM passed the paired PVH,
 XSH and Firecracker gates on threadripper.
 Both still fail ext2 unmount after an exact read on a read-only device.
+On 2026-12-14 the [read-only ext2 atime fix](#read-only-ext2-atime-fix) removed that failure.
 The native core/alloc build stopped at its missing source pin.
 
 ## Fresh KVM matrix
@@ -379,6 +380,76 @@ byte 17802 because the low byte wrapped. Written images:
 Each image embeds the wall-clock atime, so these digests differ per run.
 Compared with `cea5da89`, every outcome, marker and block trace is unchanged.
 
+## Read-only ext2 atime fix
+
+On 2026-12-14 branch `fix/ext2-ro-atime` removed the read-only reader failure.
+ext2 set the inode atime on every read and readdir, even on a filesystem mounted
+read-only. The unmount sync then wrote back inode 12's inode-table block
+(sector 32, 8 sectors), which the read-only device rejected with EIO.
+`a0dedcc658` skips every implicit atime update when the filesystem carries
+`RDONLY`, as Linux does. `ba75324a78` is the cherry-pick of `68256e43c`, so the
+kernel source is the earlier builds' source plus the fix.
+`cab28546bb` makes `ext2-matrix.sh` require clean unmount, poweroff and zero
+WRITE requests from the reader, the no-read control and the writable clone
+mounted read-only, and a byte-identical clone.
+
+The regression ktest
+`fs::fs_impls::ext2::fs::test::read_only_mount_reads_without_writing` writes a
+file, remounts the image read-only, reads the file and the root directory, then
+syncs and unmounts. It requires both atimes and the device write count to be unchanged.
+It ran under a fresh `cargo-osdk` `49dc04d91af79b1a3b41c593af459acb6c4edf7294fef9595b81424047944aa2`,
+built from the branch with `OSDK_LOCAL_DEV=1`, using the prebuilt Nov 9 sysroot offline
+and QEMU `-accel kvm` through `--qemu-exe`.
+
+| Source | Result |
+|---|---|
+| Base `ba75324a78` plus the test | **FAIL**: `(FileTime { sec: 0, nsec: 0 }, FileTime { sec: 0, nsec: 0 }, 13)` against `(FileTime { sec: 1, nsec: 0 }, FileTime { sec: 1, nsec: 0 }, 12)` |
+| `a0dedcc658` | PASS: `1 passed; 0 failed; 198 filtered out` |
+
+An unfiltered `aster-core` run with the fix passed its first 148 tests, all 45 ext2
+tests included. It then stopped at the `should_panic` test
+`util::read_with_len::test::read_beyond_writer_capacity_panics`, because the
+prebuilt sysroot cannot unwind.
+
+The committed `build-kernel.sh` (`d18e0905…`) built three fresh kernels from
+`a0dedcc658`, 129 guest units each:
+
+| Fresh kernel | ELF SHA-256 |
+|---|---|
+| LLVM | `bd65e088a57a54705b7d3f403d89c92c31498861365cc0b129c8c166ccd8c18c` |
+| Forge PR #8, plugin A `49726868…` | `c14ab7b82851148eef36fa6344c517ee7ec105a042eba3b0af9fcdd3c69d1a5c` |
+| Forge `plugin-cpuid.so` `55e78112…` | `832c4842b314759112286f449877ceae6418e2af7183af2f90896a8a172da15d` |
+
+Each kernel ran the updated `ext2-matrix.sh` with Crabc XSH `df64629c`
+(`22c67ff5…`, no-read `887075ee…`) and musl `7a077764…` (`a58c2aa3…`, no-read
+`5d1c1c52…`). It also ran `xsh.sh` startup and okay. All six matrix
+invocations exited 0 with 40 `ok` and no `FAIL`.
+
+| Case (three kernels, both runtimes) | Result | Evidence |
+|---|---|---|
+| ext2 writer, then `e2fsck -fn` | PASS | 12 WRITE, 5 OTHER; e2fsck clean |
+| ext2 RO reader | PASS | `ASTER_XSH_DISK_FRESH_BOOT_READ_OK`, clean unmount, poweroff; 0 WRITE; image unchanged |
+| ext2 writable clone, RO mount | PASS | clean unmount, poweroff; 0 WRITE; image and atime unchanged, 0 bytes differ |
+| ext2 no-read and blank | PASS | clean unmount, poweroff; 0 WRITE |
+| XSH startup, Step 4 okay | PASS | `ready`; both `ASTER_STEP4_` markers; init code 0 |
+
+All 42 QEMU processes reported KVM present and enabled, exited 0 and did not
+time out. None raised `BLOCK_IO_ERROR`. As a control, the updated matrix on the
+unfixed LLVM kernel `0b817cb1…` exited 1 for both runtimes. The reader showed
+`unmount=I/O_error` and 1 failed WRITE, and the clone showed 1 WRITE and 1 changed byte.
+
+| Kernel and runtime | Written image SHA-256 |
+|---|---|
+| LLVM Crabc | `2ff3f9183065d7d12c5a8e0465325b424cad2872355c8e9c0311d804e9ec5751` |
+| LLVM musl | `f8e7357a1d451874ad1d47b3a8eb0ee9c2df84f8c3326eb3ec5071d8adb5f9a7` |
+| Forge PR #8 Crabc | `e31b78b029ea351c3431d3668d16388bf0ae0dc266a11901791fa9c1e8780995` |
+| Forge PR #8 musl | `5b71274ed740a97759f5cd99baafe78cc58e11f119f4d65ba4d7d137fa6a6d8c` |
+| Forge `plugin-cpuid.so` Crabc | `709acf0566f5b4a8df0f81b75271fc4fc4a8a43360ca6627aa60c80a238c711e` |
+| Forge `plugin-cpuid.so` musl | `f37114171c0196e074867aca9a58c697fe4171560eaed200ca4580c2d9d0bae5` |
+
+Implicit atime still ignores per-mount `ro`, `noatime` and `O_NOATIME`. The VFS
+does not pass mount flags to filesystem reads.
+
 ## Reproduce
 
 The runners live in `test/qualification/forge-pvh-kvm/`. Build the container
@@ -394,6 +465,7 @@ sh $d/boot-pair.sh KERNEL KERNEL_SHA256 init.cpio.gz no-init.cpio.gz OUT
 sh $d/xsh.sh startup|sqlite|negative|okay|mismatch KERNEL KERNEL_SHA256 ARCHIVE ARCHIVE_SHA256 PREFIX
 sh $d/firecracker.sh FIRECRACKER tools/firecracker_args.sh KERNEL KERNEL_SHA256 init.cpio.gz no-init.cpio.gz OUT
 sh $d/ext2-matrix.sh KERNEL KERNEL_SHA256 INITRD INITRD_SHA256 NOREAD_INITRD NOREAD_SHA256 BLANK_SEED /mnt/OUT
+(cd kernel/core && cargo osdk test --boot-method=vmm-direct --features=pvh_boot --qemu-exe=KVM_QEMU_WRAPPER fs::fs_impls::ext2::fs::test::read_only_mount_reads_without_writing)
 ```
 
 Pack XSH archives with `forge-pvh-xsh-initramfs.py`. Pack ext2 archives with
