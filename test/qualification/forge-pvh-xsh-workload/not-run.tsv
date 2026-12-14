@@ -1,0 +1,61 @@
+stdlib/sqlite::test_sqlite_trace_names_operation_without_bound_values	needs the xsht trace tool; uses another xsht test call: test.run_xsht_trace
+stdlib/process::test_process_argv_words_rejects_shell_syntax	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/process::test_process_spawn_traces	needs the xsht trace tool; uses another xsht test call: test.run_xsht_trace
+stdlib/process::test_bytes_stdin_rejects_invalid_targets_and_sources	needs xsht's run_xsh option forwarding; uses another xsht test call: test.run_xsh
+stdlib/process::test_bytes_stdin_trace_does_not_include_payload	needs the xsht trace tool; uses another xsht test call: test.run_xsht_trace
+stdlib/process::test_bytes_stdin_scope_cleanup_reaps_a_child_that_never_read_its_input	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/process::test_process_spawn_redirection_failure_prevents_launch	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/process::test_spawn_same_group_stays_in_the_callers_group_and_cancels_only_the_child	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/process::test_spawn_same_group_conflicts_with_a_new_group_or_session	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/fs::test_fs_tree_metadata_install_and_locking	helper assert_closed_temp_root_rejects_host_path: asserts an error kind on a runtime value the plain xsh runner cannot inspect; helper assert_closed_temp_root_rejects_host_path: uses another xsht test call: test.error_kind
+stdlib/fs::test_fs_root_operations_reject_traversal	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/fs::test_fs_root_stat_preserves_metadata_and_symlink_policy	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/fs::test_fs_root_atomic_publication_keeps_hardlinks_and_confines_symlinks	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/fs::test_filesystem_path_and_install_apis	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/fs::test_filesystem_package_policy_apis	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/fs::test_fs_lock_refuses_a_symlink_and_leaves_its_target_alone	helper refused_lock: asserts an error kind on a runtime value the plain xsh runner cannot inspect; helper refused_lock: uses another xsht test call: test.error_kind
+stdlib/unix_process::test_unix_exec_preserves_the_command_name_from_path	passes a child environment overlay through xsht
+stdlib/unix_process::test_unix_descriptor_arguments_validate_before_opening	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/unix_process::test_unix_duplicate_fd_shares_offset_and_owns_its_descriptor	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/unix_process::test_unix_credentials_validate_all_ids_before_transition	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/unix_process::test_unix_identity_does_not_require_a_group_database	needs xsht's run_xsh option forwarding; uses another xsht test call: test.run_xsh
+stdlib/unix_process::test_unix_write_fd_writes_one_chunk_and_reports_errors	its child script calls xsht test functions the plain xsh child lacks
+stdlib/unix_process::test_unix_seek_fd_uses_absolute_positions	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/unix_process::test_unix_seek_fd_relative_and_end_positions	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/unix_process::test_unix_exec_env_replaces_inherited_and_command_environment	passes a child environment overlay through xsht
+stdlib/unix_process::test_unix_exec_env_rejects_invalid_strings_before_redirection	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/unix_poll::test_unix_poll_fds_admits_64_descriptors_and_rejects_65	asserts an error kind on a runtime value the plain xsh runner cannot inspect; uses another xsht test call: test.error_kind
+stdlib/process::test_process_module	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_process_command_redirections	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_process_timeout_errors	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_process_spawn_timeout_and_return_transfer	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_argv_words_become_a_command_that_runs_with_those_arguments	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_process_handle_cancel_stops_the_child	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_dropped_detached_process_keeps_running	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_process_spawn_options_and_kill_are_observable	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_process_spawn_applies_file_redirections	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_children_are_waited_for_when_sigchld_is_inherited_ignored	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_dropped_process_handle_is_cancelled_before_the_scope_defers_run	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_cancel_of_a_cancelled_handle_is_a_successful_no_op	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_cancel_of_a_waited_handle_is_a_successful_no_op	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_cancel_of_a_handle_with_an_unknown_signal_still_fails	runs sh, and the minimal guest has no POSIX shell
+stdlib/process::test_deferred_cancel_of_a_handle_its_scope_released_succeeds	runs sh, and the minimal guest has no POSIX shell
+stdlib/fs::test_fs_root_children_reads_without_search_permission	skips itself because the guest runs as root: root bypasses directory permission checks
+stdlib/fs::test_fs_root_atomic_permission_failure_keeps_existing_file	skips itself because the guest runs as root: root bypasses directory write permissions
+stdlib/fs::test_fs_walk_and_files_iteration_failures_are_catchable	skips itself because the guest runs as root: root reads unreadable directories
+stdlib/unix_process::test_unix_exec_preserves_command_redirections_and_cwd	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_exec_flushes_stdout_and_stderr_before_replacement	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_redirect_append_private_mode_and_dup_survive_exec	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_credentials_transition_inside_namespace	needs the unshare tool, which the minimal guest does not provide
+stdlib/unix_process::test_unix_poll_fd_fifo_timeout_and_writer_error	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_poll_fd_wakes_for_a_fifo_write_larger_than_its_buffer	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_poll_fd_hangs_up_after_inherited_writer_closes	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_read_fd_reads_fifo_without_seeking_or_waiting_for_requested_size	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_exec_env_applies_explicit_argv0	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_exec_env_flushes_stdout_and_stderr_before_replacement	runs sh, and the minimal guest has no POSIX shell
+stdlib/unix_process::test_unix_exec_inherits_unsearchable_working_directory	skips itself because the guest runs as root: root can re-enter an unsearchable directory
+stdlib/net_redirects::test_net_redirect_limit_return_hands_back_the_redirect	needs Perl and guest networking; the guest has no network device
+stdlib/net_redirects::test_net_response_reports_the_effective_url_and_redirect_count	needs Perl and guest networking; the guest has no network device
+stdlib/net_redirects::test_net_redirect_rewrites_post_the_way_curl_does	needs Perl and guest networking; the guest has no network device
+stdlib/net_redirects::test_net_redirect_drops_credentials_across_origins	needs Perl and guest networking; the guest has no network device
+stdlib/net_redirects::test_net_failures_are_net_error_variants	needs Perl and guest networking; the guest has no network device
