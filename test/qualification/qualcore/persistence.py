@@ -126,13 +126,19 @@ def omitted_sync_detected(records: list[LogRecord]) -> bool:
     )
 
 
-def reconstruct_after_flush(seed: Path, path: Path, output: Path) -> int:
-    """Builds the minimum persisted image at the final completed flush."""
+def crash_cuts(path: Path) -> list[int]:
+    """Returns the admissible cuts of a log that contains only writes and flushes."""
     records = parse_records(path)
     if any(record.flags & (LOG_FUA_FLAG | LOG_DISCARD_FLAG | LOG_MARK_FLAG) for record in records):
         raise ValueError("crash model admits writes and flushes only")
-    cut = enumerate_crash_cuts(records)[-1]
-    writes = durable_writes(records, cut)
+    return enumerate_crash_cuts(records)
+
+
+def reconstruct_cut(seed: Path, path: Path, output: Path, cut: int) -> None:
+    """Builds the minimum persisted image at an admissible crash cut."""
+    if cut not in crash_cuts(path):
+        raise ValueError(f"{cut} is not a flush-delimited crash cut")
+    writes = durable_writes(parse_records(path), cut)
     limit = seed.stat().st_size
     for record in writes:
         if (record.sector + record.nr_sectors) * record.sector_size > limit:
@@ -149,4 +155,10 @@ def reconstruct_after_flush(seed: Path, path: Path, output: Path) -> int:
                     raise ValueError(f"write-log record {record.index} changed during replay")
                 recovered.write(data)
                 remaining -= len(data)
+
+
+def reconstruct_after_flush(seed: Path, path: Path, output: Path) -> int:
+    """Builds the minimum persisted image at the final completed flush."""
+    cut = crash_cuts(path)[-1]
+    reconstruct_cut(seed, path, output, cut)
     return cut

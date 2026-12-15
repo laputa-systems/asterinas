@@ -364,7 +364,8 @@ impl Path {
             }
         }
 
-        if mode != metadata.mode {
+        let mode = (mode != metadata.mode).then_some(mode);
+        if mode.is_some() {
             // Clearing set-ID bits requires permission to change the file mode.
             let may_change_mode = is_owner
                 || lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
@@ -376,15 +377,9 @@ impl Path {
             if !may_change_mode {
                 return Err(errno!(EPERM, "the file mode cannot be changed"));
             }
-            self.set_mode(mode)?;
         }
 
-        if let Some(uid) = uid {
-            self.set_owner(uid)?;
-        }
-        if let Some(gid) = gid {
-            self.set_group(gid)?;
-        }
+        self.inode().set_ownership(&self.dentry, uid, gid, mode)?;
         notify::on_attr_change(self);
         Ok(())
     }
@@ -427,12 +422,12 @@ impl Path {
             TimestampUpdate::Explicit { atime, mtime, now } => (atime, mtime, now),
         };
         if let Some(atime) = atime {
-            self.set_atime(atime);
+            self.set_atime(atime)?;
         }
         if let Some(mtime) = mtime {
-            self.set_mtime(mtime);
+            self.set_mtime(mtime)?;
         }
-        self.set_ctime(ctime);
+        self.set_ctime(ctime)?;
         notify::on_attr_change(self);
         Ok(())
     }
@@ -1224,38 +1219,24 @@ impl Path {
         self.inode().set_mode(&self.dentry, mode)
     }
 
-    /// Sets the file's owner.
-    ///
-    /// Use [`Self::chown`] instead, which will perform permission checks.
-    fn set_owner(&self, uid: Uid) -> Result<()> {
-        self.inode().set_owner(&self.dentry, uid)
-    }
-
-    /// Sets the file's group.
-    ///
-    /// Use [`Self::chown`] instead, which will perform permission checks.
-    fn set_group(&self, gid: Gid) -> Result<()> {
-        self.inode().set_group(&self.dentry, gid)
-    }
-
     /// Sets the file's access time.
     ///
     /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_atime(&self, time: FileTime) {
+    fn set_atime(&self, time: FileTime) -> Result<()> {
         self.inode().set_atime(&self.dentry, time)
     }
 
     /// Sets the file's modification time.
     ///
     /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_mtime(&self, time: FileTime) {
+    fn set_mtime(&self, time: FileTime) -> Result<()> {
         self.inode().set_mtime(&self.dentry, time)
     }
 
     /// Sets the file's change time.
     ///
     /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_ctime(&self, time: FileTime) {
+    fn set_ctime(&self, time: FileTime) -> Result<()> {
         self.inode().set_ctime(&self.dentry, time)
     }
 

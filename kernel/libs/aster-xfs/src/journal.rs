@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! Synchronously checkpointed transactions for writable mounts.
+//!
+//! Each transaction publishes its log record, then its home sector, then an
+//! unmount record, flushing after each step. After any failed write or flush
+//! the journal accepts no further updates, and log recovery completes or
+//! discards the interrupted transaction.
+
+use alloc::{vec, vec::Vec};
+
+use crate::{
+    AtomicSectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64,
+    log::{self, EncodedRecord, LogHead, LogItem, LogOperation, LogState},
+    recovery::read_log,
+    timestamp,
+};
+
+const SECTOR: usize = 512;
+const INODE_ITEM: u16 = 0x123b;
+const INODE_CORE: u32 = 1;
+const TRANSACTION_CLIENT: u8 = 0x69;
+const START: u8 = 1;
+const COMMIT: u8 = 2;
+const TRANSACTION_MAGIC: u32 = 0x5452_414e;
+const CHECKPOINT_TRANSACTION: u32 = 40;
+const REALTIME_INHERIT: u16 = 0x100;
+const EXTENT_SIZE: u16 = 0x800;
+const EXTENT_SIZE_INHERIT: u16 = 0x1000;
+const COW_EXTENT_SIZE: u64 = 4;
+const BIGTIME: u64 = 8;
+const LARGE_EXTENT_COUNTS: u64 = 16;
+const NULL_AGINO: u32 = u32::MAX;
+
+/// A journaled update that did not complete.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum JournalError {
+    /// The update was refused before any write.
+    Refused(Error),
+    /// An earlier publication failed, so no further updates are accepted.
+    ShutDown,
+    /// A write or flush failed and the journal shut down.
+    ///
+    /// With `committed: true`, the transaction was durable before the failure.
+    /// With `committed: false`, the outcome is unknown; the record may still replay.
+    Interrupted { committed: bool },
+}
+
+impl core::fmt::Display for JournalError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Refused(error) => write!(f, "journal update refused: {error}"),
+            Self::ShutDown => f.write_str("journal shut down after a publication failure"),
+            Self::Interrupted { committed: true } => {
+                f.write_str("journal publication failed after commit")
+            }
+            Self::Interrupted { committed: false } => {
+                f.write_str("journal publication failed with unknown commit outcome")
+            }
+        }
+    }
+}
+
+impl core::error::Error for JournalError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Refused(error) => Some(error),
+            Self::ShutDown | Self::Interrupted { .. } => None,
+        }
+    }
+}
+
+/// The writer of a clean XFS log on an exclusively held device.
+#[derive(Debug)]
+pub struct Journal {
+    superblock: Superblock,
+    clusters: InodeClusters,
+    bigtime: bool,
+    realtime_extent_blocks: u32,
+    log_offset: u64,
+    log_blocks: usize,
+    head: Option<LogHead>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct InodeClusters {
+    blocks: u64,
+    alignment_mask: u64,
+}
+
+struct Publication {
+    record: EncodedRecord,
+    home: (u64, [u8; SECTOR]),
+    checkpoint: EncodedRecord,
+}
+
+impl Journal {
+    /// Checks, without writing, that the journal can open on this device.
+    ///
+    /// Admission does not depend on the log, so it can refuse a writable
+    /// mount before log recovery writes anything.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` for unsupported writable features, geometry or
+    /// atomic writes, and other errors for invalid metadata or failed reads.
+    pub fn admit(device: &impl AtomicSectorDevice) -> Result<(), Error> { Self::describe(device).map(drop) }
+
+    /// Opens the journal at the head of a clean log.
+    ///
+    /// Log recovery must already be complete. The device must stay
+    /// exclusively held and unchanged by other writers while the journal is
+    /// open. Every log sector must support atomic writes.
+    ///
+    /// # Errors
+    /// Returns the errors of [`Journal::admit`], `NeedsRecovery` for a dirty
+    /// log and `Corrupt` for an invalid clean log.
+    pub fn open(device: &impl AtomicSectorDevice) -> Result<Self, Error> {
+        let mut journal = Self::describe(device)?;
+        let superblock = &journal.superblock;
+        let head = match superblock.check_clean_log(device) {
+            Ok(()) => LogHead { block: 2, cycle: 1, previous: 0 },
+            Err(Error::NeedsRecovery) => {
+                let log = read_log(superblock, device, journal.log_offset)?;
+                let uuid = &superblock.filesystem_uuid;
+                let LogState::Clean { head } = log::discover(&log, uuid)? else { return Err(Error::NeedsRecovery); };
+                let (head, end) = log::head_after(&log, uuid, head)?;
+                if end != head.block { return Err(Error::Corrupt); }
+                head
+            }
+            Err(error) => return Err(error),
+        };
+        journal.head = Some(head);
+        Ok(journal)
+    }
+
+    fn describe(device: &impl AtomicSectorDevice) -> Result<Self, Error> {
+        let sector = device.read_at(0, SECTOR).ok_or(Error::Io)?;
+        let superblock = Superblock::decode(&sector, MountMode::ReadWrite)?;
+        let realtime_extent_blocks = be32(&sector, 80)?;
+        if usize::from(superblock.sector_size) != SECTOR
+            || !matches!((sector[193], be16(&sector, 194)?), (0, 0) | (9, 512))
+            || !matches!(be32(&sector, 196)?, 0 | 1 | 512) || realtime_extent_blocks == 0 {
+            return Err(Error::Unsupported);
+        }
+        let clusters = InodeClusters::new(&superblock, be16(&sector, 100)? & 0x80 != 0)?;
+        let log_offset = superblock.fsb_offset(superblock.log_start)?;
+        let log_bytes = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
+        let log_blocks = usize::try_from(log_bytes / SECTOR as u64).map_err(|_| Error::Unsupported)?;
+        require_atomic_sectors(device, (0..log_bytes / SECTOR as u64).map(|block| log_offset + block * SECTOR as u64))?;
+        Ok(Self {
+            bigtime: be32(&sector, 216)? & 8 != 0, superblock, clusters, realtime_extent_blocks, log_offset,
+            log_blocks, head: None,
+        })
+    }
+
+    /// Reports whether a failed publication shut the journal down.
+    pub fn is_shut_down(&self) -> bool { self.head.is_none() }
+
+    /// Durably replaces the permission bits and change time of an inode.
+    ///
+    /// The inode core is logged with its change counter incremented, as
+    /// Linux logs a mode change. Success means that the transaction, the
+    /// inode's home sector and a clean log head are all durable.
+    ///
+    /// # Errors
+    /// Returns `Refused` for invalid or unsupported updates, including home
+    /// or log sectors without atomic writes, `ShutDown` after an earlier
+    /// failure, and `Interrupted` when this publication fails.
+    pub fn set_mode(
+        &mut self, device: &mut impl AtomicSectorDevice, inode: u64, permissions: u16, ctime: Timestamp,
+    ) -> Result<(), JournalError> {
+        let head = self.head.ok_or(JournalError::ShutDown)?;
+        let publication = self.prepare_mode_change(device, head, inode, permissions, ctime)
+            .map_err(JournalError::Refused)?;
+        self.publish(device, publication)
+    }
+
+    fn prepare_mode_change(
+        &self, device: &impl BlockReader, head: LogHead, inode: u64, permissions: u16, ctime: Timestamp,
+    ) -> Result<Publication, Error> {
+        if permissions & !0o7777 != 0 || ctime.nanoseconds >= 1_000_000_000 { return Err(Error::Unsupported); }
+        let inode_size = usize::from(self.superblock.inode_size);
+        let home = self.superblock.inode_offset(inode)?;
+        let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
+        if old.len() != inode_size { return Err(Error::Io); }
+        let mode = (be16(&old, 2)? & 0xf000) | permissions;
+        let format = self.clusters.format(&self.superblock, inode, home)?;
+        let core = self.log_dinode(&old, inode, mode, ctime)?;
+        let transaction = u32::try_from(head.block).map_err(|_| Error::Corrupt)?.wrapping_add(1);
+        let mut header = [0; 16];
+        header[0..4].copy_from_slice(&TRANSACTION_MAGIC.to_le_bytes());
+        header[4..8].copy_from_slice(&CHECKPOINT_TRANSACTION.to_le_bytes());
+        header[8..12].copy_from_slice(&transaction.to_le_bytes());
+        header[12..16].copy_from_slice(&2u32.to_le_bytes());
+        let operations = [(START, &[][..]), (0, &header[..]), (0, &format[..]), (0, &core[..]), (COMMIT, &[][..])]
+            .map(|(flags, region)| LogOperation { transaction, client: TRANSACTION_CLIENT, flags, region });
+        let uuid = &self.superblock.filesystem_uuid;
+        let record = log::encode_record(self.log_blocks, head, head.lsn(), uuid, &operations)?;
+        let item = LogItem { regions: vec![format.to_vec(), core.to_vec()] };
+        let image = log::prepare_inode_update(&self.superblock, &item, &old, record.lsn)?;
+        if be16(&image, 2)? != mode || be64(&image, 112)? != record.lsn { return Err(Error::Corrupt); }
+        let changed = |(new, old): (&u8, &u8)| new != old;
+        let first = image.iter().zip(&old).position(changed).ok_or(Error::Corrupt)? as u64;
+        let last = image.iter().zip(&old).rposition(changed).ok_or(Error::Corrupt)? as u64;
+        let sector_offset = (home + first) / SECTOR as u64 * SECTOR as u64;
+        if (home + last) / SECTOR as u64 * SECTOR as u64 != sector_offset { return Err(Error::Unsupported); }
+        let mut sector: [u8; SECTOR] = device.read_at(sector_offset, SECTOR).ok_or(Error::Io)?
+            .try_into().map_err(|_| Error::Io)?;
+        let start = home.max(sector_offset);
+        let end = (home + inode_size as u64).min(sector_offset + SECTOR as u64);
+        sector[(start - sector_offset) as usize..(end - sector_offset) as usize]
+            .copy_from_slice(&image[(start - home) as usize..(end - home) as usize]);
+        let checkpoint = self.encode_clean_head(&record)?;
+        Ok(Publication { record, home: (sector_offset, sector), checkpoint })
+    }
+
+    fn encode_clean_head(&self, record: &EncodedRecord) -> Result<EncodedRecord, Error> {
+        log::encode_unmount_record(self.log_blocks, record.next, record.lsn, &self.superblock.filesystem_uuid)
+    }
+
+    fn log_dinode(&self, old: &[u8], inode: u64, mode: u16, ctime: Timestamp) -> Result<[u8; 176], Error> {
+        let mut flags = be16(old, 90)?;
+        let mut flags2 = be64(old, 120)?;
+        let mut extent_size = be32(old, 72)?;
+        let mut cow_extent_size = be32(old, 128)?;
+        let disk_bigtime = flags2 & BIGTIME != 0;
+        if self.bigtime { flags2 |= BIGTIME; }
+        if flags & REALTIME_INHERIT != 0 {
+            if flags & EXTENT_SIZE_INHERIT != 0 && extent_size % self.realtime_extent_blocks != 0 {
+                flags &= !(EXTENT_SIZE | EXTENT_SIZE_INHERIT);
+                extent_size = 0;
+            }
+            if flags2 & COW_EXTENT_SIZE != 0 && cow_extent_size % self.realtime_extent_blocks != 0 {
+                flags2 &= !COW_EXTENT_SIZE;
+                cow_extent_size = 0;
+            }
+        }
+        let large_counts = flags2 & LARGE_EXTENT_COUNTS != 0;
+        let mut core = [0; 176];
+        core[0..2].copy_from_slice(&0x494eu16.to_le_bytes());
+        core[2..4].copy_from_slice(&mode.to_le_bytes());
+        core[4] = 3;
+        core[5] = old[5];
+        for offset in [20, 22, 88] {
+            core[offset..offset + 2].copy_from_slice(&be16(old, offset)?.to_le_bytes());
+        }
+        for offset in [8, 12, 16, 76, 84, 92] {
+            core[offset..offset + 4].copy_from_slice(&be32(old, offset)?.to_le_bytes());
+        }
+        for offset in [56, 64] {
+            core[offset..offset + 8].copy_from_slice(&be64(old, offset)?.to_le_bytes());
+        }
+        if large_counts {
+            core[24..32].copy_from_slice(&be64(old, 24)?.to_le_bytes());
+        } else {
+            core[80..82].copy_from_slice(&be16(old, 80)?.to_le_bytes());
+        }
+        let times = [
+            (32, timestamp(old, 32, disk_bigtime)?), (40, timestamp(old, 40, disk_bigtime)?), (48, ctime),
+            (144, timestamp(old, 144, disk_bigtime)?),
+        ];
+        for (offset, time) in times {
+            core[offset..offset + 8].copy_from_slice(&log_timestamp(time, flags2 & BIGTIME != 0)?);
+        }
+        core[72..76].copy_from_slice(&extent_size.to_le_bytes());
+        core[82] = old[82];
+        core[83] = old[83];
+        core[90..92].copy_from_slice(&flags.to_le_bytes());
+        core[96..100].copy_from_slice(&NULL_AGINO.to_le_bytes());
+        core[104..112].copy_from_slice(&be64(old, 104)?.wrapping_add(1).to_le_bytes());
+        core[120..128].copy_from_slice(&flags2.to_le_bytes());
+        core[128..132].copy_from_slice(&cow_extent_size.to_le_bytes());
+        core[152..160].copy_from_slice(&inode.to_le_bytes());
+        core[160..176].copy_from_slice(&self.superblock.uuid);
+        Ok(core)
+    }
+
+    fn publish(&mut self, device: &mut impl AtomicSectorDevice, publication: Publication) -> Result<(), JournalError> {
+        let log_sector = |(block, bytes): &(usize, [u8; SECTOR])| (self.log_offset + (*block * SECTOR) as u64, *bytes);
+        let record: Vec<_> = publication.record.sectors.iter().map(log_sector).collect();
+        let checkpoint: Vec<_> = publication.checkpoint.sectors.iter().map(log_sector).collect();
+        let home = [publication.home];
+        require_atomic_sectors(device, record.iter().chain(&home).chain(&checkpoint).map(|(offset, _)| *offset))
+            .map_err(JournalError::Refused)?;
+        self.head = None;
+        write_durably(device, &record).map_err(|_| JournalError::Interrupted { committed: false })?;
+        write_durably(device, &home).map_err(|_| JournalError::Interrupted { committed: true })?;
+        write_durably(device, &checkpoint).map_err(|_| JournalError::Interrupted { committed: true })?;
+        self.head = Some(publication.checkpoint.next);
+        Ok(())
+    }
+}
+
+impl InodeClusters {
+    fn new(superblock: &Superblock, aligned: bool) -> Result<Self, Error> {
+        let block_size = u64::from(superblock.block_size);
+        let alignment = u64::from(superblock.inode_alignment);
+        let scaled = 8192 * u64::from(superblock.inode_size) / 256;
+        let bytes = if alignment >= scaled / block_size { scaled } else { 8192 };
+        let blocks = if bytes > block_size { bytes / block_size } else { 1 };
+        let cluster_alignment = if aligned && alignment >= blocks { alignment } else { 1 };
+        if !cluster_alignment.is_power_of_two() || blocks > 1 && cluster_alignment == 1 {
+            return Err(Error::Unsupported);
+        }
+        Ok(Self { blocks, alignment_mask: cluster_alignment - 1 })
+    }
+
+    fn format(&self, superblock: &Superblock, inode: u64, home: u64) -> Result<[u8; 56], Error> {
+        let shift = u32::from(superblock.inodes_per_block_log);
+        let block = inode >> shift;
+        let agno = block >> superblock.ag_block_log;
+        let agbno = block & ((1u64 << superblock.ag_block_log) - 1);
+        let cluster = if self.blocks == 1 { agbno } else {
+            let offset = agbno & self.alignment_mask;
+            agbno - offset + offset / self.blocks * self.blocks
+        };
+        let index = ((agbno - cluster) << shift) | (inode & ((1u64 << shift) - 1));
+        let sectors_per_block = u64::from(superblock.block_size) / SECTOR as u64;
+        let daddr = agno.checked_mul(u64::from(superblock.ag_blocks)).and_then(|first| first.checked_add(cluster))
+            .and_then(|block| block.checked_mul(sectors_per_block)).ok_or(Error::Corrupt)?;
+        let offset = index * u64::from(superblock.inode_size);
+        if daddr.checked_mul(SECTOR as u64).and_then(|start| start.checked_add(offset)) != Some(home) {
+            return Err(Error::Corrupt);
+        }
+        let length = u32::try_from(self.blocks * sectors_per_block).map_err(|_| Error::Unsupported)?;
+        let mut format = [0; 56];
+        format[0..2].copy_from_slice(&INODE_ITEM.to_le_bytes());
+        format[2..4].copy_from_slice(&2u16.to_le_bytes());
+        format[4..8].copy_from_slice(&INODE_CORE.to_le_bytes());
+        format[16..24].copy_from_slice(&inode.to_le_bytes());
+        format[40..48].copy_from_slice(&daddr.to_le_bytes());
+        format[48..52].copy_from_slice(&length.to_le_bytes());
+        format[52..56].copy_from_slice(&u32::try_from(offset).map_err(|_| Error::Corrupt)?.to_le_bytes());
+        Ok(format)
+    }
+}
+
+fn log_timestamp(time: Timestamp, bigtime: bool) -> Result<[u8; 8], Error> {
+    if bigtime {
+        let seconds = time.seconds.checked_add(1 << 31).and_then(|seconds| u64::try_from(seconds).ok());
+        let value = seconds.and_then(|seconds| seconds.checked_mul(1_000_000_000))
+            .and_then(|value| value.checked_add(u64::from(time.nanoseconds))).ok_or(Error::Unsupported)?;
+        return Ok(value.to_le_bytes());
+    }
+    let seconds = i32::try_from(time.seconds).map_err(|_| Error::Unsupported)?;
+    let mut bytes = [0; 8];
+    bytes[..4].copy_from_slice(&seconds.to_le_bytes());
+    bytes[4..].copy_from_slice(&time.nanoseconds.to_le_bytes());
+    Ok(bytes)
+}
+
+fn require_atomic_sectors(device: &impl AtomicSectorDevice, mut offsets: impl Iterator<Item = u64>) -> Result<(), Error> {
+    if offsets.all(|offset| device.supports_atomic_sector(offset)) { Ok(()) } else { Err(Error::Unsupported) }
+}
+
+fn write_durably(device: &mut impl AtomicSectorDevice, sectors: &[(u64, [u8; SECTOR])]) -> Result<(), Error> {
+    for (offset, bytes) in sectors {
+        device.write_atomic_sector(*offset, bytes)?;
+    }
+    device.flush()
+}
+
+#[cfg(test)]
+mod tests;

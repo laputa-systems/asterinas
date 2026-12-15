@@ -3,7 +3,7 @@
 use alloc::{vec, vec::Vec};
 use core::{fmt, ops::Range};
 
-use crate::{BlockReader, Error, Superblock, be32, be64};
+use crate::{AtomicSectorDevice, BlockReader, Error, Superblock, be32, be64};
 use crate::log::{self, BufferAction, ReplayDisposition, Transaction};
 
 use super::{
@@ -14,27 +14,6 @@ use super::{
 const RMAP_MAGIC: u32 = 0x524d_4233;
 const RMAP_LSN: Range<usize> = 24..32;
 const RMAP_CHECKSUM: Range<usize> = 52..56;
-
-/// An exclusively held device that can publish atomic reverse-map sectors.
-///
-/// All offsets are byte offsets aligned to 512 bytes. A flush that succeeds
-/// makes preceding writes durable, including writes from an earlier attempt.
-pub trait RmapHomeDevice: BlockReader {
-    /// Reports whether an atomic sector write is supported at this offset.
-    fn supports_atomic_sector(&self, offset: u64) -> bool;
-
-    /// Writes a single sector atomically even if power fails or the write errors.
-    ///
-    /// # Errors
-    /// Returns an error when the write fails. Its durability may be unknown.
-    fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; SECTOR_SIZE]) -> Result<(), Error>;
-
-    /// Makes preceding writes durable.
-    ///
-    /// # Errors
-    /// Returns an error when durability could not be established.
-    fn flush(&mut self) -> Result<(), Error>;
-}
 
 #[derive(Debug)]
 struct SectorWrite {
@@ -65,7 +44,7 @@ impl<D> fmt::Debug for PreparedRmapHome<'_, D> {
     }
 }
 
-impl<D: RmapHomeDevice> PreparedRmapHome<'_, D> {
+impl<D: AtomicSectorDevice> PreparedRmapHome<'_, D> {
     /// Makes the body durable before atomically publishing the home header.
     ///
     /// The operation stops at the first error. Reprepare from the current
@@ -79,7 +58,7 @@ impl<D: RmapHomeDevice> PreparedRmapHome<'_, D> {
 }
 
 impl HomeWrites {
-    fn publish(self, device: &mut impl RmapHomeDevice) -> Result<(), Error> {
+    fn publish(self, device: &mut impl AtomicSectorDevice) -> Result<(), Error> {
         for sector in self.body {
             device.write_atomic_sector(sector.offset, &sector.bytes)?;
         }
@@ -105,7 +84,7 @@ impl HomeWrites {
 /// # Errors
 /// Returns an error for unreadable or invalid metadata, missing or
 /// incompatible redo evidence, unsupported geometry, or unavailable atomic writes.
-pub fn prepare_rmap_home<D: RmapHomeDevice>(device: &mut D) -> Result<PreparedRmapHome<'_, D>, Error> {
+pub fn prepare_rmap_home<D: AtomicSectorDevice>(device: &mut D) -> Result<PreparedRmapHome<'_, D>, Error> {
     let superblock = rmap_recovery_superblock(device)?;
     let log_offset = superblock.fsb_offset(superblock.log_start)?;
     let raw = read_log(&superblock, device, log_offset)?;
@@ -189,7 +168,7 @@ fn prepare_rmap_replay(
 }
 
 fn prepare_home_writes(
-    device: &impl RmapHomeDevice, redo: &RmapReplay,
+    device: &impl AtomicSectorDevice, redo: &RmapReplay,
 ) -> Result<HomeWrites, Error> {
     let mut body = Vec::new();
     let mut header = None;
@@ -238,7 +217,7 @@ fn full_rmap_redo(transaction: &Transaction) -> Result<Option<FullRmapRedo<'_>>,
 }
 
 /// An exclusive XFS recovery device supporting the standard clean log record.
-pub trait RmapRecoveryDevice: RmapHomeDevice {
+pub trait RmapRecoveryDevice: AtomicSectorDevice {
     /// Reports whether both sectors of the checkpoint can be written atomically.
     fn supports_atomic_checkpoint(&self, offset: u64) -> bool;
 

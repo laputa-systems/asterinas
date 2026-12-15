@@ -53,21 +53,24 @@ impl OverlayInode {
         inode.set_group(upper.dentry(), gid)
     }
 
-    pub(super) fn set_atime_impl(&self, self_dentry: &Dentry, time: FileTime) {
+    pub(super) fn set_atime_impl(&self, self_dentry: &Dentry, time: FileTime) -> Result<()> {
         if let Ok(upper) = self.writable_real_object(self_dentry) {
-            upper.real_inode().set_atime(upper.dentry(), time);
+            upper.real_inode().set_atime(upper.dentry(), time)?;
         }
+        Ok(())
     }
 
-    pub(super) fn set_mtime_impl(&self, self_dentry: &Dentry, time: FileTime) {
+    pub(super) fn set_mtime_impl(&self, self_dentry: &Dentry, time: FileTime) -> Result<()> {
         if let Ok(upper) = self.writable_real_object(self_dentry) {
-            upper.real_inode().set_mtime(upper.dentry(), time);
+            upper.real_inode().set_mtime(upper.dentry(), time)?;
         }
+        Ok(())
     }
 
-    pub(super) fn set_ctime_impl(&self, self_dentry: &Dentry, time: FileTime) {
+    pub(super) fn set_ctime_impl(&self, self_dentry: &Dentry, time: FileTime) -> Result<()> {
         if let Ok(upper) = self.writable_real_object(self_dentry) {
-            upper.real_inode().set_ctime(upper.dentry(), time);
+            upper.real_inode().set_ctime(upper.dentry(), time)?;
         }
+        Ok(())
     }
 }

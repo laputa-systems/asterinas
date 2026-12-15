@@ -137,6 +137,11 @@ def compare_value(kind: str, expected: Any, actual: Any, mode: str = "exact", no
         if mode == "invariant" and isinstance(expected, dict):
             if expected.keys() == {"nonnegative"} and expected["nonnegative"] is True:
                 return Comparison(actual_integer and actual >= 0, kind, mode, f"integer {actual!r} must be nonnegative")
+            choices = expected.get("one_of")
+            if expected.keys() == {"one_of"} and isinstance(choices, list) and choices and all(
+                isinstance(choice, int) and not isinstance(choice, bool) for choice in choices
+            ):
+                return Comparison(actual_integer and actual in choices, kind, mode, f"integer {actual!r} against allowed set")
             return Comparison(False, kind, mode, "unsupported integer invariant")
         expected_integer = isinstance(expected, int) and not isinstance(expected, bool)
         matched = expected_integer and actual_integer and expected == actual

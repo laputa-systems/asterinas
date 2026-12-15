@@ -360,24 +360,27 @@ impl Inode for PseudoInode {
         self.metadata.lock().last_access_at
     }
 
-    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.lock().last_access_at = time;
+        Ok(())
     }
 
     fn mtime(&self) -> FileTime {
         self.metadata.lock().last_modify_at
     }
 
-    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.lock().last_modify_at = time;
+        Ok(())
     }
 
     fn ctime(&self) -> FileTime {
         self.metadata.lock().last_meta_change_at
     }
 
-    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.lock().last_meta_change_at = time;
+        Ok(())
     }
 
     fn open(

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "xfs-torn-first-record",
+  "inherits": [],
+  "cases": [
+    "xfs.journal-chmod-cut",
+    "xfs.journal-torn-first-header",
+    "xfs.journal-torn-first-data"
+  ]
+}

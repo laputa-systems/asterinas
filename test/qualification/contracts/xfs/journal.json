@@ -1,0 +1,1995 @@
+{
+  "cases": [
+    {
+      "id": "xfs.journal-chmod",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-r2",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-r2",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount the clean image read-write on the experimental XFS writer, chmod the marker from 0644 to 0640, fsync it, check the mode and ctime, and cleanly unmount. Sample stat concurrently on Asterinas and require each mode and ctime pair to match one side of the chmod. Check the before and after pairs sequentially on Linux.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "chmod",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "fsync",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33184,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "stat-snapshot",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "expect_writes": true,
+        "reference_control": "xfs-stat-sequential-reference",
+        "features": "xfs_rw_experimental"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-linux-readback",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-linux-readback-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-linux-readback-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount each kernel's xfs.journal-chmod output image on Linux and read back the new mode, advanced ctime and unchanged marker bytes.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33184,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "readback_of": "xfs.journal-chmod"
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-linux-clean",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-linux-clean-r2",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-linux-clean-r2",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount the image last cleanly unmounted by the Linux chmod reference, change the marker from 0640 to 04755, fsync, and unmount.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "chmod",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "fsync",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 35309,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "expect_writes": true,
+        "features": "xfs_rw_experimental",
+        "linux_seed_of": "xfs.journal-chmod"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-linux-clean-readback",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-linux-clean-readback-r2",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-linux-clean-readback-r2",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Read back the mode, ctime and marker bytes on Linux after each kernel journals chmod on the Linux-clean image.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 35309,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "readback_of": "xfs.journal-chmod-linux-clean"
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-refuse-unsupported-writes",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-refuse-unsupported-writes-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-refuse-unsupported-writes-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "On the experimental writer mount, require EROFS from utimensat and writable open, EACCES from a shared writable mmap of a read-only descriptor, and an unchanged disk image. Linux uses a read-only mount as the reference.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "utimensat",
+          "assertions": [
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": "EROFS",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "writable-open",
+          "assertions": [
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": "EROFS",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "shared-writable-mmap",
+          "assertions": [
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": "EACCES",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "features": "xfs_rw_experimental",
+        "reference_control": "xfs-read-only-reference",
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        }
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-refuse-chown",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-refuse-chown-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-refuse-chown-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount the clean Linux image with a 04755 marker. Require chown to return EROFS and preserve the mode and ctime. The experimental writer must issue zero block writes and leave the image unchanged. Linux uses a read-only mount as the reference.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "chown",
+          "assertions": [
+            {
+              "id": "errno",
+              "type": "errno",
+              "expected": "EROFS",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode-unchanged",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-unchanged",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "features": "xfs_rw_experimental",
+        "reference_control": "xfs-read-only-reference",
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "linux_seed_of": "xfs.journal-chmod-linux-clean"
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-flush-error",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-flush-error-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-flush-error-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Inject flush EIO on the experimental writer. Require EIO on chmod, fsync and a second chmod after shutdown. Linux runs the same calls with a healthy device. Stop after receiving the result.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "first-chmod",
+          "assertions": [
+            {
+              "id": "expected-result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "fsync-after-chmod",
+          "assertions": [
+            {
+              "id": "expected-result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "second-chmod",
+          "assertions": [
+            {
+              "id": "expected-result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "expect_writes": true,
+        "features": "xfs_rw_experimental",
+        "power_cut_on_acknowledgment": true,
+        "inject_flush_eio": true,
+        "reference_control": "xfs-healthy-flush-reference"
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-cut",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-cut-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-cut-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount the clean image read-write on the experimental XFS writer, chmod the marker to 0640 and fsync it, then cut power once the passing result is acknowledged.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "chmod",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "fsync",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33184,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "expect_writes": true,
+        "features": "xfs_rw_experimental",
+        "power_cut_on_acknowledgment": true
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-recover",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-recover-r2",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-recover-r2",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Rebuild the cuts after one and two completed flushes. Both kernels must recover the committed mode, and Asterinas must write during replay.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33184,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.journal-chmod-cut",
+        "crash_cut_flushes": {
+          "at_least": 1,
+          "at_most": 2
+        },
+        "expect_writes": true
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-checkpoint",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-chmod-checkpoint-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-checkpoint-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Rebuild the cuts after the third and later completed flushes. Both kernels must read the committed mode. Asterinas must leave the checkpointed image unchanged.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33184,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.journal-chmod-cut",
+        "crash_cut_flushes": {
+          "at_least": 3
+        },
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        }
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-torn-first-header",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-torn-first-header-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-torn-first-header-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Copy only the header sector of the first chmod transaction onto the fresh mkfs log. Mount the torn image read-only on both kernels and require the original inode metadata and marker bytes.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33188,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-unchanged",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.journal-chmod-cut",
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "torn_first_record_sector": "header"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-torn-first-record --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-torn-first-data",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-torn-first-data-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-torn-first-data-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Copy only the data sector of the first chmod transaction onto the fresh mkfs log. Mount the torn image read-only on both kernels and require the original inode metadata and marker bytes.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33188,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-unchanged",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "adapter_nvme_atomic": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.journal-chmod-cut",
+        "expect_writes_by_backend": {
+          "linux": true,
+          "asterinas": false
+        },
+        "torn_first_record_sector": "data"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-torn-first-record --candidate asterinas"
+    }
+  ]
+}

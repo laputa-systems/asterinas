@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "name": "xfs-journal",
+  "inherits": [],
+  "cases": [
+    "xfs.journal-chmod",
+    "xfs.journal-chmod-linux-readback",
+    "xfs.journal-chmod-linux-clean",
+    "xfs.journal-chmod-linux-clean-readback",
+    "xfs.journal-refuse-unsupported-writes",
+    "xfs.journal-refuse-chown",
+    "xfs.journal-chmod-flush-error",
+    "xfs.journal-chmod-cut",
+    "xfs.journal-chmod-recover",
+    "xfs.journal-chmod-checkpoint"
+  ]
+}

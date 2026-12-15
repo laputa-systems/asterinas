@@ -167,11 +167,11 @@ impl<D: ProcDirOps + 'static> Inode for ProcDir<D> {
     fn group(&self) -> Result<Gid>;
     fn set_group(&self, self_dentry: &Dentry, gid: Gid) -> Result<()>;
     fn atime(&self) -> FileTime;
-    fn set_atime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_atime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
     fn mtime(&self) -> FileTime;
-    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
     fn ctime(&self) -> FileTime;
-    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
     fn fs(&self) -> Arc<dyn FileSystem>;
 
     fn metadata(&self) -> Result<Metadata> {

@@ -1141,38 +1141,125 @@ pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Op
     let LogState::NeedsReplay { head, .. } = state else { return Ok(None); };
     let blocks = log.len() / BASIC_BLOCK;
     if head.checked_add(2).is_none_or(|end| end > blocks) { return Err(Error::Unsupported); }
+    let (head, _) = head_after(log, uuid, head)?;
+    let record = encode_unmount_record(blocks, head, head.lsn(), uuid)?;
+    let mut checkpoint = [0; 1024];
+    for (bytes, (_, sector)) in checkpoint.chunks_exact_mut(BASIC_BLOCK).zip(&record.sectors) {
+        bytes.copy_from_slice(sector);
+    }
+    Ok(Some((head.block, checkpoint)))
+}
+
+/// The location and cycle of the next record in a log.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct LogHead {
+    pub(crate) block: usize,
+    pub(crate) cycle: u32,
+    pub(crate) previous: usize,
+}
+
+impl LogHead {
+    pub(crate) fn lsn(self) -> u64 { (u64::from(self.cycle) << 32) | self.block as u64 }
+}
+
+/// One operation header and its region in an encoded record.
+pub(crate) struct LogOperation<'a> {
+    pub(crate) transaction: u32,
+    pub(crate) client: u8,
+    pub(crate) flags: u8,
+    pub(crate) region: &'a [u8],
+}
+
+/// The basic blocks of an encoded record and the head that follows it.
+#[derive(Debug)]
+pub(crate) struct EncodedRecord {
+    pub(crate) lsn: u64,
+    pub(crate) sectors: Vec<(usize, [u8; BASIC_BLOCK])>,
+    pub(crate) next: LogHead,
+}
+
+fn next_cycle(cycle: u32) -> u32 {
+    let next = cycle.wrapping_add(1);
+    if next == MAGIC { next.wrapping_add(1) } else { next }
+}
+
+/// Returns the head following the last record before `head`, and where that record ends.
+pub(crate) fn head_after(log: &[u8], uuid: &[u8; 16], head: usize) -> Result<(LogHead, usize), Error> {
+    let blocks = log.len() / BASIC_BLOCK;
     let previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
     let record = decode_record(log, previous, uuid)?;
     let capacity = be32(log, previous * BASIC_BLOCK + 320)? as usize;
     let headers = if be32(log, previous * BASIC_BLOCK + 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
-    let length = headers.checked_add(record.data.len() / BASIC_BLOCK).ok_or(Error::Corrupt)?;
+    let end = previous.checked_add(headers).and_then(|end| end.checked_add(record.data.len() / BASIC_BLOCK))
+        .ok_or(Error::Corrupt)?;
     let mut cycle = (record.lsn >> 32) as u32;
-    if previous + length >= blocks {
-        cycle = cycle.wrapping_add(1);
-        if cycle == MAGIC { cycle = cycle.wrapping_add(1); }
-    }
+    if end >= blocks { cycle = next_cycle(cycle); }
     if cycle == 0 { return Err(Error::Unsupported); }
-    let lsn = (u64::from(cycle) << 32) | head as u64;
-    let mut checkpoint = [0; 1024];
-    checkpoint[0..4].copy_from_slice(&MAGIC.to_be_bytes());
-    checkpoint[4..8].copy_from_slice(&cycle.to_be_bytes());
-    checkpoint[8..12].copy_from_slice(&2u32.to_be_bytes());
-    checkpoint[12..16].copy_from_slice(&(BASIC_BLOCK as u32).to_be_bytes());
-    checkpoint[16..24].copy_from_slice(&lsn.to_be_bytes());
-    checkpoint[24..32].copy_from_slice(&lsn.to_be_bytes());
-    checkpoint[36..40].copy_from_slice(&(previous as u32).to_be_bytes());
-    checkpoint[40..44].copy_from_slice(&1u32.to_be_bytes());
-    checkpoint[300..304].copy_from_slice(&1u32.to_be_bytes());
-    checkpoint[304..320].copy_from_slice(uuid);
-    checkpoint[320..324].copy_from_slice(&32768u32.to_be_bytes());
-    checkpoint[512..516].copy_from_slice(&cycle.to_be_bytes());
-    checkpoint[516..520].copy_from_slice(&8u32.to_be_bytes());
-    checkpoint[520] = 0xaa;
-    checkpoint[521] = 0x20;
-    checkpoint[524..526].copy_from_slice(&0x556eu16.to_le_bytes());
-    let crc = record_checksum(&checkpoint[..512], &checkpoint[512..], 328);
-    checkpoint[32..36].copy_from_slice(&crc.to_le_bytes());
-    Ok(Some((head, checkpoint)))
+    Ok((LogHead { block: head, cycle, previous }, end % blocks))
+}
+
+/// Encodes a v2 record with a single header at `head`, splitting it at the log end.
+///
+/// Basic blocks past the physical end carry the next cycle, as recovery
+/// expects of a record that wraps.
+pub(crate) fn encode_record(
+    blocks: usize, head: LogHead, tail_lsn: u64, uuid: &[u8; 16], operations: &[LogOperation<'_>],
+) -> Result<EncodedRecord, Error> {
+    let mut data = Vec::new();
+    for operation in operations {
+        let length = u32::try_from(operation.region.len()).map_err(|_| Error::Unsupported)?;
+        if length % 4 != 0 { return Err(Error::Corrupt); }
+        data.extend_from_slice(&operation.transaction.to_be_bytes());
+        data.extend_from_slice(&length.to_be_bytes());
+        data.extend_from_slice(&[operation.client, operation.flags, 0, 0]);
+        data.extend_from_slice(operation.region);
+    }
+    let size = data.len().max(1).next_multiple_of(BASIC_BLOCK);
+    let data_blocks = size / BASIC_BLOCK;
+    let wrapped = next_cycle(head.cycle);
+    let previous = u32::try_from(head.previous).map_err(|_| Error::Corrupt)?;
+    let operation_count = u32::try_from(operations.len()).map_err(|_| Error::Unsupported)?;
+    if data_blocks > CYCLE_DATA_BLOCKS || data_blocks + 1 > blocks || head.block >= blocks || head.previous >= blocks
+        || matches!(head.cycle, 0 | MAGIC) || wrapped == 0 || matches!((tail_lsn >> 32) as u32, 0 | MAGIC)
+        || tail_lsn as u32 as usize >= blocks {
+        return Err(Error::Unsupported);
+    }
+    data.resize(size, 0);
+    let lsn = head.lsn();
+    let mut header = [0; BASIC_BLOCK];
+    header[0..4].copy_from_slice(&MAGIC.to_be_bytes());
+    header[4..8].copy_from_slice(&head.cycle.to_be_bytes());
+    header[8..12].copy_from_slice(&2u32.to_be_bytes());
+    header[12..16].copy_from_slice(&(size as u32).to_be_bytes());
+    header[16..24].copy_from_slice(&lsn.to_be_bytes());
+    header[24..32].copy_from_slice(&tail_lsn.to_be_bytes());
+    header[36..40].copy_from_slice(&previous.to_be_bytes());
+    header[40..44].copy_from_slice(&operation_count.to_be_bytes());
+    header[300..304].copy_from_slice(&1u32.to_be_bytes());
+    header[304..320].copy_from_slice(uuid);
+    header[320..324].copy_from_slice(&((CYCLE_DATA_BLOCKS * BASIC_BLOCK) as u32).to_be_bytes());
+    for (index, block) in data.chunks_exact_mut(BASIC_BLOCK).enumerate() {
+        header[44 + index * 4..48 + index * 4].copy_from_slice(&block[..4]);
+        let cycle = if head.block + 1 + index >= blocks { wrapped } else { head.cycle };
+        block[..4].copy_from_slice(&cycle.to_be_bytes());
+    }
+    let checksum = record_checksum(&header, &data, 328);
+    header[32..36].copy_from_slice(&checksum.to_le_bytes());
+    let mut sectors = vec![(head.block, header)];
+    for (index, block) in data.as_chunks::<BASIC_BLOCK>().0.iter().enumerate() {
+        sectors.push(((head.block + 1 + index) % blocks, *block));
+    }
+    let end = head.block + 1 + data_blocks;
+    let next = LogHead { block: end % blocks, cycle: if end >= blocks { wrapped } else { head.cycle }, previous: head.block };
+    Ok(EncodedRecord { lsn, sectors, next })
+}
+
+/// Encodes the record that marks the log clean at `head`.
+pub(crate) fn encode_unmount_record(
+    blocks: usize, head: LogHead, tail_lsn: u64, uuid: &[u8; 16],
+) -> Result<EncodedRecord, Error> {
+    let unmount = LogOperation { transaction: 0, client: 0xaa, flags: 0x20, region: &[0x6e, 0x55, 0, 0, 0, 0, 0, 0] };
+    encode_record(blocks, head, tail_lsn, uuid, &[unmount])
 }
 
 fn circular_bytes(log: &[u8], offset: usize, size: usize) -> Result<Vec<u8>, Error> {

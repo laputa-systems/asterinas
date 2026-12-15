@@ -12,7 +12,7 @@ mod rmap_home;
 
 #[doc(inline)]
 pub use rmap_home::{
-    PreparedRmapHome, RmapHomeDevice, RmapRecoveryDevice, prepare_rmap_home, recover_rmap_unmaps,
+    PreparedRmapHome, RmapRecoveryDevice, prepare_rmap_home, recover_rmap_unmaps,
 };
 
 const SECTOR_SIZE: usize = 512;
@@ -250,7 +250,7 @@ fn stage_replay(
     stage_log(superblock, reader, reverse_map_replay, log_offset, &raw)
 }
 
-fn read_log(
+pub(crate) fn read_log(
     superblock: &Superblock, reader: &impl BlockReader, log_offset: u64,
 ) -> Result<Vec<u8>, Error> {
     let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);

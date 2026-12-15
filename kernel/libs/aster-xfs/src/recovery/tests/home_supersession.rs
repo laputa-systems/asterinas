@@ -10,9 +10,11 @@ use super::std::{
 
 use alloc::{collections::BTreeMap, vec::Vec};
 
+use crate::AtomicSectorDevice;
+
 use super::Image;
 use super::super::{
-    BlockReader, Error, PreparedReplay, ReverseMapReplay, RmapHomeDevice, RmapRecoveryDevice, SECTOR_SIZE, Staged, Superblock,
+    BlockReader, Error, PreparedReplay, ReverseMapReplay, RmapRecoveryDevice, SECTOR_SIZE, Staged, Superblock,
     be32, be64, checksum, log, prepare_replay, prepare_rmap_append, prepare_rmap_home, read_log,
     recover_rmap_unmaps,
     rmap, rmap_home, stage_replay, stage_transactions,
@@ -291,7 +293,7 @@ impl BlockReader for HomeDevice<'_> {
     }
 }
 
-impl RmapHomeDevice for HomeDevice<'_> {
+impl AtomicSectorDevice for HomeDevice<'_> {
     fn supports_atomic_sector(&self, offset: u64) -> bool {
         offset.is_multiple_of(SECTOR_SIZE as u64) && self.unsupported != Some(offset)
     }

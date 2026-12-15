@@ -11,7 +11,7 @@ import sys
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partialmethod
 from pathlib import Path
 from unittest import mock
@@ -45,6 +45,7 @@ from .persistence import (
     omitted_sync_detected,
     parse_records,
     reconstruct_after_flush,
+    reconstruct_cut,
 )
 from .results import ResultContext, ingest_result_stream, make_result_line
 from .runner import (
@@ -59,6 +60,7 @@ from .runner import (
     expected_storage_writes,
     finalize_run,
     persistence_cut_failures,
+    run_crash_cut_case,
     verify_backend_identity,
     verify_copied_input_hashes,
 )
@@ -321,6 +323,10 @@ def selftest_main() -> int:
         and not compare_value("integer", {"nonnegative": True}, True, "invariant").matched
         and not compare_value("integer", {"nonnegative": 1}, 7, "invariant").matched
         and not compare_value("integer", {"nonnegative": True, "at_most": 9}, 7, "invariant").matched
+        and compare_value("integer", {"one_of": [3, 7]}, 7, "invariant").matched
+        and not compare_value("integer", {"one_of": [3, 7]}, 5, "invariant").matched
+        and not compare_value("integer", {"one_of": [1]}, True, "invariant").matched
+        and not compare_value("integer", {"one_of": []}, 7, "invariant").matched
     )
     if normalized_match and invariant_match:
         checks.append("normalized and invariant comparator primitives match valid values")
@@ -1663,6 +1669,27 @@ def selftest_main() -> int:
 
     evaluate("persistence-reconstructs-durable-bytes", persistence_reconstructs_bytes)
 
+    def reconstruct_cut_control() -> tuple[bool, str]:
+        seed = bundle.work_dir / "cut-seed.img"
+        seed.write_bytes(b"S" * 1024)
+        log = _blklog_fixture(
+            bundle.work_dir / "cut-source.log", [(0, 1, 0), (0, 0, LOG_FLUSH_FLAG), (1, 1, 0)],
+        )
+        initial = bundle.work_dir / "cut-zero.img"
+        reconstruct_cut(seed, log, initial, 0)
+        flushed = bundle.work_dir / "cut-flushed.img"
+        reconstruct_cut(seed, log, flushed, 2)
+        if initial.read_bytes() != seed.read_bytes() or flushed.read_bytes() != b"\xAB" * 512 + b"S" * 512:
+            return False, "zero and flush cuts reconstructed the wrong bytes"
+        invalid = bundle.work_dir / "cut-non-flush.img"
+        try:
+            reconstruct_cut(seed, log, invalid, 1)
+        except ValueError as error:
+            return not invalid.exists(), str(error)
+        return False, "non-flush cut was accepted"
+
+    evaluate("reconstruct-cut-flush-boundaries", reconstruct_cut_control)
+
     def copied_input_control(name: str, original: bytes, replacement: bytes) -> tuple[bool, str]:
         path = bundle.work_dir / f"copy-{name}"
         path.write_bytes(original)
@@ -1797,6 +1824,57 @@ def selftest_main() -> int:
 
     reference_fixture = backend_fixture()
 
+    def crash_cut_case_control(fail_candidate: bool) -> tuple[bool, str]:
+        qualification = repo / "test/qualification"
+        cases = load_case_index([qualification / "contracts/xfs/journal.json"])
+        journal = load_profile("xfs-journal", qualification / "profiles", cases)
+        recovery = journal.case_map["xfs.journal-chmod-recover"]
+        recovery = replace(recovery, case_id=f"{recovery.case_id}-{fail_candidate}")
+        fixture = bundle.work_dir / f"crash-case-{fail_candidate}"
+        fixture.mkdir()
+        seed = fixture / "seed.img"
+        seed.write_bytes(b"S" * 1536)
+        log = _blklog_fixture(fixture / "write.log", [
+            (0, 1, 0), (0, 0, LOG_FLUSH_FLAG),
+            (1, 1, 0), (0, 0, LOG_FLUSH_FLAG),
+            (2, 1, 0), (0, 0, LOG_FLUSH_FLAG),
+        ])
+        label = f"producer-{fail_candidate}"
+        bundle.register_file(f"{label}/blklogwrites.log", log)
+        execution = []
+        observations = {
+            subtest.subtest_id: {item.assertion_id: item.expected for item in subtest.assertions}
+            for subtest in recovery.expected_subtests
+        }
+
+        def execute(label: str, backend: str, image: tuple[Path, str]) -> BackendEvidence:
+            path, digest = image
+            content = path.read_bytes()
+            execution.append((backend, content))
+            if digest != sha256_bytes(content):
+                raise ValueError("reconstructed image digest is wrong")
+            values = copy.deepcopy(observations)
+            if fail_candidate and label.endswith("cut4") and backend == "asterinas":
+                values["mode"]["value"] = 0o100644
+            return backend_fixture(label=label, observed={recovery.case_id: values})
+
+        outcome, evidence = run_crash_cut_case(
+            bundle, journal, {"xfs-clean.xfs": seed}, recovery, backend_fixture(label=label),
+            "asterinas", execute,
+        )
+        expected_images = [b"\xAB" * 512 + b"S" * 1024, b"\xAB" * 1024 + b"S" * 512]
+        expected_execution = [(backend, image) for image in expected_images for backend in ("linux", "asterinas")]
+        matches = (
+            execution == expected_execution
+            and set(evidence) == {f"{recovery.case_id}@cut2", f"{recovery.case_id}@cut4"}
+            and outcome.disposition == ("FAIL" if fail_candidate else "PASS")
+            and (not fail_candidate or outcome.reason.startswith("cut 4:"))
+        )
+        return matches, outcome.reason
+
+    evaluate("crash-cut-case-selects-flush-range", lambda: crash_cut_case_control(False))
+    evaluate("crash-cut-case-rejects-wrong-recovered-mode", lambda: crash_cut_case_control(True))
+
     def persistence_cut_control(overrides: dict, expected_failure: str | None = None) -> tuple[bool, str]:
         fields = {"execution_outcome": "power-cut", "exit_code": -signal.SIGKILL}
         fields.update(overrides)
@@ -1832,6 +1910,30 @@ def selftest_main() -> int:
             "panic-corrupt-log",
             {"execution_outcome": "panic", "exit_code": None, "storage_diagnostics": corrupt_log},
             "HARNESS_ERROR",
+        ),
+    )
+    evaluate(
+        "evidence-requested-power-cut-exit",
+        lambda: evidence_precedence(
+            "requested-power-cut",
+            {"execution_outcome": "power-cut", "exit_code": -signal.SIGKILL},
+            "PASS",
+        ),
+    )
+    evaluate(
+        "evidence-power-cut-without-sigkill",
+        lambda: evidence_precedence(
+            "power-cut-without-sigkill",
+            {"execution_outcome": "power-cut", "exit_code": 0},
+            "HARNESS_ERROR",
+        ),
+    )
+    evaluate(
+        "evidence-power-cut-after-failed-final",
+        lambda: evidence_precedence(
+            "power-cut-failed-final",
+            {"execution_outcome": "power-cut", "exit_code": -signal.SIGKILL, "final_status": "fail"},
+            "FAIL",
         ),
     )
     evaluate(

@@ -432,19 +432,25 @@ impl<KInode: SysTreeInodeTy + Send + Sync + 'static> Inode for KInode {
         self.metadata().last_access_at
     }
 
-    default fn set_atime(&self, _self_dentry: &VfsDentry, _time: FileTime) {}
+    default fn set_atime(&self, _self_dentry: &VfsDentry, _time: FileTime) -> Result<()> {
+        Ok(())
+    }
 
     default fn mtime(&self) -> FileTime {
         self.metadata().last_modify_at
     }
 
-    default fn set_mtime(&self, _self_dentry: &VfsDentry, _time: FileTime) {}
+    default fn set_mtime(&self, _self_dentry: &VfsDentry, _time: FileTime) -> Result<()> {
+        Ok(())
+    }
 
     default fn ctime(&self) -> FileTime {
         self.metadata().last_meta_change_at
     }
 
-    default fn set_ctime(&self, _self_dentry: &VfsDentry, _time: FileTime) {}
+    default fn set_ctime(&self, _self_dentry: &VfsDentry, _time: FileTime) -> Result<()> {
+        Ok(())
+    }
 
     default fn owner(&self) -> Result<Uid> {
         Ok(self.metadata().uid)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Validated access to XFS v5 metadata for read-only mounts.
+//! Validated access to XFS v5 metadata, with journaled inode updates for
+//! writable mounts.
 //!
 //! ```
 //! # fn inspect(sector: &[u8]) -> Result<(), aster_xfs::Error> {
@@ -17,6 +18,7 @@ extern crate alloc;
 
 mod data;
 mod directory;
+pub mod journal;
 pub mod log;
 pub mod recovery;
 mod xattr;
@@ -67,6 +69,27 @@ pub enum MountMode {
 pub trait BlockReader {
     /// Returns `None` when the requested range cannot be read in full.
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>>;
+}
+
+/// An exclusively held device that can publish atomic metadata sectors.
+///
+/// All offsets are byte offsets aligned to 512 bytes. A flush that succeeds
+/// makes preceding writes durable, including writes from an earlier attempt.
+pub trait AtomicSectorDevice: BlockReader {
+    /// Reports whether an atomic sector write is supported at this offset.
+    fn supports_atomic_sector(&self, offset: u64) -> bool;
+
+    /// Writes a single sector atomically even if power fails or the write errors.
+    ///
+    /// # Errors
+    /// Returns an error when the write fails. Its durability may be unknown.
+    fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; 512]) -> Result<(), Error>;
+
+    /// Makes preceding writes durable.
+    ///
+    /// # Errors
+    /// Returns an error when durability could not be established.
+    fn flush(&mut self) -> Result<(), Error>;
 }
 
 /// A validated XFS v5 superblock.
@@ -263,10 +286,7 @@ impl Superblock {
     ///
     /// Returns an error on an I/O failure or invalid inode.
     pub fn read_inode(&self, reader: &impl BlockReader, ino: u64) -> Result<Inode, Error> {
-        let ino_bits = u32::from(self.inodes_per_block_log);
-        let block = ino >> ino_bits;
-        let index = ino & ((1u64 << ino_bits) - 1);
-        let offset = self.fsb_offset(block)?.checked_add(index * u64::from(self.inode_size)).ok_or(Error::Corrupt)?;
+        let offset = self.inode_offset(ino)?;
         let raw = reader.read_at(offset, usize::from(self.inode_size)).ok_or(Error::Io)?;
         if raw.len() != usize::from(self.inode_size) || be16(&raw, 0)? != 0x494e || raw[4] != 3
             || be64(&raw, 152)? != ino || raw.get(160..176) != Some(self.uuid.as_slice()) { return Err(Error::Corrupt); }
@@ -293,6 +313,12 @@ impl Superblock {
             atime: timestamp(&raw, 32, bigtime)?, mtime: timestamp(&raw, 40, bigtime)?, ctime: timestamp(&raw, 48, bigtime)?,
             birthtime: timestamp(&raw, 144, bigtime)?,
         })
+    }
+
+    fn inode_offset(&self, ino: u64) -> Result<u64, Error> {
+        let ino_bits = u32::from(self.inodes_per_block_log);
+        let index = ino & ((1u64 << ino_bits) - 1);
+        self.fsb_offset(ino >> ino_bits)?.checked_add(index * u64::from(self.inode_size)).ok_or(Error::Corrupt)
     }
 
     /// Validates the three allocation group header sectors.

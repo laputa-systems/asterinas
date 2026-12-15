@@ -15,10 +15,12 @@
 #include <linux/sched.h>
 #include <net/if.h>
 #include <poll.h>
+#include <pthread.h>
 #include <sched.h>
 #include <signal.h>
 #include <sys/mman.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -103,6 +105,22 @@
 #define ADAPTER_ROUNDTRIP_TEXT "qc06-write\n"
 #define ADAPTER_NETWORK_INTERFACE "eth0"
 #define ADAPTER_WRITE_CACHE "write back"
+#define XFS_JOURNAL_CHMOD_CASE_ID "xfs.journal-chmod"
+#define XFS_JOURNAL_CHMOD_CUT_CASE_ID "xfs.journal-chmod-cut"
+#define XFS_JOURNAL_READBACK_CASE_ID "xfs.journal-chmod-linux-readback"
+#define XFS_JOURNAL_REOPEN_CASE_ID "xfs.journal-chmod-linux-clean"
+#define XFS_JOURNAL_REOPEN_READBACK_CASE_ID "xfs.journal-chmod-linux-clean-readback"
+#define XFS_JOURNAL_REFUSAL_CASE_ID "xfs.journal-refuse-unsupported-writes"
+#define XFS_JOURNAL_CHOWN_CASE_ID "xfs.journal-refuse-chown"
+#define XFS_JOURNAL_FLUSH_ERROR_CASE_ID "xfs.journal-chmod-flush-error"
+#define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
+#define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
+#define XFS_JOURNAL_TORN_FIRST_PREFIX "xfs.journal-torn-first-"
+#define XFS_JOURNAL_MARKER_PATH "/mnt/qualification/marker"
+#define XFS_JOURNAL_ORIGINAL_MODE 0644
+#define XFS_JOURNAL_MODE 0640
+#define XFS_JOURNAL_REOPEN_MODE 04755
+#define XFS_FIXTURE_EPOCH 946684800
 #define SETUP_SUBTESTS 5
 #define SETUP_ASSERTIONS 5
 
@@ -596,6 +614,27 @@ static bool is_ext4_alloc_matrix_case(void) {
            strcmp(active_case_id, "ext4.alloc-enospc") == 0;
 }
 
+static bool is_xfs_journal_writer_case(void) {
+    return strcmp(active_case_id, XFS_JOURNAL_CHMOD_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_CHMOD_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_REOPEN_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_REFUSAL_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_CHOWN_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0;
+}
+
+static bool is_xfs_journal_torn_first_case(void) {
+    return strncmp(active_case_id, XFS_JOURNAL_TORN_FIRST_PREFIX, sizeof(XFS_JOURNAL_TORN_FIRST_PREFIX) - 1) == 0;
+}
+
+static bool is_xfs_journal_reader_case(void) {
+    return strcmp(active_case_id, XFS_JOURNAL_READBACK_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_REOPEN_READBACK_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_RECOVER_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_CHECKPOINT_CASE_ID) == 0 ||
+           is_xfs_journal_torn_first_case();
+}
+
 static bool is_ext4_dir_matrix_case(void) {
     return strncmp(active_case_id, "ext4.dir-", 9) == 0;
 }
@@ -660,14 +699,24 @@ static bool setup_storage_device(struct storage_setup *setup) {
     return ensure_device_node(setup->device_name, setup->device_path, sizeof(setup->device_path));
 }
 
-static void setup_storage_volume(struct storage_setup *setup) {
+static void mount_storage_volume(struct storage_setup *setup, int mount_flags) {
     if (!setup_storage_device(setup)) {
         return;
     }
     mkdir("/mnt", 0555);
     mkdir(ADAPTER_MOUNT_POINT, 0555);
+    if (mount(setup->device_path, ADAPTER_MOUNT_POINT, expected_mount_filesystem(), mount_flags, NULL) != 0) {
+        setup->mount_errno = errno;
+        diagnostic("filesystem mount failed: errno=%d (%s)", setup->mount_errno, strerror(setup->mount_errno));
+        return;
+    }
+    setup->mounted = true;
+    read_mount_filesystem(setup->filesystem, sizeof(setup->filesystem));
+}
+
+static void setup_storage_volume(struct storage_setup *setup) {
     int mount_flags =
-        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0 && !is_xfs_journal_writer_case()) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -675,13 +724,7 @@ static void setup_storage_volume(struct storage_setup *setup) {
          strcmp(active_case_id, EXT4_DURABILITY_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ERRORS_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_OVERSIZED_SPARSE_CASE_ID) != 0)) ? MS_RDONLY : 0;
-    if (mount(setup->device_path, ADAPTER_MOUNT_POINT, expected_mount_filesystem(), mount_flags, NULL) != 0) {
-        setup->mount_errno = errno;
-        diagnostic("filesystem mount failed: %s", strerror(errno));
-        return;
-    }
-    setup->mounted = true;
-    read_mount_filesystem(setup->filesystem, sizeof(setup->filesystem));
+    mount_storage_volume(setup, mount_flags);
 }
 
 static bool storage_setup_ok(const struct storage_setup *setup) {
@@ -2268,6 +2311,263 @@ static void run_xfs_recovery_case(const char *run_id, const char *nonce, const c
     int unmounted = umount(ADAPTER_MOUNT_POINT);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash, marker_ok && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
+static bool timespec_after(struct timespec later, struct timespec earlier) {
+    return later.tv_sec > earlier.tv_sec || (later.tv_sec == earlier.tv_sec && later.tv_nsec > earlier.tv_nsec);
+}
+
+static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                                        const char *payload_hash, const char *control) {
+    struct storage_setup setup;
+    mount_storage_volume(&setup, strcmp(control, "xfs-read-only-reference") == 0 ? MS_RDONLY : 0);
+    emit_setup_observations(run_id, nonce, manifest_hash, payload_hash, &setup);
+    if (!storage_setup_ok(&setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+
+    long timestamps = utimensat(AT_FDCWD, XFS_JOURNAL_MARKER_PATH, NULL, 0) == 0 ? 0 : errno;
+    int writable = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    long writable_open = writable >= 0 ? 0 : errno;
+    if (writable >= 0) {
+        close(writable);
+    }
+    int readable = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
+    long shared_write = -1;
+    if (readable >= 0) {
+        void *mapping = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, readable, 0);
+        shared_write = mapping == MAP_FAILED ? errno : 0;
+        if (mapping != MAP_FAILED) {
+            munmap(mapping, 4096);
+        }
+        close(readable);
+    }
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "utimensat", "errno", timestamps, timestamps == EROFS);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "writable-open", "errno", writable_open, writable_open == EROFS);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "shared-writable-mmap", "errno", shared_write, shared_write == EACCES);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               timestamps == EROFS && writable_open == EROFS && shared_write == EACCES && unmounted == 0,
+               SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
+}
+
+static void run_xfs_journal_chown_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                                       const char *payload_hash, const char *control) {
+    struct storage_setup setup;
+    mount_storage_volume(&setup, strcmp(control, "xfs-read-only-reference") == 0 ? MS_RDONLY : 0);
+    emit_setup_observations(run_id, nonce, manifest_hash, payload_hash, &setup);
+    if (!storage_setup_ok(&setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+
+    struct stat before, after;
+    bool had_set_id = stat(XFS_JOURNAL_MARKER_PATH, &before) == 0
+        && before.st_mode == (S_IFREG | XFS_JOURNAL_REOPEN_MODE)
+        && before.st_uid != 1234 && before.st_gid != 1234;
+    int result = chown(XFS_JOURNAL_MARKER_PATH, 1234, 1234) == 0 ? 0 : errno;
+    bool have_after = stat(XFS_JOURNAL_MARKER_PATH, &after) == 0;
+    bool mode_unchanged = had_set_id && have_after && before.st_mode == after.st_mode;
+    bool ctime_unchanged = had_set_id && have_after
+        && before.st_ctim.tv_sec == after.st_ctim.tv_sec && before.st_ctim.tv_nsec == after.st_ctim.tv_nsec;
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "chown", "errno", result, result == EROFS);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mode-unchanged", "result", mode_unchanged, mode_unchanged);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "ctime-unchanged", "result", ctime_unchanged, ctime_unchanged);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               result == EROFS && mode_unchanged && ctime_unchanged && unmounted == 0,
+               SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
+}
+
+static void run_xfs_journal_flush_error_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                                            const char *payload_hash, const char *control) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+
+    int expected = strcmp(control, "xfs-healthy-flush-reference") == 0 ? 0 : EIO;
+    int first = chmod(XFS_JOURNAL_MARKER_PATH, XFS_JOURNAL_MODE) == 0 ? 0 : errno;
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
+    int flushed = -1;
+    if (fd >= 0) {
+        flushed = fsync(fd) == 0 ? 0 : errno;
+        close(fd);
+    }
+    int second = chmod(XFS_JOURNAL_MARKER_PATH, XFS_JOURNAL_REOPEN_MODE) == 0 ? 0 : errno;
+    diagnostic("journal flush results: first chmod=%d, fsync=%d, second chmod=%d", first, flushed, second);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "first-chmod", "expected-result", first == expected, first == expected);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "fsync-after-chmod", "expected-result", flushed == expected, flushed == expected);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "second-chmod", "expected-result", second == expected, second == expected);
+    bool passed = first == expected && flushed == expected && second == expected;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
+    if (passed) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
+struct xfs_stat_observer {
+    pthread_barrier_t ready;
+    atomic_bool done;
+    mode_t modes[2];
+    struct timespec ctimes[2];
+    bool seen[2];
+    bool coherent;
+};
+
+static bool same_timestamp(struct timespec lhs, struct timespec rhs) {
+    return lhs.tv_sec == rhs.tv_sec && lhs.tv_nsec == rhs.tv_nsec;
+}
+
+static void observe_xfs_marker(struct xfs_stat_observer *observer) {
+    struct stat status;
+    if (stat(XFS_JOURNAL_MARKER_PATH, &status) != 0) {
+        observer->coherent = false;
+        return;
+    }
+    for (size_t i = 0; i < 2; i++) {
+        if (status.st_mode == observer->modes[i]) {
+            if (observer->seen[i] && !same_timestamp(observer->ctimes[i], status.st_ctim)) {
+                observer->coherent = false;
+            }
+            observer->ctimes[i] = status.st_ctim;
+            observer->seen[i] = true;
+            return;
+        }
+    }
+    observer->coherent = false;
+}
+
+static void *observe_xfs_chmod(void *arg) {
+    struct xfs_stat_observer *observer = arg;
+    observe_xfs_marker(observer);
+    pthread_barrier_wait(&observer->ready);
+    while (!atomic_load(&observer->done)) {
+        observe_xfs_marker(observer);
+    }
+    observe_xfs_marker(observer);
+    return NULL;
+}
+
+static void run_xfs_journal_chmod_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                                       const char *payload_hash, const char *control) {
+    bool power_cut = strcmp(active_case_id, XFS_JOURNAL_CHMOD_CUT_CASE_ID) == 0;
+    mode_t permissions = strcmp(active_case_id, XFS_JOURNAL_REOPEN_CASE_ID) == 0
+                         ? XFS_JOURNAL_REOPEN_MODE : XFS_JOURNAL_MODE;
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    struct stat before;
+    struct stat after;
+    bool have_before = stat(XFS_JOURNAL_MARKER_PATH, &before) == 0;
+    bool check_snapshot = strcmp(active_case_id, XFS_JOURNAL_CHMOD_CASE_ID) == 0;
+    bool sequential_reference = strcmp(control, "xfs-stat-sequential-reference") == 0;
+    struct xfs_stat_observer observer = {
+        .done = false,
+        .modes = {S_IFREG | XFS_JOURNAL_ORIGINAL_MODE, S_IFREG | XFS_JOURNAL_MODE},
+        .coherent = true,
+    };
+    pthread_t reader;
+    bool barrier_ready = check_snapshot && !sequential_reference
+        && pthread_barrier_init(&observer.ready, NULL, 2) == 0;
+    bool observing = barrier_ready && pthread_create(&reader, NULL, observe_xfs_chmod, &observer) == 0;
+    if (observing) {
+        pthread_barrier_wait(&observer.ready);
+    }
+    long chmod_result = chmod(XFS_JOURNAL_MARKER_PATH, permissions) == 0 ? 0 : errno;
+    long fsync_result = -1;
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        fsync_result = fsync(fd) == 0 ? 0 : errno;
+        close(fd);
+    } else {
+        diagnostic("journal marker open failed: %s", strerror(errno));
+    }
+    bool have_after = stat(XFS_JOURNAL_MARKER_PATH, &after) == 0;
+    bool snapshot_ok = sequential_reference && have_before && have_after
+        && before.st_mode == observer.modes[0] && after.st_mode == observer.modes[1]
+        && timespec_after(after.st_ctim, before.st_ctim);
+    if (observing) {
+        atomic_store(&observer.done, true);
+        pthread_join(reader, NULL);
+        snapshot_ok = have_before && have_after && observer.coherent && observer.seen[0] && observer.seen[1]
+            && same_timestamp(observer.ctimes[0], before.st_ctim)
+            && same_timestamp(observer.ctimes[1], after.st_ctim);
+    }
+    if (barrier_ready) {
+        pthread_barrier_destroy(&observer.ready);
+    }
+    long mode = have_after ? (long)after.st_mode : -1;
+    bool advanced = have_before && have_after && timespec_after(after.st_ctim, before.st_ctim);
+    bool chmod_ok = chmod_result == 0;
+    bool fsync_ok = fsync_result == 0;
+    bool mode_ok = mode == (S_IFREG | permissions);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "chmod", "result", chmod_result, chmod_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "fsync", "result", fsync_result, fsync_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mode", "value", mode, mode_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "ctime-advanced", "result", advanced, advanced);
+    bool passed = chmod_ok && fsync_ok && mode_ok && advanced;
+    if (check_snapshot) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "stat-snapshot", "result", snapshot_ok, snapshot_ok);
+        passed = passed && snapshot_ok;
+    }
+    if (power_cut) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
+        if (passed) {
+            for (;;) {
+                pause();
+            }
+        }
+        return;
+    }
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed && unmounted == 0,
+               SETUP_SUBTESTS + 5 + check_snapshot, SETUP_ASSERTIONS + 5 + check_snapshot);
+}
+
+static void run_xfs_journal_readback_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                                          const char *payload_hash) {
+    bool torn = is_xfs_journal_torn_first_case();
+    mode_t permissions = XFS_JOURNAL_MODE;
+    if (torn) {
+        permissions = XFS_JOURNAL_ORIGINAL_MODE;
+    } else if (strcmp(active_case_id, XFS_JOURNAL_REOPEN_READBACK_CASE_ID) == 0) {
+        permissions = XFS_JOURNAL_REOPEN_MODE;
+    }
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    struct stat status;
+    bool have_status = stat(XFS_JOURNAL_MARKER_PATH, &status) == 0;
+    long mode = have_status ? (long)status.st_mode : -1;
+    struct timespec epoch = {XFS_FIXTURE_EPOCH, 0};
+    bool advanced = have_status && timespec_after(status.st_ctim, epoch);
+    bool ctime_ok = torn ? have_status && status.st_ctim.tv_sec == epoch.tv_sec && status.st_ctim.tv_nsec == epoch.tv_nsec
+                        : advanced;
+    char encoded[32];
+    size_t count = read_file_base64(XFS_JOURNAL_MARKER_PATH, encoded, sizeof(encoded));
+    bool marker_ok = count == 10 && strcmp(encoded, "eGZzLWNsZWFuCg==") == 0;
+    bool mode_ok = mode == (S_IFREG | permissions);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mode", "value", mode, mode_ok);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, torn ? "ctime-unchanged" : "ctime-advanced", "result", ctime_ok, ctime_ok);
+    emit_bytes_named(run_id, nonce, manifest_hash, payload_hash, "marker-read", "bytes", encoded, marker_ok);
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, mode_ok && ctime_ok && marker_ok && unmounted == 0,
+               SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
 }
 
 static void run_xfs_rmap_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -3865,6 +4165,16 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, "xfs.recover-rmap-unmaps") == 0 ||
                strcmp(active_case_id, "xfs.recover-rui-first-home-sector") == 0) {
         run_xfs_rmap_recovery_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_JOURNAL_REFUSAL_CASE_ID) == 0) {
+        run_xfs_journal_refusal_case(run_id, nonce, manifest_hash, payload_hash, control);
+    } else if (strcmp(active_case_id, XFS_JOURNAL_CHOWN_CASE_ID) == 0) {
+        run_xfs_journal_chown_case(run_id, nonce, manifest_hash, payload_hash, control);
+    } else if (strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0) {
+        run_xfs_journal_flush_error_case(run_id, nonce, manifest_hash, payload_hash, control);
+    } else if (is_xfs_journal_writer_case()) {
+        run_xfs_journal_chmod_case(run_id, nonce, manifest_hash, payload_hash, control);
+    } else if (is_xfs_journal_reader_case()) {
+        run_xfs_journal_readback_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0) {
         run_xfs_attribute_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.read-", 9) == 0 && strcmp(active_case_id, "xfs.read-write") != 0) {

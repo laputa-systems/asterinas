@@ -1518,24 +1518,27 @@ impl Inode for ExfatInode {
         FileTime::from(self.inner.read().atime.as_duration().unwrap_or_default())
     }
 
-    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.inner.write().atime = DosTimestamp::from_duration(time.to_duration_saturating()).unwrap_or_default();
+        Ok(())
     }
 
     fn mtime(&self) -> FileTime {
         FileTime::from(self.inner.read().mtime.as_duration().unwrap_or_default())
     }
 
-    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.inner.write().mtime = DosTimestamp::from_duration(time.to_duration_saturating()).unwrap_or_default();
+        Ok(())
     }
 
     fn ctime(&self) -> FileTime {
         FileTime::from(self.inner.read().ctime.as_duration().unwrap_or_default())
     }
 
-    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.inner.write().ctime = DosTimestamp::from_duration(time.to_duration_saturating()).unwrap_or_default();
+        Ok(())
     }
 
     fn owner(&self) -> Result<Uid> {

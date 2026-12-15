@@ -1191,24 +1191,27 @@ impl Inode for RamInode {
         self.metadata.lock().atime
     }
 
-    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_atime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.lock().set_atime(time);
+        Ok(())
     }
 
     fn mtime(&self) -> FileTime {
         self.metadata.lock().mtime
     }
 
-    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_mtime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.lock().set_mtime(time);
+        Ok(())
     }
 
     fn ctime(&self) -> FileTime {
         self.metadata.lock().ctime
     }
 
-    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) {
+    fn set_ctime(&self, _self_dentry: &Dentry, time: FileTime) -> Result<()> {
         self.metadata.lock().set_ctime(time);
+        Ok(())
     }
 
     fn ino(&self) -> u64 {

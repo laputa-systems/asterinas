@@ -417,23 +417,43 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     /// Sets the inode owner's group ID.
     fn set_group(&self, self_dentry: &Dentry, gid: Gid) -> Result<()>;
 
+    /// Applies a chown request and any associated set-ID bit clear.
+    fn set_ownership(
+        &self,
+        dentry: &Dentry,
+        uid: Option<Uid>,
+        gid: Option<Gid>,
+        mode: Option<InodeMode>,
+    ) -> Result<()> {
+        if let Some(mode) = mode {
+            self.set_mode(dentry, mode)?;
+        }
+        if let Some(uid) = uid {
+            self.set_owner(dentry, uid)?;
+        }
+        if let Some(gid) = gid {
+            self.set_group(dentry, gid)?;
+        }
+        Ok(())
+    }
+
     /// Returns the inode's access time.
     fn atime(&self) -> FileTime;
 
     /// Sets the inode's access time.
-    fn set_atime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_atime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
 
     /// Returns the inode's modification time.
     fn mtime(&self) -> FileTime;
 
     /// Sets the inode's modification time.
-    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_mtime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
 
     /// Returns the inode's metadata-change time.
     fn ctime(&self) -> FileTime;
 
     /// Sets the inode's metadata-change time.
-    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime);
+    fn set_ctime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
 
     /// Returns the inode's page cache, if it has one.
     fn page_cache(&self) -> Option<Arc<Vmo>> {
