@@ -5,6 +5,8 @@ written in Rust using the framekernel architecture.
 `unsafe` Rust is confined to OSTD (`ostd/`);
 the kernel (`kernel/`) is entirely safe Rust.
 
+Read the [Asterinas Fork Charter](docs/charter.md) before design or priority decisions.
+
 ## Roadmap
 
 All current and planned work, including the Linux compatibility and reliability campaign,
