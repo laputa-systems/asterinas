@@ -35,7 +35,7 @@ or the macOS and Hydrogen holds. Reuse the existing harness and ownership sets.
 
 ### Forge compiler dogfood
 
-**Priority, 2026-12-14.** Full native compiler-builtins archive work is parked, not a prerequisite for Laputa, XSH, Crabc or guest qualification. LLVM stays the reference and default; the Forge opt-in remains compiler dogfood only. Start with a real Laputa workload on the qualified LLVM guest; retain the [Forge archive checkpoint](https://github.com/laputa-systems/forge/commit/0feb2d653ea9dd4a120f48ec6eecec519dd8ea10) for a named workload blocker or a measured toolchain payoff.
+**Owner priority, 2026-12-16.** Forge promotion is on the critical path. Resume the native compiler-builtins archive closure from the [reviewed checkpoint](https://github.com/laputa-systems/forge/commit/0feb2d653ea9dd4a120f48ec6eecec519dd8ea10); qualify exact providers, native guest boot and a real Laputa/XSH workload without target fallback. LLVM remains the differential and rollback reference and current default until the existing promotion gates pass. Keep storage work tied to real workloads; do not widen compiler research beyond required consumer closure.
 
 **Owner: Dot. Start now as an independent opt-in toolchain lane.** This does not
 restart the paused kernel lanes or remove their host requirements.
