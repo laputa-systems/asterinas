@@ -589,16 +589,32 @@ def execute_backend(
     if execution.adapter_disk is not None:
         bundle.register_file(f"{label}/adapter-disk.img", execution.adapter_disk.image)
     bundle.register_file(f"{label}/console.log", execution.console_log)
+    bundle.register_artifact(
+        f"{label}/qemu-command.json",
+        (json.dumps({"argv": execution.command}, indent=2) + "\n").encode("utf-8"),
+    )
     qual_exists = execution.qual_log.is_file()
+    if case.case_id == "perf.xsh":
+        result = execution.result
+        bundle.register_artifact(f"{label}/supervision.json", json.dumps({
+            "outcome": result.outcome, "exit": result.exit_code, "teardown": result.teardown_state,
+            "serial_bytes": execution.qual_log.stat().st_size if qual_exists else None,
+            "truncated": result.output_truncated, "killed": result.killed_descendant_pids,
+            "errors": [str(e)[:512] for errors in (result.cleanup_errors, result.reader_errors,
+                       result.log_errors, result.tree_errors, result.hook_errors) for e in errors[:3]],
+        }).encode())
+        if qual_exists and execution.qual_log.stat().st_size > case.budget_bytes:
+            with execution.qual_log.open("rb") as serial:
+                bundle.register_artifact(f"{label}/qual.prefix", serial.read(case.budget_bytes))
+            raise RunFailure(f"{label}: serial log exceeds the result budget")
+        if (result.output_truncated or result.cleanup_errors or result.reader_errors
+                or result.log_errors or result.tree_errors or result.hook_errors):
+            raise RunFailure(f"{label}: incomplete VM supervision or output")
     if qual_exists:
         bundle.register_file(f"{label}/qual.log", execution.qual_log)
         stream_bytes = execution.qual_log.read_bytes()
     else:
         stream_bytes = b""
-    bundle.register_artifact(
-        f"{label}/qemu-command.json",
-        (json.dumps({"argv": execution.command}, indent=2) + "\n").encode("utf-8"),
-    )
     storage_failures = required_config_failures(case, reference_kernel_config(inputs["linux-bzImage"])) if backend == "linux" else []
     if adapter_enabled:
         if execution.adapter_disk is None:
@@ -1011,6 +1027,9 @@ def run_crash_cut_case(
 
 
 def run_selfcheck(repo: Path, profile_name: str, candidate: str, baseline: bool = False) -> int:
+    if profile_name == "perf-xsh":
+        print("HARNESS_ERROR use bench --profile xsh for paired KVM diagnostics", file=sys.stderr)
+        return 2
     if profile_name == "xfs-read-write-refusal":
         print("HARNESS_ERROR xfs-read-write-refusal is candidate-only; use check-xfs-read-write-refusal.py", file=sys.stderr)
         return 2

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "cases": [{
+    "id": "perf.xsh",
+    "contract_revision": "xsh-r1",
+    "area": "perf",
+    "item": "PF-1",
+    "source": {"upstream": "asterinas-qualification-orchestrate", "revision": "xsh-r1", "license": "MPL-2.0", "patch_hash": "0"},
+    "membership": "required",
+    "applicability": {
+      "architectures": ["x86_64"],
+      "backends": ["qemu-kvm"],
+      "privileges": ["guest-root"],
+      "required_config": {
+        "CONFIG_BLK_DEV_INITRD": "y", "CONFIG_SERIAL_8250": "y", "CONFIG_SERIAL_8250_CONSOLE": "y",
+        "CONFIG_PROC_FS": "y", "CONFIG_SMP": "y"
+      }
+    },
+    "procedure": "Verify exact XSH version, then four concurrent children, binary output, exit status, rename and deletion. Repeat each phase once.",
+    "expected_subtests": [
+      {"id": "startup-first-ns", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "startup-first-cpu-us", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "startup-first-peak-kib", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "startup-repeat-ns", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "startup-repeat-cpu-us", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "startup-repeat-peak-kib", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "orchestration-first-ns", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "orchestration-first-cpu-us", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "orchestration-first-peak-kib", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "orchestration-repeat-ns", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "orchestration-repeat-cpu-us", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]},
+      {"id": "orchestration-repeat-peak-kib", "assertions": [{"id": "value", "type": "integer", "expected": {"nonnegative": true}, "mode": "invariant"}]}
+    ],
+    "comparison": {"mode": "invariant", "ignored_fields": []},
+    "deadline_seconds": 60,
+    "budget_bytes": 65536,
+    "seed": 0,
+    "iterations": 1,
+    "artifacts": [],
+    "validators": ["reference-contract"],
+    "replay": "python3 test/qualification/run.py bench --profile xsh --backend qemu-kvm --xsh PATH",
+    "payload": {
+      "xsh_revision": "a9b1734fa817c90c79a9cfc93c350408751c9e1e",
+      "xsh_sha256": "81363e00226064c606fdf2102ee7f04b588f59b70668a6192ea6594cb75cabd0"
+    }
+  }]
+}

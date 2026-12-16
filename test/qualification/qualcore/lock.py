@@ -121,28 +121,31 @@ def build_linux(repo: Path, clean: bool = False) -> None:
     _docker_build(repo, script, "reference Linux build")
 
 
-def build_probe(repo: Path) -> None:
+def build_probe(repo: Path, *, performance: bool = False) -> None:
+    output = "performance-probe" if performance else "probe"
     script = (
         "set -eu; "
         "mkdir -p target/qualification/inputs/cache; "
         "result=$(nix-build --no-out-link test/qualification/probe/default.nix); "
-        "cp -L \"$result/init\" target/qualification/inputs/cache/probe.tmp; "
-        "mv target/qualification/inputs/cache/probe.tmp target/qualification/inputs/cache/probe"
+        f"cp -L \"$result/init\" {CACHE_DIR}/{output}.tmp; "
+        f"mv {CACHE_DIR}/{output}.tmp {CACHE_DIR}/{output}"
     )
     _docker_build(repo, script, "qualification probe build")
 
 
-def build_asterinas(repo: Path) -> None:
+def build_asterinas(repo: Path, *, performance: bool = False) -> None:
+    suffixes = "'-performance'" if performance else "'' '-rw' '-xfs-rw'"
+    profile = "--release " if performance else ""
     script = (
         "set -eu; "
         "mkdir -p target/qualification/inputs/cache; "
         "osdk_root=target/qualification/inputs/cache/osdk-root; "
         "osdk=$osdk_root/bin/cargo-osdk; "
         "OSDK_LOCAL_DEV=1 cargo install cargo-osdk --path osdk --root \"$osdk_root\" --force >/dev/null; "
-        "for suffix in '' '-rw' '-xfs-rw'; do "
+        f"for suffix in {suffixes}; do "
         "case $suffix in -rw) features=pvh_boot,ext4_rw_experimental;; -xfs-rw) features=pvh_boot,xfs_rw_experimental;; *) features=pvh_boot;; esac; "
         "cd kernel; "
-        "CARGO_INCREMENTAL=0 OSDK_TARGET_ARCH=x86_64 /root/asterinas/$osdk osdk build --boot-method=vmm-direct --strip-elf --features=\"$features\" "
+        f"CARGO_INCREMENTAL=0 OSDK_TARGET_ARCH=x86_64 /root/asterinas/$osdk osdk build {profile}--boot-method=vmm-direct --strip-elf --features=\"$features\" "
         "--kcmd-args=loglevel=error --kcmd-args=earlycon --kcmd-args=console=ttyS0 >/dev/null; "
         "cd ..; "
         "output=target/qualification/inputs/cache/asterinas-kernel$suffix; "

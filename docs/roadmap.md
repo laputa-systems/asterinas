@@ -4,6 +4,10 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
+**PF-1, 2026-12-16.** The [XSH diagnostic](#paired-mainline-diagnostic)
+is isolated on `qual/pf-mainline`. Revalidate the shared probe and harness
+lock before integration. Replay old receipts at their original revisions.
+
 **XF-05A merged 2026-12-15 as `3204fdd2b` ([#13](https://github.com/laputa-systems/asterinas/pull/13)).** The XFS writer is still experimental and ext4 remains parked. Resume with XF-14A below.
 Last accepted qualification lock: `ae7a06366b244`. Its lock verifies only with the original kernels restored from `~/.local/share/asterinas/vacation-20261203/archives/primary-qualification-inputs.tar.zst`. Main is at 9a2c3ac11 plus docs commits. It adds XF-00R (`fix(qual)`: a fixed build hostname makes kernel builds bit-reproducible) but has not been re-locked. Doc commits drift `source_tree_sha256`, so run `run.py lock --update` on the first integrated slice. Since `ae7a06366`, main changed only docs and that build flag, so no kernel or host test reran there; XF-00R was verified by two identical kernel builds.
 - XF-00 done 2026-12-03. Replay at `ae7a06366`: `xfs-read` 7/7, `xfs-recovery` 4/4, `xfs-policy` 3/4. The policy failure is `xfs.bad-agf`, which returns EROFS where Linux returns EIO: a regression since XF-02 `8a13ed801`. Its fix is unverified on the parked XF-05A branch. git-build consumer frozen in [xfs-worktrees.md](xfs-worktrees.md#frozen-consumer-xf-00).
@@ -596,6 +600,56 @@ path is a later experiment, not a zero-copy claim. Keep LC-51 audio separate.
 | --- | --- | --- | --- | --- |
 | PF-1 | Benchmark profiles: boot, syscall/FD, faults/COW, reclaim, wakeups, block throughput and sync latency, metadata, TCP/UDP, idle; validated output; frozen budgets | `Q`, `test/initramfs/src/benchmark/` | LC-53 | `run.py bench --profile perf-core --trials 5` produces a validated report |
 | PF-2 | Optimizations from PF-1's top measured bottlenecks, one item per bottleneck | per bottleneck | PF-1 | `run.py bench` before/after per [Decisions](#decisions) P14 and `run.py run --profile all --candidate asterinas` |
+
+### Paired mainline diagnostic
+
+PF-1 starts with Asterinas based on `5c35fa56ec`, Linux
+`db76e4b3b62c3466ba829ce49da26324be6ae1f2` (7.4-rc7) and static XSH
+`a9b1734fa817c90c79a9cfc93c350408751c9e1e`. The Linux source pin is
+verified. Both kernel builds, guest correctness and ten KVM pairs await
+a quiet host with the locked QEMU. LC-53, NE-2 and P14 remain open.
+
+For this diagnostic P1/P2 use `test/qualification/linux/mainline.json`
+alongside the 6.18.65 compatibility lock. Refresh the pin in its own commit.
+Resolve Torvalds' `refs/heads/master`, download the exact kernel.org
+snapshot from `linux/mainline.nix`, verify it with
+`gzip -dc linux.tar.gz | git get-tar-commit-id` and record its compressed
+SHA-256 and Makefile version. Check loop setup code and ancestry. The
+buffered setup fix `913543fd34d5` is absent here. Keep previous source
+pins, effective configs and before/after run IDs.
+
+Use a clean worktree on a dedicated x86-64 Linux host. Set `XSH` to the
+owned release matching the contract digest (the P11 fleet input).
+
+```sh
+python3 test/qualification/run.py bench --profile xsh --backend qemu-kvm --xsh "$XSH" --prepare
+python3 test/qualification/run.py bench --profile xsh --backend qemu-kvm --xsh "$XSH" --trials 10
+```
+
+Preparation binds the commit, tree, container, config, kernels and shared
+initramfs in `target/qualification/inputs/cache/performance.json`. Preserve
+the printed run bundle. P3 uses KVM, q35, host CPU, two vCPUs, 1024 MiB,
+no network or disk and the release PVH candidate. Linux calibration must
+fit the P10 floor (six seconds for a 60-second deadline). Alternate launch
+order. Each guest checks exact version output twice, then runs the same
+four-child script twice, verifying exit codes, binary data and file
+operations. Failed or incomplete pairs have no ranking.
+
+Report median, nearest-rank p90 and range per phase. First use means a
+fresh guest without host cache eviction. VM wall time includes shutdown.
+CPU covers waited children and descendants with millisecond granularity
+on Asterinas. Zero peak RSS means unavailable. Jobs/s includes controller
+startup. These samples cannot establish boot time, disk costs or parity.
+
+Next measure Laputa boot to verified activation, update and rollback with
+identical images. For packaged git checkout and worktree creation, count
+XFS read allocations and copied bytes in `DeviceReader::read_at` before
+changing the extra range copy. Keep recovery and checkpoint flushes intact.
+Writable XFS and reflink depend on their own gates. Record logical bytes,
+allocated blocks and device writes separately. Then replay Kache restoration
+and real compiler outputs with fixed compiler and libc, followed by
+concurrent process, IPC and memory pressure loads. Admit ctrs and bctl only
+after their compatibility gates. Keep ext4 parked.
 
 **Phase 5, close**
 

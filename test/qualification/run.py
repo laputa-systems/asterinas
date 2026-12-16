@@ -84,6 +84,13 @@ def build_parser() -> argparse.ArgumentParser:
     inventory = subparsers.add_parser("inventory", help="inventory commands")
     inventory.add_argument("--check", action="store_true", help="verify the generated inventory")
 
+    bench = subparsers.add_parser("bench", help="paired mainline and Asterinas workload diagnostics")
+    bench.add_argument("--profile", choices=["xsh"], required=True)
+    bench.add_argument("--backend", choices=["qemu-kvm"], required=True)
+    bench.add_argument("--xsh", type=Path, required=True)
+    bench.add_argument("--trials", type=int, default=10)
+    bench.add_argument("--prepare", action="store_true", help="build and freeze inputs without booting")
+
     lock = subparsers.add_parser("lock", help="input lock commands")
     lock_group = lock.add_mutually_exclusive_group(required=True)
     lock_group.add_argument("--verify", action="store_true", help="verify all locked inputs")
@@ -117,6 +124,10 @@ def main(argv: list[str]) -> int:
         return 0
     arguments = parser.parse_args(argv)
     repo = Path(__file__).resolve().parents[2]
+    if arguments.command == "bench":
+        from qualcore.bench import bench
+
+        return run_with_interrupt_policy(lambda: bench(repo, arguments.xsh, arguments.trials, arguments.prepare))
     if arguments.command == "selftest":
         return run_with_interrupt_policy(selftest_main)
     if arguments.command == "inventory":

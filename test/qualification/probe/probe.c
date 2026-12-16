@@ -44,6 +44,7 @@
 #include <unistd.h>
 
 #include "apps.h"
+#include "xsh_perf.h"
 #include "lifecycle.h"
 #include "sync.h"
 #include "clocks.h"
@@ -4127,6 +4128,26 @@ int main(int argc, char **argv) {
     }
 
     emit_start(run_id, nonce, manifest_hash, payload_hash);
+    if (!strcmp(case_id, "perf.xsh")) {
+        struct xsh_measurement samples[4];
+        const char *phases[] = {"startup-first", "startup-repeat", "orchestration-first", "orchestration-repeat"};
+        if (xsh_perf(samples)) {
+            diagnostic("XSH workload failed");
+            emit_final(run_id, nonce, manifest_hash, payload_hash, false, 0, 0);
+            terminate_vm();
+        }
+        for (int i = 0; i < 4; ++i) {
+            char name[64];
+            snprintf(name, sizeof(name), "%s-ns", phases[i]);
+            emit_integer_named(run_id, nonce, manifest_hash, payload_hash, name, "value", samples[i].wall_ns, true);
+            snprintf(name, sizeof(name), "%s-cpu-us", phases[i]);
+            emit_integer_named(run_id, nonce, manifest_hash, payload_hash, name, "value", samples[i].cpu_us, true);
+            snprintf(name, sizeof(name), "%s-peak-kib", phases[i]);
+            emit_integer_named(run_id, nonce, manifest_hash, payload_hash, name, "value", samples[i].peak_kib, true);
+        }
+        emit_final(run_id, nonce, manifest_hash, payload_hash, true, 12, 12);
+        terminate_vm();
+    }
     omit_final_sync = strcmp(control, "persistence-cut") == 0;
     if (strcmp(control, "hang") == 0) {
         diagnostic("entering deliberate hang control");

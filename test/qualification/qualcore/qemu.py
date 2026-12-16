@@ -132,6 +132,9 @@ def qemu_command(
             *disk_devices,
         )
     machine_args = list(QEMU_ACCEL_ARGS)
+    if case_id == "perf.xsh":
+        machine_args[machine_args.index("-accel") + 1] = "kvm"
+        machine_args[machine_args.index("-cpu") + 1] = "host"
     if case_id == "memory.ext2-clean-page-pressure":
         machine_args[machine_args.index("-m") + 1] = "256"
     return tuple(
@@ -302,7 +305,13 @@ def run_qemu(
             poll_guest=poll_guest,
         )
 
-    if pause_when_waiting is None:
+    if case_id == "perf.xsh":
+        def check_budget() -> None:
+            if qual_log.is_file() and qual_log.stat().st_size > output_budget:
+                raise QemuError("dedicated serial log exceeds the result budget")
+
+        result = execute(check_budget)
+    elif pause_when_waiting is None:
         result = execute()
     else:
         scratch = Path(".work/tmp")
