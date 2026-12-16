@@ -145,7 +145,7 @@
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
       "test/qualification/qualcore/runner.py": "fbdebefc03c0709ef40be084127344533f202b66c89326a365e8b77fbc5a63db",
-      "test/qualification/qualcore/selftest.py": "b73263607e50526d3adb48338a1e365c4ce2b7153c8a6cab41efc2ea7e7a1b15",
+      "test/qualification/qualcore/selftest.py": "dcece168fe5e8d7644032ee5e3c29aac3445bf1edf09475a06419ecb67d4ef23",
       "test/qualification/qualcore/supervisor.py": "1914b257e7c42ca67320c5e432b27a1f5d8bfb615dbda5c1ad1970479a59db51",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
