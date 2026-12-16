@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from qualcore import bench, runner
 from qualcore.evidence import EvidenceBundle
+from qualcore.linux_cgroup import RunCgroup
 from qualcore.qemu import QemuExecution, qemu_command
 from qualcore.results import make_result_line
 from qualcore.supervisor import SupervisedResult
@@ -49,6 +50,8 @@ class BenchTest(unittest.TestCase):
         console = folder / "console.log"
         console.touch()
         result = SupervisedResult((), 0, "exit", b"", b"", 0, 0, False, "verified-empty", "linux-cgroup2", 7)
+        if self.fault != "cpu" or args["kernel_kind"] != "asterinas":
+            result.usage = {"vm-cpu-us": 200, "vm-memory-peak-bytes": None}
         records = [{"kind": "start"}]
         for subtest in self.case.expected_subtests:
             records.append({"kind": "subtest", "status": "pass", "subtest": subtest.subtest_id,
@@ -82,6 +85,8 @@ class BenchTest(unittest.TestCase):
 
     def test_order_calibration_tail_and_shared_inputs(self):
         report = self.pairs()
+        self.assertEqual(report["summary"]["linux"]["vm-cpu-us"]["median"], 200)
+        self.assertNotIn("vm-memory-peak-bytes", report["summary"]["asterinas"])
         self.assertEqual(len(self.calls), 21)
         self.assertEqual(self.calls[:5], [("calibration", 60), ("000-linux", 60), ("000-asterinas", 60),
                                          ("001-asterinas", 60), ("001-linux", 60)])
@@ -93,8 +98,29 @@ class BenchTest(unittest.TestCase):
             self.assertEqual(command[1:11], ("-accel", "kvm", "-machine", "q35", "-cpu", "host", "-smp", "2", "-m", "1024"))
             self.assertIn("-nic", command)
 
+    def test_prepare_without_vm_access(self):
+        xsh = self.repo / "xsh"
+        xsh.write_bytes(b"test")
+        self.enterContext(patch.object(bench, "sha256_bytes", return_value=self.case.payload["xsh_sha256"]))
+        prepare = self.enterContext(patch.object(bench, "prepare"))
+        delegated = self.enterContext(patch.object(bench, "delegated_cgroup"))
+        self.enterContext(patch.object(bench.os, "access", return_value=False))
+        self.assertEqual(bench.bench(self.repo, xsh, 10, True), 0)
+        prepare.assert_called_once()
+        delegated.assert_not_called()
+
+    def test_cgroup_usage(self):
+        group = RunCgroup(self.repo, "/")
+        (self.repo / "cpu.stat").write_text("user_usec 7\nusage_usec 11\nsystem_usec 4\n")
+        self.assertEqual(group.usage(), {"vm-cpu-us": 11, "vm-memory-peak-bytes": None})
+        (self.repo / "memory.peak").write_text("12345\n")
+        self.assertEqual(group.usage()["vm-memory-peak-bytes"], 12345)
+        (self.repo / "cpu.stat").write_text("usage_usec 0\n")
+        with self.assertRaises(ValueError):
+            group.usage()
+
     def test_incomplete_pair_never_ranked(self):
-        for fault in ("nonce", "partial", "overflow", "timeout", "leak", "cleanup", "zero"):
+        for fault in ("cpu", "nonce", "partial", "overflow", "timeout", "leak", "cleanup", "zero"):
             with self.subTest(fault=fault):
                 self.fault = fault
                 self.calls.clear()

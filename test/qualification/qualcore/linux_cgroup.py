@@ -133,6 +133,17 @@ def live_process_group_members(pgid: int) -> list[int]:
 
 
 class RunCgroup:
+    def usage(self) -> dict[str, int | None]:
+        counters = dict(line.split() for line in (self.directory / "cpu.stat").read_text().splitlines())
+        cpu = int(counters["usage_usec"])
+        try:
+            peak = int((self.directory / "memory.peak").read_text())
+        except FileNotFoundError:
+            peak = None
+        if cpu <= 0 or (peak is not None and peak <= 0):
+            raise ValueError("invalid VM cgroup resource counters")
+        return {"vm-cpu-us": cpu, "vm-memory-peak-bytes": peak}
+
     def __init__(self, directory: Path, path: str) -> None:
         self.directory = directory
         self.path = path

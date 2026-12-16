@@ -65,6 +65,7 @@ class SupervisedResult:
     teardown_details: list[str] = field(default_factory=list)
     observed_descendant_pids: list[int] = field(default_factory=list)
     killed_descendant_pids: list[int] = field(default_factory=list)
+    usage: dict[str, int | None] = field(default_factory=dict)
 
 
 class _LogSink:
@@ -250,6 +251,7 @@ class Supervisor:
         process_tree_interval: float = 0.05,
         should_cut_power: Callable[[], bool] | None = None,
         poll_guest: Callable[[], None] | None = None,
+        capture_usage: bool = False,
     ) -> SupervisedResult:
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a finite positive number")
@@ -267,6 +269,7 @@ class Supervisor:
             raise ValueError("argv items must not contain NUL")
         backend = _teardown_backend()
         run_cgroup: RunCgroup | None = None
+        usage: dict[str, int | None] = {}
         writer = None
         open_errors: list[OSError] = []
         if log_opener is not None:
@@ -552,6 +555,11 @@ class Supervisor:
             process.wait()
             drain_fork_events()
             if run_cgroup is not None:
+                if capture_usage:
+                    try:
+                        usage = run_cgroup.usage()
+                    except (OSError, ValueError, KeyError) as error:
+                        tree_errors.append(f"cannot read VM cgroup counters: {error}")
                 cgroup_teardown = run_cgroup.teardown()
 
             if cgroup_teardown is not None:
@@ -673,6 +681,7 @@ class Supervisor:
             teardown_details=teardown_details,
             observed_descendant_pids=observed_descendant_pids,
             killed_descendant_pids=killed_descendant_pids,
+            usage=usage,
         )
 
 

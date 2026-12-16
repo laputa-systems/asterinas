@@ -303,6 +303,7 @@ def run_qemu(
             silence_timeout=silence_timeout,
             should_cut_power=should_cut_power if power_cut_on_result is not None else None,
             poll_guest=poll_guest,
+            capture_usage=case_id == "perf.xsh",
         )
 
     if case_id == "perf.xsh":

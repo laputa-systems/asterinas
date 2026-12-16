@@ -57,6 +57,7 @@ class BackendEvidence:
     console_text: str
     storage_diagnostics: tuple[str, ...] = ()
     image_failures: tuple[str, ...] = ()
+    usage: dict[str, int | None] | None = None
 
 
 class RunFailure(Exception):
@@ -600,6 +601,7 @@ def execute_backend(
             "outcome": result.outcome, "exit": result.exit_code, "teardown": result.teardown_state,
             "serial_bytes": execution.qual_log.stat().st_size if qual_exists else None,
             "truncated": result.output_truncated, "killed": result.killed_descendant_pids,
+            "usage": result.usage,
             "errors": [str(e)[:512] for errors in (result.cleanup_errors, result.reader_errors,
                        result.log_errors, result.tree_errors, result.hook_errors) for e in errors[:3]],
         }).encode())
@@ -708,6 +710,7 @@ def execute_backend(
         console_text=execution.console_log.read_text(encoding="utf-8", errors="replace") if execution.console_log.is_file() else "",
         storage_diagnostics=storage_diagnostics,
         image_failures=tuple(image_failures),
+        usage=execution.result.usage if case.case_id == "perf.xsh" else None,
     )
 
 

@@ -12,6 +12,7 @@ from . import lock
 from .errors import QualificationError
 from .evidence import EvidenceBundle
 from .initramfs import CpioEntry, newc_archive, probe_entries
+from .linux_cgroup import CgroupUnavailable, delegated_cgroup
 from .qemu import QemuError, VmExclusion
 from .runner import (
     BackendEvidence, RunFailure, RunSnapshot, _backend_json, evaluate_case, execute_backend,
@@ -23,7 +24,7 @@ from .util import atomic_write_bytes, canonical_json, read_json_file, sha256_byt
 FILES = {"linux-bzImage": "mainline-bzImage", "asterinas-kernel": "asterinas-kernel-performance",
          "initramfs.cpio": "xsh.cpio"}
 Q = Path("test/qualification")
-ERRORS = (OSError, ValueError, lock.LockError, QemuError, RunFailure, QualificationError, KeyError, TypeError)
+ERRORS = (OSError, ValueError, CgroupUnavailable, lock.LockError, QemuError, RunFailure, QualificationError, KeyError, TypeError)
 
 
 def workload(repo: Path, xsh: bytes, probe: bytes) -> bytes:
@@ -77,6 +78,9 @@ def measurements(evidence: BackendEvidence) -> dict[str, float]:
     if any(value <= 0 for key, value in values.items() if key.endswith("-ns")):
         raise ValueError("invalid elapsed time")
     values["vm-wall-ns"] = round(evidence.duration_seconds * 1e9)
+    if not evidence.usage or not evidence.usage.get("vm-cpu-us"):
+        raise ValueError("missing VM CPU accounting")
+    values.update({key: value for key, value in evidence.usage.items() if value is not None})
     for phase in ("first", "repeat"):
         values[f"orchestration-{phase}-jobs-per-second"] = 4_000_000_000 / values[f"orchestration-{phase}-ns"]
     return {key: value for key, value in values.items() if value or not key.endswith("-peak-kib")}
@@ -175,6 +179,7 @@ def bench(repo: Path, xsh_path: Path, trials: int, prepare_only: bool) -> int:
             record = read_json_file(receipt)
             if record["source"] != source(repo):
                 raise ValueError("stale performance inputs, run --prepare")
+            delegated_cgroup()
             if not os.access("/dev/kvm", os.R_OK | os.W_OK):
                 raise ValueError("KVM unavailable")
             bundle = EvidenceBundle.create(root)

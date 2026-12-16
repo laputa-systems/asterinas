@@ -619,7 +619,10 @@ buffered setup fix `913543fd34d5` is absent here. Keep previous source
 pins, effective configs and before/after run IDs.
 
 Use a clean worktree on a dedicated x86-64 Linux host. Set `XSH` to the
-owned release matching the contract digest (the P11 fleet input).
+owned release matching the contract digest (the P11 fleet input). Start
+in a delegated cgroup v2 subtree per D7. On Threadripper use
+`doas sh -c 'echo "$1" > /sys/fs/cgroup/qualification/cgroup.procs' sh "$$"`
+in the shell launching the trials. Only the trials require delegation and KVM.
 
 ```sh
 python3 test/qualification/run.py bench --profile xsh --backend qemu-kvm --xsh "$XSH" --prepare
@@ -637,7 +640,10 @@ operations. Failed or incomplete pairs have no ranking.
 
 Report median, nearest-rank p90 and range per phase. First use means a
 fresh guest without host cache eviction. VM wall time includes shutdown.
-CPU covers waited children and descendants with millisecond granularity
+Host `vm-cpu-us` covers the VM process group in its own cgroup through
+QEMU exit, including startup. Each supervision record keeps the cgroup
+memory peak in bytes or null when the controller is unavailable. Summaries
+omit missing counters. Guest CPU covers waited children and descendants with millisecond granularity
 on Asterinas. Zero peak RSS means unavailable. Jobs/s includes controller
 startup. These samples cannot establish boot time, disk costs or parity.
 
