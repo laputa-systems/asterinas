@@ -1028,6 +1028,60 @@ def selftest_main() -> int:
     if teardown_backend != LINUX_CGROUP_BACKEND:
         evaluate("fast-double-fork-setsid-unproven", regrouped_grandchild)
 
+    def fork_watcher_registration_failure() -> tuple[bool, str]:
+        with mock.patch.object(supervisor_module.select, "kqueue", side_effect=OSError(errno.EPERM, "injected kqueue failure")):
+            result = supervisor.run([python, "-c", "print('watcher registration control')"], timeout=3, output_budget=4096)
+        detected = (
+            result.outcome == "harness-error"
+            and result.teardown_state == "fork-tainted-unproven"
+            and any("process fork watcher registration failed" in item for item in result.teardown_details)
+        )
+        return detected, f"outcome={result.outcome} teardown={result.teardown_state} details={result.teardown_details}"
+
+    def fork_watcher_read_failure() -> tuple[bool, str]:
+        real_kqueue = supervisor_module.select.kqueue
+
+        class FailingReadWatcher:
+            def __init__(self) -> None:
+                self.inner = real_kqueue()
+
+            def control(self, changelist, maxevents, timeout):
+                if changelist is None:
+                    raise OSError(errno.EIO, "injected kevent read failure")
+                return self.inner.control(changelist, maxevents, timeout)
+
+            def close(self) -> None:
+                self.inner.close()
+
+        with mock.patch.object(supervisor_module.select, "kqueue", side_effect=FailingReadWatcher):
+            result = supervisor.run([python, "-c", "print('watcher read control')"], timeout=3, output_budget=4096)
+        detected = (
+            result.outcome == "harness-error"
+            and result.teardown_state == "fork-tainted-unproven"
+            and any("process fork watcher read failed" in item for item in result.teardown_details)
+        )
+        return detected, f"outcome={result.outcome} teardown={result.teardown_state} details={result.teardown_details}"
+
+    def process_scan_failure() -> tuple[bool, str]:
+        with mock.patch.object(
+            supervisor_module.ProcessTreeTracker,
+            "update",
+            side_effect=supervisor_module.ProcessTreeError("injected scan failure"),
+        ):
+            result = supervisor.run([python, "-c", "print('scan control')"], timeout=3, output_budget=4096)
+        detected = (
+            result.outcome == "harness-error"
+            and result.teardown_state == "fork-tainted-unproven"
+            and any("injected scan failure" in item for item in result.tree_errors)
+            and any("process scan: injected scan failure" in item for item in result.teardown_details)
+        )
+        return detected, f"outcome={result.outcome} teardown={result.teardown_state} tree_errors={result.tree_errors}"
+
+    if teardown_backend not in {LINUX_CGROUP_BACKEND, None}:
+        evaluate("fork-watcher-registration-failure", fork_watcher_registration_failure)
+        evaluate("fork-watcher-read-failure", fork_watcher_read_failure)
+        evaluate("process-scan-failure", process_scan_failure)
+
     def descendant_program(
         label: str, detached_grandchild: bool, after_ready: str, prelude: str = "", hold: str = "time.sleep(30)"
     ) -> tuple[str, Path]:
