@@ -137,11 +137,11 @@ impl BlockSet for RawDisk {
 
         Ok(RawDisk {
             inner: self.inner.clone(),
-            access: self.access.clone(),
             region: Range {
                 start: self.region.start + range.start,
                 end: self.region.start + range.end,
             },
+            access: self.access.clone(),
         })
     }
 

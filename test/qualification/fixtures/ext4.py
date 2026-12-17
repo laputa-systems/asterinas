@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,10 +71,8 @@ def _docker(repo: Path, script: str, description: str) -> str:
     return completed.stdout
 
 
-def build(repo: Path) -> dict:
-    """Builds every fixture in the container and returns a fresh manifest."""
-    output_dir = repo / FIXTURE_DIR
-    output_dir.mkdir(parents=True, exist_ok=True)
+def _image_script() -> str:
+    """Returns the shell script that builds every fixture image with the pinned e2fsprogs."""
     scripts = [
         "set -eu; "
         "result=$(nix-build --no-out-link test/qualification/adapter/e2fsprogs.nix); "
@@ -115,7 +114,14 @@ def build(repo: Path) -> dict:
         else:
             scripts.append(f'"$result/bin/e2fsck" -fn "{image}.tmp"; ')
         scripts.append(f"mv \"{image}.tmp\" \"{image}\"; ")
-    _docker(repo, "".join(scripts), "ext4 fixture build")
+    return "".join(scripts)
+
+
+def build(repo: Path) -> dict:
+    """Builds every fixture in the container and returns a fresh manifest."""
+    output_dir = repo / FIXTURE_DIR
+    output_dir.mkdir(parents=True, exist_ok=True)
+    _docker(repo, _image_script(), "ext4 fixture build")
 
     manifest: dict = {
         "schema": 1,
@@ -169,3 +175,8 @@ def check(repo: Path) -> tuple[bool, list[str]]:
             if expected_by_name[name].get(field) != actual_by_name[name].get(field):
                 failures.append(f"{name} {field} drift")
     return not failures, failures
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--container"]:
+    (Path.cwd() / FIXTURE_DIR).mkdir(parents=True, exist_ok=True)
+    subprocess.run(["sh", "-c", _image_script()], check=True)

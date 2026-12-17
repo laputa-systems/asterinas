@@ -415,7 +415,7 @@ fn parse_transaction(
                 if v3 && read_u32(current, size - 4) != Some(checksum_block(seed, current, size - 4)) { return Err(Error::Checksum); }
                 let count = read_u32(current, 12).ok_or(Error::Truncated)? as usize;
                 let width = if wide { 8 } else { 4 };
-                if count < 16 || count > size - if v3 { 4 } else { 0 } || (count - 16) % width != 0 { return Err(Error::Invalid); }
+                if count < 16 || count > size - if v3 { 4 } else { 0 } || !(count - 16).is_multiple_of(width) { return Err(Error::Invalid); }
                 for offset in (16..count).step_by(width) {
                     let first = u64::from(read_u32(current, offset).ok_or(Error::Truncated)?);
                     let target = if wide { (first << 32) | u64::from(read_u32(current, offset + 4).ok_or(Error::Truncated)?) } else { first };

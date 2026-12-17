@@ -113,10 +113,10 @@ struct Ext4PageBackend {
 impl Drop for Ext4Inode {
     fn drop(&mut self) {
         let Some(fs) = self.fs.upgrade() else { return };
-        if let Some(cache) = self.page_cache.lock().as_ref() {
-            if let Err(error) = cache.flush_range(0..cache.size()) {
-                error!("ext4: failed to flush inode {} on release: {:?}", self.number, error);
-            }
+        if let Some(cache) = self.page_cache.lock().as_ref()
+            && let Err(error) = cache.flush_range(0..cache.size())
+        {
+            error!("ext4: failed to flush inode {} on release: {:?}", self.number, error);
         }
         let mut failed = fs.write_failed.lock();
         {
@@ -236,7 +236,6 @@ impl Ext4Inode {
     }
 
     fn xattr_block(fs: &Ext4, ino: u32) -> Result<Option<(u64, Vec<u8>)>> {
-        let geom = fs.geometry();
         let geom = fs.geometry();
         let inode_offset = inode_offset_from(fs.reader().as_ref(), geom, ino)
             .map_err(|_| errno!(EIO, "ext4 inode is out of range"))?;

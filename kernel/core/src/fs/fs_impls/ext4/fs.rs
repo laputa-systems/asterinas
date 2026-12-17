@@ -265,7 +265,7 @@ impl FileSystem for Ext4 {
 
 #[cfg(ktest)]
 pub(super) mod tests {
-    use core::sync::atomic::{AtomicUsize, Ordering};
+    use core::sync::atomic::AtomicUsize;
     use super::*;
     use crate::thread::Thread;
 

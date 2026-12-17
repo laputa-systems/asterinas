@@ -39,7 +39,7 @@ impl Xfs {
             let number = root.number;
             let root = Arc::new(XfsInode::new(weak.clone(), root));
             let inodes = Mutex::new(BTreeMap::from([(number, Arc::downgrade(&root))]));
-            Self { root, inodes, journal, device, superblock, events: FsEventSubscriberStats::new(), access }
+            Self { device, superblock, root, inodes, journal, events: FsEventSubscriberStats::new(), access }
         }))
     }
 

@@ -23,13 +23,13 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn exercise(image: &[u8], journal: &[u8]) {
     let _ = analyze(image);
-    if let Ok(geom) = reader::geometry(image) {
-        if let Ok(root) = reader::read_inode(image, &geom, reader::ROOT_INO) {
-            let _ = reader::extent_tree(image, &geom, &root);
-            let _ = reader::read_file(image, &geom, &root);
-            let _ = reader::read_dir(image, &geom, &root);
-            let _ = reader::fast_symlink(&root);
-        }
+    if let Ok(geom) = reader::geometry(image)
+        && let Ok(root) = reader::read_inode(image, &geom, reader::ROOT_INO)
+    {
+        let _ = reader::extent_tree(image, &geom, &root);
+        let _ = reader::read_file(image, &geom, &root);
+        let _ = reader::read_dir(image, &geom, &root);
+        let _ = reader::fast_symlink(&root);
     }
     if let Ok(sb) = jbd2::parse_superblock(journal) {
         let _ = jbd2::recovery_plan(journal, &sb);

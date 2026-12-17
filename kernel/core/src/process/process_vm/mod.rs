@@ -325,7 +325,7 @@ pub(super) fn activate_vmar<'a>(
         let irq_guard = irq::disable_local();
         let mut current = ctx.thread_local.vmar().borrow_mut();
         if current.as_ref().is_some_and(|vmar| vmar.private_expedited_needs_switch_barrier()) {
-            core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+            core::sync::atomic::fence(Ordering::SeqCst);
         }
         let old_vmar = current.replace(new_vmar).unwrap();
         drop(current);

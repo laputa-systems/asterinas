@@ -192,7 +192,7 @@ pub fn geometry_from(reader: &dyn BlockReader) -> Result<Geometry, ReaderError> 
     {
         return Err(ReaderError::BadBlockSize);
     }
-    let group_desc_table = block_size * ((1024 + 1024 + block_size - 1) / block_size);
+    let group_desc_table = block_size * (1024 + 1024usize).div_ceil(block_size);
     Ok(Geometry {
         block_size,
         blocks_count,
@@ -655,8 +655,8 @@ pub fn read_dir_from(
 fn visit_dir(data: &[u8], mut visit: impl FnMut(u32, &[u8], u8)) -> Result<(), ReaderError> {
     let mut cursor = 0usize;
     while cursor + 8 <= data.len() {
-        let ino = le_u32(&data, cursor).ok_or(ReaderError::Truncated)?;
-        let rec_len = le_u16(&data, cursor + 4).ok_or(ReaderError::Truncated)? as usize;
+        let ino = le_u32(data, cursor).ok_or(ReaderError::Truncated)?;
+        let rec_len = le_u16(data, cursor + 4).ok_or(ReaderError::Truncated)? as usize;
         if rec_len < 8 || cursor + rec_len > data.len() {
             return Err(ReaderError::Truncated);
         }

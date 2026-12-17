@@ -49,10 +49,10 @@ impl Superblock {
         if last_offset != first_offset.checked_add(u64::from(extent.blocks - 1) * u64::from(self.block_size)).ok_or(Error::Corrupt)? {
             return Err(Error::Corrupt);
         }
-        if let Some(previous) = extents.last() {
-            if previous.logical.checked_add(u64::from(previous.blocks)).ok_or(Error::Corrupt)? > extent.logical {
-                return Err(Error::Corrupt);
-            }
+        if let Some(previous) = extents.last()
+            && previous.logical.checked_add(u64::from(previous.blocks)).ok_or(Error::Corrupt)? > extent.logical
+        {
+            return Err(Error::Corrupt);
         }
         extents.push(extent);
         Ok(())
@@ -110,7 +110,7 @@ impl Superblock {
             2 => {
                 let count = usize::try_from(inode.nextents).map_err(|_| Error::Corrupt)?;
                 if count > inode.data_fork.len() / 16 { return Err(Error::Corrupt); }
-                for entry in inode.data_fork[..count * 16].chunks_exact(16) {
+                for entry in inode.data_fork[..count * 16].as_chunks::<16>().0 {
                     self.check_extent(Extent::decode(entry)?, &mut extents)?;
                 }
             }
@@ -184,23 +184,6 @@ impl Superblock {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extent_descriptor_preserves_hole_and_unwritten_state() {
-        let high = (17u64 << 9) | (1u64 << 63) | 3;
-        let low = (42u64 << 21) | 7;
-        let mut bytes = [0; 16];
-        bytes[..8].copy_from_slice(&high.to_be_bytes());
-        bytes[8..].copy_from_slice(&low.to_be_bytes());
-        assert_eq!(Extent::decode(&bytes), Ok(Extent { logical: 17, physical: (3u64 << 43) | 42, blocks: 7, unwritten: true }));
-        bytes[8..].copy_from_slice(&0u64.to_be_bytes());
-        assert_eq!(Extent::decode(&bytes), Err(Error::Corrupt));
-    }
-}
-
 impl Superblock {
     /// Reads a symbolic link target, validating remote block headers.
     ///
@@ -231,5 +214,22 @@ impl Superblock {
         }
         if target.len() != inode.size as usize { return Err(Error::Corrupt); }
         Ok(target)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extent_descriptor_preserves_hole_and_unwritten_state() {
+        let high = (17u64 << 9) | (1u64 << 63) | 3;
+        let low = (42u64 << 21) | 7;
+        let mut bytes = [0; 16];
+        bytes[..8].copy_from_slice(&high.to_be_bytes());
+        bytes[8..].copy_from_slice(&low.to_be_bytes());
+        assert_eq!(Extent::decode(&bytes), Ok(Extent { logical: 17, physical: (3u64 << 43) | 42, blocks: 7, unwritten: true }));
+        bytes[8..].copy_from_slice(&0u64.to_be_bytes());
+        assert_eq!(Extent::decode(&bytes), Err(Error::Corrupt));
     }
 }
