@@ -112,8 +112,8 @@ impl InodeHandle {
         Ok(Self {
             open_file,
             offset: Mutex::new(0),
-            _mount_writer: mount_writer,
             common,
+            _mount_writer: mount_writer,
         })
     }
 

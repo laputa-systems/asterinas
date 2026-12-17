@@ -148,7 +148,7 @@ impl Journal {
         let log_blocks = usize::try_from(log_bytes / SECTOR as u64).map_err(|_| Error::Unsupported)?;
         require_atomic_sectors(device, (0..log_bytes / SECTOR as u64).map(|block| log_offset + block * SECTOR as u64))?;
         Ok(Self {
-            bigtime: be32(&sector, 216)? & 8 != 0, superblock, clusters, realtime_extent_blocks, log_offset,
+            superblock, clusters, bigtime: be32(&sector, 216)? & 8 != 0, realtime_extent_blocks, log_offset,
             log_blocks, head: None,
         })
     }

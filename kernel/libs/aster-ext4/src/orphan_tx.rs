@@ -15,6 +15,8 @@ use crate::{
     recovery::{RecoveryDevice, ReplayDevice, publish_internal_transaction},
 };
 
+type DirAppend = (Vec<u8>, Option<usize>);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Invalid,
@@ -257,7 +259,7 @@ impl<'a> Transaction<'a> {
 
     fn rewrite_directory(&mut self, inode: &crate::reader::Inode, old: &[u8], updated: &[u8]) -> Result<(), Error> {
         let geom = self.geometry;
-        if updated.len() < old.len() || old.len() % geom.block_size != 0 || updated.len() % geom.block_size != 0 { return Err(Error::Invalid); }
+        if updated.len() < old.len() || !old.len().is_multiple_of(geom.block_size) || !updated.len().is_multiple_of(geom.block_size) { return Err(Error::Invalid); }
         let (extents, mut nodes) = extent_tree_with_nodes_from(self.device, &geom, inode).map_err(|_| Error::Invalid)?;
         let (group, _) = inode_number_to_group(&geom, inode.number);
         let mut editor = crate::extent_edit::ExtentEditor::from_extents(extents, u64::from(u32::MAX) + 1).map_err(|_| Error::Invalid)?;
@@ -442,7 +444,7 @@ impl DirectorySnapshot {
         Some(Self { parent, data, names, tail: tail? })
     }
 
-    fn append(&self, ino: u32, name: &[u8], file_type: u8, block_size: usize) -> Option<Result<(Vec<u8>, Option<usize>), Error>> {
+    fn append(&self, ino: u32, name: &[u8], file_type: u8, block_size: usize) -> Option<Result<DirAppend, Error>> {
         if self.names.contains(name) { return Some(Err(Error::NameExists)); }
         if name.len() > 255 { return None; }
         let old_name_len = self.data[self.tail + 6] as usize;
@@ -820,6 +822,7 @@ pub fn exchange(
 /// # Errors
 /// Returns an error if the names or inode types conflict, metadata is invalid,
 /// space is exhausted, I/O fails, or publication fails.
+#[expect(clippy::too_many_arguments, reason = "each argument is a distinct rename operand")]
 pub fn rename_whiteout(
     device: &dyn RecoveryDevice, old_parent: u32, old_name: &[u8],
     new_parent: u32, new_name: &[u8], child: u32, replaced: Option<u32>, owner: WhiteoutOwner,

@@ -363,7 +363,7 @@ impl RecoveryDevice for RawDevice<'_> {
 
 #[cfg(ktest)]
 mod tests {
-    use core::sync::atomic::{AtomicUsize, Ordering};
+    use core::sync::atomic::AtomicUsize;
     use aster_block::{BlockDeviceMeta, access::BlockAccess, bio::{BioEnqueueError, SubmittedBio}};
     use device_id::DeviceId;
     use ostd::prelude::ktest;

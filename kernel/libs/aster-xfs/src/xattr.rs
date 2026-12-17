@@ -46,6 +46,7 @@ impl Superblock {
         Ok(result)
     }
 
+    #[expect(clippy::too_many_arguments, reason = "the recursion threads its traversal state through each call")]
     fn attr_tree(&self, reader: &impl BlockReader, inode: &Inode, map: &[Extent], logical: u64, depth: usize, seen: &mut Vec<u64>, result: &mut Vec<Xattr>) -> Result<(), Error> {
         if depth > 5 || seen.len() as u64 >= inode.blocks || seen.contains(&logical) { return Err(Error::Corrupt); }
         seen.push(logical);

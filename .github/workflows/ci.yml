@@ -29,6 +29,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: build qualification fixtures
+        env:
+          PYTHONPATH: test/qualification
+        run: |
+          python3 test/qualification/fixtures/ext4.py --container
+          python3 test/qualification/fixtures/xfs.py --container > /dev/null
       - name: unit tests
         run: make test
       - name: build the PVH kernel Laputa boots

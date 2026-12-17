@@ -338,8 +338,6 @@ pub(super) fn general_complete_fn(
 
 #[cfg(ktest)]
 mod tests {
-    use core::ops::Range;
-
     use device_id::DeviceId;
     use ostd::{prelude::ktest, sync::Mutex};
 

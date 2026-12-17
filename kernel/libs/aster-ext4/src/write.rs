@@ -276,7 +276,7 @@ impl<'a, R: BlockReader, W: BlockWriter> WriteEngine<'a, R, W> {
                 }
                 if retained != 0 {
                     extent.len = retained as u16;
-                    if size % block_size != 0 && !extent.unwritten && end >= keep_blocks && extent.logical_block < keep_blocks {
+                    if !size.is_multiple_of(block_size) && !extent.unwritten && end >= keep_blocks && extent.logical_block < keep_blocks {
                         let block = extent.physical_block + keep_blocks - 1 - extent.logical_block;
                         tx.block(block)?[size % block_size..].fill(0);
                     }
@@ -692,7 +692,7 @@ mod tests {
         let bitmap_offset = block_bitmap_offset_from(&device, &geom, 0).unwrap() as usize;
         {
             let mut bytes = device.bytes.lock().unwrap();
-            let free = (0..geom.usable_blocks(0)).filter(|bit| bytes[bitmap_offset + bit / 8] & (1 << (bit % 8)) == 0).last().unwrap();
+            let free = (0..geom.usable_blocks(0)).rfind(|bit| bytes[bitmap_offset + bit / 8] & (1 << (bit % 8)) == 0).unwrap();
             for bit in 0..geom.usable_blocks(0) {
                 if bit != free { bytes[bitmap_offset + bit / 8] |= 1 << (bit % 8); }
             }

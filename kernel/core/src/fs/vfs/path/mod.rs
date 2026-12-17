@@ -257,10 +257,8 @@ impl Path {
         } else {
             None
         };
-        if inode_type.is_regular_file() {
-            if creation_flags.contains(CreationFlags::O_TRUNC) {
-                self.resize(0)?;
-            }
+        if inode_type.is_regular_file() && creation_flags.contains(CreationFlags::O_TRUNC) {
+            self.resize(0)?;
         }
 
         InodeHandle::new(self.clone(), open_args.access_mode, *status_flags)

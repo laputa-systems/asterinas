@@ -30,6 +30,8 @@ use crate::{
 
 pub type TcpListener<E> = Socket<TcpListenerInner<E>, E>;
 
+type AcceptedBuffers = (Option<Vec<u8>>, Option<Vec<u8>>);
+
 fn allocate_buffer(size: usize) -> Option<Vec<u8>> {
     let mut storage = Vec::new();
     storage.try_reserve_exact(size).ok()?;
@@ -47,7 +49,7 @@ fn bounded_passive_storage(storage: Vec<u8>, maximum: usize) -> Vec<u8> {
 
 #[cfg(ktest)]
 mod test {
-    use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+    use core::sync::atomic::{AtomicBool, AtomicUsize};
 
     use ostd::{prelude::ktest, task::{Task, TaskOptions}};
 
@@ -147,7 +149,7 @@ fn prepare_accepted_buffers(
     recv_storage: usize,
     send_storage: usize,
     mut allocate: impl FnMut(usize) -> Option<Vec<u8>>,
-) -> Result<(Option<Vec<u8>>, Option<Vec<u8>>), AcceptError> {
+) -> Result<AcceptedBuffers, AcceptError> {
     let rx = if recv > recv_storage {
         Some(allocate(recv.saturating_add(TCP_WINDOW_ROUNDING_RESERVE).min(1 << 30))
             .ok_or(AcceptError::NoMemory)?)

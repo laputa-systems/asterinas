@@ -75,7 +75,7 @@ struct Builder {
 
 impl Builder {
     fn new(block_size: usize, minimum_len: usize) -> Result<Self, DirError> {
-        if block_size < 8 || block_size > u16::MAX as usize || minimum_len % block_size != 0 {
+        if block_size < 8 || block_size > u16::MAX as usize || !minimum_len.is_multiple_of(block_size) {
             return Err(DirError::Truncated);
         }
         Ok(Self { data: Vec::new(), block_size, last: None })

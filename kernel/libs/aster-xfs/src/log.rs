@@ -22,7 +22,7 @@ pub enum LogState {
 /// # Errors
 /// Returns an error when the log cannot be interpreted safely.
 pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
-    if log.len() < BASIC_BLOCK * 2 || log.len() % BASIC_BLOCK != 0 { return Err(Error::Corrupt); }
+    if log.len() < BASIC_BLOCK * 2 || !log.len().is_multiple_of(BASIC_BLOCK) { return Err(Error::Corrupt); }
     let blocks = log.len() / BASIC_BLOCK;
     let first_cycle = block_cycle(log, 0)?;
     if first_cycle == 0 { return Err(Error::Corrupt); }
@@ -115,7 +115,7 @@ pub struct Record {
 /// # Errors
 /// Returns an error for malformed headers, mismatched identities, or bad checksums.
 pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record, Error> {
-    if log.len() < BASIC_BLOCK * 2 || log.len() % BASIC_BLOCK != 0 || block >= log.len() / BASIC_BLOCK {
+    if log.len() < BASIC_BLOCK * 2 || !log.len().is_multiple_of(BASIC_BLOCK) || block >= log.len() / BASIC_BLOCK {
         return Err(Error::Corrupt);
     }
     let header = circular_bytes(log, block * BASIC_BLOCK, BASIC_BLOCK)?;
@@ -135,7 +135,7 @@ pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record
     }
     let size = be32(&header, 12)? as usize;
     let record_capacity = be32(&header, 320)? as usize;
-    if size == 0 || size > MAX_RECORD_BYTES || size % BASIC_BLOCK != 0
+    if size == 0 || size > MAX_RECORD_BYTES || !size.is_multiple_of(BASIC_BLOCK)
         || record_capacity < size || record_capacity > MAX_RECORD_BYTES {
         return Err(Error::Corrupt);
     }
@@ -1144,7 +1144,7 @@ pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Op
     let (head, _) = head_after(log, uuid, head)?;
     let record = encode_unmount_record(blocks, head, head.lsn(), uuid)?;
     let mut checkpoint = [0; 1024];
-    for (bytes, (_, sector)) in checkpoint.chunks_exact_mut(BASIC_BLOCK).zip(&record.sectors) {
+    for (bytes, (_, sector)) in checkpoint.as_chunks_mut::<BASIC_BLOCK>().0.iter_mut().zip(&record.sectors) {
         bytes.copy_from_slice(sector);
     }
     Ok(Some((head.block, checkpoint)))
@@ -1238,7 +1238,7 @@ pub(crate) fn encode_record(
     header[300..304].copy_from_slice(&1u32.to_be_bytes());
     header[304..320].copy_from_slice(uuid);
     header[320..324].copy_from_slice(&((CYCLE_DATA_BLOCKS * BASIC_BLOCK) as u32).to_be_bytes());
-    for (index, block) in data.chunks_exact_mut(BASIC_BLOCK).enumerate() {
+    for (index, block) in data.as_chunks_mut::<BASIC_BLOCK>().0.iter_mut().enumerate() {
         header[44 + index * 4..48 + index * 4].copy_from_slice(&block[..4]);
         let cycle = if head.block + 1 + index >= blocks { wrapped } else { head.cycle };
         block[..4].copy_from_slice(&cycle.to_be_bytes());
@@ -1707,7 +1707,7 @@ mod tests {
         assert_eq!(writes.len(), 2);
         assert_eq!(writes[0].offset, 1024 * 4096);
         assert_eq!(writes[0].data.len(), 4 * 4096);
-        for (index, bytes) in writes.iter().flat_map(|write| write.data.chunks_exact(512)).enumerate() {
+        for (index, bytes) in writes.iter().flat_map(|write| write.data.as_chunks::<512>().0).enumerate() {
             assert_eq!(crate::be16(bytes, 0).unwrap(), 0x494e);
             assert_eq!(bytes[4], 3);
             assert_eq!(be32(bytes, 92).unwrap(), 77);

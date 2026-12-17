@@ -601,9 +601,7 @@ pub fn publish_internal_transaction(
 ) -> Result<MountOutcome, ReplayError> {
     let mut layout = device.take_journal_layout();
     let result = publish_internal_transaction_inner(device, ordered, metadata, &mut layout);
-    if result.is_ok() {
-        if let Some(layout) = layout { device.put_journal_layout(layout); }
-    }
+    if result.is_ok() && let Some(layout) = layout { device.put_journal_layout(layout); }
     result
 }
 
@@ -1255,9 +1253,9 @@ mod tests {
             let start = usize::try_from(offset).ok()?;
             let end = start.checked_add(data.len())?;
             if result.is_none() {
-                let written = self.failed_write_prefix.unwrap_or_else(|| {
+                let written = self.failed_write_prefix.unwrap_or(
                     if self.failed_atomic_write_reaches_disk { data.len() / 2 } else { 0 }
-                }).min(data.len());
+                ).min(data.len());
                 if written != 0 {
                     self.durable.borrow_mut().get_mut(start..start + written)?.copy_from_slice(&data[..written]);
                 }
