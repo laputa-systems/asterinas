@@ -8,6 +8,10 @@
 
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
+// Read windows are slices of byte ranges; a one-window slice is intended.
+#![allow(clippy::single_range_in_vec_init)]
+// Tests build with std, whose prelude repeats the alloc imports the no_std build needs.
+#![cfg_attr(test, allow(redundant_imports))]
 
 use core::fmt;
 
@@ -324,7 +328,7 @@ fn validate_superblock(
     } else {
         None
     };
-    let table_offset = block_size * ((SUPER_BLOCK_OFFSET + 1024 + block_size - 1) / block_size);
+    let table_offset = block_size * (SUPER_BLOCK_OFFSET + 1024).div_ceil(block_size);
     for index in 0..group_count {
         let desc_offset = index
             .checked_mul(desc_size)

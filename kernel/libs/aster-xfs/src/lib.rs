@@ -307,11 +307,11 @@ impl Superblock {
         let attr_fork = if raw[82] == 0 { Vec::new() } else { raw[fork_end..].to_vec() };
         Ok(Inode {
             number: ino, mode, uid: be32(&raw, 8)?, gid: be32(&raw, 12)?, links,
-            format: raw[5], nextents, data_fork, attr_format: raw[83], attr_nextents, attr_fork,
             size: be64(&raw, 56)?, blocks,
             rdev: if raw[5] == 0 { be32(&raw, 176)? } else { 0 },
             atime: timestamp(&raw, 32, bigtime)?, mtime: timestamp(&raw, 40, bigtime)?, ctime: timestamp(&raw, 48, bigtime)?,
             birthtime: timestamp(&raw, 144, bigtime)?,
+            format: raw[5], nextents, data_fork, attr_format: raw[83], attr_nextents, attr_fork,
         })
     }
 

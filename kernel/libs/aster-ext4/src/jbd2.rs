@@ -211,7 +211,7 @@ pub struct RecoveryPlan {
     pub actions: Vec<Action>,
 }
 
-fn block<'a>(journal: &'a [u8], number: u32, size: usize) -> Option<&'a [u8]> {
+fn block(journal: &[u8], number: u32, size: usize) -> Option<&[u8]> {
     let start = (number as usize).checked_mul(size)?;
     journal.get(start..start + size)
 }
@@ -309,7 +309,7 @@ pub fn recovery_plan(
     sb: &JournalSuperBlock,
 ) -> Result<RecoveryPlan, JournalError> {
     let size = sb.block_size as usize;
-    if size < 512 || size > crate::MAX_BLOCK_SIZE {
+    if !(512..=crate::MAX_BLOCK_SIZE).contains(&size) {
         return Err(JournalError::BadMagic);
     }
     let mut block_number = sb.start_block;
@@ -391,14 +391,14 @@ pub fn apply_plan(image: &mut [u8], journal: &[u8], plan: &RecoveryPlan) -> usiz
         {
             let start = (*journal_block as usize).checked_mul(size);
             let dest = (*fs_block as usize).checked_mul(size);
-            if let (Some(src), Some(dst)) = (start, dest) {
-                if let (Some(data), Some(target)) = (
+            if let (Some(src), Some(dst)) = (start, dest)
+                && let (Some(data), Some(target)) = (
                     journal.get(src..src + size),
                     image.get_mut(dst..dst + size),
-                ) {
-                    target.copy_from_slice(data);
-                    applied += 1;
-                }
+                )
+            {
+                target.copy_from_slice(data);
+                applied += 1;
             }
         }
     }

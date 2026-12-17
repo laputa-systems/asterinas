@@ -147,8 +147,8 @@ fn build(entries: &mut [Entry], block_size: usize) -> Result<Vec<u8>, XattrError
         if !entry.value.is_empty() {
             header[2..4].copy_from_slice(&(values as u16).to_le_bytes());
             block[values..values + entry.value.len()].copy_from_slice(&entry.value);
-            for word in block[values..values + value_padded].chunks_exact(4) {
-                hash = hash.rotate_left(16) ^ u32::from_le_bytes(word.try_into().unwrap());
+            for word in block[values..values + value_padded].as_chunks::<4>().0 {
+                hash = hash.rotate_left(16) ^ u32::from_le_bytes(*word);
             }
         }
         block[cursor + 12..cursor + 16].copy_from_slice(&hash.to_le_bytes());

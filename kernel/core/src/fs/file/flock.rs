@@ -7,6 +7,8 @@ use ostd::sync::{WaitQueue, Waiter, Waker};
 use super::{FileLike, InodeHandle};
 use crate::{prelude::*, process::{PidChain, PidNamespace}};
 
+pub(crate) type FlockSnapshotRow = (u32, FlockType, Vec<(u32, FlockType)>);
+
 /// Represents a file lock (FLOCK) with an owner and type.
 #[derive(Clone)]
 struct Flock {
@@ -114,7 +116,7 @@ impl FlockList {
         }
     }
 
-    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<(u32, FlockType, Vec<(u32, FlockType)>)> {
+    pub(crate) fn snapshot(&self, ns: &PidNamespace) -> Vec<FlockSnapshotRow> {
         let state = self.inner.lock();
         let mut rows: Vec<_> = state.held.iter().map(|lock| {
             let pid = if lock.lock.owner.strong_count() == 0 { None } else { lock.visible_pid(ns) };
