@@ -29,13 +29,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: laputa-systems/buildlib/setup@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
+      - uses: laputa-systems/buildlib/setup@v0.16.1
         with:
           tools: kache
           lock: .github/tools.lock.json
           executor: xsh
       - id: repomod-kache
-        uses: laputa-systems/buildlib/kache-restore@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
+        uses: laputa-systems/buildlib/kache-restore@v0.16.1
         with:
           target: native
       - name: build qualification fixtures
@@ -61,7 +61,7 @@ jobs:
           done
           cat "$FC_SERIAL_LOG"
           exit 1
-      - uses: laputa-systems/buildlib/kache-save@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
+      - uses: laputa-systems/buildlib/kache-save@v0.16.1
         with:
           key: ${{ steps.repomod-kache.outputs.key }}
           cache-hit: ${{ steps.repomod-kache.outputs.cache-hit }}
