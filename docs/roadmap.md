@@ -1196,3 +1196,4 @@ use a conforming executable target and an isolated userspace fixture before
 considering kernel tagging. Arm MTE is a separate comparator, not proof of x86
 MTT. No new kernel feature, production policy or storage/qualification change
 is authorized here; retain the current roadmap sequence and safety gates.
+See the [Forge MTT archive and technical index](https://github.com/laputa-systems/forge/blob/main/docs/research/references/mtt/README.md) for the original specifications and page references.
