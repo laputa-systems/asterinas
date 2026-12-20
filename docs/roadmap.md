@@ -1184,3 +1184,15 @@ does not require restructuring existing virtio drivers.
 | General-purpose sound server | Reject. Qualify direct PCM for the current consumer. |
 | Userspace boot-critical NVMe | Defer. Boot-critical storage stays in the kernel. |
 | Full VFIO | Reject. Qualify only the cdev and iommufd subset above. |
+
+## Later research: hardware-backed memory tagging (MTT / MTE)
+
+Owner requested 2026-12-19; parked pending manual activation. Coordinate with
+[Forge's memory-tagging feasibility track](https://github.com/laputa-systems/forge/blob/main/docs/research/meta-isa-memory-tagging.md) and Crabc.
+After verifying the common x86 and vendor specifications, identify OS feature
+negotiation, mapping and tag-storage lifecycle, fault delivery, thread context,
+shared memory and virtualization obligations. Compare upstream Linux support;
+use a conforming executable target and an isolated userspace fixture before
+considering kernel tagging. Arm MTE is a separate comparator, not proof of x86
+MTT. No new kernel feature, production policy or storage/qualification change
+is authorized here; retain the current roadmap sequence and safety gates.
