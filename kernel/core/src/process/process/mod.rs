@@ -154,7 +154,7 @@ pub struct Process {
 
     // Namespaces
     /// The user namespace
-    user_ns: Mutex<Arc<UserNamespace>>,
+    user_ns: SpinLock<Arc<UserNamespace>>,
 }
 
 impl Drop for Process {
@@ -278,7 +278,7 @@ impl Process {
                 prof_clock,
                 timer_manager,
                 start_time: Jiffies::elapsed(),
-                user_ns: Mutex::new(user_ns),
+                user_ns: SpinLock::new(user_ns),
             }
         })
     }
@@ -896,7 +896,11 @@ impl Process {
         }
     }
 
-    pub(crate) fn user_ns(&self) -> &Mutex<Arc<UserNamespace>> {
+    /// Returns the lock that protects the user namespace of the process.
+    ///
+    /// Capability checks take this lock and may run in atomic mode, so it must not be a
+    /// sleeping lock. Callers must release it before they check a capability.
+    pub(crate) fn user_ns(&self) -> &SpinLock<Arc<UserNamespace>> {
         &self.user_ns
     }
 
