@@ -52,7 +52,9 @@ jobs:
         run: |
           uname -r
           truncate -s 512M "$RUNNER_TEMP/disk.img"
-          mke2fs -q -t ext2 -F "$RUNNER_TEMP/disk.img"
+          mkdir "$RUNNER_TEMP/files"
+          head -c 32M /dev/zero | tr '\0' 'a' > "$RUNNER_TEMP/files/allocated"
+          mke2fs -q -t ext2 -F -d "$RUNNER_TEMP/files" "$RUNNER_TEMP/disk.img"
           loop=$(sudo losetup --find --show "$RUNNER_TEMP/disk.img")
           printf '0 32768 linear %s 0\n32768 8 error\n32776 1015800 linear %s 32776\n' "$loop" "$loop" | sudo dmsetup create bad
           gcc -Wall -Werror test/initramfs/src/regression/fs/sync/write_error.c -o "$RUNNER_TEMP/write_error"
