@@ -21,11 +21,10 @@ FN_TEST(check_exec_state)
 		uid = TEST_SUCC(getuid());
 		TEST_RES(geteuid(), _ret == uid);
 		TEST_RES(getauxval(AT_SECURE), _ret == 0);
-		return;
+	} else {
+		TEST_RES(getuid(), _ret == NOBODY_UID);
+		TEST_RES(geteuid(), _ret == 0);
+		TEST_RES(getauxval(AT_SECURE), _ret == 1);
 	}
-
-	TEST_RES(getuid(), _ret == NOBODY_UID);
-	TEST_RES(geteuid(), _ret == 0);
-	TEST_RES(getauxval(AT_SECURE), _ret == 1);
 }
 END_TEST()
