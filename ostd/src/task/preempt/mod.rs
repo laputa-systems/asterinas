@@ -17,15 +17,15 @@ pub use self::guard::{DisabledPreemptGuard, disable_preempt};
 ///
 /// # Panics
 ///
-/// This function will panic if it is called in the atomic mode
-/// ([`crate::task::atomic_mode`]).
+/// This function will panic if it is executed in [atomic mode][`crate::task::atomic_mode`].
 #[track_caller]
 pub fn halt_cpu() {
     crate::task::atomic_mode::might_sleep();
 
+    // Report a quiescent state to prevent idle CPUs from blocking RCU callbacks indefinitely.
     if !crate::IN_BOOTSTRAP_CONTEXT.load(core::sync::atomic::Ordering::Relaxed) {
-        // SAFETY: `might_sleep()` verifies that preemption and IRQs are enabled.
-        unsafe { crate::sync::record_quiescent_state() };
+        // SAFETY: `might_sleep` rules out atomic mode, which RCU readers require.
+        unsafe { crate::sync::finish_grace_period() };
     }
 
     let irq_guard = crate::irq::disable_local();
