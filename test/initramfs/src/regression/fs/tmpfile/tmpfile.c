@@ -106,14 +106,33 @@ FN_TEST(tmpfile_open_with_o_path_yields_path_fd)
 }
 END_TEST()
 
-// FIXME: Add `O_TMPFILE` support for ext2.
-#ifdef __asterinas__
-FN_TEST(tmpfile_open_on_ext2_returns_eopnotsupp)
+FN_TEST(tmpfile_on_ext2_can_be_linked)
 {
-	TEST_ERRNO(open(CROSS_LINK_DIR, O_TMPFILE | O_RDWR, 0666), EOPNOTSUPP);
+	char buf[DATA_LEN];
+	struct stat st;
+	int fd;
+	int dirfd;
+
+	SKIP_TEST_IF(dir_is_unavailable_or_same_mount(TEST_DIR, CROSS_LINK_DIR));
+
+	fd = TEST_SUCC(open(CROSS_LINK_DIR, O_TMPFILE | O_RDWR, 0666));
+	TEST_RES(fstat(fd, &st), st.st_nlink == 0);
+	TEST_RES(write(fd, DATA, DATA_LEN), _ret == DATA_LEN);
+
+	dirfd = TEST_SUCC(open(CROSS_LINK_DIR, O_RDONLY | O_DIRECTORY));
+	TEST_SUCC(linkat(fd, "", dirfd, CROSS_LINK_NAME, AT_EMPTY_PATH));
+	TEST_RES(fstat(fd, &st), st.st_nlink == 1);
+	TEST_SUCC(close(fd));
+
+	fd = TEST_SUCC(openat(dirfd, CROSS_LINK_NAME, O_RDONLY));
+	TEST_RES(read(fd, buf, DATA_LEN),
+		 _ret == DATA_LEN && memcmp(buf, DATA, DATA_LEN) == 0);
+	TEST_SUCC(close(fd));
+
+	TEST_SUCC(unlinkat(dirfd, CROSS_LINK_NAME, 0));
+	TEST_SUCC(close(dirfd));
 }
 END_TEST()
-#endif
 
 FN_TEST(tmpfile_open_with_o_excl_succeeds)
 {
