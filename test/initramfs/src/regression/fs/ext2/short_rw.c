@@ -15,6 +15,7 @@
 
 FN_TEST(short_write_should_not_leak_uninit_cache_page)
 {
+	static char expected[PAGE_SIZE];
 	char *buf;
 	int fd;
 
@@ -35,15 +36,24 @@ FN_TEST(short_write_should_not_leak_uninit_cache_page)
 
 	// If it succeeds, it will overwrite a page in the page cache.
 	// As an optimization, the page does not need to be loaded from the disk.
-	// However, if it is a short write and fails, the page will be left uninitialized.
+	// However, a short write leaves the rest of the page uninitialized unless
+	// the kernel loads it. Linux accepts the one readable byte.
 	buf[PAGE_SIZE - 1] = 'X';
-	TEST_ERRNO(write(fd, buf + PAGE_SIZE - 1, PAGE_SIZE), EFAULT);
+	TEST_RES(write(fd, buf + PAGE_SIZE - 1, PAGE_SIZE), _ret == 1);
+	TEST_RES(lseek(fd, 0, SEEK_CUR), _ret == 1);
 
 	// No uninitialized data should leak to user space.
-	// The user should see the original data.
-	TEST_RES(lseek(fd, 0, SEEK_CUR), _ret == 0);
-	TEST_RES(read(fd, buf, PAGE_SIZE),
-		 _ret == PAGE_SIZE && strcmp(buf, TEST_DATA) == 0);
+	// The user should see the accepted byte followed by the original data.
+	memset(expected, 0, PAGE_SIZE);
+	strcpy(expected, TEST_DATA);
+	expected[0] = 'X';
+	TEST_RES(pread(fd, buf, PAGE_SIZE, 0),
+		 _ret == PAGE_SIZE && memcmp(buf, expected, PAGE_SIZE) == 0);
+
+	// A write with no readable byte fails and changes nothing.
+	TEST_ERRNO(pwrite(fd, buf + PAGE_SIZE, PAGE_SIZE, 0), EFAULT);
+	TEST_RES(pread(fd, buf, PAGE_SIZE, 0),
+		 _ret == PAGE_SIZE && memcmp(buf, expected, PAGE_SIZE) == 0);
 
 	TEST_SUCC(close(fd));
 	TEST_SUCC(unlink(TEST_FILE));
