@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         slice: [slice5, slice6]
     container:
@@ -39,7 +40,6 @@ jobs:
           target: native
       - name: build the PVH kernel
         run: |
-          git rev-parse HEAD
           make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh
           sha256sum target/osdk/asterinas/asterinas-osdk-bin.elf
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
