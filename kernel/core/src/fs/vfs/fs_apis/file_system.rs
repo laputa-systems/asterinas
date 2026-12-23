@@ -6,7 +6,7 @@ use atomic_integer_wrapper::define_atomic_version_of_integer_like_type;
 use device_id::DeviceId;
 
 use super::inode::Inode;
-use crate::prelude::*;
+use crate::{prelude::*, vm::page_cache::ErrorRecord};
 
 /// Common interface implemented by each concrete file system instance.
 pub(crate) trait FileSystem: Any + Sync + Send {
@@ -27,6 +27,14 @@ pub(crate) trait FileSystem: Any + Sync + Send {
     /// file system is dropped. Implementations record a clean unmount here.
     fn put_super(&self) -> Result<()> {
         Ok(())
+    }
+
+    /// Returns this filesystem's aggregate writeback error record, if exposed.
+    ///
+    /// The record's presence and identity must remain stable for the filesystem's lifetime.
+    /// Open file descriptions retain observers sampled from this record for later `syncfs` calls.
+    fn error_record(&self) -> Option<&ErrorRecord> {
+        None
     }
 
     /// Returns the root inode of this file system.

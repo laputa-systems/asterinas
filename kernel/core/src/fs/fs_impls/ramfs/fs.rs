@@ -1069,7 +1069,12 @@ impl RamInode {
         self_dir.append_entry(name, new_inode.clone());
         drop(self_dir);
 
-        self.metadata.lock().inc_size();
+        let now = now();
+        let mut inode_meta = self.metadata.lock();
+        inode_meta.set_mtime(now);
+        inode_meta.set_ctime(now);
+        inode_meta.inc_size();
+
         Ok(new_inode)
     }
 
@@ -1079,6 +1084,9 @@ impl RamInode {
         }
         if self.typ != InodeType::File {
             return Err(errno!(EINVAL, "the inode is not a regular file"));
+        }
+        if new_size > MAX_FILE_SIZE {
+            return Err(errno!(EFBIG, "the file size exceeds the maximum"));
         }
 
         let mut page_cache = self.inner.as_file().unwrap().lock();
@@ -1154,6 +1162,10 @@ impl FileOps for RamInode {
 
                 let mut inode_meta = self.metadata.lock();
                 let file_size = inode_meta.size;
+                if offset >= MAX_FILE_SIZE {
+                    return Err(errno!(EFBIG, "the file size exceeds the maximum"));
+                }
+                let write_len = write_len.min(MAX_FILE_SIZE - offset);
                 let new_size = offset + write_len;
                 let should_expand_size = new_size > file_size;
                 let new_size_aligned = new_size.align_up(BLOCK_SIZE);
@@ -1167,7 +1179,10 @@ impl FileOps for RamInode {
                 if should_expand_size {
                     page_cache.resize(new_size_aligned, file_size)?;
                 }
-                page_cache.write(offset, reader)?;
+                let mut limited_reader = reader.clone();
+                let result = page_cache.write(offset, limited_reader.limit(write_len));
+                reader.skip(write_len - limited_reader.remain());
+                result?;
 
                 write_len
             }
@@ -1730,13 +1745,22 @@ impl Inode for RamInode {
                 Ok(())
             }
             FallocMode::PunchHoleKeepSize => {
+                let page_cache = self.inner.as_file().unwrap().lock();
                 let file_size = self.size();
                 if offset >= file_size {
                     return Ok(());
                 }
-                let range = offset..file_size.min(offset + len);
-                // TODO: Think of a more light-weight approach
-                self.inner.as_file().unwrap().lock().fill_zeros(range)
+                let end = file_size.min(offset + len);
+                let aligned_offset = offset.align_up(PAGE_SIZE);
+                let aligned_end = end.align_down(PAGE_SIZE);
+
+                // Preserve data outside the hole in partial boundary pages.
+                if aligned_end <= aligned_offset {
+                    return page_cache.fill_zeros(offset..end);
+                }
+                page_cache.fill_zeros(offset..aligned_offset)?;
+                page_cache.fill_zeros(aligned_end..end)?;
+                page_cache.evict_range(aligned_offset..aligned_end)
             }
             _ => Err(errno!(
                 EOPNOTSUPP,

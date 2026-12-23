@@ -691,13 +691,18 @@ mod test {
         let disk_offset = first as usize * BLOCK_SIZE;
         f.disk.reject_next_write_at(first);
 
+        let error_record = file.writeback_error_record().unwrap();
+        let mut first_observer = error_record.sample();
+        let mut second_observer = error_record.sample();
+
         let payload = vec![0x92; admitted + PAGE_SIZE];
         let mut reader = VmReader::from(payload.as_slice()).to_fallible();
         assert_eq!(file.write_at(0, &mut reader).unwrap(), admitted);
         assert_eq!(reader.remain(), PAGE_SIZE);
         assert_eq!(file.file_size(), admitted);
-        let retained_error = file.writeback_error().unwrap();
-        assert!(retained_error.0 > 0);
+        error_record
+            .check_and_update(&mut first_observer)
+            .unwrap_err();
 
         let mut bytes = vec![0; PAGE_SIZE];
         f.disk.segment().read_bytes(disk_offset, &mut bytes).unwrap();
@@ -709,7 +714,10 @@ mod test {
         f.disk.segment().read_bytes(disk_offset, &mut bytes).unwrap();
         assert_eq!(bytes, vec![0x92; PAGE_SIZE]);
         file.sync_data().unwrap();
-        assert_eq!(file.writeback_error(), Some(retained_error));
+        error_record.check_and_update(&mut first_observer).unwrap();
+        error_record
+            .check_and_update(&mut second_observer)
+            .unwrap_err();
     }
 
     #[ktest]
