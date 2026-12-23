@@ -866,6 +866,14 @@ impl PathResolver {
                 return Err(errno!(EXDEV, "path crosses a mount point"));
             }
 
+            // A stacked file system moves directories in its upper layer without the lock that
+            // excludes other renames, so the parent may already be outside the boundary.
+            if is_dotdot_bytes(next_name)
+                && boundary.is_some_and(|boundary| !self.is_beneath(&next_path, boundary))
+            {
+                return Err(errno!(EAGAIN, "a concurrent rename moved the path"));
+            }
+
             let next_type = next_path.type_();
             // If next inode is a symlink, follow symlinks at most `SYMLINKS_MAX` times.
             if next_type == InodeType::SymLink

@@ -1185,6 +1185,11 @@ impl Path {
             let _new_mount_writer = new_dir.check_dir_entry_mutation()?;
         }
 
+        // Confined path walks hold the read side while validating ancestry. The lock is taken here
+        // and not in `DirDentry::rename_bytes` because a stacked file system renames in its upper
+        // layer while the caller already holds one side of this lock. Confined walks check the
+        // result of each `..` for those renames.
+        let _rename_guard = PATH_RENAME_LOCK.write();
         old_dir_dentry.rename_bytes(old_name, &new_dir_dentry, new_name, mode)
     }
 

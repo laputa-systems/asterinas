@@ -879,9 +879,6 @@ impl DirDentry<'_> {
         new_name: &[u8],
         mode: RenameMode,
     ) -> Result<()> {
-        // Confined path walks hold the read side while validating ancestry.
-        let _rename_guard = super::PATH_RENAME_LOCK.write();
-
         if is_dot_or_dotdot_bytes(old_name) {
             return Err(errno!(EBUSY, "old_name is . or .."));
         }
