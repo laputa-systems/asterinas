@@ -668,6 +668,41 @@ mod vmspace {
         assert_eq!(get_activated_vm_space(), Arc::as_ptr(&vmspace2));
     }
 
+    /// Unmapped frames must stay allocated until the grace period ends, also if
+    /// there are more of them than the TLB flusher keeps or one batch holds.
+    #[ktest]
+    fn unmapped_frames_outlive_grace_period() {
+        const NUM_PAGES: usize = 1200;
+
+        let vmspace = VmSpace::new();
+        let range = 0..NUM_PAGES * crate::mm::PAGE_SIZE;
+        let prop = PageProperty::new_user(PageFlags::R, CachePolicy::Writeback);
+        let frame = create_dummy_frame();
+
+        {
+            let preempt_guard = disable_preempt();
+            let mut cursor_mut = vmspace.cursor_mut(&preempt_guard, &range).unwrap();
+            for _ in 0..NUM_PAGES {
+                cursor_mut.map(frame.clone(), prop);
+            }
+
+            cursor_mut.jump(0).unwrap();
+            for _ in 0..NUM_PAGES {
+                assert_eq!(cursor_mut.unmap(crate::mm::PAGE_SIZE), 1);
+            }
+            cursor_mut.flusher().sync_tlb_flush();
+            assert_eq!(frame.reference_count(), NUM_PAGES as u64 + 1);
+        }
+
+        // The first grace period may have started before the last frame was unmapped.
+        for _ in 0..2 {
+            // SAFETY: No RCU guard is alive.
+            unsafe { crate::sync::finish_grace_period() };
+        }
+        assert_eq!(frame.reference_count(), 1);
+        crate::sync::wait_for_unmapped_frames();
+    }
+
     /// Tests the `flusher` method of `CursorMut`.
     #[ktest]
     fn cursor_mut_flusher() {

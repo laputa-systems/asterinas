@@ -2,8 +2,9 @@
 
 //! TLB flush operations.
 
-use alloc::vec::Vec;
 use core::{mem::MaybeUninit, ops::Range, sync::atomic::Ordering};
+
+use smallvec::SmallVec;
 
 use super::{
     PAGE_SIZE, Vaddr,
@@ -14,7 +15,7 @@ use crate::{
     cpu::{AtomicCpuSet, PinCurrentCpu},
     cpu_local,
     smp::{IpiSender, PendingIpis},
-    sync::{LocalIrqDisabled, RcuDrop, SpinLock},
+    sync::{LocalIrqDisabled, RcuDrop, SpinLock, drop_frames_after_grace_period},
 };
 
 /// A TLB flusher that is aware of which CPUs are needed to be flushed.
@@ -24,6 +25,11 @@ pub struct TlbFlusher<'a, G: PinCurrentCpu> {
     target_cpus: &'a AtomicCpuSet,
     pending_ipis: PendingIpis,
     ops_stack: OpsStack,
+    /// The unmapped frames whose TLB entries may still be in use.
+    ///
+    /// It never grows beyond its inline capacity, so that unmapping does not
+    /// need the heap.
+    frames: SmallVec<[RcuDrop<Frame<dyn AnyFrameMeta>>; MAX_KEPT_FRAMES]>,
     ipi_sender: Option<&'static IpiSender>,
     _pin_current: G,
 }
@@ -41,6 +47,7 @@ impl<'a, G: PinCurrentCpu> TlbFlusher<'a, G> {
             target_cpus,
             pending_ipis: PendingIpis::new_empty(),
             ops_stack: OpsStack::new(),
+            frames: SmallVec::new(),
             ipi_sender: crate::smp::IPI_SENDER.get(),
             _pin_current: pin_current_guard,
         }
@@ -52,7 +59,7 @@ impl<'a, G: PinCurrentCpu> TlbFlusher<'a, G> {
     /// this CPU or remote CPUs. The flush requests are only performed when
     /// [`Self::dispatch_tlb_flush`] is called.
     pub fn issue_tlb_flush(&mut self, op: TlbFlushOp) {
-        self.ops_stack.push(op, None);
+        self.ops_stack.push(op);
     }
 
     /// Issues a TLB flush request that must happen before dropping the page.
@@ -65,12 +72,25 @@ impl<'a, G: PinCurrentCpu> TlbFlusher<'a, G> {
     ///
     /// Furthermore, the frames will be dropped after the RCU grace period to
     /// ensure that no RCU references are held to the frames.
+    ///
+    /// The flusher keeps the page until [`Self::sync_tlb_flush`] is called or
+    /// the flusher is dropped. It keeps a fixed number of pages. If there is no
+    /// room for another one, this method first dispatches all pending requests
+    /// and waits for them.
+    ///
+    /// # Panics
+    ///
+    /// This method panics if it has to wait and the IRQs are disabled.
     pub fn issue_tlb_flush_with(
         &mut self,
         op: TlbFlushOp,
         drop_after_flush: RcuDrop<Frame<dyn AnyFrameMeta>>,
     ) {
-        self.ops_stack.push(op, Some(drop_after_flush));
+        if self.frames.len() == MAX_KEPT_FRAMES {
+            self.release_frames();
+        }
+        self.frames.push(drop_after_flush);
+        self.ops_stack.push(op);
     }
 
     /// Dispatches all the pending TLB flush requests.
@@ -116,6 +136,13 @@ impl<'a, G: PinCurrentCpu> TlbFlusher<'a, G> {
         }
     }
 
+    /// Waits for the TLB flushes and hands the kept frames over to RCU.
+    fn release_frames(&mut self) {
+        self.dispatch_tlb_flush();
+        self.wait_for_remote_flush();
+        drop_frames_after_grace_period(self.frames.drain(..));
+    }
+
     /// Waits for all the previous TLB flush requests to be completed.
     ///
     /// After this function, all TLB entries corresponding to previous
@@ -132,6 +159,14 @@ impl<'a, G: PinCurrentCpu> TlbFlusher<'a, G> {
     /// processed in IRQs, two CPUs may deadlock if they are waiting for each
     /// other's TLB coherence.
     pub fn sync_tlb_flush(&mut self) {
+        if self.frames.is_empty() {
+            self.wait_for_remote_flush();
+        } else {
+            self.release_frames();
+        }
+    }
+
+    fn wait_for_remote_flush(&mut self) {
         if self.ipi_sender.is_none() {
             // We performed some TLB flushes in the boot context. The AP's boot
             // process should take care of them.
@@ -140,6 +175,14 @@ impl<'a, G: PinCurrentCpu> TlbFlusher<'a, G> {
 
         self.pending_ipis.wait();
         self.pending_ipis = PendingIpis::new_empty();
+    }
+}
+
+impl<G: PinCurrentCpu> Drop for TlbFlusher<'_, G> {
+    fn drop(&mut self) {
+        if !self.frames.is_empty() {
+            self.release_frames();
+        }
     }
 }
 
@@ -266,6 +309,9 @@ fn do_remote_flush() {
 /// TLB entries instead of flushing them one by one.
 const FLUSH_ALL_PAGES_THRESHOLD: usize = 32;
 
+/// The number of unmapped frames that a flusher keeps before it waits for the TLB flushes.
+const MAX_KEPT_FRAMES: usize = 64;
+
 struct OpsStack {
     /// From 0 to `num_ops`, the array entry must be initialized.
     ops: [MaybeUninit<TlbFlushOp>; FLUSH_ALL_PAGES_THRESHOLD],
@@ -275,11 +321,6 @@ struct OpsStack {
     ///
     /// Otherwise, it counts the number of pages to flush in `ops`.
     num_pages_to_flush: u32,
-    /// Keeps all the to-be-dropped frames.
-    ///
-    /// The elements cannot be modified after being pushed. And they must be
-    /// dropped after the RCU grace period and the TLB flushes.
-    frame_keeper: Vec<Frame<dyn AnyFrameMeta>>,
 }
 
 impl OpsStack {
@@ -288,7 +329,6 @@ impl OpsStack {
             ops: [const { MaybeUninit::uninit() }; FLUSH_ALL_PAGES_THRESHOLD],
             num_ops: 0,
             num_pages_to_flush: 0,
-            frame_keeper: Vec::new(),
         }
     }
 
@@ -300,16 +340,7 @@ impl OpsStack {
         self.num_pages_to_flush == u32::MAX
     }
 
-    fn push(&mut self, op: TlbFlushOp, drop_after_flush: Option<RcuDrop<Frame<dyn AnyFrameMeta>>>) {
-        if let Some(frame) = drop_after_flush {
-            self.frame_keeper.reserve(1);
-            // SAFETY: By pushing into the `frame_keeper`, the frame will be
-            // dropped after the RCU grace period.
-            let (frame, panic_guard) = unsafe { RcuDrop::into_inner(frame) };
-            self.frame_keeper.push(frame);
-            panic_guard.forget();
-        }
-
+    fn push(&mut self, op: TlbFlushOp) {
         if self.need_flush_all() {
             return;
         }
@@ -328,8 +359,6 @@ impl OpsStack {
     }
 
     fn push_from(&mut self, other: &OpsStack) {
-        self.frame_keeper.extend(other.frame_keeper.iter().cloned());
-
         if self.need_flush_all() {
             return;
         }
@@ -364,9 +393,6 @@ impl OpsStack {
     fn clear_without_flush(&mut self) {
         self.num_pages_to_flush = 0;
         self.num_ops = 0;
-        if !self.frame_keeper.is_empty() {
-            let _ = RcuDrop::new(core::mem::take(&mut self.frame_keeper));
-        }
     }
 
     fn ops_iter(&self) -> impl Iterator<Item = &TlbFlushOp> {
@@ -374,13 +400,5 @@ impl OpsStack {
             // SAFETY: From 0 to `num_ops`, the array entry must be initialized.
             unsafe { op.assume_init_ref() }
         })
-    }
-}
-
-impl Drop for OpsStack {
-    fn drop(&mut self) {
-        if !self.frame_keeper.is_empty() {
-            let _ = RcuDrop::new(core::mem::take(&mut self.frame_keeper));
-        }
     }
 }
