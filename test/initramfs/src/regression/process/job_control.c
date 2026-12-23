@@ -100,8 +100,7 @@ END_TEST()
 
 FN_TEST(nonleader_set_tty)
 {
-	if (is_leader())
-		return;
+	SKIP_TEST_IF(is_leader());
 
 	// Only session leaders can use `TIOCSCTTY`, but we're not the leader
 	TEST_ERRNO(ioctl(master, TIOCSCTTY, 0), EPERM);
@@ -116,8 +115,7 @@ FN_TEST(leader_set_unset_tty)
 {
 	pid_t arg;
 
-	if (!is_leader())
-		return;
+	SKIP_TEST_IF(!is_leader());
 
 	// We can use `TIOCSCTTY` on the master PTY
 	TEST_SUCC(ioctl(master, TIOCSCTTY, 0));
