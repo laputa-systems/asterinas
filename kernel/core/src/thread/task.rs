@@ -74,17 +74,18 @@ pub(crate) fn create_new_user_task(
         ctx.posix_thread
             .ptrace_initial_stop(&ctx, user_mode.context_mut());
 
-        while !current_thread.is_exited() {
-            // Execute the user code
-            let return_reason = user_mode.execute(&ctx);
+        if current_thread.is_exited() {
+            return;
+        }
 
+        // Execute the user code
+        user_mode.loop_with_until(&ctx, |ctx, return_reason, user_ctx| {
             // Handle user events
-            let user_ctx = user_mode.context_mut();
             match return_reason {
                 ReturnReason::UserException => {
                     let exception = user_ctx.take_exception().unwrap();
                     ctx.thread_local.set_orig_syscall_ret(None);
-                    handle_exception(&ctx, user_ctx, exception)
+                    handle_exception(ctx, user_ctx, exception)
                 }
                 ReturnReason::UserSyscall => {
                     #[cfg(target_arch = "x86_64")]
@@ -96,11 +97,11 @@ pub(crate) fn create_new_user_task(
                     #[cfg(target_arch = "x86_64")]
                     user_ctx.set_syscall_ret((-(Errno::ENOSYS as isize)) as usize);
 
-                    let res = ctx.posix_thread.ptrace_may_stop_on_syscall(&ctx, user_ctx);
+                    let res = ctx.posix_thread.ptrace_may_stop_on_syscall(ctx, user_ctx);
                     if !matches!(res, PtraceStopResult::Interrupted) {
-                        handle_syscall(&ctx, user_ctx);
+                        handle_syscall(ctx, user_ctx);
 
-                        ctx.posix_thread.ptrace_may_stop_on_syscall(&ctx, user_ctx);
+                        ctx.posix_thread.ptrace_may_stop_on_syscall(ctx, user_ctx);
                     }
                 }
                 ReturnReason::KernelEvent => {
@@ -109,12 +110,15 @@ pub(crate) fn create_new_user_task(
             };
 
             // Exit if the thread terminates
-            if current_thread.is_exited() {
-                break;
+            if ctx.thread.is_exited() {
+                return true;
             }
 
             // Handle signals
-            handle_pending_signal(user_ctx, &ctx);
+            handle_pending_signal(user_ctx, ctx);
+            if ctx.thread.is_exited() {
+                return true;
+            }
 
             // Handle signals while the thread is stopped
             // FIXME: Currently, we handle all signals when the process is stopped.
@@ -123,15 +127,20 @@ pub(crate) fn create_new_user_task(
             // Certain signals, such as SIGKILL, should be handled even if the process is stopped.
             // We need to further investigate Linux behavior regarding which signals should be handled
             // when the thread is stopped.
-            while !current_thread.is_exited() && ctx.process.is_stopped() {
+            while ctx.process.is_stopped() {
                 let _ = stop_waiter.pause_until_by(
                     || (!ctx.process.is_stopped()).then_some(()),
                     // We currently do not support ptrace.
                     PauseReason::StopBySignal,
                 );
-                handle_pending_signal(user_ctx, &ctx);
+                handle_pending_signal(user_ctx, ctx);
+                if ctx.thread.is_exited() {
+                    return true;
+                }
             }
-        }
+
+            false
+        });
     };
 
     let user_task_func = move || user_task_entry(*user_ctx);

@@ -5,12 +5,10 @@ use crate::{
     events::IoEvents,
     net::socket::{
         netlink::{
-            NetlinkSocketAddr,
-            common::BoundNetlink,
+            GroupIdSet, NETLINK_DEFAULT_BUF_SIZE, NetlinkSocketAddr, common::BoundNetlink,
             options::NetlinkOptionSet,
-            table::{NetlinkUeventProtocol, SupportedNetlinkProtocol},
         },
-        util::{RecvFlags, RecvOutput, SendFlags, datagram_common, options::check_current_privileged},
+        util::{RecvFlags, RecvOutput, SendFlags, datagram_common},
     },
     prelude::*,
     util::{MultiRead, MultiWrite},
@@ -50,25 +48,28 @@ impl datagram_common::Bound for BoundNetlinkUevent {
             warn!("unsupported flags: {:?}", flags);
         }
 
-        if remote.groups().as_u32() != 0 {
-            check_current_privileged()?;
-            let mut bytes = vec![0u8; reader.sum_lens()];
-            reader.read(&mut VmWriter::from(bytes.as_mut_slice()))?;
-            let len = bytes.len();
-            NetlinkUeventProtocol::multicast(remote.groups(), UeventMessage::new(bytes, self.handle.addr()))?;
-            return Ok(len);
+        if *remote == NetlinkSocketAddr::new_unspecified() {
+            // FIXME: How to deal with sending message to kernel socket?
+            // Here we simply ignore the message and return the message length.
+            return Ok(reader.sum_lens());
         }
 
-        if *remote != NetlinkSocketAddr::new_unspecified() {
-            return Err(errno!(
-                ECONNREFUSED,
-                "sending uevent messages to a port is not supported"
-            ));
+        // Select only the lowest set group bit.
+        let dst_groups = GroupIdSet::new(remote.groups().as_u32().isolate_lowest_one());
+        let dst_port = remote.port();
+
+        let length = reader.sum_lens();
+        if length > NETLINK_DEFAULT_BUF_SIZE {
+            return Err(errno!(EMSGSIZE, "the message is too large"));
         }
 
-        // FIXME: How to deal with sending message to kernel socket?
-        // Here we simply ignore the message and return the message length.
-        Ok(reader.sum_lens())
+        // Include the destination group in the source address.
+        let sender_port = self.handle.port();
+        let src_addr = NetlinkSocketAddr::new(sender_port, dst_groups);
+        let message = UeventMessage::read_from(reader, length, src_addr)?;
+        self.handle.send(dst_port, dst_groups, message)?;
+
+        Ok(length)
     }
 
     fn try_recv(

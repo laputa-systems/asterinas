@@ -122,6 +122,7 @@ use crate::prelude::*;
 
 mod cache_page;
 mod error_record;
+mod readahead;
 mod reclaim;
 #[cfg(ktest)]
 mod tests;
@@ -132,6 +133,7 @@ pub(crate) use cache_page::{
     CachePage, CachePageExt, CachePageMeta, LockedCachePage, PageKind, resident_page_counts,
 };
 pub(crate) use error_record::{ErrorObserver, ErrorRecord};
+pub use readahead::Readahead;
 pub(crate) use reclaim::reclaim_under_pressure;
 pub use vmo::Vmo;
 pub(crate) use vmo::{VmoCommitError, VmoFlags, VmoMapMode, VmoOptions};
@@ -466,12 +468,46 @@ impl PageCache {
     pub(crate) fn write_with_progress(&self, offset: usize, reader: &mut VmReader) -> Result<()> {
         self.with_vmo(|vmo| vmo.write_with_progress(offset, reader))
     }
+
+    /// Reads exactly `len` bytes using the open file's readahead when available.
+    ///
+    /// Has the same writer and zero-length semantics as [`crate::util::ReadWithLen::read_with_len`].
+    pub(crate) fn read_buffered_with_len(
+        &self,
+        offset: usize,
+        writer: &mut VmWriter,
+        len: usize,
+        readahead: Option<&Readahead>,
+    ) -> ostd::Result<()> {
+        debug_assert!(len <= writer.avail());
+        if len == 0 {
+            return Ok(());
+        }
+
+        {
+            let mut limited_writer = writer.clone_exclusive();
+            limited_writer.limit(len);
+            self.read_buffered(offset, &mut limited_writer, readahead)?;
+        }
+        writer.skip(len);
+        Ok(())
+    }
+
+    /// Reads through the page cache, using an open file's readahead when available.
+    pub(crate) fn read_buffered(
+        &self,
+        offset: usize,
+        writer: &mut VmWriter,
+        readahead: Option<&Readahead>,
+    ) -> ostd::Result<()> {
+        self.with_vmo(|vmo| vmo.read(offset, writer, readahead))?;
+        Ok(())
+    }
 }
 
 impl VmIo for PageCache {
     fn read(&self, offset: usize, writer: &mut VmWriter) -> ostd::Result<()> {
-        self.with_vmo(|vmo| vmo.read(offset, writer))?;
-        Ok(())
+        self.read_buffered(offset, writer, None)
     }
 
     // TODO: This should require `&mut` to ensure that the caller holds the
@@ -536,7 +572,6 @@ pub(crate) trait PageCacheBackend: Sync + Send {
     ///
     /// Backends that can process several pages in one request should override
     /// this method. The default implementation submits each page separately.
-    #[expect(dead_code)]
     fn read_pages_async(&self, pages: PageRun<'_>, io_batch: &mut IoBatch) -> Result<()> {
         for (idx, locked_page) in pages.into_indexed() {
             self.read_page_async(idx, locked_page, io_batch)?;

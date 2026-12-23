@@ -1156,7 +1156,7 @@ mod test {
 
         let mut bytes = vec![0; payload.len()];
         let mut writer = VmWriter::from(bytes.as_mut_slice()).to_fallible();
-        assert_eq!(file.read_at(0, &mut writer).unwrap(), payload.len());
+        assert_eq!(file.read_at(0, &mut writer, None).unwrap(), payload.len());
         assert_eq!(bytes, payload);
         let mut names = Vec::<String>::new();
         root.readdir_at(0, &mut names).unwrap();
