@@ -232,7 +232,9 @@ $(EXFAT_IMAGE):
 $(LTP_DEV_IMAGE):
 	@mkdir -p $(BUILD_DIR)
 	@truncate -s 512M $(LTP_DEV_IMAGE)
-	@mke2fs -t ext2 -F $(LTP_DEV_IMAGE)
+	@mkdir -p $(BUILD_DIR)/ltp_dev
+	@head -c 32M /dev/zero | tr '\0' 'a' > $(BUILD_DIR)/ltp_dev/allocated
+	@mke2fs -t ext2 -F -d $(BUILD_DIR)/ltp_dev $(LTP_DEV_IMAGE)
 
 $(SSD_IMAGE):
 	@mkdir -p $(BUILD_DIR)
