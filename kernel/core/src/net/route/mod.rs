@@ -35,9 +35,9 @@ mod user;
 
 use entry::{RouteAddressFamily, RouteEntry, RouteMetric, RouteOrigin, RouteTableId};
 
-static IPV4_ROUTE_MANAGER: Once<RwMutex<RouteManager<Ipv4Address>>> = Once::new();
+static IPV4_ROUTE_MANAGER: Once<RwLock<RouteManager<Ipv4Address>>> = Once::new();
 static IPV4_POLL_ROUTES: Once<SpinLock<RouteManager<Ipv4Address>, BottomHalfDisabled>> = Once::new();
-static IPV6_ROUTE_MANAGER: Once<RwMutex<RouteManager<Ipv6Address>>> = Once::new();
+static IPV6_ROUTE_MANAGER: Once<RwLock<RouteManager<Ipv6Address>>> = Once::new();
 
 /// A route lookup key for one address family.
 #[derive(Clone, Debug)]
@@ -74,7 +74,7 @@ pub(super) fn init() {
         let routes = iface::iter_all_ifaces()
             .flat_map(|iface| iface_ipv4_routes(iface, &config::ipv4_addresses(iface)))
             .collect();
-        RwMutex::new(RouteManager::new(
+        RwLock::new(RouteManager::new(
             &[
                 Rule::lookup(LOCAL_RULE_PRIORITY, RouteTableId::LOCAL),
                 Rule::lookup(MAIN_RULE_PRIORITY, RouteTableId::MAIN),
@@ -90,7 +90,7 @@ pub(super) fn init() {
         let routes = iface::iter_all_ifaces()
             .flat_map(iface_ipv6_routes)
             .collect();
-        RwMutex::new(RouteManager::new(
+        RwLock::new(RouteManager::new(
             &[
                 Rule::lookup(LOCAL_RULE_PRIORITY, RouteTableId::LOCAL),
                 Rule::lookup(MAIN_RULE_PRIORITY, RouteTableId::MAIN),
