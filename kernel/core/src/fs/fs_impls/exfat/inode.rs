@@ -41,8 +41,7 @@ use crate::{
     prelude::*,
     process::{Gid, Uid},
     time::FileTime,
-    util::ReadWithLen,
-    vm::page_cache::{BlockAsPageCacheBackend, ErrorRecord, PageCache, Vmo},
+    vm::page_cache::{BlockAsPageCacheBackend, ErrorRecord, PageCache, Readahead, Vmo},
 };
 
 /// Inode number
@@ -653,7 +652,12 @@ impl ExfatInodeInner {
 }
 
 impl ExfatInode {
-    fn read_at(&self, offset: usize, writer: &mut VmWriter) -> Result<usize> {
+    fn read_at(
+        &self,
+        offset: usize,
+        writer: &mut VmWriter,
+        readahead: Option<&Readahead>,
+    ) -> Result<usize> {
         let inner = self.inner.upread();
         if inner.inode_type.is_directory() {
             return Err(errno!(EISDIR));
@@ -664,7 +668,9 @@ impl ExfatInode {
             let end = file_size.min(offset + writer.avail());
             (start, end - start)
         };
-        inner.page_cache.read_with_len(read_off, writer, read_len)?;
+        inner
+            .page_cache
+            .read_buffered_with_len(read_off, writer, read_len, readahead)?;
 
         inner.upgrade().update_atime()?;
         Ok(read_len)
@@ -841,6 +847,12 @@ impl ExfatInode {
             let mut inner = inner.upgrade();
             inner.update_atime_mtime_and_ctime()?;
             inner.size = new_size;
+
+            // Evict pages that may have been brought in by concurrent readahead.
+            // Downgrade the lock to avoid deadlock with readahead, which may hold page locks
+            // while acquiring an inode read lock in `submit_read_bio()`.
+            let inner = inner.downgrade();
+            inner.page_cache.evict_range(start..end_offset)?;
         }
 
         let inner = self.inner.read();
@@ -850,9 +862,6 @@ impl ExfatInode {
             let fs_guard = fs.lock();
             inner.sync_metadata(&fs_guard)?;
         }
-
-        // TODO: Do `evict_range` again after write to prevent stale data from being loaded
-        // into page cache during asynchronous read-ahead.
 
         Ok(write_len)
     }
@@ -1372,7 +1381,21 @@ impl FileOps for ExfatInode {
         if status_flags.contains(StatusFlags::O_DIRECT) {
             self.read_direct_at(offset, writer)
         } else {
-            self.read_at(offset, writer)
+            self.read_at(offset, writer, None)
+        }
+    }
+
+    fn read_at_ahead(
+        &self,
+        offset: usize,
+        writer: &mut VmWriter,
+        status_flags: StatusFlags,
+        readahead: &Readahead,
+    ) -> Result<usize> {
+        if status_flags.contains(StatusFlags::O_DIRECT) {
+            self.read_direct_at(offset, writer)
+        } else {
+            self.read_at(offset, writer, Some(readahead))
         }
     }
 

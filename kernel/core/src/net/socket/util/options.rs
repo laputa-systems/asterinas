@@ -18,7 +18,8 @@ use crate::{
         options::{
             AcceptConn, Broadcast, KeepAlive, Linger, PassCred, PeerCred, PeerGroups, Priority,
             RecvBuf, RecvBufForce, RecvTimeout, RecvTimestamp, RecvTimestampNs, ReuseAddr,
-            ReusePort, SendBuf, SendBufForce, SendTimeout, SocketDebug, SocketOption, SocketType, Timestamping,
+            ReusePort, SendBuf, SendBufForce, SendTimeout, SocketDebug, SocketOption,
+            SocketProtocol, SocketType, Timestamping,
             macros::{sock_option_mut, sock_option_ref},
         },
         unix::{CUserCred, UNIX_DATAGRAM_DEFAULT_BUF_SIZE, UNIX_STREAM_DEFAULT_BUF_SIZE},
@@ -142,6 +143,9 @@ impl SocketOptionSet {
             }
             socket_type @ SocketType => {
                 socket_type.set(socket.socket_type());
+            }
+            socket_protocol @ SocketProtocol => {
+                socket_protocol.set(socket.socket_protocol().unwrap_or(0));
             }
             socket_broadcast @ Broadcast => {
                 let broadcast = self.broadcast();
@@ -459,6 +463,9 @@ fn clamp_socket_buf(val: &u32) -> u32 {
 pub(in crate::net) trait GetSocketLevelOption {
     /// Returns the socket type.
     fn socket_type(&self) -> SockType;
+
+    /// Returns the socket protocol.
+    fn socket_protocol(&self) -> Option<i32>;
 
     /// Returns whether the socket is in listening state.
     fn is_listening(&self) -> bool;

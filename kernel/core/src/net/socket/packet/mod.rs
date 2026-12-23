@@ -351,6 +351,10 @@ impl GetSocketLevelOption for SocketLevel<'_> {
         self.socket_type
     }
 
+    fn socket_protocol(&self) -> Option<i32> {
+        None
+    }
+
     fn is_listening(&self) -> bool {
         false
     }

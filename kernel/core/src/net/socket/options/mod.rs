@@ -19,6 +19,7 @@ impl_socket_options!(
     pub(crate) struct SocketMark(u32);
     pub(crate) struct ReuseAddr(bool);
     pub(crate) struct SocketType(SockType);
+    pub(crate) struct SocketProtocol(i32);
     pub(crate) struct Error(Option<crate::error::Error>);
     pub(crate) struct Broadcast(bool);
     pub(crate) struct DontRoute(bool);
