@@ -122,7 +122,9 @@ impl ContextUnshareAdminApi for Context<'_> {
         if let Some(new_user_ns) = new_user_ns {
             // Entering a new user namespace grants the full set of capabilities
             // within that namespace, mirroring Linux.
-            *self.process.user_ns().lock() = new_user_ns.clone();
+            let old_user_ns =
+                core::mem::replace(&mut *self.process.user_ns().lock(), new_user_ns.clone());
+            drop(old_user_ns);
             self.thread_local.set_user_ns(new_user_ns);
             let credentials = self.credentials_mut();
             credentials.set_permitted_capset(CapSet::all());
