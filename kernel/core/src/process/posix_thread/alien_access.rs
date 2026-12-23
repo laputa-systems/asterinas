@@ -30,7 +30,7 @@ impl PosixThread {
         core::sync::atomic::fence(core::sync::atomic::Ordering::Acquire);
         if vmar_guard.as_ref().is_some_and(|vmar| !vmar.process_vm().is_dumpable()) {
             let process = self.process();
-            let user_ns = process.user_ns().lock();
+            let user_ns = process.user_ns().lock().clone();
             lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
                 user_ns.as_ref(), accessor, CapSet::SYS_PTRACE,
             ))?;

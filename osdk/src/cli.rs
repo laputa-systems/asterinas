@@ -342,6 +342,12 @@ pub struct TestArgs {
         help = "Only run tests containing this string in their names"
     )]
     pub test_name: Option<String>,
+    #[arg(
+        long,
+        help = "Print test totals from this QEMU log, and fail if it shows that no test ran",
+        value_name = "PATH"
+    )]
+    pub results_log: Option<PathBuf>,
     #[command(flatten)]
     pub common_args: CommonArgs,
 }

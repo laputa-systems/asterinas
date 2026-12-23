@@ -2,7 +2,7 @@
 
 use core::ops::Range;
 
-use ostd::task::disable_preempt;
+use ostd::{sync::wait_for_unmapped_frames, task::disable_preempt};
 
 use super::{RssDelta, Vmar};
 use crate::{
@@ -33,6 +33,10 @@ impl Vmar {
             .unwrap();
         cursor.unmap(full_range.len());
         cursor.flusher().sync_tlb_flush();
+
+        drop(cursor);
+        drop(preempt_guard);
+        wait_for_unmapped_frames();
     }
 
     /// Destroys all mappings that fall within the specified
@@ -103,6 +107,10 @@ impl Vmar {
             );
             cursor.flusher().dispatch_tlb_flush();
             cursor.flusher().sync_tlb_flush();
+
+            drop(cursor);
+            drop(preempt_guard);
+            wait_for_unmapped_frames();
         }
 
         if last_mapping_end < range.end {
