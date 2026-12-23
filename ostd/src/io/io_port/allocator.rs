@@ -138,17 +138,17 @@ mod test {
 
     #[ktest]
     fn conflict_region() {
-        let io_port_a = IoPort::acquire(0x60);
+        let io_port_a = IoPort::acquire(0x70);
         assert!(io_port_a.is_ok());
 
         // This allocation will fail because its range conflicts with `io_port_a`.
-        let io_port_b = IoPort::acquire(0x62);
+        let io_port_b = IoPort::acquire(0x72);
         assert!(io_port_b.is_err());
 
         drop(io_port_a);
 
         // After dropping `io_port_a`, conflicts no longer exist so the allocation will succeed.
-        let io_port_b = IoPort::acquire(0x62);
+        let io_port_b = IoPort::acquire(0x72);
         assert!(io_port_b.is_ok());
     }
 

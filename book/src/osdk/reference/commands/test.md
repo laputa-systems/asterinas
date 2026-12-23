@@ -15,7 +15,12 @@ Only run tests containing this string in their names
 
 ## Options
 
-The options are the same as those of `cargo osdk build`.
+`--results-log <PATH>`:
+Print the test totals recorded in this QEMU log, relative to the workspace root,
+and fail if they show that no test ran.
+QEMU must be configured to write the test output to the log.
+
+The other options are the same as those of `cargo osdk build`.
 Refer to the [documentation](build.md) of `cargo osdk build`
 for more details.
 
