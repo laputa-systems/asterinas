@@ -187,8 +187,9 @@ fn check_signal_perm(target: &PosixThread, ctx: &Context, signum: Option<SigNum>
         return Ok(());
     }
 
+    let target_user_ns = target_process.user_ns().lock().clone();
     if lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
-        target_process.user_ns().lock().as_ref(),
+        target_user_ns.as_ref(),
         ctx.posix_thread,
         CapSet::KILL,
     ))

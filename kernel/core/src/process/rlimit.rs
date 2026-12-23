@@ -111,7 +111,7 @@ pub(crate) struct RawRLimit64 {
 pub(crate) struct RLimit64 {
     cur: AtomicU64,
     max: AtomicU64,
-    lock: SpinLock<()>,
+    lock: Mutex<()>,
 }
 
 impl RLimit64 {
@@ -121,7 +121,7 @@ impl RLimit64 {
         Self {
             cur: AtomicU64::new(cur),
             max: AtomicU64::new(max),
-            lock: SpinLock::new(()),
+            lock: Mutex::new(()),
         }
     }
 
@@ -189,7 +189,7 @@ impl Default for RLimit64 {
         Self {
             cur: AtomicU64::new(RLIM_INFINITY),
             max: AtomicU64::new(RLIM_INFINITY),
-            lock: SpinLock::new(()),
+            lock: Mutex::new(()),
         }
     }
 }
@@ -200,7 +200,7 @@ impl Clone for RLimit64 {
         Self {
             cur: AtomicU64::new(raw_limit.cur),
             max: AtomicU64::new(raw_limit.max),
-            lock: SpinLock::new(()),
+            lock: Mutex::new(()),
         }
     }
 }

@@ -31,7 +31,7 @@ impl LsmAlienAccessHook for YamaLsm {
 
         let accessor_has_cap_sys_ptrace = {
             let target_process = context.target().process();
-            let target_user_ns = target_process.user_ns().lock();
+            let target_user_ns = target_process.user_ns().lock().clone();
             lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
                 target_user_ns.as_ref(),
                 context.accessor(),
