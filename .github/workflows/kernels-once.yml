@@ -1,0 +1,49 @@
+name: kernels-once
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.head_ref || github.run_id }}"
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  kernel:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        slice: [slice5, slice6]
+    container:
+      image: asterinas/kernel-dev@sha256:b2cc0b29cbd7355fc4587f3d2a2a44cac6f7e69839f023cf0f49ce2a4f1f65ed
+      options: --platform linux/amd64 -v /dev:/dev --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: sync/upstream-${{ matrix.slice }}
+      - uses: laputa-systems/buildlib/setup@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
+        with:
+          tools: kache
+          lock: .github/tools.lock.json
+          executor: xsh
+      - uses: laputa-systems/buildlib/kache-restore@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
+        with:
+          target: native
+      - name: build the PVH kernel
+        run: |
+          make kernel BOOT_METHOD=vmm-direct BOOT_PROTOCOL=pvh
+          sha256sum target/osdk/asterinas/asterinas-osdk-bin.elf
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel-${{ matrix.slice }}
+          path: target/osdk/asterinas/asterinas-osdk-bin.elf
+          retention-days: 3
