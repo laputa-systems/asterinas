@@ -128,6 +128,10 @@ fn create_init_task(
     envp: Vec<CString>,
 ) -> Result<Arc<Task>> {
     let credentials = Credentials::new_root();
+    // FIXME: The init process currently runs with root credentials.
+    // Its credentials should reflect the executable's set-ID bits and file capabilities.
+    let exec_cred =
+        credentials.prepare_exec_cred(UserNamespace::get_init_singleton(), None, None, None)?;
 
     let (elf_load_info, executable_abs_path) = {
         let path_resolver = fs.resolver().read();
@@ -142,7 +146,7 @@ fn create_init_task(
         let identity = ExecAuxIdentity::new(
             &credentials.dup().restrict::<ReadWriteOp>(),
             UserNamespace::get_init_singleton(),
-            true,
+            exec_cred.secure_exec(),
         );
         let elf_load_info = program_to_load.load_to_vmar(vmar.unwrap(), &path_resolver, identity)?;
 

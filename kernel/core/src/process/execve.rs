@@ -83,7 +83,7 @@ pub(crate) fn do_execve(
     let prepared = Credentials::<ReadWriteOp>::new_from(&credentials);
     prepared.apply_exec_cred(exec_cred)?;
     let user_ns = ctx.thread_local.borrow_user_ns();
-    let identity = ExecAuxIdentity::new(&prepared, &user_ns, exec_cred.is_secure());
+    let identity = ExecAuxIdentity::new(&prepared, &user_ns, exec_cred.secure_exec());
     drop(user_ns);
     let elf_load_info = program_to_load.load_to_vmar(&new_vmar, &path_resolver, identity)?;
 
@@ -220,7 +220,7 @@ fn prepare_exec_cred(elf_path: &Path, ctx: &Context) -> Result<ExecCred> {
     } else {
         None
     };
-    let setgid = if elf_mode.has_set_gid() {
+    let setgid = if elf_mode.has_set_gid() && elf_mode.is_group_executable() {
         Some(elf_path.group()?)
     } else {
         None
@@ -257,7 +257,7 @@ fn do_execve_no_return(
     let (vmar_guard, old_vmar) = activate_vmar(ctx, new_vmar);
     let credentials = ctx.credentials_mut();
     let previous = credentials.identity();
-    if exec_cred.will_change_ids() {
+    if exec_cred.honors_setid() {
         process.clear_parent_death_signal();
     }
     if previous.requires_dumpability_reset(prepared.identity()) {
