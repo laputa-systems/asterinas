@@ -265,6 +265,47 @@ FN_TEST(map_rejections)
 }
 END_TEST()
 
+static void child_wait_for_setgroups(int ready, int proceed)
+{
+	char buf[16];
+	char byte = 0;
+
+	CHECK(unshare(CLONE_NEWUSER));
+	CHECK_WITH(write(ready, &byte, 1), _ret == 1);
+	CHECK_WITH(read(proceed, &byte, 1), _ret == 1);
+	CHECK_WITH(read_file("/proc/self/setgroups", buf, sizeof(buf)),
+		   _ret > 0 && strncmp(buf, "deny", 4) == 0);
+
+	_exit(0);
+}
+
+FN_TEST(setgroups_of_another_process)
+{
+	int ready[2];
+	int proceed[2];
+	char path[64];
+	char byte = 0;
+
+	TEST_SUCC(pipe(ready));
+	TEST_SUCC(pipe(proceed));
+
+	pid_t helper = CHECK(fork());
+	if (helper == 0)
+		child_wait_for_setgroups(ready[1], proceed[0]);
+
+	TEST_RES(read(ready[0], &byte, 1), _ret == 1);
+	snprintf(path, sizeof(path), "/proc/%d/setgroups", helper);
+	TEST_RES(try_write_file(path, "deny\n"), _ret == 0);
+	TEST_RES(write(proceed[1], &byte, 1), _ret == 1);
+	TEST_RES(wait_child(helper), _ret == 0);
+
+	TEST_SUCC(close(ready[0]));
+	TEST_SUCC(close(ready[1]));
+	TEST_SUCC(close(proceed[0]));
+	TEST_SUCC(close(proceed[1]));
+}
+END_TEST()
+
 static void child_nested(void)
 {
 	uid_t uid = getuid();

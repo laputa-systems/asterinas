@@ -104,8 +104,9 @@ fn do_prlimit64(
 /// the resource limits of the target process.
 // Reference: <https://man7.org/linux/man-pages/man2/prlimit.2.html>
 fn check_rlimit_perm(target_process: &Process, ctx: &Context) -> Result<()> {
+    let target_user_ns = target_process.user_ns().lock().clone();
     if lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
-        target_process.user_ns().lock().as_ref(),
+        target_user_ns.as_ref(),
         ctx.posix_thread,
         CapSet::SYS_RESOURCE,
     ))
