@@ -18,14 +18,16 @@ use spin::once::Once;
 
 use self::monitor::RcuMonitor;
 use crate::{
+    mm::frame::{Frame, meta::AnyFrameMeta},
     panic::PanicGuard,
     task::{
-        DisabledPreemptGuard,
-        atomic_mode::{AsAtomicModeGuard, InAtomicMode},
+        DisabledPreemptGuard, Task,
+        atomic_mode::{AsAtomicModeGuard, InAtomicMode, might_sleep},
         disable_preempt,
     },
 };
 
+mod frames;
 mod monitor;
 pub mod non_null;
 mod retire;
@@ -550,6 +552,39 @@ pub(crate) unsafe fn finish_grace_period() {
 pub(crate) unsafe fn record_quiescent_state() {
     // SAFETY: The caller guarantees that the CPU is quiescent.
     unsafe { retire::record_quiescent_state() };
+}
+
+/// Drops the frames after the RCU grace period without needing the heap.
+pub(crate) fn drop_frames_after_grace_period(
+    frames: impl Iterator<Item = RcuDrop<Frame<dyn AnyFrameMeta>>>,
+) {
+    let rcu_monitor = RCU_MONITOR.get().unwrap();
+    rcu_monitor.drop_frames_after_grace_period(frames);
+}
+
+/// Waits until unmapped frames can be tracked again without the heap.
+///
+/// Unmapped frames are freed after an RCU grace period. When the heap is
+/// exhausted, a fixed reserve keeps track of them until then. Code that
+/// unmaps memory should call this function after each range, once it has
+/// dropped the cursor. The function returns at once unless the reserve was
+/// used.
+///
+/// # Panics
+///
+/// Panics if it is called in [atomic mode][`crate::task::atomic_mode`].
+#[track_caller]
+pub fn wait_for_unmapped_frames() {
+    might_sleep();
+
+    let rcu_monitor = RCU_MONITOR.get().unwrap();
+    while rcu_monitor.is_reserve_low() {
+        // SAFETY: `might_sleep` rules out atomic mode, which RCU readers require.
+        unsafe { finish_grace_period() };
+        if rcu_monitor.is_reserve_low() {
+            Task::yield_now();
+        }
+    }
 }
 
 static RCU_MONITOR: Once<RcuMonitor> = Once::new();

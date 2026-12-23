@@ -213,7 +213,7 @@ impl ProcDirOps for NsDirOps {
         if name == "user" {
             let process = self.dir.process();
 
-            let user_ns = process.user_ns().lock();
+            let user_ns = process.user_ns().lock().clone();
             return Ok(NsSymOps::<UserNamespace>::new_inode(
                 self.dir.clone(),
                 user_ns.get_path(),
@@ -300,7 +300,7 @@ impl ProcDirOps for NsDirOps {
 
         if child.downcast_ref::<NsSymlink<UserNamespace>>().is_some() {
             let process = self.dir.process();
-            let user_ns = process.user_ns().lock();
+            let user_ns = process.user_ns().lock().clone();
             return cached_path == &user_ns.get_path();
         }
 

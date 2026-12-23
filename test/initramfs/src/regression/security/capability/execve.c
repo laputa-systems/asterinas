@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 
 #include "../../common/capability.h"
+#include <elf.h>
 #include <fcntl.h>
 #include <linux/falloc.h>
 #include <stdbool.h>
@@ -285,6 +286,63 @@ TEST_EXECVE_LOST_CAPS(rnn_lost_caps, root, nobody, nobody, CAPS_ALL);
 // Effective capabilities = CAPS_NONE, permitted capabilities = CAPS_NONE
 TEST_EXECVE_LOST_CAPS(nnr_lost_caps, nobody, nobody, root, CAPS_NONE);
 TEST_EXECVE_LOST_CAPS(nnn_lost_caps, nobody, nobody, nobody, CAPS_NONE);
+
+FN_TEST(auxv_after_setuid_exec)
+{
+	const struct {
+		mode_t mode;
+		const char *caps;
+		const char *secure;
+	} cases[] = {
+		{ 04755, CAPS_ALL, EXPECT_AT_SECURE_SET },
+		{ 0755, CAPS_NONE, EXPECT_AT_SECURE_CLEAR },
+	};
+	char *exec_path =
+		copy_child_to_exec_template("/tmp/auxv_setuid_execXXXXXX");
+	pid_t pid;
+	int status;
+
+	TEST_SUCC(chown(exec_path, root, root));
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		TEST_SUCC(chmod(exec_path, cases[i].mode));
+
+		pid = TEST_SUCC(fork());
+		if (pid == 0) {
+			CHECK(setresuid(nobody, nobody, nobody));
+			CHECK(execl(exec_path, exec_path, cases[i].caps,
+				    cases[i].caps, CAPS_NONE, cases[i].secure,
+				    NULL));
+		}
+
+		TEST_RES(waitpid(pid, &status, 0),
+			 _ret == pid && WIFEXITED(status) &&
+				 WEXITSTATUS(status) == 0);
+	}
+
+	TEST_SUCC(unlink(exec_path));
+	free(exec_path);
+}
+END_TEST()
+
+// The kernel starts PID 1 itself, so its auxiliary vector does not come from
+// an `execve` call.
+FN_TEST(init_exec_is_not_secure)
+{
+	Elf64_auxv_t entry;
+	bool found = false;
+	int fd = TEST_SUCC(open("/proc/1/auxv", O_RDONLY));
+
+	while (!found &&
+	       CHECK(read(fd, &entry, sizeof(entry))) == sizeof(entry) &&
+	       entry.a_type != AT_NULL) {
+		found = entry.a_type == AT_SECURE;
+	}
+
+	TEST_RES(found, _ret);
+	TEST_RES(entry.a_un.a_val, _ret == 0);
+	TEST_SUCC(close(fd));
+}
+END_TEST()
 
 FN_TEST(auxv_after_setgid_exec)
 {

@@ -34,7 +34,8 @@
  *  - The number of successful and failed tests is tracked. When a test function
  * finishes, a summary sentence is printed describing the number of test
  * failures. The program will exit with a non-zero code if and only if there is
- * at least one test failure.
+ * at least one test failure or a test function returns or calls exit() before it
+ * finishes.
  */
 
 #include <errno.h>
@@ -42,6 +43,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /** Starts the definition of a setup function. */
 #define FN_SETUP(name)                                           \
@@ -89,11 +91,45 @@
 	})
 
 static int __total_failures;
+static const char *__unfinished_test;
+static pid_t __unfinished_test_pid;
+
+static inline void __check_unfinished_test(void)
+{
+	if (__unfinished_test == NULL || getpid() != __unfinished_test_pid)
+		return;
+	fprintf(stderr, "%s ended without a summary\n", __unfinished_test);
+	__total_failures++;
+}
+
+static void __check_last_test(void)
+{
+	if (__unfinished_test == NULL || getpid() != __unfinished_test_pid)
+		return;
+	__check_unfinished_test();
+	fflush(NULL);
+	_exit(EXIT_FAILURE);
+}
+
+static inline void __begin_test(const char *name)
+{
+	static int is_registered;
+
+	if (!is_registered) {
+		atexit(__check_last_test);
+		is_registered = 1;
+	}
+	__check_unfinished_test();
+	__unfinished_test = name;
+	__unfinished_test_pid = getpid();
+}
+
 
 #define __TEST_SUMMARY()                                                  \
 	fprintf(stderr, "%s summary: %d tests passed, %d tests failed\n", \
 		__func__, __tests_passed, __tests_failed);                \
-	__total_failures += __tests_failed;
+	__total_failures += __tests_failed;                               \
+	__unfinished_test = NULL;
 
 /** Starts the definition of a test function. */
 #define FN_TEST(name)                                            \
@@ -102,7 +138,8 @@ static int __total_failures;
                                                                  \
 	void test_##name(void)                                   \
 	{                                                        \
-		int __tests_passed = 0, __tests_failed = 0;
+		int __tests_passed = 0, __tests_failed = 0;              \
+		__begin_test(__func__);
 
 /** Ends the definition of a test function. */
 #define END_TEST()        \
