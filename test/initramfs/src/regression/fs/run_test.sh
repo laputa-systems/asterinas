@@ -205,6 +205,7 @@ TEST_TMPDIR=/ext2 ./rename/replaced_link_count
 ./symlink/symlink
 
 ./sync/sync
+TEST_BAD_DISK=/dev/vdc ./sync/write_error
 
 if [ "$(uname -m)" = "x86_64" ]; then
     ./sysfs/device/run_test.sh

@@ -23,6 +23,8 @@
 #  - CONSOLE: "hvc0" to enable virtio console;
 #  - SMP: number of CPUs;
 #  - MEM: amount of memory, e.g. "8G";
+#  - BAD_DISK_SECTOR: 512-byte sector of `ltp_dev.img` that rejects writes with EIO,
+#    none by default;
 #  - VNC_PORT: VNC display number, default is "42" (TCP port 5942),
 #    ignored when QEMU_DISPLAY is set;
 #  - XFSTESTS_NEEDS_BLOCK_DEVICES: "true" or "false", whether to attach
@@ -86,6 +88,11 @@ else
     CONSOLE_ARGS="-serial chardev:mux"
 fi
 
+LTP_DEV_DRIVE_OPTIONS="format=raw,file=./test/initramfs/build/ltp_dev.img"
+if [ -n "${BAD_DISK_SECTOR:-}" ]; then
+    LTP_DEV_DRIVE_OPTIONS="driver=raw,file.driver=blkdebug,file.image.driver=file,file.image.filename=./test/initramfs/build/ltp_dev.img,file.inject-error.0.event=none,file.inject-error.0.iotype=write,file.inject-error.0.sector=$BAD_DISK_SECTOR,file.inject-error.0.errno=5"
+fi
+
 if [ "$INITRAMFS" = "off" ]; then
     ROOTFS_DRIVE_ARGS="-drive if=none,format=raw,id=rootfs,file=./test/initramfs/build/rootfs.img"
 fi
@@ -137,7 +144,7 @@ if [ "$1" = "riscv" ]; then
         $ROOTFS_DRIVE_ARGS \
         -drive if=none,format=raw,id=x0,file=./test/initramfs/build/ext2.img \
         -drive if=none,format=raw,id=x1,file=./test/initramfs/build/exfat.img \
-        -drive if=none,format=raw,id=x2,file=./test/initramfs/build/ltp_dev.img \
+        -drive if=none,id=x2,$LTP_DEV_DRIVE_OPTIONS \
         $ROOTFS_RISCV_DEVICE_ARGS \
         -device virtio-blk-device,drive=x2 \
         -device virtio-blk-device,drive=x1 \
@@ -170,7 +177,7 @@ if [ "$1" = "aarch64" ]; then
         -chardev stdio,id=mux,mux=on,signal=off,logfile=qemu.log \
         -drive if=none,format=raw,id=x0,file=./test/initramfs/build/ext2.img \
         -drive if=none,format=raw,id=x1,file=./test/initramfs/build/exfat.img \
-        -drive if=none,format=raw,id=x2,file=./test/initramfs/build/ltp_dev.img \
+        -drive if=none,id=x2,$LTP_DEV_DRIVE_OPTIONS \
         -device virtio-blk-device,drive=x2 \
         -device virtio-blk-device,drive=x1 \
         -device virtio-blk-device,drive=x0 \
@@ -201,7 +208,7 @@ if [ "$1" = "tdx" ]; then
         -object '$TDX_OBJECT' \
         -drive if=none,format=raw,id=x0,file=./test/initramfs/build/ext2.img \
         -drive if=none,format=raw,id=x1,file=./test/initramfs/build/exfat.img \
-        -drive if=none,format=raw,id=x2,file=./test/initramfs/build/ltp_dev.img \
+        -drive if=none,id=x2,$LTP_DEV_DRIVE_OPTIONS \
         $ROOTFS_DRIVE_ARGS \
         -device virtio-blk-pci,bus=pcie.0,addr=0x6,drive=x0,serial=vext2,disable-legacy=on,disable-modern=off,queue-size=64,num-queues=1,request-merging=off,backend_defaults=off,discard=off,write-zeroes=off,event_idx=off,indirect_desc=off,queue_reset=off \
         -device virtio-blk-pci,bus=pcie.0,addr=0x7,drive=x1,serial=vexfat,disable-legacy=on,disable-modern=off,queue-size=64,num-queues=1,request-merging=off,backend_defaults=off,discard=off,write-zeroes=off,event_idx=off,indirect_desc=off,queue_reset=off \
@@ -236,7 +243,7 @@ COMMON_QEMU_ARGS="\
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
     -drive if=none,format=raw,id=x0,file=./test/initramfs/build/ext2.img \
     -drive if=none,format=raw,id=x1,file=./test/initramfs/build/exfat.img \
-    -drive if=none,format=raw,id=x2,file=./test/initramfs/build/ltp_dev.img \
+    -drive if=none,id=x2,$LTP_DEV_DRIVE_OPTIONS \
     $ROOTFS_DRIVE_ARGS \
 "
 
