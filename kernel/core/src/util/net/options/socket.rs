@@ -8,7 +8,7 @@ use crate::{
     net::socket::options::{
         AcceptConn, BindToDevice, Broadcast, DontRoute, Error, KeepAlive, Linger, PassCred, PeerCred, PeerGroups, Priority,
         RecvBuf, RecvBufForce, RecvTimeout, RecvTimestamp, RecvTimestampNs, ReuseAddr, ReusePort,
-        SendBuf, SendBufForce, SendTimeout, SocketDebug, SocketMark, SocketOption, SocketType, Timestamping,
+        SendBuf, SendBufForce, SendTimeout, SocketDebug, SocketMark, SocketOption, SocketProtocol, SocketType, Timestamping,
     },
     prelude::*,
     process::Gid,
@@ -52,6 +52,7 @@ enum CSocketOptionName {
     TIMESTAMPNS_OLD = 35,
     MARK = 36,
     TIMESTAMPING_OLD = 37,
+    PROTOCOL = 38,
     PEERGROUPS = 59,
     RCVTIMEO_NEW = 66,
     SNDTIMEO_NEW = 67,
@@ -64,6 +65,7 @@ pub(crate) fn new_socket_option(name: i32) -> Result<Box<dyn RawSocketOption>> {
         CSocketOptionName::MARK => Ok(Box::new(SocketMark::new())),
         CSocketOptionName::REUSEADDR => Ok(Box::new(ReuseAddr::new())),
         CSocketOptionName::TYPE => Ok(Box::new(SocketType::new())),
+        CSocketOptionName::PROTOCOL => Ok(Box::new(SocketProtocol::new())),
         CSocketOptionName::ERROR => Ok(Box::new(Error::new())),
         CSocketOptionName::BROADCAST => Ok(Box::new(Broadcast::new())),
         CSocketOptionName::DONTROUTE => Ok(Box::new(DontRoute::new())),
@@ -100,6 +102,7 @@ impl_raw_socket_option!(SocketDebug);
 impl_raw_socket_option!(SocketMark);
 impl_raw_socket_option!(ReuseAddr);
 impl_raw_sock_option_get_only!(SocketType);
+impl_raw_sock_option_get_only!(SocketProtocol);
 impl_raw_sock_option_get_only!(Error);
 impl_raw_socket_option!(Broadcast);
 impl_raw_socket_option!(DontRoute);

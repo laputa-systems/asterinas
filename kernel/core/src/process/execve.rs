@@ -81,7 +81,7 @@ pub(crate) fn do_execve(
             && credentials.egid() == credentials.rgid(),
     );
     let prepared = Credentials::<ReadWriteOp>::new_from(&credentials);
-    prepared.apply_exec_cred(exec_cred)?;
+    prepared.apply_exec_cred(exec_cred);
     let user_ns = ctx.thread_local.borrow_user_ns();
     let identity = ExecAuxIdentity::new(&prepared, &user_ns, exec_cred.secure_exec());
     drop(user_ns);
@@ -264,8 +264,8 @@ fn do_execve_no_return(
         vmar_guard.unwrap().process_vm().set_dumpable(false);
         process.clear_parent_death_signal();
     }
-    credentials.set_keep_capabilities(prepared.keep_capabilities())?;
     credentials.publish_identity_from(&prepared);
+    credentials.clear_keep_caps_on_exec();
     drop(vmar_guard);
     drop(old_vmar);
 

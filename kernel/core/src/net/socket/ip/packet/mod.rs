@@ -406,7 +406,7 @@ impl Socket for IpPacketSocket {
             _ => (),
         });
         let options = self.options.read();
-        let level = IpSocketLevel(&self.timeouts, self.tap.kind.socket_type());
+        let level = IpSocketLevel(&self.timeouts, self.tap.kind);
         match options.socket.get_option(option, &level) {
             Err(err) if err.error() == Errno::ENOPROTOOPT => options.ip.get_option(option),
             result => result,
@@ -432,7 +432,7 @@ impl Socket for IpPacketSocket {
             _ => (),
         });
         let mut options = self.options.write();
-        let level = IpSocketLevel(&self.timeouts, self.tap.kind.socket_type());
+        let level = IpSocketLevel(&self.timeouts, self.tap.kind);
         match options.socket.set_option(option, &level) {
             Err(err) if err.error() == Errno::ENOPROTOOPT => { options.ip.set_option(option, self)?; }
             Err(err) => return Err(err),
@@ -458,9 +458,10 @@ impl SetIpLevelOption for IpPacketSocket {
     }
 }
 
-struct IpSocketLevel<'a>(&'a SocketTimeouts, SockType);
+struct IpSocketLevel<'a>(&'a SocketTimeouts, IpSocketKind);
 impl GetSocketLevelOption for IpSocketLevel<'_> {
-    fn socket_type(&self) -> SockType { self.1 }
+    fn socket_type(&self) -> SockType { self.1.socket_type() }
+    fn socket_protocol(&self) -> Option<i32> { Some(i32::from(self.1.protocol())) }
     fn is_listening(&self) -> bool { false }
     fn socket_timeouts(&self) -> Option<&SocketTimeouts> { Some(self.0) }
 }

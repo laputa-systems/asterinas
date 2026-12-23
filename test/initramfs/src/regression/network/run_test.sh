@@ -55,3 +55,4 @@ sleep 0.2
 ./proc_net_identity/proc_net_identity
 ./rtnl_err
 ./uevent_err
+./uevent_userspace
