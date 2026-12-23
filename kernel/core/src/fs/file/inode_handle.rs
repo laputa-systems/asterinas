@@ -54,13 +54,6 @@ pub(crate) struct InodeHandle {
 }
 
 impl InodeHandle {
-    fn reclaim_before_buffered_io(&self, status: StatusFlags) {
-        if !status.contains(StatusFlags::O_DIRECT) && self.path().inode().type_().is_regular_file()
-        {
-            crate::vm::page_cache::reclaim_under_pressure();
-        }
-    }
-
     pub(crate) fn new(
         path: Path,
         access_mode: AccessMode,
@@ -455,9 +448,6 @@ impl FileLike for InodeHandle {
 
         let (file_ops, is_offset_aware) = self.file_ops_and_is_offset_aware();
         let status_flags = self.status_flags();
-        if writer.has_avail() {
-            self.reclaim_before_buffered_io(status_flags);
-        }
 
         if !is_offset_aware {
             return file_ops.read_at(0, writer, status_flags);
@@ -475,9 +465,6 @@ impl FileLike for InodeHandle {
         }
         let (file_ops, is_offset_aware) = self.file_ops_and_is_offset_aware();
         let status_flags = self.status_flags();
-        if reader.has_remain() {
-            self.reclaim_before_buffered_io(status_flags);
-        }
 
         if !is_offset_aware {
             if reader.has_remain() {
@@ -522,9 +509,6 @@ impl FileLike for InodeHandle {
         }
 
         let status_flags = self.status_flags();
-        if writer.has_avail() {
-            self.reclaim_before_buffered_io(status_flags);
-        }
 
         self.read_at_impl(file_ops, offset, writer, status_flags)
     }
@@ -535,9 +519,6 @@ impl FileLike for InodeHandle {
             return Err(errno!(EBADF, "the file is not opened writable"));
         }
         let status_flags = self.status_flags();
-        if reader.has_remain() {
-            self.reclaim_before_buffered_io(status_flags);
-        }
 
         // FIXME: How can we deal with the `O_APPEND` flag if `open_file` is set?
         if status_flags.contains(StatusFlags::O_APPEND) && self.open_file.is_none() {

@@ -45,7 +45,7 @@ fn buffered_readahead_preserves_marker_after_uninitialized_page() {
     backend.set_completion(IoKind::Read, IoCompletion::Deferred);
     backend.set_persisted_page_bytes(0, &vec![0x5a; PAGE_SIZE]);
     let page_cache = base::new_backend_page_cache(&backend, 16);
-    let vmo = page_cache.clone_vmo();
+    let vmo = page_cache.as_vmo();
     vmo.readahead(1..2, None).unwrap();
     assert!(backend.complete_next_deferred_bio(IoKind::Read, BioStatus::IoError));
     backend.set_completion(IoKind::Read, IoCompletion::Immediate);
@@ -122,7 +122,7 @@ fn buffered_readahead_initializes_after_a_random_read() {
         assert_eq!(backend.read_count(page_idx), 1);
         assert!(
             page_cache
-                .clone_vmo()
+                .as_vmo()
                 .take_readahead_trigger(page_idx)
                 .is_none()
         );
@@ -178,7 +178,7 @@ fn readahead_preserves_indices_across_cached_gaps() {
         }
     }
 
-    let vmo = page_cache.clone_vmo();
+    let vmo = page_cache.as_vmo();
     vmo.readahead(0..12, Some(4)).unwrap();
     assert!(vmo.take_readahead_trigger(4).is_none());
     for page_idx in 0..8 {
@@ -201,7 +201,7 @@ fn readahead_io_failure_allows_demand_retry() {
     backend.set_completion(IoKind::Read, IoCompletion::Deferred);
 
     let page_cache = base::new_backend_page_cache(&backend, 2);
-    page_cache.clone_vmo().readahead(0..1, None).unwrap();
+    page_cache.as_vmo().readahead(0..1, None).unwrap();
 
     backend.wait_for_deferred_bios(IoKind::Read, 1);
     // Complete the readahead with an I/O error.
@@ -225,27 +225,27 @@ fn readahead_io_failure_allows_demand_retry() {
 fn readahead_marker_continues_buffered_read_window() {
     let backend = MockPageCacheBackend::new(20);
     let page_cache = base::new_backend_page_cache(&backend, 20);
-    let vmo = page_cache.clone_vmo();
+    let vmo = page_cache.as_vmo();
     let readahead = Readahead::default();
-    readahead.on_read_miss(&vmo, 0..1, 0);
+    readahead.on_read_miss(vmo, 0..1, 0);
     page_cache.read_bytes(0, &mut [0; PAGE_SIZE]).unwrap();
     readahead.finish_read(0, PAGE_SIZE);
     for page_idx in 0..4 {
         assert_eq!(backend.read_count(page_idx), 1);
     }
 
-    readahead.on_fault(&vmo, 2);
+    readahead.on_fault(vmo, 2);
     assert_eq!(backend.read_count(4), 0);
-    readahead.on_fault(&vmo, 1);
+    readahead.on_fault(vmo, 1);
     for page_idx in 4..12 {
         assert_eq!(backend.read_count(page_idx), 1);
     }
     assert_eq!(backend.read_count(12), 0);
 
-    readahead.on_fault(&vmo, 1);
+    readahead.on_fault(vmo, 1);
     assert_eq!(backend.read_count(12), 0);
     // The next marker advances the window, clamped to the cache capacity.
-    readahead.on_fault(&vmo, 4);
+    readahead.on_fault(vmo, 4);
     for page_idx in 0..20 {
         assert_eq!(backend.read_count(page_idx), 1);
     }
@@ -260,17 +260,17 @@ fn readahead_marker_continues_buffered_read_window() {
 fn readahead_marker_shared_between_independent_opens() {
     let backend = MockPageCacheBackend::new(40);
     let page_cache = base::new_backend_page_cache(&backend, 40);
-    let vmo = page_cache.clone_vmo();
+    let vmo = page_cache.as_vmo();
     let first_readahead = Readahead::default();
     let second_readahead = Readahead::default();
 
-    first_readahead.on_fault(&vmo, 0);
+    first_readahead.on_fault(vmo, 0);
     for page_idx in 0..32 {
         assert_eq!(backend.read_count(page_idx), 1);
     }
     assert_eq!(backend.read_count(32), 0);
 
-    second_readahead.on_fault(&vmo, 24);
+    second_readahead.on_fault(vmo, 24);
     for page_idx in 0..40 {
         assert_eq!(backend.read_count(page_idx), 1);
     }

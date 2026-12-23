@@ -53,7 +53,7 @@ use crate::{
     prelude::*,
     process::{Gid, Uid},
     time::FileTime,
-    vm::page_cache::{ErrorRecord, PageCache, Vmo},
+    vm::page_cache::{ErrorRecord, PageCache, VmoHandle},
 };
 
 /// Represents a cached virtio-fs inode and its kernel-side state.
@@ -349,12 +349,13 @@ impl Inode for VirtioFsInode {
         Ok(())
     }
 
-    fn page_cache(&self) -> Option<Arc<Vmo>> {
+    fn page_cache(&self) -> Option<VmoHandle> {
         self.inner
             .read()
             .page_cache
             .as_ref()
-            .map(PageCache::clone_vmo)
+            .map(PageCache::as_vmo)
+            .map(VmoHandle::clone_handle)
     }
 
     fn open(

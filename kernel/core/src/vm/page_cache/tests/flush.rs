@@ -39,10 +39,10 @@ fn buffered_admission_waits_for_the_oldest_batch_before_copying_more() {
     });
 
     backend.wait_for_deferred_bios(IoKind::Write, BATCH);
-    assert_eq!(cache.clone_vmo().nr_committed_pages(), LIMIT);
+    assert_eq!(cache.as_vmo().nr_committed_pages(), LIMIT);
     assert_eq!(backend.write_count(BATCH), 0);
     let (redirtied, mode) = cache
-        .clone_vmo()
+        .as_vmo()
         .try_commit_page((BATCH - 1) * PAGE_SIZE, VmoMapMode::SharedWrite)
         .unwrap();
     assert_eq!(mode, VmoMapMode::SharedWrite);
@@ -50,11 +50,11 @@ fn buffered_admission_waits_for_the_oldest_batch_before_copying_more() {
     for _ in 1..BATCH {
         assert!(backend.complete_next_deferred_bio(IoKind::Write, BioStatus::Complete));
     }
-    assert_eq!(cache.clone_vmo().nr_committed_pages(), LIMIT);
+    assert_eq!(cache.as_vmo().nr_committed_pages(), LIMIT);
     assert!(backend.complete_next_deferred_bio(IoKind::Write, BioStatus::Complete));
     writer.join();
 
-    assert_eq!(cache.clone_vmo().nr_committed_pages(), LIMIT + 1);
+    assert_eq!(cache.as_vmo().nr_committed_pages(), LIMIT + 1);
     assert_eq!(backend.persisted_page_bytes(0), vec![0x25; PAGE_SIZE]);
     assert_eq!(backend.persisted_page_bytes(BATCH), vec![0; PAGE_SIZE]);
     assert!(redirtied.state().is_dirty());
@@ -67,7 +67,7 @@ fn preserves_redirty() {
     let backend = MockPageCacheBackend::new(1);
     backend.set_completion(IoKind::Write, IoCompletion::Deferred);
     let page_cache = base::new_locked_backend_page_cache(&backend, 1);
-    let vmo = page_cache.read().clone_vmo();
+    let vmo = page_cache.read().as_vmo().clone_handle();
     let first_pattern = vec![0x11; PAGE_SIZE];
     let latest_pattern = vec![0x33; PAGE_SIZE];
     page_cache.write().write_bytes(0, &first_pattern).unwrap();
@@ -120,7 +120,7 @@ fn serializes_flushes() {
     let backend = MockPageCacheBackend::new(1);
     backend.set_completion(IoKind::Write, IoCompletion::Deferred);
     let page_cache = base::new_locked_backend_page_cache(&backend, 1);
-    let vmo = page_cache.read().clone_vmo();
+    let vmo = page_cache.read().as_vmo().clone_handle();
     let first_dirty_pattern = vec![0x11; PAGE_SIZE];
     let latest_dirty_pattern = vec![0x33; PAGE_SIZE];
 
@@ -176,7 +176,7 @@ fn rechecks_after_lock() {
     let pattern = vec![0xb9; PAGE_SIZE];
     page_cache.write_bytes(0, &pattern).unwrap();
     let (page, _) = page_cache
-        .clone_vmo()
+        .as_vmo()
         .try_commit_page(0, VmoMapMode::SharedRead)
         .unwrap();
 
@@ -199,6 +199,48 @@ fn rechecks_after_lock() {
     assert!(flush_thread.join().is_ok());
     assert_eq!(backend.write_count(0), 1);
     assert_eq!(backend.persisted_page_bytes(0), pattern);
+}
+
+/// Checks that eviction while a flush waits for the page lock prevents writeback.
+#[ktest]
+fn skips_page_evicted_while_waiting_for_lock() {
+    let backend = MockPageCacheBackend::new(1);
+    let page_cache = Arc::new(base::new_backend_page_cache(&backend, 1));
+    page_cache.write_bytes(0, &[0x57; PAGE_SIZE]).unwrap();
+    let (page, _) = page_cache
+        .as_vmo()
+        .try_commit_page(0, VmoMapMode::SharedRead)
+        .unwrap();
+
+    let locked_page = page.lock_guard();
+    let flush_thread = base::spawn_thread(page_cache.clone(), |page_cache| {
+        page_cache.flush_range(0..PAGE_SIZE)
+    });
+
+    base::wait_until(
+        || page.wait_queue().wake_all() > 0,
+        "timed out waiting for the flush to lock page 0",
+    );
+    assert!(!flush_thread.has_finished());
+    // Discard modified contents, keeping the entry visible to exercise eviction
+    // independently of XArray removal.
+    locked_page.clear_dirty();
+    locked_page.set_evicted();
+    assert!(page.try_lock_guard().is_none());
+    drop(locked_page);
+
+    assert!(flush_thread.join().is_ok());
+    assert!(page.state().is_evicted());
+    assert!(!page.state().is_dirty());
+    assert!(
+        page.ensure_init(|_| panic!("reinitialized an evicted page"))
+            .unwrap()
+    );
+
+    // A later flush must also skip the page during candidate selection.
+    page_cache.flush_range(0..PAGE_SIZE).unwrap();
+    assert_eq!(backend.write_count(0), 0);
+    assert_eq!(backend.persisted_page_bytes(0), vec![0; PAGE_SIZE]);
 }
 
 /// Tests for a flush whose first write is rejected by the backend.
@@ -419,7 +461,7 @@ mod drains_previous_on_error {
             .write_bytes(2 * PAGE_SIZE, &first_pattern)
             .unwrap();
         let (old_page, _) = page_cache
-            .clone_vmo()
+            .as_vmo()
             .try_commit_page(2 * PAGE_SIZE, VmoMapMode::SharedRead)
             .unwrap();
 
@@ -523,8 +565,8 @@ fn writeback_errors_survive_success_and_truncate() {
             backend.set_max_nr_segments_per_bio(2);
             backend.set_completion(IoKind::Write, IoCompletion::Deferred);
             let page_cache = Arc::new(base::new_backend_page_cache(&backend, num_pages));
-            let mut first = page_cache.clone_vmo().local_error_record().unwrap().sample();
-            let mut second = page_cache.clone_vmo().local_error_record().unwrap().sample();
+            let mut first = page_cache.as_vmo().local_error_record().unwrap().sample();
+            let mut second = page_cache.as_vmo().local_error_record().unwrap().sample();
             let fs_error_record = PageCacheBackend::fs_error_record(backend.as_ref());
             let mut filesystem_observer = fs_error_record.sample();
             page_cache
@@ -547,12 +589,12 @@ fn writeback_errors_survive_success_and_truncate() {
 
             // No observer has consumed this error yet, so a new opener also sees it.
             let mut opened_after_failure =
-                page_cache.clone_vmo().local_error_record().unwrap().sample();
+                page_cache.as_vmo().local_error_record().unwrap().sample();
             // Failed accepted writes stay clean; there is no implicit retry.
             page_cache.flush_range(0..num_pages * PAGE_SIZE).unwrap();
             for idx in 0..num_pages {
                 let (page, _) = page_cache
-                    .clone_vmo()
+                    .as_vmo()
                     .try_commit_page(idx * PAGE_SIZE, VmoMapMode::SharedRead)
                     .unwrap();
                 assert!(page.state().is_up_to_date());
@@ -561,7 +603,7 @@ fn writeback_errors_survive_success_and_truncate() {
             let mut page_cache = Arc::try_unwrap(page_cache).unwrap();
             page_cache.resize(0, num_pages * PAGE_SIZE).unwrap();
             for observer in [&mut first, &mut second, &mut opened_after_failure] {
-                let local_error_record = page_cache.clone_vmo().local_error_record().unwrap();
+                let local_error_record = page_cache.as_vmo().local_error_record().unwrap();
                 assert_eq!(
                     local_error_record
                         .check_and_update(observer)
@@ -571,7 +613,7 @@ fn writeback_errors_survive_success_and_truncate() {
                 );
                 local_error_record.check_and_update(observer).unwrap();
             }
-            let local_error_record = page_cache.clone_vmo().local_error_record().unwrap();
+            let local_error_record = page_cache.as_vmo().local_error_record().unwrap();
             let mut opened_after_observation = local_error_record.sample();
             local_error_record
                 .check_and_update(&mut opened_after_observation)
@@ -605,7 +647,7 @@ fn overlapping_flush_observes_writeback_error_before_wakeup() {
         let page_cache = Arc::new(base::new_backend_page_cache(&backend, 1));
         page_cache.write_bytes(0, &vec![0xc4; PAGE_SIZE]).unwrap();
         let (page, _) = page_cache
-            .clone_vmo()
+            .as_vmo()
             .try_commit_page(0, VmoMapMode::SharedRead)
             .unwrap();
         let first = base::spawn_thread(page_cache.clone(), |page_cache| {
@@ -616,13 +658,13 @@ fn overlapping_flush_observes_writeback_error_before_wakeup() {
             || backend.write_wait_count(0) > 0,
             "timed out waiting for the first flush to wait on page 0 I/O",
         );
-        let observer = page_cache.clone_vmo().local_error_record().unwrap().sample();
+        let observer = page_cache.as_vmo().local_error_record().unwrap().sample();
         let second = base::spawn_thread(
             (page_cache.clone(), observer),
             |(page_cache, mut observer)| {
                 page_cache.flush_range(0..PAGE_SIZE).unwrap();
                 page_cache
-                    .clone_vmo()
+                    .as_vmo()
                     .local_error_record()
                     .unwrap()
                     .check_and_update(&mut observer)
@@ -649,27 +691,27 @@ fn rejected_writeback_does_not_record_completed_io_error() {
     let backend = MockPageCacheBackend::new(1);
     let page_cache = base::new_backend_page_cache(&backend, 1);
     page_cache.write_bytes(0, &vec![0xd5; PAGE_SIZE]).unwrap();
-    let mut observer = page_cache.clone_vmo().local_error_record().unwrap().sample();
+    let mut observer = page_cache.as_vmo().local_error_record().unwrap().sample();
     backend.set_write_submit_failure(0, true);
     assert_eq!(
         page_cache.flush_range(0..PAGE_SIZE).unwrap_err().error(),
         Errno::EBUSY
     );
     page_cache
-        .clone_vmo()
+        .as_vmo()
         .local_error_record()
         .unwrap()
         .check_and_update(&mut observer)
         .unwrap();
     let (page, _) = page_cache
-        .clone_vmo()
+        .as_vmo()
         .try_commit_page(0, VmoMapMode::SharedRead)
         .unwrap();
     assert!(page.state().is_dirty());
     backend.set_write_submit_failure(0, false);
     page_cache.flush_range(0..PAGE_SIZE).unwrap();
     page_cache
-        .clone_vmo()
+        .as_vmo()
         .local_error_record()
         .unwrap()
         .check_and_update(&mut observer)
@@ -679,7 +721,7 @@ fn rejected_writeback_does_not_record_completed_io_error() {
 /// Checks that a page whose write was not submitted is dirty, unlocked, and not being written back.
 fn assert_rolled_back(page_cache: &PageCache, page_idx: usize) {
     let (page, _) = page_cache
-        .clone_vmo()
+        .as_vmo()
         .try_commit_page(page_idx * PAGE_SIZE, VmoMapMode::SharedRead)
         .unwrap();
     let locked_page = page

@@ -41,7 +41,7 @@ use crate::{
     process::{Gid, Uid},
     time::FileTime,
     util::ReadWithLen,
-    vm::page_cache::{ErrorRecord, LockedCachePage, PageCache, PageCacheBackend, Vmo},
+    vm::page_cache::{ErrorRecord, LockedCachePage, PageCache, PageCacheBackend, VmoHandle},
 };
 
 fn encode_disk_acl(wire: &[u8]) -> Vec<u8> {
@@ -495,7 +495,7 @@ impl PageCacheBackend for Ext4PageBackend {
         file.read_at(offset as u64, &mut data)
             .map_err(|_| errno!(EIO, "failed to read ext4 page"))?;
         page.writer().write(&mut VmReader::from(data.as_slice()));
-        page.set_up_to_date();
+        page.set_initialized();
         Ok(())
     }
 
@@ -683,7 +683,7 @@ impl Inode for Ext4Inode {
         Ok(())
     }
 
-    fn page_cache(&self) -> Option<Arc<Vmo>> {
+    fn page_cache(&self) -> Option<VmoHandle> {
         if self.file_type().ok()? != InodeType::File { return None; }
         let _io = self.io_lock.lock();
         let mut cache = self.page_cache.lock();
@@ -691,7 +691,7 @@ impl Inode for Ext4Inode {
             let backend: Weak<dyn PageCacheBackend> = Arc::downgrade(&self.page_backend) as _;
             *cache = Some(PageCache::new_with_backend(self.size(), backend).ok()?);
         }
-        Some(cache.as_ref()?.clone_vmo())
+        Some(cache.as_ref()?.as_vmo().clone_handle())
     }
 
     fn metadata(&self) -> Result<Metadata> {

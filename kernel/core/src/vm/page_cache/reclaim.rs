@@ -1,168 +1,218 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use core::{
-    ops::Range,
-    sync::atomic::{AtomicU64, Ordering},
+//! Background reclamation of file-cache pages using second chance.
+//!
+//! A worker periodically checks free memory. Below a low watermark, it reclaims
+//! eligible clean, unmapped pages in bounded scans, aiming to reach a higher watermark.
+//!
+//! Two queues separate scan rounds: `current` holds candidates for this round,
+//! while new pages and retained candidates enter `next`.
+//! When `current` is empty, the queues swap.
+//!
+//! New pages and cache accesses set a reference bit.
+//! Scanning an eligible page with this bit set clears it and keeps the page for
+//! another round; a page with the bit clear is reclaimed.
+//! This gives recently accessed pages a second chance to stay cached.
+//!
+//! For eligible pages (`*` marks a set reference bit):
+//! ```text
+//! current [A*, B, C*] -> reclaim B; next [A, C]
+//! access A            -> next [A*, C]
+//! next round [A*, C]  -> reclaim C; next [A]
+//! ```
+
+use core::time::Duration;
+
+use ostd::{
+    mm::frame::linked_list::SharedFrameList,
+    sync::{LocalIrqDisabled, Waiter},
 };
 
-use ostd::{sync::RcuRemovalBatch, timer::Jiffies};
-use spin::once::Once;
+use super::{CachePage, CachePageExt, CachePageMeta, Vmo, vmo::ReclaimResult};
+use crate::{
+    prelude::*,
+    thread::{Thread, kernel_thread::ThreadOptions},
+};
 
-use super::Vmo;
-use crate::prelude::*;
+static ROOT: ReclaimDomain = ReclaimDomain::new();
 
-const CACHES_PER_SCAN: usize = 16;
-const PAGES_PER_CACHE: usize = 32;
+const SCAN_PAGE_LIMIT: usize = 1024;
 
-static CACHES: SpinLock<BTreeMap<usize, Arc<SpinLock<Cache>>>> = SpinLock::new(BTreeMap::new());
-
-#[derive(Debug)]
-struct Cache {
-    vmo: Arc<Vmo>,
-    next_page: u64,
+/// Starts the reclaim worker during initialization of the first kernel thread.
+pub(in crate::vm) fn init_in_first_kthread() {
+    ThreadOptions::new(worker).spawn();
 }
 
-struct Watermarks {
-    low: usize,
-    target: usize,
+/// Publishes a newly indexed page while its XArray lock is held.
+pub(super) fn publish(page: &CachePage) {
+    ROOT.publish(page);
 }
 
-impl Watermarks {
-    fn new(total: usize) -> Self {
-        let low = (total / 20).clamp(4 * 1024 * 1024, 16 * 1024 * 1024);
-        Self {
-            low,
-            target: low + low / 4,
+/// Ends reclaim tracking, including if the scanner currently holds the page.
+pub(super) fn cancel(page: &CachePage) {
+    ROOT.cancel(page);
+}
+
+fn worker() {
+    // Start below 10% and stop at 12.5% to avoid repeatedly toggling reclaim near
+    // one threshold. Both watermarks include CPU-local free memory.
+    const LOW_WATERMARK_DIVISOR: usize = 10;
+    const HIGH_WATERMARK_DIVISOR: usize = 8;
+    let total_size = crate::vm::mem_total();
+    let low_watermark = total_size / LOW_WATERMARK_DIVISOR;
+    let high_watermark = total_size / HIGH_WATERMARK_DIVISOR;
+    let (sleep_waiter, _) = Waiter::new_pair();
+
+    loop {
+        const CHECK_INTERVAL: Duration = Duration::from_millis(100);
+        let _ = sleep_waiter.wait_until_or_timeout(|| -> Option<()> { None }, &CHECK_INTERVAL);
+        // Reading the total sums per-CPU counters, so keep it off the page-publication path.
+        if osdk_frame_allocator::load_total_free_size() >= low_watermark {
+            continue;
+        }
+
+        const MAX_PAGES_INSPECTED_PER_CHECK: usize = 32 * SCAN_PAGE_LIMIT;
+        let mut inspected = 0;
+        let mut round_progress = 0;
+        while inspected < MAX_PAGES_INSPECTED_PER_CHECK
+            && osdk_frame_allocator::load_total_free_size() < high_watermark
+        {
+            let scan = ROOT.scan();
+            inspected += scan.inspected;
+            round_progress += scan.removed + scan.referenced;
+            if scan.inspected == 0 || (scan.round_finished && round_progress == 0) {
+                break;
+            }
+            if scan.round_finished {
+                round_progress = 0;
+            }
+            Thread::yield_now();
         }
     }
 }
 
-struct ReclaimState {
-    next_cache: usize,
-    active: bool,
+/// Candidate queues and second-chance scan coordination.
+struct ReclaimDomain {
+    queues: SpinLock<Queues, LocalIrqDisabled>,
 }
 
-impl ReclaimState {
+struct Queues {
+    current: SharedFrameList<CachePageMeta>,
+    next: SharedFrameList<CachePageMeta>,
+}
+
+#[derive(Default)]
+struct ScanResult {
+    inspected: usize,
+    removed: usize,
+    referenced: usize,
+    round_finished: bool,
+}
+
+impl ReclaimDomain {
     const fn new() -> Self {
         Self {
-            next_cache: 0,
-            active: false,
+            queues: SpinLock::new(Queues {
+                current: SharedFrameList::new(),
+                next: SharedFrameList::new(),
+            }),
         }
     }
 
-    /// Continues bounded scans beyond the trigger so the next allocations have free-frame headroom.
-    fn should_scan(&mut self, free: usize, watermarks: &Watermarks) -> bool {
-        let watermark = if self.active {
-            watermarks.target
-        } else {
-            watermarks.low
+    fn publish(&self, page: &CachePage) {
+        page.metadata().mark_referenced();
+        self.put_back(page.clone());
+    }
+
+    fn cancel(&self, page: &CachePage) {
+        let removed = {
+            let mut queues = self.queues.lock();
+            page.metadata().cancel_reclaim();
+            queues
+                .current
+                .remove(page)
+                .or_else(|| queues.next.remove(page))
         };
-        self.active = free < watermark;
-        self.active
-    }
-}
-
-#[derive(Debug)]
-pub(super) struct ReclaimableCache(Arc<SpinLock<Cache>>);
-
-impl ReclaimableCache {
-    pub(super) fn new(vmo: Arc<Vmo>) -> Self {
-        let cache = Self(Arc::new(SpinLock::new(Cache { vmo, next_page: 0 })));
-        CACHES.lock().insert(cache.key(), cache.0.clone());
-        cache
+        drop(removed);
     }
 
-    pub(super) fn clone_vmo(&self) -> Arc<Vmo> {
-        self.0.lock().vmo.clone()
-    }
-
-    pub(super) fn reclaim_clean_pages(&self, range: Range<usize>) {
-        let Some(mut cache) = self.0.try_lock() else {
-            return;
+    fn put_back(&self, page: CachePage) {
+        let rejected = {
+            let mut queues = self.queues.lock();
+            if page.metadata().is_cancelled() {
+                Some(page)
+            } else {
+                queues.next.push_back(page).err()
+            }
         };
-        if let Some(vmo) = Arc::get_mut(&mut cache.vmo) {
-            vmo.reclaim_clean_pages(range);
+        drop(rejected);
+    }
+
+    /// Inspects part of one round. Only the worker may scan the root domain.
+    fn scan(&self) -> ScanResult {
+        const SCAN_TIME_LIMIT: Duration = Duration::from_millis(2);
+        let start = aster_time::read_monotonic_time();
+        self.scan_until(|| {
+            aster_time::read_monotonic_time().saturating_sub(start) >= SCAN_TIME_LIMIT
+        })
+    }
+
+    fn scan_until(&self, mut should_stop_fn: impl FnMut() -> bool) -> ScanResult {
+        {
+            let mut queues = self.queues.lock();
+            if queues.current.is_empty() {
+                let Queues { current, next } = &mut *queues;
+                core::mem::swap(current, next);
+            }
         }
-    }
 
-    pub(super) fn key(&self) -> usize {
-        Arc::as_ptr(&self.0).addr()
+        let mut result = ScanResult::default();
+        while result.inspected < SCAN_PAGE_LIMIT {
+            if should_stop_fn() {
+                break;
+            }
+            let page = self.queues.lock().current.pop_front();
+            let Some(page) = page else { break };
+            let mut candidate = PageRequeueGuard {
+                domain: self,
+                page: Some(page),
+            };
+            result.inspected += 1;
+
+            let page = candidate.page.as_ref().unwrap();
+            let outcome = page
+                .metadata()
+                .owner()
+                .upgrade()
+                .as_ref()
+                .and_then(Vmo::as_backed_vmo)
+                .map_or(ReclaimResult::Stale, |vmo| vmo.try_reclaim_page(page));
+            match outcome {
+                ReclaimResult::Removed | ReclaimResult::Stale => {
+                    // Also prevents a stale isolated page from ever being republished.
+                    self.cancel(page);
+                    candidate.page.take();
+                    result.removed += usize::from(outcome == ReclaimResult::Removed);
+                }
+                ReclaimResult::Referenced => result.referenced += 1,
+                ReclaimResult::Mapped | ReclaimResult::Busy => (),
+            }
+        }
+        result.round_finished = self.queues.lock().current.is_empty();
+        result
     }
 }
 
-impl Drop for ReclaimableCache {
+/// A guard that requeues its page on drop unless the page is taken.
+struct PageRequeueGuard<'a> {
+    domain: &'a ReclaimDomain,
+    page: Option<CachePage>,
+}
+
+impl Drop for PageRequeueGuard<'_> {
     fn drop(&mut self) {
-        CACHES.lock().remove(&self.key());
-    }
-}
-
-pub(super) fn scan_candidates(next_cache: &mut usize) {
-    for _ in 0..CACHES_PER_SCAN {
-        // Borrow the registration so dropping the final VMO reference stays with the cache owner.
-        let Some(caches) = CACHES.try_lock() else {
-            break;
-        };
-        let Some((&key, candidate)) = caches.range(*next_cache..).next() else {
-            *next_cache = 0;
-            break;
-        };
-        *next_cache = key + 1;
-        let Some(mut cache) = candidate.try_lock() else {
-            continue;
-        };
-        let Cache { vmo, next_page } = &mut *cache;
-        if let Some(vmo) = Arc::get_mut(vmo) {
-            vmo.reclaim_resident_pages(next_page, PAGES_PER_CACHE);
+        if let Some(page) = self.page.take() {
+            self.domain.put_back(page);
         }
-    }
-}
-
-/// Performs best-effort reclaim before task-context file I/O or a user page fault.
-pub(crate) fn reclaim_under_pressure() {
-    static WATERMARKS: Once<Watermarks> = Once::new();
-    static LAST_SAMPLE: AtomicU64 = AtomicU64::new(0);
-    static RECLAIM: SpinLock<ReclaimState> = SpinLock::new(ReclaimState::new());
-
-    let now = Jiffies::elapsed().as_u64();
-    let previous = LAST_SAMPLE.load(Ordering::Relaxed);
-    if now <= previous
-        || LAST_SAMPLE
-            .compare_exchange(previous, now, Ordering::Relaxed, Ordering::Relaxed)
-            .is_err()
-    {
-        return;
-    }
-    RcuRemovalBatch::poll();
-
-    let watermarks = WATERMARKS.call_once(|| Watermarks::new(crate::vm::mem_total()));
-    if let Some(mut reclaim) = RECLAIM.try_lock()
-        && reclaim.should_scan(osdk_frame_allocator::load_total_free_size(), watermarks)
-    {
-        scan_candidates(&mut reclaim.next_cache);
-    }
-}
-
-#[cfg(ktest)]
-mod test {
-    use ostd::prelude::ktest;
-
-    use super::*;
-
-    #[ktest]
-    fn reclaim_continues_to_target_after_crossing_low_watermark() {
-        let watermarks = Watermarks::new(256 * 1024 * 1024);
-        let Watermarks { low, target } = watermarks;
-        let mut state = ReclaimState::new();
-
-        assert!(target > low);
-        assert!(!state.should_scan(target + 1, &watermarks));
-        assert!(!state.should_scan(low, &watermarks));
-        assert!(state.should_scan(low - 1, &watermarks));
-        assert!(state.should_scan(low, &watermarks));
-        assert!(state.should_scan(target - 1, &watermarks));
-        assert!(!state.should_scan(target, &watermarks));
-        assert!(!state.should_scan(target + 1, &watermarks));
-        assert!(!state.should_scan(target - 1, &watermarks));
-        assert!(state.should_scan(low - 1, &watermarks));
     }
 }
