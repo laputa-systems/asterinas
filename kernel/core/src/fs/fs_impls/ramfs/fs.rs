@@ -34,7 +34,7 @@ use crate::{
     process::{Gid, Uid},
     time::FileTime,
     util::ReadWithLen,
-    vm::page_cache::{PageCache, Vmo},
+    vm::page_cache::{PageCache, VmoHandle},
 };
 
 pub(in crate::fs) struct RootAttributes {
@@ -1210,10 +1210,10 @@ impl FileOps for RamInode {
 }
 
 impl Inode for RamInode {
-    fn page_cache(&self) -> Option<Arc<Vmo>> {
+    fn page_cache(&self) -> Option<VmoHandle> {
         self.inner
             .as_file()
-            .map(|page_cache| page_cache.lock().clone_vmo())
+            .map(|page_cache| page_cache.lock().as_vmo().clone_handle())
     }
 
     fn size(&self) -> usize {
@@ -1686,7 +1686,7 @@ impl Inode for RamInode {
     fn metadata(&self) -> Result<Metadata> {
         let rdev = self.inner.device_id().unwrap_or(0);
         let nr_sectors_of_file = self.inner.as_file().map(|page_cache| {
-            page_cache.lock().clone_vmo().nr_committed_pages() * (BLOCK_SIZE / SECTOR_SIZE)
+            page_cache.lock().as_vmo().nr_committed_pages() * (BLOCK_SIZE / SECTOR_SIZE)
         });
         let inode_metadata = self.metadata.lock();
         Ok(Metadata {

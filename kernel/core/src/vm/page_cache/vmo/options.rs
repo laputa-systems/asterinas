@@ -5,17 +5,14 @@
 use core::sync::atomic::AtomicUsize;
 
 use align_ext::AlignExt;
-use ostd::mm::{FrameAllocOptions, Segment};
+use ostd::mm::{FrameAllocOptions, frame::linked_list::Link};
 use xarray::XArray;
 
-use super::{Vmo, VmoFlags, WritableMappingStatus};
+use super::{Vmo, VmoFlags, VmoHandle, WritableMappingStatus};
 use crate::{
     prelude::*,
     vm::{
-        page_cache::{
-            CachePage, CachePageMeta, PageCacheBackend, PageKind,
-            cache_page::PageState,
-        },
+        page_cache::{CachePageExt, CachePageMeta, PageCacheBackend, PageKind, cache_page::PageFlags},
         vmar::Rmap,
     },
 };
@@ -111,62 +108,48 @@ impl VmoOptions {
 
 impl VmoOptions {
     /// Allocates the VMO according to the specified options.
-    pub(crate) fn alloc(self) -> Result<Arc<Vmo>> {
+    pub(crate) fn alloc(self) -> Result<VmoHandle> {
         let VmoOptions {
             size,
             flags,
             backend,
             kind,
         } = self;
-        let vmo = alloc_vmo(size, flags, backend, kind)?;
-        Ok(Arc::new(vmo))
-    }
-}
-
-fn alloc_vmo(
-    size: usize,
-    flags: VmoFlags,
-    backend: Option<Weak<dyn PageCacheBackend>>,
-    kind: PageKind,
-) -> Result<Vmo> {
-    let size = size.align_up(PAGE_SIZE);
-    let pages = committed_pages_if_continuous(flags, size, kind)?;
-    let writable_mapping_status = WritableMappingStatus::default();
-    let rmap = Rmap::new();
-    Ok(Vmo {
-        backend,
-        flags,
-        kind,
-        pages,
-        size: AtomicUsize::new(size),
-        writable_mapping_status,
-        rmap: Mutex::new(rmap),
-    })
-}
-
-fn committed_pages_if_continuous(
-    flags: VmoFlags,
-    size: usize,
-    kind: PageKind,
-) -> Result<XArray<CachePage>> {
-    if flags.contains(VmoFlags::CONTIGUOUS) {
-        // if the vmo is continuous, we need to allocate frames for the vmo
-        let frames_num = size / PAGE_SIZE;
-        let segment: Segment<CachePageMeta> = FrameAllocOptions::new()
-            .alloc_segment_with(frames_num, |_| CachePageMeta::new(kind, PageState::Uninit))?;
-        let committed_pages = XArray::new();
-        let mut locked_pages = committed_pages.lock();
-        let mut cursor = locked_pages.cursor_mut(0);
-        for frame in segment {
-            cursor.store(frame);
-            cursor.next();
+        let size = size.align_up(PAGE_SIZE);
+        let vmo = VmoHandle::new(Arc::new(Vmo {
+            backend,
+            flags,
+            kind,
+            pages: XArray::new(),
+            size: AtomicUsize::new(size),
+            writable_mapping_status: WritableMappingStatus::default(),
+            rmap: Mutex::new(Rmap::new()),
+            num_handles: AtomicUsize::new(1),
+        }));
+        if flags.contains(VmoFlags::CONTIGUOUS) {
+            commit_contiguous_pages(&vmo, size)?;
         }
-        drop(locked_pages);
-        Ok(committed_pages)
-    } else {
-        // otherwise, we wait for the page is read or write
-        Ok(XArray::new())
+        Ok(vmo)
     }
+}
+
+fn commit_contiguous_pages(vmo: &VmoHandle, size: usize) -> Result<()> {
+    let mut index = 0;
+    let segment = FrameAllocOptions::new().alloc_segment_with(size / PAGE_SIZE, |_| {
+        let meta = CachePageMeta::new(vmo.clone_weak(), index, vmo.kind, PageFlags::empty());
+        index += 1;
+        Link::new(meta)
+    })?;
+    let mut locked_pages = vmo.pages.lock();
+    let mut cursor = locked_pages.cursor_mut(0);
+    for frame in segment {
+        if !vmo.has_backend() {
+            frame.try_lock_guard().unwrap().set_initialized();
+        }
+        cursor.store(frame);
+        cursor.next();
+    }
+    Ok(())
 }
 
 #[cfg(ktest)]
@@ -177,13 +160,17 @@ mod test {
 
     #[ktest]
     fn resident_page_lifetime() {
-        use crate::vm::page_cache::{CachePageExt, PageCache, resident_page_counts};
+        use crate::vm::page_cache::{PageCache, resident_page_counts};
 
         assert_eq!(VmoOptions::new(PAGE_SIZE).kind, PageKind::Anonymous);
         assert_eq!(VmoOptions::new_anon(PAGE_SIZE).kind, PageKind::FileCache);
         assert_eq!(VmoOptions::new_shared(PAGE_SIZE).kind, PageKind::Shared);
         let before = resident_page_counts();
-        let page = CachePage::alloc_zero(PageKind::Shared).unwrap();
+        let page = VmoOptions::new_shared(PAGE_SIZE)
+            .alloc()
+            .unwrap()
+            .alloc_uninit(0)
+            .unwrap();
         assert_eq!(resident_page_counts(), (before.0, before.1 + 1));
         let clone = page.clone();
         drop(page);
@@ -191,17 +178,30 @@ mod test {
         drop(clone);
         assert_eq!(resident_page_counts(), before);
 
-        let file = CachePage::alloc_zero(PageKind::FileCache).unwrap();
+        let file = VmoOptions::new_anon(PAGE_SIZE)
+            .alloc()
+            .unwrap()
+            .alloc_uninit(0)
+            .unwrap();
         assert_eq!(resident_page_counts(), (before.0 + 1, before.1));
         drop(file);
-        let anonymous = CachePage::alloc_zero(PageKind::Anonymous).unwrap();
+        let anonymous = VmoOptions::new(PAGE_SIZE)
+            .alloc()
+            .unwrap()
+            .alloc_uninit(0)
+            .unwrap();
         assert_eq!(resident_page_counts(), before);
         drop(anonymous);
-        assert!(committed_pages_if_continuous(VmoFlags::CONTIGUOUS, 0, PageKind::Shared).is_err());
+        assert!(
+            VmoOptions::new_shared(0)
+                .flags(VmoFlags::CONTIGUOUS)
+                .alloc()
+                .is_err()
+        );
         assert_eq!(resident_page_counts(), before);
 
         let mut cache = PageCache::new_shared(PAGE_SIZE).unwrap();
-        let retained = cache.clone_vmo().commit_on_anonymous(0).unwrap();
+        let retained = cache.as_vmo().commit_on_anonymous(0).unwrap();
         cache.resize(0, PAGE_SIZE).unwrap();
         drop(cache);
         assert_eq!(resident_page_counts(), (before.0, before.1 + 1));

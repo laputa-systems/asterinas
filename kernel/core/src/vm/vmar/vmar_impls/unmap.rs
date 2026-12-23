@@ -16,14 +16,6 @@ impl Vmar {
     /// After being cleared, this VMAR will become an empty VMAR.
     pub(super) fn clear(&self) {
         let mut inner = self.inner.write();
-        for vm_mapping in inner.vm_mappings.iter() {
-            if let Some(mut rmap) = vm_mapping.lock_rmap() {
-                rmap.remove(self.weak_self.clone(), vm_mapping.map_to_addr());
-            }
-        }
-        inner.vm_mappings.clear();
-        inner.locked_ranges.clear();
-
         // Keep `inner` locked to avoid race conditions.
         let preempt_guard = disable_preempt();
         let full_range = 0..VMAR_CAP_ADDR;
@@ -33,6 +25,17 @@ impl Vmar {
             .unwrap();
         cursor.unmap(full_range.len());
         cursor.flusher().sync_tlb_flush();
+        drop(cursor);
+        drop(preempt_guard);
+
+        // Retain range coverage until PTE removal and TLB synchronization finish.
+        for vm_mapping in inner.vm_mappings.iter() {
+            if let Some(mut rmap) = vm_mapping.lock_rmap() {
+                rmap.remove(self.weak_self.clone(), vm_mapping.map_to_addr());
+            }
+        }
+        inner.vm_mappings.clear();
+        inner.locked_ranges.clear();
     }
 
     /// Destroys all mappings that fall within the specified

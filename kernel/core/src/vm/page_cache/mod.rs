@@ -19,7 +19,7 @@
 //!   the page array, commits pages on demand, and is the abstraction shared
 //!   with page-fault and mapping code.
 //! - [`CachePage`] stores cached page contents, while
-//!   [`cache_page::PageState`] records whether those contents are uninitialized,
+//!   [`cache_page::PageFlags`] records whether those contents are uninitialized,
 //!   clean, or dirty.
 //! - [`PageCacheBackend`] is the storage-facing contract used
 //!   to make a page readable or durable. [`BlockAsPageCacheBackend`] is a
@@ -39,14 +39,13 @@
 //! is accessed.
 //!
 //! Stay at [`PageCache`] when the caller is operating in filesystem terms. Drop
-//! to [`Vmo`] only when code needs the lower-level memory-object interface
+//! to [`VmoHandle`] only when code needs the lower-level memory-object interface
 //! directly, such as `mmap` setup or page-fault handling.
 //!
 //! # Synchronization Model
 //!
 //! The page-cache subsystem serializes per-page state transitions, including
-//! the backend page states in [`cache_page::PageState`] and the auxiliary
-//! writeback tracking bit in [`CachePageMeta`].
+//! the state and writeback bits in [`cache_page::PageFlags`].
 //!
 //! [`PageCache`] is stored inside a filesystem-level lock or inode lock. It
 //! prevents conflicting buffered I/O and resizing. However, it cannot prevent
@@ -56,21 +55,22 @@
 //!
 //! A complete overview of how cached file I/O ("read"/"write" below),
 //! `O_DIRECT` file I/O ("read (direct)"/"write (direct)"), page cache
-//! management operations ("resize"/"flush"/"evict"), and page faults
+//! management operations ("resize"/"flush"/"evict"/"reclaim"), and page faults
 //! ("fault (load)"/"fault (store)") interact with each other when they are
 //! invoked concurrently is shown below.
 //!
-//! |                | read            | write           | read (direct) | write (direct)  | resize      | flush       | evict       | fault (load) | fault (store) |
-//! |----------------|-----------------|-----------------|---------------|-----------------|-------------|-------------|-------------|--------------|---------------|
-//! | read           | N/A             |                 |               |                 |             |             |             |              |               |
-//! | write          | inode*          | inode*          |               |                 |             |             |             |              |               |
-//! | read (direct)  | N/A             | (flush)         | N/A           |                 |             |             |             |              |               |
-//! | write (direct) | (flush + evict) | (flush + evict) | inode*        | inode*          |             |             |             |              |               |
-//! | resize         | inode           | inode           | inode         | inode           | inode       |             |             |              |               |
-//! | flush          | N/A             | page            | (flush)       | (flush + evict) | rmap + page | rmap + page |             |              |               |
-//! | evict          | N/A             | page            | (flush)       | (flush + evict) | rmap + page | rmap + page | rmap + page |              |               |
-//! | fault (load)   | N/A             | N/A             | N/A           | (flush + evict) | PT + xarray | N/A         | PT + page   | N/A          |               |
-//! | fault (store)  | N/A             | N/A             | (flush)       | (flush + evict) | PT + xarray | PT + page   | PT + page   | N/A          | N/A           |
+//! |                | read            | write           | read (direct) | write (direct)  | resize      | flush       | evict       | fault (load) | fault (store) | reclaim     |
+//! |----------------|-----------------|-----------------|---------------|-----------------|-------------|-------------|-------------|--------------|---------------|-------------|
+//! | read           | N/A             |                 |               |                 |             |             |             |              |               |             |
+//! | write          | inode*          | inode*          |               |                 |             |             |             |              |               |             |
+//! | read (direct)  | N/A             | (flush)         | N/A           |                 |             |             |             |              |               |             |
+//! | write (direct) | (flush + evict) | (flush + evict) | inode*        | inode*          |             |             |             |              |               |             |
+//! | resize         | inode           | inode           | inode         | inode           | inode       |             |             |              |               |             |
+//! | flush          | N/A             | page            | (flush)       | (flush + evict) | rmap + page | rmap + page |             |              |               |             |
+//! | evict          | N/A             | page            | (flush)       | (flush + evict) | rmap + page | rmap + page | rmap + page |              |               |             |
+//! | fault (load)   | N/A             | N/A             | N/A           | (flush + evict) | PT + xarray | N/A         | PT + page   | N/A          |               |             |
+//! | fault (store)  | N/A             | N/A             | (flush)       | (flush + evict) | PT + xarray | PT + page   | PT + page   | N/A          | N/A           |             |
+//! | reclaim        | N/A             | page            | N/A           | N/A             | rmap + page | rmap + page | rmap + page | TODO         | TODO          | rmap + page |
 //!
 //! The annotations in the table are explained below.
 //!
@@ -90,10 +90,9 @@
 //!    yet enforced at the page cache layer or the Rust type level (i.e.,
 //!    [`PageCache`] operations do not yet take `&mut self`).
 //!
-//!  - In this table, `flush` and `evict` are assumed to be able to be called
-//!    without holding the inode lock (e.g., under memory pressure). But as we
-//!    have not implemented any related mechanisms, they can currently only be
-//!    called from the filesystem while holding at least the inode read lock.
+//!  - Explicit `flush` and `evict` are called by filesystems while holding at
+//!    least the inode read lock. Background reclaim uses a separate `reclaim`
+//!    interface without holding a filesystem or inode lock.
 //!
 //!  - For interactions between page faults and page cache management, the
 //!    correct order of multiple locks is important to ensure that the cached
@@ -134,8 +133,8 @@ pub(crate) use cache_page::{
 };
 pub(crate) use error_record::{ErrorObserver, ErrorRecord};
 pub use readahead::Readahead;
-pub(crate) use reclaim::reclaim_under_pressure;
-pub use vmo::Vmo;
+pub(super) use reclaim::init_in_first_kthread;
+pub use vmo::{Vmo, VmoHandle};
 pub(crate) use vmo::{VmoCommitError, VmoFlags, VmoMapMode, VmoOptions};
 pub(crate) use writeback::BufferedWriteback;
 
@@ -158,7 +157,7 @@ pub(crate) use writeback::BufferedWriteback;
 /// in-memory filesystems can use [`PageCache::new_anon`] to get the same
 /// buffered-I/O interface without a backend.
 ///
-/// A `PageCache` is more than just an `Arc<Vmo>` wrapper. It acts as a unique
+/// A `PageCache` is more than just a [`VmoHandle`] wrapper. It acts as a unique
 /// handle to the underlying [`Vmo`], enabling additional operations and
 /// enforcing the correct concurrency contract (see the module-level
 /// documentation of [`crate::vm::page_cache`]). Typically, a user (such as a
@@ -167,17 +166,11 @@ pub(crate) use writeback::BufferedWriteback;
 /// `&mut self`, so a proper inode or file system lock must be obtained in
 /// advance.
 ///
-/// Reach for [`PageCache::clone_vmo`] only when a lower-level consumer such as
+/// Reach for [`PageCache::as_vmo`] only when a lower-level consumer such as
 /// memory mapping or page-fault code must operate on the underlying [`Vmo`]
 /// directly.
 #[derive(Debug)]
-pub(crate) struct PageCache(PageCacheVmo);
-
-#[derive(Debug)]
-enum PageCacheVmo {
-    Direct(Arc<Vmo>),
-    Reclaimable(reclaim::ReclaimableCache),
-}
+pub(crate) struct PageCache(VmoHandle);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PageCacheSeek {
@@ -192,48 +185,22 @@ impl PageCache {
         size: usize,
         backend: Weak<dyn PageCacheBackend>,
     ) -> Result<Self> {
-        Ok(Self(PageCacheVmo::Direct(
-            VmoOptions::new_page_cache(size, backend).alloc()?,
-        )))
-    }
-
-    /// Creates a backed cache whose idle clean pages may be dropped under memory pressure.
-    /// The backend must be able to reconstruct those pages without preparing for eviction.
-    pub(crate) fn new_with_reclaimable_backend(
-        size: usize,
-        backend: Weak<dyn PageCacheBackend>,
-    ) -> Result<Self> {
-        let vmo = VmoOptions::new_page_cache(size, backend).alloc()?;
-        Ok(Self(PageCacheVmo::Reclaimable(
-            reclaim::ReclaimableCache::new(vmo),
-        )))
+        Ok(Self(VmoOptions::new_page_cache(size, backend).alloc()?))
     }
 
     /// Creates an anonymous page cache with the specified initial capacity in
     /// bytes.
     pub(crate) fn new_anon(size: usize) -> Result<Self> {
-        Ok(Self(PageCacheVmo::Direct(VmoOptions::new_anon(size).alloc()?)))
+        Ok(Self(VmoOptions::new_anon(size).alloc()?))
     }
 
     pub(crate) fn new_shared(size: usize) -> Result<Self> {
-        Ok(Self(PageCacheVmo::Direct(
-            VmoOptions::new_shared(size).flags(VmoFlags::RESIZABLE).alloc()?,
-        )))
+        Ok(Self(VmoOptions::new_shared(size).flags(VmoFlags::RESIZABLE).alloc()?))
     }
 
-    /// Clones the wrapped [`Vmo`].
-    pub(crate) fn clone_vmo(&self) -> Arc<Vmo> {
-        match &self.0 {
-            PageCacheVmo::Direct(vmo) => vmo.clone(),
-            PageCacheVmo::Reclaimable(cache) => cache.clone_vmo(),
-        }
-    }
-
-    fn with_vmo<T>(&self, f: impl FnOnce(&Arc<Vmo>) -> T) -> T {
-        match &self.0 {
-            PageCacheVmo::Direct(vmo) => f(vmo),
-            PageCacheVmo::Reclaimable(cache) => f(&cache.clone_vmo()),
-        }
+    /// Returns the wrapped [`VmoHandle`].
+    pub(crate) fn as_vmo(&self) -> &VmoHandle {
+        &self.0
     }
 
     /// Returns the current page-cache capacity in bytes.
@@ -241,7 +208,7 @@ impl PageCache {
     /// This size is page-aligned and may exceed the file size. The filesystem
     /// remains responsible for tracking EOF separately.
     pub(crate) fn size(&self) -> usize {
-        self.with_vmo(|vmo| vmo.size())
+        self.0.size()
     }
 
     /// Finds the first byte in the range whose page matches the requested state.
@@ -251,32 +218,31 @@ impl PageCache {
     /// capacity and observes concurrent page changes without allocating pages
     /// or starting I/O. Filesystems still decide which ranges to consult.
     pub(crate) fn seek_cached(&self, range: Range<usize>, kind: PageCacheSeek) -> Option<usize> {
-        self.with_vmo(|vmo| {
-            let end = range.end.min(vmo.size());
-            if range.start >= end {
-                return None;
+        let vmo = &self.0;
+        let end = range.end.min(vmo.size());
+        if range.start >= end {
+            return None;
+        }
+        let last = (end - 1) / PAGE_SIZE;
+        let mut index = range.start / PAGE_SIZE;
+        let seek_data = kind == PageCacheSeek::Data;
+        while index <= last {
+            let guard = disable_preempt();
+            let mut cursor = vmo.pages.cursor(&guard, index as u64);
+            let has_data = cursor.load().is_some_and(|page| {
+                let state = page.state();
+                state.is_up_to_date() || state.is_dirty()
+            });
+            if has_data == seek_data {
+                return Some(range.start.max(index * PAGE_SIZE));
             }
-            let last = (end - 1) / PAGE_SIZE;
-            let mut index = range.start / PAGE_SIZE;
-            let seek_data = kind == PageCacheSeek::Data;
-            while index <= last {
-                let guard = disable_preempt();
-                let mut cursor = vmo.pages.cursor(&guard, index as u64);
-                let has_data = cursor.load().is_some_and(|page| {
-                    let state = page.state();
-                    state.is_up_to_date() || state.is_dirty()
-                });
-                if has_data == seek_data {
-                    return Some(range.start.max(index * PAGE_SIZE));
-                }
-                index = if seek_data {
-                    usize::try_from(cursor.next_present()?).ok()?
-                } else {
-                    index + 1
-                };
-            }
-            None
-        })
+            index = if seek_data {
+                usize::try_from(cursor.next_present()?).ok()?
+            } else {
+                index + 1
+            };
+        }
+        None
     }
 
     /// Resizes the page-cache capacity to cover a new file size.
@@ -337,7 +303,7 @@ impl PageCache {
     /// assert_eq!(page_cache.size(), PAGE_SIZE);
     /// ```
     pub(crate) fn resize(&mut self, new_file_size: usize, old_file_size: usize) -> Result<()> {
-        let vmo = self.clone_vmo();
+        let vmo = &self.0;
         assert!(vmo.flags.contains(VmoFlags::RESIZABLE));
 
         if new_file_size < old_file_size && !new_file_size.is_multiple_of(PAGE_SIZE) {
@@ -391,53 +357,43 @@ impl PageCache {
     /// Reports errors from this flush. Callers must check historical errors
     /// separately after synchronization, even if the cache is empty.
     pub(crate) fn flush_range(&self, range: Range<usize>) -> Result<()> {
-        self.with_vmo(|vmo| {
-            let Some(vmo) = vmo.as_backed_vmo() else {
-                return Ok(());
-            };
-            vmo.flush_dirty_pages(&range)
-        })
+        let Some(vmo) = self.0.as_backed_vmo() else {
+            return Ok(());
+        };
+        vmo.flush_dirty_pages(&range)
     }
 
     /// Evicts clean pages overlapping the specified range from the page cache.
     ///
-    /// With a live backend, only `UpToDate` pages are removed; dirty and
-    /// uninitialized pages are kept so they can still be flushed. For an
-    /// anonymous cache or a cache whose backend has expired, all overlapping
-    /// pages are discarded because there is no backend to flush them to.
+    /// With a live backend, removal is limited to initialized clean pages.
+    /// For an anonymous cache or a cache whose backend has expired, all
+    /// overlapping pages are discarded.
     ///
     /// Callers must hold the filesystem-level lock that serializes operations
     /// in the target range. Partial boundary pages are evicted in full; callers
     /// such as hole punching must preserve bytes outside the range separately.
     pub(crate) fn evict_range(&self, range: Range<usize>) -> Result<()> {
-        self.with_vmo(|vmo| {
-            if let Some(backed_vmo) = vmo.as_backed_vmo() {
-                return backed_vmo.evict_up_to_date_pages(&range);
-            }
+        let vmo = &self.0;
+        if let Some(backed_vmo) = vmo.as_backed_vmo() {
+            return backed_vmo.evict_up_to_date_pages(&range);
+        }
 
-            let range = range.start..range.end.min(vmo.size());
-            if range.is_empty() {
-                return Ok(());
-            }
+        let range = range.start..range.end.min(vmo.size());
+        if range.is_empty() {
+            return Ok(());
+        }
 
-            let locked_rmap = vmo.rmap().lock();
-            let locked_pages = vmo.pages.lock();
-            vmo.decommit_unbacked_pages(locked_rmap, locked_pages, range)
-        })
+        let locked_rmap = vmo.rmap().lock();
+        let locked_pages = vmo.pages.lock();
+        vmo.decommit_unbacked_pages(locked_rmap, locked_pages, range)
     }
 
-    /// Best-effort bounded eviction of clean pages from an unmapped backed cache.
+    /// Drops idle clean pages in at most the first 64 pages of the range.
     ///
-    /// The filesystem must exclude buffered I/O, VMO cloning, and resize.
-    /// A VMO held by a mapping or another consumer is left untouched.
-    pub(crate) fn reclaim_clean_range(&mut self, range: Range<usize>) {
-        match &mut self.0 {
-            PageCacheVmo::Direct(vmo) => {
-                if let Some(vmo) = Arc::get_mut(vmo) {
-                    vmo.reclaim_clean_pages(range);
-                }
-            }
-            PageCacheVmo::Reclaimable(cache) => cache.reclaim_clean_pages(range),
+    /// Recent use does not protect a page. Mapped, locked and dirty pages stay.
+    pub(crate) fn reclaim_clean_range(&self, range: Range<usize>) {
+        if let Some(vmo) = self.0.as_backed_vmo() {
+            vmo.reclaim_clean_range(range);
         }
     }
 
@@ -447,13 +403,11 @@ impl PageCache {
     /// bypass the page cache. It uses the same locking requirements as
     /// [`PageCache::flush_range`] and [`PageCache::evict_range`].
     pub(crate) fn invalidate_range(&self, range: Range<usize>) -> Result<()> {
-        self.with_vmo(|vmo| {
-            let Some(vmo) = vmo.as_backed_vmo() else {
-                return Ok(());
-            };
-            vmo.flush_dirty_pages(&range)?;
-            vmo.evict_up_to_date_pages(&range)
-        })
+        let Some(vmo) = self.0.as_backed_vmo() else {
+            return Ok(());
+        };
+        vmo.flush_dirty_pages(&range)?;
+        vmo.evict_up_to_date_pages(&range)
     }
 
     /// Fills the specified range of the page cache with zeros.
@@ -461,12 +415,12 @@ impl PageCache {
     /// Callers must hold the filesystem-level lock that serializes operations in
     /// the target range.
     pub(crate) fn fill_zeros(&self, range: Range<usize>) -> Result<()> {
-        self.with_vmo(|vmo| vmo.fill_zeros(range))
+        self.0.fill_zeros(range)
     }
 
     /// Advances the reader over visible bytes, including a short copy before an error.
     pub(crate) fn write_with_progress(&self, offset: usize, reader: &mut VmReader) -> Result<()> {
-        self.with_vmo(|vmo| vmo.write_with_progress(offset, reader))
+        self.0.write_with_progress(offset, reader)
     }
 
     /// Reads exactly `len` bytes using the open file's readahead when available.
@@ -500,7 +454,7 @@ impl PageCache {
         writer: &mut VmWriter,
         readahead: Option<&Readahead>,
     ) -> ostd::Result<()> {
-        self.with_vmo(|vmo| vmo.read(offset, writer, readahead))?;
+        self.0.read(offset, writer, readahead)?;
         Ok(())
     }
 }
@@ -514,7 +468,7 @@ impl VmIo for PageCache {
     // inode lock. However, we need to fix the exfat code first, since it does
     // not hold the write lock when handling `write()`.
     fn write(&self, offset: usize, reader: &mut VmReader) -> ostd::Result<()> {
-        self.with_vmo(|vmo| vmo.write(offset, reader))?;
+        self.0.write(offset, reader)?;
         Ok(())
     }
 }
@@ -929,9 +883,9 @@ fn prepare_read_page(locked_page: LockedCachePage) -> (BioSegment, BioCompleteFn
     let complete_fn = Box::new(move |status| {
         if status == BioStatus::Zeros {
             locked_page.fill_zeros(0, PAGE_SIZE).unwrap();
-            locked_page.set_up_to_date();
+            locked_page.set_initialized();
         } else if status == BioStatus::Complete {
-            locked_page.set_up_to_date();
+            locked_page.set_initialized();
         }
         // Dropping `locked_page` releases the page lock.
     });

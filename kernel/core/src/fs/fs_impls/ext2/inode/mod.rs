@@ -87,7 +87,7 @@ use self::{
 use super::{fs::Ext2, prelude::*, xattr::Xattr};
 use crate::{
     fs::{ext2::utils, file::InodeMode, pipe::Pipe, vfs::inode::Extension},
-    vm::page_cache::Vmo,
+    vm::page_cache::VmoHandle,
 };
 
 const MAX_LINK_COUNT: u16 = 32000;
@@ -261,7 +261,7 @@ impl Inode {
     }
 
     /// Returns a clone of the data page cache for this inode if it has one.
-    pub(super) fn page_cache(&self) -> Option<Arc<Vmo>> {
+    pub(super) fn page_cache(&self) -> Option<VmoHandle> {
         self.inner.read().page_cache_clone()
     }
 }
@@ -517,8 +517,11 @@ impl InodeInner {
         self.payload.raw_block_ptrs(self.desc.file_acl)
     }
 
-    fn page_cache_clone(&self) -> Option<Arc<Vmo>> {
-        self.payload.page_cache().map(PageCache::clone_vmo)
+    fn page_cache_clone(&self) -> Option<VmoHandle> {
+        self.payload
+            .page_cache()
+            .map(PageCache::as_vmo)
+            .map(VmoHandle::clone_handle)
     }
 
     fn resize_page_cache(&mut self, new_size_bytes: usize, old_size_bytes: usize) -> Result<()> {
@@ -658,12 +661,7 @@ impl InodePayload {
                 target: FastSymlinkTarget::new(inode_desc.block_ptrs),
             },
             InodeType::File | InodeType::Dir | InodeType::SymLink => {
-                Self::new_data_backed(
-                    inode_desc.size as usize,
-                    inode_desc.type_,
-                    raw_block_ptrs,
-                    fs,
-                )
+                Self::new_data_backed(inode_desc.size as usize, raw_block_ptrs, fs)
             }
             InodeType::CharDevice | InodeType::BlockDevice => Self::Device {
                 device_id: raw_block_ptrs.read_device_id(),
@@ -672,12 +670,7 @@ impl InodePayload {
         }
     }
 
-    fn new_data_backed(
-        size: usize,
-        type_: InodeType,
-        raw_block_ptrs: RawBlockPtrs,
-        fs: Weak<Ext2>,
-    ) -> Self {
+    fn new_data_backed(size: usize, raw_block_ptrs: RawBlockPtrs, fs: Weak<Ext2>) -> Self {
         let page_cache_size = size.align_up(PAGE_SIZE);
         let page_count = page_cache_size / PAGE_SIZE;
         let block_ptr_tree = BlockPtrTree::new(raw_block_ptrs, fs.clone());
@@ -687,12 +680,8 @@ impl InodePayload {
             page_count,
         ));
         let page_cache_backend: Weak<dyn PageCacheBackend> = Arc::downgrade(&block_manager) as _;
-        let page_cache = if type_ == InodeType::File {
-            PageCache::new_with_reclaimable_backend(page_cache_size, page_cache_backend)
-        } else {
-            PageCache::new_with_backend(page_cache_size, page_cache_backend)
-        }
-        .expect("ext2 inode page cache allocation failed");
+        let page_cache = PageCache::new_with_backend(page_cache_size, page_cache_backend)
+            .expect("ext2 inode page cache allocation failed");
 
         Self::DataBacked {
             page_cache,

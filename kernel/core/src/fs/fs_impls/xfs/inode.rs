@@ -15,7 +15,7 @@ use crate::{
     process::{Gid, Uid},
     time::FileTime,
     util::ReadWithLen,
-    vm::page_cache::{ErrorRecord, LockedCachePage, PageCache, PageCacheBackend, PageCacheSeek, Vmo},
+    vm::page_cache::{ErrorRecord, LockedCachePage, PageCache, PageCacheBackend, PageCacheSeek, VmoHandle},
 };
 
 pub(super) struct XfsInode {
@@ -52,7 +52,7 @@ impl PageCacheBackend for XfsPageBackend {
         let data = fs.format().read_mapped(&fs.reader(), &self.mapping, offset as u64, PAGE_SIZE).map_err(|_| errno!(EIO))?;
         page.writer().fill_zeros(PAGE_SIZE);
         page.write_bytes(0, &data)?;
-        page.set_up_to_date();
+        page.set_initialized();
         Ok(())
     }
 
@@ -312,7 +312,7 @@ impl Inode for XfsInode {
     fn sync(&self, _mode: SyncMode) -> Result<()> { self.filesystem()?.check_running() }
     fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Data) }
     fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Hole) }
-    fn page_cache(&self) -> Option<Arc<Vmo>> { self.cache.as_ref().map(|cache| cache.clone_vmo()) }
+    fn page_cache(&self) -> Option<VmoHandle> { self.cache.as_ref().map(|cache| cache.as_vmo().clone_handle()) }
     fn lookup(&self, name: &str) -> Result<Arc<dyn Inode>> { self.lookup_bytes(name.as_bytes()) }
     fn lookup_bytes(&self, name: &[u8]) -> Result<Arc<dyn Inode>> {
         if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
