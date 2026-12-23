@@ -15,7 +15,7 @@ use crate::{
     process::{Gid, Uid},
     time::FileTime,
     util::ReadWithLen,
-    vm::page_cache::{LockedCachePage, PageCache, PageCacheBackend, PageCacheSeek, Vmo},
+    vm::page_cache::{ErrorRecord, LockedCachePage, PageCache, PageCacheBackend, PageCacheSeek, Vmo},
 };
 
 pub(super) struct XfsInode {
@@ -39,9 +39,12 @@ struct XfsPageBackend {
     fs: Weak<Xfs>,
     raw: aster_xfs::Inode,
     mapping: Arc<aster_xfs::FileMapping>,
+    error_record: Arc<ErrorRecord>,
 }
 
 impl PageCacheBackend for XfsPageBackend {
+    fn fs_error_record(&self) -> &Arc<ErrorRecord> { &self.error_record }
+
     fn read_page_async(&self, index: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
         let offset = index.checked_mul(PAGE_SIZE).ok_or_else(|| errno!(EINVAL))?;
         if offset as u64 >= self.raw.size { return Err(errno!(EINVAL)); }
@@ -81,7 +84,7 @@ impl XfsInode {
             let size = usize::try_from(raw.size).map_err(|_| errno!(EOVERFLOW))?;
             let size = size.checked_add(PAGE_SIZE - 1).ok_or_else(|| errno!(EOVERFLOW))? / PAGE_SIZE * PAGE_SIZE;
             let mapping = Arc::new(fs.format().file_mapping(&fs.reader(), &raw).map_err(|_| errno!(EIO))?);
-            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), raw: raw.clone(), mapping: mapping.clone() });
+            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), raw: raw.clone(), mapping: mapping.clone(), error_record: Arc::new(ErrorRecord::default()) });
             let weak: Weak<dyn PageCacheBackend> = Arc::downgrade(&backend) as _;
             file = Some((mapping, PageCache::new_with_backend(size, weak)?, backend));
         }

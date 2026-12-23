@@ -1069,7 +1069,7 @@ impl RamInode {
         self_dir.append_entry(name, new_inode.clone());
         drop(self_dir);
 
-        let now = now();
+        let now = FileTime::now();
         let mut inode_meta = self.metadata.lock();
         inode_meta.set_mtime(now);
         inode_meta.set_ctime(now);
