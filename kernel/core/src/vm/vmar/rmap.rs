@@ -6,6 +6,7 @@ use core::ops::Range;
 use keyable_arc::KeyableWeak;
 use ostd::{
     mm::{PAGE_SIZE, PageFlags, Vaddr, tlb::TlbFlushOp},
+    sync::wait_for_unmapped_frames,
     task::disable_preempt,
 };
 
@@ -111,6 +112,10 @@ impl Rmap {
                 );
                 cursor_mut.flusher().dispatch_tlb_flush();
                 cursor_mut.flusher().sync_tlb_flush();
+
+                drop(cursor_mut);
+                drop(preempt_guard);
+                wait_for_unmapped_frames();
             }
 
             true

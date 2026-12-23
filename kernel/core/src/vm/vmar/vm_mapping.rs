@@ -16,6 +16,7 @@ use ostd::{
         CachePolicy, Frame, FrameAllocOptions, HasSize, PageFlags, PageProperty, UFrame, VmSpace,
         io::util::HasVmReaderWriter, tlb::TlbFlushOp, vm_space::VmQueriedItem,
     },
+    sync::wait_for_unmapped_frames,
     task::disable_preempt,
 };
 
@@ -929,6 +930,10 @@ impl VmMapping {
         let num_unmapped = cursor.unmap(range.len());
         cursor.flusher().dispatch_tlb_flush();
         cursor.flusher().sync_tlb_flush();
+
+        drop(cursor);
+        drop(preempt_guard);
+        wait_for_unmapped_frames();
 
         num_unmapped
     }
