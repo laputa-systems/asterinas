@@ -460,7 +460,7 @@ ktest: initramfs $(CARGO_OSDK)
 	@# cargo-osdk tests default workspace members.
 	@# `linux-bzimage-setup` is left out of `default-members`
 	@# because it is hard to unit test.
-	@cargo osdk test $(CARGO_OSDK_TEST_ARGS)
+	@cargo osdk test $(CARGO_OSDK_TEST_ARGS) --results-log qemu.log
 
 .PHONY: docs
 docs: private DEFAULT_PACKAGE_NAMES = \

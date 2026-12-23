@@ -63,8 +63,9 @@ impl ProcFileOps for SetgroupsFileOps {
         let current_posix = current.as_posix_thread().unwrap();
         // Changing another process's `setgroups` state requires privileges.
         if !Arc::ptr_eq(&process, &current_posix.process()) {
+            let current_user_ns = current_posix.process().user_ns().lock().clone();
             lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
-                current_posix.process().user_ns().lock().as_ref(),
+                current_user_ns.as_ref(),
                 current_posix,
                 CapSet::SETGID,
             ))?;
