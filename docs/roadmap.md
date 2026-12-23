@@ -1097,7 +1097,7 @@ These non-goals do not erase the extended workload inventory or ctrs's existing 
 - **VirtioFS timestamp setter errors:** return the host `setattr` error to the caller. Add a regression for a refused timestamp change so the syscall reports the failure.
 - **Qualification input-copy hardening:** compare copied input hashes with the policy lock before boot, closing the narrow post-verify substitution window.
 - **Probe toolchain reuse:** treat the dev-container digest as a probe build input when deciding whether a cached probe can be reused.
-- **CI progression** (O3): add per-change manifest/parser controls; after G1, a bounded paired ext2/core suite on KVM; after G2, the ext4 short list and durability controls; scheduled longer runs. Started by the owner with "fix ci".
+- **CI progression** (O3): kernel-mode unit tests run per change on hosted KVM ([ktest.yml](../.github/workflows/ktest.yml)). Next, add per-change manifest/parser controls; after G1, a bounded paired ext2/core suite on KVM; after G2, the ext4 short list and durability controls; scheduled longer runs. Started by the owner with "fix ci".
 - **Focused upstream adapters:** packetdrill, selected blktests, libdrm/IGT, libinput, minimized syzkaller reproducers, and full coverage-guided syzkaller integration, each admitted by a named failure class.
 - **Newer-Linux discovery lane:** run profiles against the latest mainline, independent of the qualification reference.
 - **Upstream fix review:** a process for reviewing new ext4/JBD2 and subsystem fixes for applicability, with no recurring task installed.
