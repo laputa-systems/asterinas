@@ -34,6 +34,11 @@ fn init_sparse_with_arc<M>(xarray: &XArray<Arc<u32>, M>, item_num: u32) {
 }
 
 #[ktest]
+fn deliberate_failure_turns_the_job_red() {
+    assert_eq!(1, 2);
+}
+
+#[ktest]
 fn store_continuous() {
     let xarray_arc: XArray<Arc<u32>> = XArray::new();
     init_continuous_with_arc(&xarray_arc, n!(100));
