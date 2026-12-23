@@ -58,27 +58,35 @@ impl Vmar {
         // `map_addr..map_addr + old_size` have a mapping. If not,
         // we should return an `Err`.
 
-        let locked_growth = new_size > old_size
-            && inner.locked_ranges.contains(map_addr + old_size - 1);
-        if locked_growth
-            && !memlock_limit.allows(inner.locked_ranges.bytes().saturating_add(new_size - old_size))
+        let old_end = map_addr
+            .checked_add(old_size)
+            .ok_or_else(|| errno!(EINVAL, "the address range overflows"))?;
+        let locked_growth_range = if new_size > old_size
+            && inner.locked_ranges.contains(old_end - 1)
         {
-            return Err(errno!(EAGAIN, "memory locking limit exceeded"));
-        }
-        let growth_range = map_addr + old_size..map_addr + new_size;
-        if locked_growth {
+            if !is_userspace_vaddr_range(map_addr, new_size) {
+                return Err(errno!(EINVAL, "the address range is not in userspace"));
+            }
+            if !memlock_limit.allows(inner.locked_ranges.bytes().saturating_add(new_size - old_size))
+            {
+                return Err(errno!(EAGAIN, "memory locking limit exceeded"));
+            }
+            let growth_range = old_end..map_addr + new_size;
             if inner.vm_mappings.find(&growth_range).next().is_some() {
                 return Err(errno!(ENOMEM, "the range contains pages that are already mapped"));
             }
             inner.locked_ranges.insert(growth_range.clone());
-        }
+            Some(growth_range)
+        } else {
+            None
+        };
         if let Err(err) = inner.resize_mapping(self, map_addr, old_size, new_size, &mut rss_delta) {
-            if locked_growth {
-                inner.locked_ranges.remove(&growth_range);
+            if let Some(growth_range) = &locked_growth_range {
+                inner.locked_ranges.remove(growth_range);
             }
             return Err(err);
         }
-        if locked_growth {
+        if let Some(growth_range) = locked_growth_range {
             drop(inner);
             self.populate_locked_for_remap(growth_range);
         }

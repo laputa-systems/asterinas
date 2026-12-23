@@ -186,8 +186,10 @@ pub(in crate::net) fn ipv4_addresses(iface: &Arc<Iface>) -> Vec<InterfaceAddress
 }
 
 /// The primary IPv4 address of an interface that a connection from it uses as its source.
+///
+/// This does not take the configuration lock, so a caller may hold a spin lock.
 pub(in crate::net) fn primary_ipv4_address(iface: &Arc<Iface>) -> Option<Ipv4Address> {
-    ipv4_addresses(iface).first().map(InterfaceAddress::address)
+    iface.ipv4_cidr().map(|cidr| cidr.address())
 }
 
 /// Brings an interface up or down and updates its routes.
