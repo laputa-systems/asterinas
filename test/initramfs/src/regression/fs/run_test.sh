@@ -141,6 +141,9 @@ TEST_TMPDIR=/ext2 TEST_DIRECT=1 ./empty_write/empty_write
 ./isolation/chroot
 ./isolation/pivot_root
 
+TEST_TMPDIR=/tmp ./link/link_unlinked
+TEST_TMPDIR=/ext2 ./link/link_unlinked
+
 ./mount/listmount
 ./mount/mount_api
 ./mount/mount_capability
@@ -160,8 +163,11 @@ TEST_TMPDIR=/ext2 ./name_max/name_max
 ./overlayfs/deep_teardown /ext2
 ./overlayfs/lifetime /ext2
 ./overlayfs/mknod_whiteout_rejected
+./overlayfs/nested_metacopy_redirect
+./overlayfs/opaque_redirect
 ./overlayfs/ovl_test
 ./overlayfs/readdir_small_buffer
+./overlayfs/redirect_metacopy
 ./overlayfs/rmdir_lower_only_nonempty
 ./overlayfs/sparse_copyup_consistency
 ./overlayfs/xino_dino_identity
@@ -190,6 +196,8 @@ TEST_TMPDIR=/ext2 ./name_max/name_max
 
 ./rename/permission
 ./rename/same_inode
+TEST_TMPDIR=/tmp ./rename/replaced_link_count
+TEST_TMPDIR=/ext2 ./rename/replaced_link_count
 
 ./statx/btime
 

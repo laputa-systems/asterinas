@@ -233,7 +233,11 @@ impl Inode {
         let lock_targets = [self, old.as_ref()];
         let mut guards = MultiInodeInnerGuards::lock(&lock_targets);
 
-        if guards.inner(old.ino()).link_count() >= MAX_LINK_COUNT {
+        let old_link_count = guards.inner(old.ino()).link_count();
+        if old_link_count == 0 {
+            return Err(errno!(ENOENT, "the inode has no links"));
+        }
+        if old_link_count >= MAX_LINK_COUNT {
             return Err(errno!(EOVERFLOW));
         }
         let old_inner = guards.inner(old.ino());
