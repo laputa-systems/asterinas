@@ -13,9 +13,9 @@
 #include "../../common/test.h"
 
 #define MOUNT_DIR "/tmp/sync_write_error"
-#define TEST_FILE MOUNT_DIR "/file"
-#define CHUNK_SIZE (1 << 20)
-#define NR_CHUNKS 32
+#define TEST_FILE MOUNT_DIR "/allocated"
+#define CHUNK_SIZE (128 << 10)
+#define NR_CHUNKS 256
 
 static char chunk[CHUNK_SIZE];
 static const char *bad_disk;
@@ -31,22 +31,26 @@ FN_SETUP(mount_bad_disk)
 END_SETUP()
 
 /*
- * The disk has an ext2 filesystem and one block that rejects writes, 16 MiB
- * from its start. A 32 MiB file in an otherwise empty filesystem covers it.
+ * The disk has one block that rejects writes, 16 MiB from its start. The image
+ * holds a 32 MiB file whose blocks are allocated and cover it, so the error
+ * comes from writing back the data and not from allocating the block.
  */
 FN_TEST(fsync_reports_a_write_error_once_per_open_file)
 {
-	int first = TEST_SUCC(
-		open(TEST_FILE, O_CREAT | O_EXCL | O_RDWR, 0600));
+	int first = TEST_SUCC(open(TEST_FILE, O_RDWR));
 	int second = TEST_SUCC(open(TEST_FILE, O_RDWR));
+	int nr_errors = 0;
 
 	for (int i = 0; i < NR_CHUNKS; i++) {
-		TEST_RES(write(first, chunk, sizeof(chunk)),
-			 _ret == CHUNK_SIZE);
+		CHECK_WITH(write(first, chunk, sizeof(chunk)),
+			   _ret == CHUNK_SIZE);
+		if (fsync(first) < 0) {
+			CHECK_WITH(errno, _ret == EIO);
+			nr_errors++;
+			TEST_SUCC(fsync(first));
+		}
 	}
-
-	TEST_ERRNO(fsync(first), EIO);
-	TEST_SUCC(fsync(first));
+	TEST_RES(nr_errors, _ret == 1);
 
 	TEST_ERRNO(fsync(second), EIO);
 	TEST_SUCC(fsync(second));
@@ -65,7 +69,6 @@ FN_TEST(fsync_after_a_reported_error_covers_new_writes)
 	TEST_SUCC(fsync(fd));
 
 	TEST_SUCC(close(fd));
-	TEST_SUCC(unlink(TEST_FILE));
 }
 END_TEST()
 
