@@ -34,7 +34,7 @@
  *  - The number of successful and failed tests is tracked. When a test function
  * finishes, a summary sentence is printed describing the number of test
  * failures. The program will exit with a non-zero code if and only if there is
- * at least one test failure.
+ * at least one test failure or a test function calls exit() before it finishes.
  */
 
 #include <errno.h>
@@ -42,6 +42,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /** Starts the definition of a setup function. */
 #define FN_SETUP(name)                                           \
@@ -89,11 +90,24 @@
 	})
 
 static int __total_failures;
+static const char *__unfinished_test;
+static pid_t __unfinished_test_pid;
+
+/** Fails the program if it exits in the middle of a test function. */
+static void __attribute__((destructor)) __check_unfinished_test(void)
+{
+	if (__unfinished_test == NULL || getpid() != __unfinished_test_pid)
+		return;
+	fprintf(stderr, "%s exited without a summary\n", __unfinished_test);
+	fflush(NULL);
+	_exit(EXIT_FAILURE);
+}
 
 #define __TEST_SUMMARY()                                                  \
 	fprintf(stderr, "%s summary: %d tests passed, %d tests failed\n", \
 		__func__, __tests_passed, __tests_failed);                \
-	__total_failures += __tests_failed;
+	__total_failures += __tests_failed;                               \
+	__unfinished_test = NULL;
 
 /** Starts the definition of a test function. */
 #define FN_TEST(name)                                            \
@@ -102,7 +116,9 @@ static int __total_failures;
                                                                  \
 	void test_##name(void)                                   \
 	{                                                        \
-		int __tests_passed = 0, __tests_failed = 0;
+		int __tests_passed = 0, __tests_failed = 0;              \
+		__unfinished_test = __func__;                            \
+		__unfinished_test_pid = getpid();
 
 /** Ends the definition of a test function. */
 #define END_TEST()        \
