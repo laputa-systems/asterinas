@@ -19,6 +19,7 @@
 
 static char chunk[CHUNK_SIZE];
 static const char *bad_disk;
+static off_t bad_offset = -1;
 
 FN_SETUP(mount_bad_disk)
 {
@@ -45,8 +46,11 @@ FN_TEST(fsync_reports_a_write_error_once_per_open_file)
 		CHECK_WITH(write(first, chunk, sizeof(chunk)),
 			   _ret == CHUNK_SIZE);
 		if (fsync(first) < 0) {
-			CHECK_WITH(errno, _ret == EIO);
+			int error = errno;
+
+			TEST_RES(error, _ret == EIO);
 			nr_errors++;
+			bad_offset = (off_t)i * CHUNK_SIZE;
 			TEST_SUCC(fsync(first));
 		}
 	}
@@ -57,6 +61,36 @@ FN_TEST(fsync_reports_a_write_error_once_per_open_file)
 
 	TEST_SUCC(close(first));
 	TEST_SUCC(close(second));
+}
+END_TEST()
+
+/*
+ * `sync` writes the data back but reports no error, so nobody has seen the
+ * failure when the second file is opened. That file must still report it.
+ */
+FN_TEST(fsync_reports_an_unseen_error_from_before_the_open)
+{
+	int writer = TEST_SUCC(open(TEST_FILE, O_RDWR));
+	int later, last;
+
+	TEST_RES(bad_offset, _ret >= 0);
+	TEST_RES(pwrite(writer, chunk, sizeof(chunk), bad_offset),
+		 _ret == CHUNK_SIZE);
+	sync();
+
+	later = TEST_SUCC(open(TEST_FILE, O_RDWR));
+	TEST_ERRNO(fsync(later), EIO);
+	TEST_SUCC(fsync(later));
+
+	last = TEST_SUCC(open(TEST_FILE, O_RDWR));
+	TEST_SUCC(fsync(last));
+
+	TEST_ERRNO(fsync(writer), EIO);
+	TEST_SUCC(fsync(writer));
+
+	TEST_SUCC(close(last));
+	TEST_SUCC(close(later));
+	TEST_SUCC(close(writer));
 }
 END_TEST()
 
