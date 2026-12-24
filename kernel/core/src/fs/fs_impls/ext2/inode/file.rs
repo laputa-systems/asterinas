@@ -587,10 +587,17 @@ mod test {
                 inode::test::make_live_file_inode,
                 test_utils::{Ext2FixtureBuilder, assert_errno, create_file},
             },
+            pseudofs::SockFs,
             vfs::inode::Inode,
         },
+        process::ProcessVm,
+        thread::kernel_thread::ThreadOptions,
         time::clocks,
-        vm::page_cache::VmoMapMode,
+        vm::{
+            page_cache::{VmoMapMode, VmoOptions},
+            perms::VmPerms,
+            vmar::{VMAR_LOWEST_ADDR, VmarHandle, VmarMapOffset},
+        },
     };
 
     #[ktest]
@@ -667,6 +674,84 @@ mod test {
         assert_eq!(bytes, vec![0x92; PAGE_SIZE]);
         file.sync_data().unwrap();
         assert_eq!(file.writeback_error(), Some(retained_error));
+    }
+
+    #[ktest]
+    fn buffered_write_fault_keeps_exact_in_place_and_extending_prefixes() {
+        clocks::init_for_ktest();
+        crate::thread::init();
+        crate::util::random::init();
+        let f = Ext2FixtureBuilder::new(2, 256)
+            .with_free_blocks(80, 80)
+            .with_free_inodes(1000, 1000)
+            .build()
+            .unwrap();
+        let overwrite = create_file(&f.root(), "fault-overwrite");
+        let extend = create_file(&f.root(), "fault-extend");
+        let batch = BufferedWriteback::BATCH_PAGES * PAGE_SIZE;
+        let requested = batch + 4 * PAGE_SIZE;
+        let old_data = vec![0x28; requested];
+        let mut old_reader = VmReader::from(old_data.as_slice()).to_fallible();
+        // Populate the backing disk while leaving the cache cold.
+        assert_eq!(overwrite.write_direct_at(0, &mut old_reader).unwrap(), requested);
+
+        let owner = VmarHandle::new(ProcessVm::new(SockFs::new_path()));
+        let vmar = owner.clone_arc();
+        let map_size = batch + 2 * PAGE_SIZE;
+        let vmo = VmoOptions::new(map_size).alloc().unwrap();
+        let access_addr = VMAR_LOWEST_ADDR + PAGE_SIZE - 41;
+        let accessible = batch + PAGE_SIZE + 41;
+        vmar.new_map(map_size, VmPerms::READ | VmPerms::WRITE)
+            .offset(VmarMapOffset::FixedNoReplace(VMAR_LOWEST_ADDR))
+            .vmo(vmo)
+            .build()
+            .unwrap();
+        let outcome = Arc::new(Mutex::new(None));
+        let worker_outcome = outcome.clone();
+        let worker_vmar = vmar.clone();
+        let worker = ThreadOptions::new(move || {
+            let vm_space = worker_vmar.vm_space();
+            let input = vec![0x81; accessible];
+            let mut source = VmReader::from(input.as_slice()).to_fallible();
+            let mut user_writer = vm_space.writer(access_addr, accessible).unwrap();
+            assert_eq!(user_writer.write_fallible(&mut source).unwrap(), accessible);
+
+            for (file, offset) in [(overwrite, 0), (extend, PAGE_SIZE)] {
+                let mut reader = vm_space.reader(access_addr, requested).unwrap();
+                assert_eq!(file.write_at(offset, &mut reader).unwrap(), accessible);
+                assert_eq!(reader.cursor() as usize, access_addr + accessible);
+                assert_eq!(reader.remain(), requested - accessible);
+                if offset != 0 {
+                    let accepted_end = offset + accessible;
+                    assert_eq!(file.file_size(), accepted_end);
+                    let following_block = accepted_end.div_ceil(BLOCK_SIZE) as Iblock;
+                    assert_eq!(
+                        file.inner
+                            .read()
+                            .block_manager()
+                            .unwrap()
+                            .lookup_block(following_block)
+                            .unwrap(),
+                        None
+                    );
+                    file.resize(offset + requested).unwrap();
+                } else {
+                    assert_eq!(file.file_size(), requested);
+                }
+                let mut output = vec![0xff; offset + requested];
+                let mut writer = VmWriter::from(output.as_mut_slice()).to_fallible();
+                assert_eq!(file.read_at(0, &mut writer).unwrap(), offset + requested);
+                assert!(output[..offset].iter().all(|&byte| byte == 0));
+                assert_eq!(&output[offset..offset + accessible], input.as_slice());
+                let suffix = if offset == 0 { 0x28 } else { 0 };
+                assert!(output[offset + accessible..].iter().all(|&byte| byte == suffix));
+            }
+            *worker_outcome.lock() = Some(());
+        })
+        .vmar(vmar)
+        .spawn();
+        worker.join();
+        assert_eq!(outcome.lock().take(), Some(()));
     }
 
     #[ktest]
