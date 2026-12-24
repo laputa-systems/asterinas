@@ -29,7 +29,7 @@ use crate::{
         signal::{PollHandle, Pollable, constants::SIGXFSZ, signals::kernel::KernelSignal},
     },
     util::ioctl::RawIoctl,
-    vm::vmar::FileMmapRequest,
+    vm::{page_cache::ErrorObserver, vmar::FileMmapRequest},
 };
 
 pub(crate) struct InodeHandle {
@@ -38,6 +38,10 @@ pub(crate) struct InodeHandle {
     /// and `ioctl` will be provided by the per-open file object instead of `path`.
     open_file: Option<Box<dyn PerOpenFileOps>>,
     offset: Mutex<usize>,
+    /// Observer of this inode's data-cache writeback errors.
+    inode_wb_error_observer: SpinLock<Option<ErrorObserver>>,
+    /// Observer of the mounted filesystem's aggregated writeback errors.
+    fs_wb_error_observer: Option<SpinLock<ErrorObserver>>,
     /// Path and common states of the handle.
     // `open_file` drops before `common`; the writer lease drops after both, so
     // final inode reclamation remains covered while the lease retains the mount.
@@ -103,22 +107,54 @@ impl InodeHandle {
                 .transpose()?
         };
 
-        let writeback_sequence = inode.writeback_error().map(|(sequence, _)| sequence);
-        let common = FileCommon::new(path, access_mode, status_flags);
-        if let Some(sequence) = writeback_sequence {
-            common.set_writeback_cursor(sequence);
-        }
+        let (inode_wb_error_observer, fs_wb_error_observer) =
+            if !status_flags.contains(StatusFlags::O_PATH) {
+                let inode_observer = inode
+                    .writeback_error_record()
+                    .map(|local_error_record| local_error_record.sample());
+                let fs_observer = path
+                    .fs()
+                    .error_record()
+                    .map(|fs_error_record| SpinLock::new(fs_error_record.sample()));
+                (inode_observer, fs_observer)
+            } else {
+                (None, None)
+            };
 
         Ok(Self {
             open_file,
             offset: Mutex::new(0),
-            common,
+            inode_wb_error_observer: SpinLock::new(inode_wb_error_observer),
+            fs_wb_error_observer,
+            common: FileCommon::new(path, access_mode, status_flags),
             _mount_writer: mount_writer,
         })
     }
 
     pub(crate) fn path(&self) -> &Path {
         self.common.path()
+    }
+
+    /// Syncs this file's filesystem.
+    ///
+    /// Historical errors are consumed even if the current sync fails;
+    /// the current operation's error takes precedence.
+    pub(crate) fn sync_fs(&self) -> Result<()> {
+        if self.status_flags().contains(StatusFlags::O_PATH) {
+            return Err(errno!(EBADF, "the file is opened as a path"));
+        }
+
+        let fs = self.path().fs();
+        let result = fs.sync();
+        let history = if let Some(observer) = &self.fs_wb_error_observer {
+            // A filesystem's error record remains available for its entire lifetime.
+            fs.error_record()
+                .unwrap()
+                .check_and_update(&mut observer.lock())
+        } else {
+            Ok(())
+        };
+        result.and(history)
     }
 
     pub(crate) fn access_mode(&self) -> AccessMode {
@@ -418,6 +454,16 @@ impl FileLike for InodeHandle {
 
         let mut offset = self.offset.lock();
 
+        if offset
+            .checked_add(reader.remain())
+            .is_none_or(|end| end > isize::MAX as usize)
+        {
+            return Err(errno!(
+                EINVAL,
+                "the write range exceeds the signed file offset limit"
+            ));
+        }
+
         // FIXME: How can we deal with the `O_APPEND` flag if `open_file` is set?
         let write_offset = if status_flags.contains(StatusFlags::O_APPEND) && self.open_file.is_none() {
             // FIXME: `O_APPEND` should ensure that new content is appended even if another process
@@ -647,12 +693,29 @@ impl FileLike for InodeHandle {
             return Err(errno!(EBADF, "the file is opened as a path"));
         }
 
-        if let Some(ref open_file) = self.open_file {
-            return open_file.sync(mode);
-        }
+        let result = if let Some(ref open_file) = self.open_file {
+            open_file.sync(mode)
+        } else {
+            self.path().sync(mode)
+        };
 
-        let sync_result = self.path().sync(mode);
-        self.check_writeback_error(sync_result)
+        // Check even after a direct failure, so the same completed writeback
+        // is not reported again by the next fsync on this description.
+        let local_error_record = self.path().inode().writeback_error_record();
+        let history = if let Some(local_error_record) = local_error_record {
+            let mut observer = self.inode_wb_error_observer.lock();
+            // Overlayfs may expose its upper record only after copy-up.
+            // Start observing it once, preserving the cursor on subsequent syncs.
+            // TODO: Preserve error observation for opens that predate copy-up for overlayfs.
+            // Currently sampling here can skip an upper writeback error already observed
+            // by another open.
+            let observer = observer.get_or_insert_with(|| local_error_record.sample());
+            local_error_record.check_and_update(observer)
+        } else {
+            Ok(())
+        };
+
+        result.and(history)
     }
 }
 

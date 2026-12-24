@@ -33,8 +33,8 @@ use crate::{
     prelude::*,
     vm::{
         page_cache::{
-            CachePage, CachePageExt, LockedCachePage, PageCacheBackend, PageKind, PageRun,
-            cache_page::PageState,
+            CachePage, CachePageExt, ErrorRecord, LockedCachePage, PageCacheBackend, PageKind,
+            PageRun, cache_page::PageState,
         },
         vmar::Rmap,
     },
@@ -143,15 +143,6 @@ pub struct Vmo {
     pub(super) writable_mapping_status: WritableMappingStatus,
     /// Reverse mappings.
     pub(super) rmap: Mutex<Rmap>,
-    /// Asynchronous writeback failures retained for the next sync to report.
-    pub(super) writeback_errors: Arc<super::WritebackErrors>,
-}
-
-impl Vmo {
-    /// Returns the retained asynchronous writeback errors for this VMO.
-    pub(crate) fn writeback_errors(&self) -> &Arc<super::WritebackErrors> {
-        &self.writeback_errors
-    }
 }
 
 impl Debug for Vmo {
@@ -162,6 +153,30 @@ impl Debug for Vmo {
             .field("size", &self.size)
             .field("writable_mapping_status", &self.writable_mapping_status)
             .finish_non_exhaustive()
+    }
+}
+
+impl Vmo {
+    /// Returns the backend's local writeback error record, if present.
+    ///
+    /// See [`PageCacheBackend::local_error_record`] for its semantics.
+    /// Returns `None` if no live backend or local record exists.
+    /// Layered filesystems may delegate this cache to another filesystem,
+    /// so the record need not belong to the filesystem owning the mount.
+    pub(crate) fn local_error_record(&self) -> Option<Arc<ErrorRecord>> {
+        let backend = self.backend.as_ref()?.upgrade()?;
+        backend.local_error_record().cloned()
+    }
+
+    /// Records a writeback failure that no caller of a sync operation received.
+    pub(super) fn record_writeback_error(&self, errno: Errno) {
+        let Some(backend) = self.backend.as_ref().and_then(Weak::upgrade) else {
+            return;
+        };
+        if let Some(local_error_record) = backend.local_error_record() {
+            local_error_record.record(errno);
+        }
+        backend.fs_error_record().record(errno);
     }
 }
 
@@ -521,14 +536,14 @@ impl Vmo {
         &self.rmap
     }
 
-    /// Decommits anonymous pages in the specified byte range.
-    pub(super) fn decommit_anon_pages(
+    /// Decommits pages with no live backend in the specified byte range.
+    pub(super) fn decommit_unbacked_pages(
         &self,
         mut locked_rmap: MutexGuard<Rmap>,
         mut locked_pages: LockedXArray<CachePage>,
         range: Range<usize>,
     ) -> Result<()> {
-        debug_assert!(!self.has_backend());
+        debug_assert!(self.as_backed_vmo().is_none());
 
         let page_idx_range = get_page_idx_range(&range);
         let mut cursor = locked_pages.cursor_mut(page_idx_range.start as u64);
@@ -1119,11 +1134,7 @@ impl<'a> BackedVmo<'a> {
                 let mut locked_pages = locked_page_run
                     .iter_mut()
                     .map(|(_, locked_page)| locked_page.detach());
-                let pages = PageRun::new(
-                    start_idx,
-                    &mut locked_pages,
-                    self.vmo.writeback_errors.clone(),
-                );
+                let pages = PageRun::new(start_idx, &mut locked_pages);
                 self.backend.write_pages_async(pages, &mut io_batch)?;
             }
             Ok(())
@@ -1139,6 +1150,8 @@ impl<'a> BackedVmo<'a> {
             locked_page.wait_until_finish_writing_back();
         }
 
+        // TODO: Retain submission errors once backend rejection semantics are unified.
+        // Currently, rejected pages stay dirty and only BIO completion errors are retained.
         submission_result.and(completion_result)
     }
 

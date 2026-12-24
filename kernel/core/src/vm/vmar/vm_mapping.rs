@@ -190,7 +190,7 @@ impl VmMapping {
         self.file.as_ref().map(|file| file.path().inode())
     }
 
-    /// Returns the file description that backs the mapping.
+    /// Returns the file description that backs the mapping, if any.
     pub(crate) fn file(&self) -> Option<&Arc<dyn FileLike>> {
         self.file.as_ref()
     }
@@ -200,6 +200,11 @@ impl VmMapping {
             mapped.offset().checked_add(addr - self.map_to_addr)
                 .is_some_and(|offset| mapped.vmo().is_page_resident(offset))
         })
+    }
+
+    /// Returns whether this mapping is shared.
+    pub(crate) fn is_shared(&self) -> bool {
+        self.map_mode.is_shared()
     }
 
     /// Returns a reference to the VMO if this mapping is VMO-backed.

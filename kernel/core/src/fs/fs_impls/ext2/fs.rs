@@ -45,6 +45,7 @@ use crate::{
     process::{Gid, UserNamespace, credentials::capabilities::CapSet, posix_thread::AsPosixThread},
     security::lsm::hooks as lsm_hooks,
     thread::Thread,
+    vm::page_cache::ErrorRecord,
 };
 
 pub(super) enum InitialLinks {
@@ -64,6 +65,8 @@ pub(super) const ROOT_INO: u32 = 2;
 pub(crate) struct Ext2 {
     /// Backing block device.
     block_device: Arc<dyn BlockDevice>,
+    /// Historical `PageCache` writeback errors shared by all caches on this instance.
+    fs_error_record: Arc<ErrorRecord>,
     /// Superblock with dirty tracking.
     super_block: RwMutex<Dirty<SuperBlock>>,
     /// Block group descriptors and caches.
@@ -178,6 +181,7 @@ impl Ext2 {
             segment
         };
 
+        let fs_error_record = Arc::new(ErrorRecord::default());
         let block_groups = {
             let nr_block_groups = super_block.nr_block_groups() as usize;
             let mut block_groups = Vec::with_capacity(nr_block_groups);
@@ -187,6 +191,7 @@ impl Ext2 {
                     group_idx,
                     &super_block,
                     device.clone(),
+                    fs_error_record.clone(),
                 )?;
                 block_groups.push(group);
             }
@@ -195,6 +200,7 @@ impl Ext2 {
 
         let ext2 = Arc::new_cyclic(|weak_self| Ext2 {
             block_device: device,
+            fs_error_record,
             super_block: RwMutex::new(Dirty::new(super_block)),
             block_groups,
             nr_inodes_per_group,
@@ -255,6 +261,11 @@ impl Ext2 {
     /// Returns the block device.
     pub(super) fn block_device(&self) -> &dyn BlockDevice {
         self.block_device.as_ref()
+    }
+
+    /// Returns the writeback error record shared by this filesystem's page caches.
+    pub(super) fn fs_error_record(&self) -> &Arc<ErrorRecord> {
+        &self.fs_error_record
     }
 
     /// Returns the maximum regular file size supported by this ext2 instance.

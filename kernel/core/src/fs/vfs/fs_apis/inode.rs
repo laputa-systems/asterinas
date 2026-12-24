@@ -31,7 +31,7 @@ use crate::{
     },
     security::lsm::hooks as lsm_hooks,
     time::FileTime,
-    vm::page_cache::Vmo,
+    vm::page_cache::{ErrorRecord, Vmo},
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -464,6 +464,13 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     /// Gives the filesystem an opportunity to discard clean cached data.
     fn advise_dontneed(&self, _offset: i64, _len: usize) {}
 
+    /// Returns the writeback error record to observe for this inode, if exposed.
+    ///
+    /// Once exposed, the record must remain the same for this inode's lifetime.
+    fn writeback_error_record(&self) -> Option<Arc<ErrorRecord>> {
+        self.page_cache()?.local_error_record()
+    }
+
     /// Creates a child inode.
     ///
     /// Use [`Inode::create_symlink`] to create symbolic links and
@@ -627,15 +634,6 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     /// Flushes inode data and metadata according to the requested synchronization mode.
     fn sync(&self, _mode: SyncMode) -> Result<()> {
         Ok(())
-    }
-
-    /// Returns the current asynchronous writeback error sequence and error number.
-    ///
-    /// The sequence advances whenever an asynchronous writeback fails. A file
-    /// description compares it against its own cursor to report errors it has
-    /// not observed yet.
-    fn writeback_error(&self) -> Option<(u64, i32)> {
-        None
     }
 
     /// Manipulates a range of space of the file according to the specified allocate mode,

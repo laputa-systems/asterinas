@@ -33,12 +33,8 @@ impl BufferedWriteback {
                 .pending
                 .front()
                 .expect("dirty page credits must have a pending range");
-            let errors = cache.writeback_errors();
-            let sequence = errors.snapshot().0;
             if let Err(error) = cache.flush_range(range.clone()) {
-                if errors.snapshot().0 == sequence {
-                    errors.record(error.error() as i32);
-                }
+                cache.with_vmo(|vmo| vmo.record_writeback_error(error.error()));
                 return Err(error);
             }
             self.pages -= range.len() / PAGE_SIZE;

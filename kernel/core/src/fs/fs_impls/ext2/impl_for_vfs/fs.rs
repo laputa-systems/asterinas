@@ -17,6 +17,7 @@ use crate::{
         },
     },
     prelude::*,
+    vm::page_cache::ErrorRecord,
 };
 
 impl FileSystem for Ext2 {
@@ -34,6 +35,10 @@ impl FileSystem for Ext2 {
 
     fn put_super(&self) -> Result<()> {
         self.end_write_session()
+    }
+
+    fn error_record(&self) -> Option<&ErrorRecord> {
+        Some(self.fs_error_record())
     }
 
     fn root_inode(&self) -> Arc<dyn Inode> {

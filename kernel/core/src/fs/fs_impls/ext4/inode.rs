@@ -41,7 +41,7 @@ use crate::{
     process::{Gid, Uid},
     time::FileTime,
     util::ReadWithLen,
-    vm::page_cache::{LockedCachePage, PageCache, PageCacheBackend, Vmo},
+    vm::page_cache::{ErrorRecord, LockedCachePage, PageCache, PageCacheBackend, Vmo},
 };
 
 fn encode_disk_acl(wire: &[u8]) -> Vec<u8> {
@@ -108,6 +108,7 @@ struct Ext4PageBackend {
     inode: Weak<Ext4Inode>,
     number: u32,
     size: Arc<AtomicU64>,
+    error_record: Arc<ErrorRecord>,
 }
 
 impl Drop for Ext4Inode {
@@ -170,6 +171,7 @@ impl Ext4Inode {
         let size = Arc::new(AtomicU64::new(raw.size));
         let page_backend = Arc::new(Ext4PageBackend {
             fs: fs.clone(), inode: weak_self, number: raw.number, size: size.clone(),
+            error_record: Arc::new(ErrorRecord::default()),
         });
         Self {
             fs,
@@ -479,6 +481,8 @@ impl Ext4Inode {
 }
 
 impl PageCacheBackend for Ext4PageBackend {
+    fn fs_error_record(&self) -> &Arc<ErrorRecord> { &self.error_record }
+
     fn read_page_async(&self, idx: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
         let offset = idx.checked_mul(PAGE_SIZE).ok_or_else(|| errno!(EINVAL))?;
         if offset as u64 >= self.size.load(Ordering::Acquire) { return Err(errno!(EINVAL)); }

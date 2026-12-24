@@ -191,6 +191,7 @@ TEST_TMPDIR=/ext2 ./name_max/name_max
 ./pseudofs/pseudo_inode
 ./pseudofs/pseudo_mount
 
+./ramfs/fallocate
 ./ramfs/read_eof
 ./ramfs/read_truncate_race
 ./ramfs/readdir
@@ -205,6 +206,7 @@ TEST_TMPDIR=/ext2 ./rename/replaced_link_count
 ./symlink/symlink
 
 ./sync/sync
+TEST_BAD_DISK=/dev/vdc ./sync/write_error
 
 if [ "$(uname -m)" = "x86_64" ]; then
     ./sysfs/device/run_test.sh
