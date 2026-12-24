@@ -428,6 +428,8 @@ pub(super) fn ipv6_to_addr(request_header: &CMsgSegHdr, type_: CSegmentType, add
     if address.valid_lifetime() == INFINITE_LIFETIME { flags |= AddrMessageFlags::PERMANENT; }
     if address.deprecated() { flags |= AddrMessageFlags::DEPRECATED; }
     if address.no_dad() { flags |= AddrMessageFlags::NODAD; }
+    if address.tentative() { flags |= AddrMessageFlags::TENTATIVE; }
+    if address.dad_failed() { flags |= AddrMessageFlags::DADFAILED; }
     let body = CIfaddrMsg { family: CSocketAddrFamily::AF_INET6 as _, prefix_len: cidr.prefix_len(),
         flags: flags.bits() as u8, scope: scope as u8, index: address.iface().index() };
     let mut attrs = vec![AddrAttr::Address(IpAddr::V6(local)), AddrAttr::CacheInfo(AddrCacheInfo {

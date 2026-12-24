@@ -75,7 +75,8 @@ pub(super) fn get_ephemeral_endpoint_on(
             let addresses = config_ipv6::addresses(iface);
             let eligible = |address: &&config_ipv6::InterfaceIpv6Address| {
                 let local = address.cidr().address();
-                local.is_unicast_link_local() == destination.is_unicast_link_local()
+                !address.tentative()
+                    && local.is_unicast_link_local() == destination.is_unicast_link_local()
                     && local.is_loopback() == destination.is_loopback()
             };
             addresses.iter().filter(eligible).max_by_key(|address| {
