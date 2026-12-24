@@ -82,6 +82,8 @@ ARG TARGETARCH
 WORKDIR /root
 RUN git clone --depth 1 --branch edk2-stable202508 --recurse-submodules --shallow-submodules https://github.com/tianocore/edk2.git
 WORKDIR /root/edk2
+COPY osdk/tools/docker/patches/ovmf-hash2-mbedtls.patch /root/ovmf-hash2-mbedtls.patch
+RUN git apply /root/ovmf-hash2-mbedtls.patch
 RUN if [ "${TARGETARCH}" = "arm64" ]; then \
         export GCC5_BIN=x86_64-linux-gnu-; \
     fi \

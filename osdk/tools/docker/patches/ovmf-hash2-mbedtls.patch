@@ -1,0 +1,45 @@
+--- a/OvmfPkg/OvmfPkgX64.dsc
++++ b/OvmfPkg/OvmfPkgX64.dsc
+@@ -1013,7 +1013,11 @@
+   #
+   # Hash2 Protocol producer
+   #
+-  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf
++  SecurityPkg/Hash2DxeCrypto/Hash2DxeCrypto.inf {
++    <LibraryClasses>
++      BaseCryptLib|CryptoPkg/Library/BaseCryptLibMbedTls/Hash2CryptLib.inf
++      MbedTlsLib|CryptoPkg/Library/MbedTlsLib/MbedTlsLib.inf
++  }
+ 
+   #
+   # Network Support
+--- /dev/null
++++ b/CryptoPkg/Library/BaseCryptLibMbedTls/Hash2CryptLib.inf
+@@ -0,0 +1,27 @@
++## @file
++# SPDX-License-Identifier: BSD-2-Clause-Patent
++##
++
++[Defines]
++  INF_VERSION   = 0x00010005
++  BASE_NAME     = Hash2CryptLib
++  FILE_GUID     = 479B0E38-C9AE-48E2-85EA-7D3C588D7F4B
++  MODULE_TYPE   = DXE_DRIVER
++  VERSION_STRING = 1.0
++  LIBRARY_CLASS = BaseCryptLib|UEFI_DRIVER
++
++[Sources]
++  InternalCryptLib.h
++  Hash/CryptSha256.c
++  Hash/CryptSha512.c
++
++[Packages]
++  MdePkg/MdePkg.dec
++  CryptoPkg/CryptoPkg.dec
++
++[LibraryClasses]
++  BaseLib
++  BaseMemoryLib
++  DebugLib
++  MemoryAllocationLib
++  MbedTlsLib

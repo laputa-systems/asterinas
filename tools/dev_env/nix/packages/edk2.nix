@@ -64,6 +64,7 @@ let
       src = edk2.srcWithVendoring;
 
       patches = [
+        ../../../../osdk/tools/docker/patches/ovmf-hash2-mbedtls.patch
         # Let tools_def.template pick up the cross compiler prefix.
         (fetchpatch {
           url = "https://src.fedoraproject.org/rpms/edk2/raw/08f2354cd280b4ce5a7888aa85cf520e042955c3/f/0021-Tweak-the-tools_def-to-support-cross-compiling.patch";
