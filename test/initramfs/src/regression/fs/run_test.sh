@@ -168,7 +168,6 @@ TEST_TMPDIR=/ext2 ./name_max/name_max
 ./overlayfs/ovl_test
 ./overlayfs/readdir_small_buffer
 ./overlayfs/redirect_metacopy
-||||||| 0b028171c
 ./overlayfs/rename
 ./overlayfs/rmdir_lower_only_nonempty
 ./overlayfs/sparse_copyup_consistency
