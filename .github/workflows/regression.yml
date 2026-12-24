@@ -31,6 +31,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: put zstd on PATH so the cache actions do not fall back to gzip
+        run: |
+          zstd="$(nix-build --no-out-link -E '(import ./distro/nixpkgs.nix { }).zstd')"
+          echo "$zstd/bin" >> "$GITHUB_PATH"
       - uses: laputa-systems/buildlib/setup@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
         with:
           tools: kache
