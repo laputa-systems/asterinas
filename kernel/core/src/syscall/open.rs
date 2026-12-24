@@ -173,6 +173,13 @@ pub(super) fn sys_creat(path_addr: Vaddr, mode: u16, ctx: &Context) -> Result<Sy
     sys_openat(AT_FDCWD, path_addr, flags, mode, ctx)
 }
 
+/// The number of times one open retries after losing a creation race.
+///
+/// A file system can refuse to create a name that its own lookup does not find. For example, exFAT
+/// compares names case-insensitively on creation only, and a virtiofs server may answer the two
+/// requests differently. Retrying never succeeds there, so the open must fail with `EEXIST`.
+const MAX_CREATION_RETRIES: usize = 32;
+
 fn do_open(
     path_resolver: &PathResolver,
     dirfd: RawFileDesc,
@@ -189,6 +196,7 @@ fn do_open(
         };
     }
 
+    let mut creation_retries = 0;
     loop {
         let result = match lookup()? {
             LookupResult::Resolved(path) => return Ok(Arc::new(path.open(open_args)?)),
@@ -213,7 +221,12 @@ fn do_open(
         ) {
             Ok(path) => path,
             Err(err) if err.error() == Errno::EEXIST
-                && !open_args.creation_flags.contains(CreationFlags::O_EXCL) => continue,
+                && !open_args.creation_flags.contains(CreationFlags::O_EXCL)
+                && creation_retries < MAX_CREATION_RETRIES =>
+            {
+                creation_retries += 1;
+                continue;
+            }
             Err(err) => return Err(err),
         };
         fs::vfs::notify::on_create(&parent, || tail_name.clone());

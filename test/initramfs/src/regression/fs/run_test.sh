@@ -127,6 +127,7 @@ TEST_TMPDIR=/ext2 TEST_DIRECT=1 ./empty_write/empty_write
 
 ./acl_default/default
 ./acl_default/overlay /ext2
+./exfat/open_create_case
 ./exfat/read_eof
 
 ./getcwd/getcwd
