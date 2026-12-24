@@ -47,13 +47,14 @@ jobs:
         with:
           path: /tmp/fixture-tools
           key: fixture-tools-${{ runner.arch }}-${{ hashFiles('flake.lock', 'distro/nixpkgs.nix', 'test/qualification/adapter/**') }}
-      - name: build qualification fixtures
-        env:
+      - name: build the ext4 qualification fixture
+        env: &fixture-env
           PYTHONPATH: test/qualification
           NIX_CONFIG: extra-substituters = file:///tmp/fixture-tools?trusted=1
-        run: |
-          python3 test/qualification/fixtures/ext4.py --container
-          python3 test/qualification/fixtures/xfs.py --container > /dev/null
+        run: python3 test/qualification/fixtures/ext4.py --container
+      - name: build the xfs qualification fixture
+        env: *fixture-env
+        run: python3 test/qualification/fixtures/xfs.py --container > /dev/null
       - name: keep the e2fsprogs build for the next run
         if: steps.fixture-tools.outputs.cache-hit != 'true'
         run: nix --extra-experimental-features nix-command copy --to 'file:///tmp/fixture-tools?compression=none' --file test/qualification/adapter/e2fsprogs.nix
