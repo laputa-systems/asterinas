@@ -23,7 +23,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: asterinas/kernel-dev@sha256:b2cc0b29cbd7355fc4587f3d2a2a44cac6f7e69839f023cf0f49ce2a4f1f65ed
+      image: oci.17166969.xyz/fleet/asterinas-kernel-dev@sha256:5f33d16d15a2e4bf626a621e40483485610c3511f4d7cab407b41bac31f11ca2
       options: --platform linux/amd64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
