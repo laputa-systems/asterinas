@@ -241,13 +241,23 @@ RUN set -eu; \
         sh /tmp/build-rust-producers.sh; \
     OPENSSL_DIR=/tmp/libressl OPENSSL_STATIC=1 LIBCURL_NO_PKG_CONFIG=1 CFLAGS=-DCURL_CA_FALLBACK \
         cargo install --locked --jobs 2 --features vendored-libgit2 cargo-udeps@0.1.61; \
-    rm -rf /tmp/libressl-src /tmp/libressl /tmp/libressl.tar.gz /tmp/build-rust-producers.sh
+    rm -rf /tmp/libressl-src /tmp/libressl.tar.gz /tmp/build-rust-producers.sh
+
+FROM rust-toolchain-build AS sasl-build
+COPY osdk/tools/docker/build-sasl-package.sh /tmp/build-sasl-package.sh
+RUN sh /tmp/build-sasl-package.sh
 
 FROM osdk-base AS osdk-ready
 COPY --from=rust-toolchain-build /root/.cargo /root/.cargo
 COPY --from=rust-toolchain-build /root/.rustup /root/.rustup
 COPY --from=rust-toolchain-build /usr/local/share/cargo-udeps-ssl /usr/local/share/cargo-udeps-ssl
 COPY --from=rust-toolchain-build /usr/local/share/doc/cargo-udeps /usr/local/share/doc/cargo-udeps
+RUN --mount=type=bind,from=sasl-build,source=/out,target=/tmp/sasl \
+    set -eu; \
+    dpkg -i /tmp/sasl/libsasl2-2.deb /tmp/sasl/libsasl2-modules-db.deb; \
+    apt-get check; \
+    audit=$(dpkg --audit); \
+    test -z "$audit"
 ENV PATH="/root/.cargo/bin:${PATH}"
 
 #= Build RustSBI ==============================================================
