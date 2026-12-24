@@ -95,6 +95,8 @@ FN_TEST(remap_and_fork)
 	TEST_RES(locked_kb(), _ret == 8);
 	TEST_ERRNO(mremap(addr, 2 * PAGE_SIZE, 3 * PAGE_SIZE, 0), EAGAIN);
 	TEST_RES(locked_kb(), _ret == 8);
+	TEST_ERRNO(mremap(addr, 2 * PAGE_SIZE, 1UL << 47, 0), EINVAL);
+	TEST_RES(locked_kb(), _ret == 8);
 	TEST_SUCC(munmap(addr, 2 * PAGE_SIZE));
 	TEST_RES(locked_kb(), _ret == 0);
 }

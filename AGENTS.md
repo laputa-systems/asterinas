@@ -108,11 +108,19 @@ or any lower layer.
 
 ## CI
 
-The active workflows are [ci.yml](.github/workflows/ci.yml)
+The active workflows are [ci.yml](.github/workflows/ci.yml),
+[ktest.yml](.github/workflows/ktest.yml),
+[regression.yml](.github/workflows/regression.yml)
 and [lint.yml](.github/workflows/lint.yml), using pinned development containers.
 The current CI job runs host unit tests, builds the x86-64 PVH kernel,
 and checks a userspace boot marker under Firecracker.
+The ktest job runs `make ktest` under KVM, except for docs-only changes,
+and fails if no test ran.
+The regression job runs the guest regression programs
+that the `run_test.sh` scripts list, under KVM, except for docs-only changes.
+It fails when a test function fails or ends early,
+when the kernel panics, or when the job times out.
 The lint job runs `make lint`.
 
-These jobs do not run kernel-mode tests or the full conformance and architecture matrices.
+These jobs do not run the full conformance and architecture matrices.
 Expanding CI to runtime qualification is a Later entry in [the roadmap](docs/roadmap.md).
