@@ -39,12 +39,12 @@ jobs:
           lock: .github/tools.lock.json
           executor: xsh
       - id: repomod-kache
-        uses: laputa-systems/buildlib/kache-restore@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
+        uses: laputa-systems/buildlib/kache-restore@54f678f42385ace2dc79a994dab1386e2d50bd2d # release-54f678f42385ace2dc79a994dab1386e2d50bd2d
         with:
           target: native
       - name: guest regression tests
         run: make run_kernel AUTO_TEST=regression
-      - uses: laputa-systems/buildlib/kache-save@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
+      - uses: laputa-systems/buildlib/kache-save@54f678f42385ace2dc79a994dab1386e2d50bd2d # release-54f678f42385ace2dc79a994dab1386e2d50bd2d
         with:
           key: ${{ steps.repomod-kache.outputs.key }}
           cache-hit: ${{ steps.repomod-kache.outputs.cache-hit }}
