@@ -20,6 +20,8 @@ jobs:
   firecracker:
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    permissions:
+      contents: read
     container:
       image: asterinas/kernel-dev@sha256:b2cc0b29cbd7355fc4587f3d2a2a44cac6f7e69839f023cf0f49ce2a4f1f65ed
       options: --platform linux/amd64 -v /dev:/dev --privileged
@@ -29,6 +31,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: put zstd on PATH so the cache actions do not fall back to gzip
+        run: nix-env --profile /nix/var/nix/profiles/default --file distro/nixpkgs.nix --install --attr zstd
       - uses: laputa-systems/buildlib/setup@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
         with:
           tools: kache
@@ -38,12 +42,25 @@ jobs:
         uses: laputa-systems/buildlib/kache-restore@251b059ba139c87f4e0b7c41ada8b852d32357c4 # v0.15.0
         with:
           target: native
-      - name: build qualification fixtures
-        env:
+      - id: fixture-tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/fixture-tools
+          key: fixture-tools-${{ runner.arch }}-${{ hashFiles('flake.lock', 'distro/nixpkgs.nix', 'test/qualification/adapter/**') }}
+      - name: build the ext4 qualification fixture
+        env: &fixture-env
           PYTHONPATH: test/qualification
-        run: |
-          python3 test/qualification/fixtures/ext4.py --container
-          python3 test/qualification/fixtures/xfs.py --container > /dev/null
+          NIX_CONFIG: extra-substituters = file:///tmp/fixture-tools?trusted=1
+        run: python3 test/qualification/fixtures/ext4.py --container
+      - name: build the xfs qualification fixture
+        env: *fixture-env
+        run: python3 test/qualification/fixtures/xfs.py --container > /dev/null
+      - name: keep the e2fsprogs build for the next run
+        if: steps.fixture-tools.outputs.cache-hit != 'true'
+        run: nix --extra-experimental-features nix-command copy --to 'file:///tmp/fixture-tools?compression=none' --file test/qualification/adapter/e2fsprogs.nix
+      - name: keep the xfsprogs build for the next run
+        if: steps.fixture-tools.outputs.cache-hit != 'true'
+        run: nix --extra-experimental-features nix-command copy --to 'file:///tmp/fixture-tools?compression=none' --file test/qualification/adapter/xfsprogs.nix
       - name: unit tests
         run: make test
       - name: build the PVH kernel Laputa boots
