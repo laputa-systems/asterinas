@@ -25,6 +25,7 @@ fi
 ./execve/execve_memfd
 ./execve/execve_mt_parent
 ./execve/execveat
+./execve/script_exe
 
 ./exit/exit_code
 ./exit/exit_procfs
