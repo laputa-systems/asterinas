@@ -20,7 +20,12 @@ defaults:
 
 jobs:
   regression:
+    name: regression (${{ matrix.part }})
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [fs-network, rest]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -43,7 +48,9 @@ jobs:
         with:
           target: native
       - name: guest regression tests
-        run: make run_kernel AUTO_TEST=regression
+        env:
+          REGRESSION_TEST_PART: ${{ matrix.part }}
+        run: make -j"$(nproc)" run_kernel AUTO_TEST=regression
       - uses: laputa-systems/buildlib/kache-save@54f678f42385ace2dc79a994dab1386e2d50bd2d # release-54f678f42385ace2dc79a994dab1386e2d50bd2d
         with:
           key: ${{ steps.repomod-kache.outputs.key }}

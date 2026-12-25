@@ -32,7 +32,7 @@ stdenv.mkDerivation (
     ++ extraBuildInputs;
     buildCommand = ''
       mkdir -p $out
-      make --no-print-directory BUILD_DIR=$(mktemp -d) OUTPUT_DIR=$out -C "$src/${dir}"
+      make --no-print-directory -j"$NIX_BUILD_CORES" BUILD_DIR=$(mktemp -d) OUTPUT_DIR=$out -C "$src/${dir}"
     '';
   }
   // extraAttrs

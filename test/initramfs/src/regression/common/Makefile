@@ -69,4 +69,4 @@ $(OBJ_OUTPUT_DIR)/%.sh: %.sh | $(OBJ_OUTPUT_DIR)
 
 .PHONY: $(SUBDIRS)
 $(SUBDIRS):
-	@make --no-print-directory -C $@
+	@$(MAKE) --no-print-directory -C $@
