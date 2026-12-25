@@ -8,12 +8,12 @@ BIN_OUTPUT_DIR := $(OUTPUT_DIR)/intel_tdx/tsm_mr
 
 .PHONY: all
 
-all: $(BIN_OUTPUT_DIR) $(BIN_OUTPUT_DIR)/tsm_mr.sh
+all: $(BIN_OUTPUT_DIR)/tsm_mr.sh
 
 $(BIN_OUTPUT_DIR):
 	@mkdir -p $(BIN_OUTPUT_DIR)
 
-$(BIN_OUTPUT_DIR)/tsm_mr.sh: $(CUR_DIR)/tsm_mr.sh
+$(BIN_OUTPUT_DIR)/tsm_mr.sh: $(CUR_DIR)/tsm_mr.sh | $(BIN_OUTPUT_DIR)
 	@cp $< $@
 	@chmod +x $@
 	@echo "COPY <= $@"

@@ -43,7 +43,7 @@ jobs:
         with:
           target: native
       - name: guest regression tests
-        run: make run_kernel AUTO_TEST=regression
+        run: make -j"$(nproc)" run_kernel AUTO_TEST=regression
       - uses: laputa-systems/buildlib/kache-save@54f678f42385ace2dc79a994dab1386e2d50bd2d # release-54f678f42385ace2dc79a994dab1386e2d50bd2d
         with:
           key: ${{ steps.repomod-kache.outputs.key }}

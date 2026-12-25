@@ -39,7 +39,7 @@ $(OUTPUT_DIR):
 
 .PHONY: $(SUBDIRS)
 $(SUBDIRS): $(OUTPUT_DIR)
-	@make --no-print-directory BUILD_DIR=$(BUILD_DIR) OUTPUT_DIR=$(OUTPUT_DIR) -C $@
+	@$(MAKE) --no-print-directory BUILD_DIR=$(BUILD_DIR) OUTPUT_DIR=$(OUTPUT_DIR) -C $@
 
 .PHONY: format
 format:
