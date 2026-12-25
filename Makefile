@@ -84,6 +84,9 @@ PJDFSTEST_FS_TYPE ?= ext2
 
 # Specify whether to build regression tests under `test/initramfs/src/regression`.
 ENABLE_REGRESSION_TEST ?= false
+# The part of the regression tests to run: `fs-network` (the `fs` and `network`
+# directories), `rest` (every other directory), or `all`.
+REGRESSION_TEST_PART ?= all
 # End of auto test features.
 
 # Network settings
@@ -164,6 +167,7 @@ CARGO_OSDK_BUILD_ARGS += --init-args="/opt/run_conformance_test.sh"
 else ifeq ($(AUTO_TEST), regression)
 ENABLE_REGRESSION_TEST := true
 CARGO_OSDK_BUILD_ARGS += --kcmd-args="INTEL_TDX=$(INTEL_TDX)"
+CARGO_OSDK_BUILD_ARGS += --kcmd-args="REGRESSION_TEST_PART=$(REGRESSION_TEST_PART)"
 CARGO_OSDK_BUILD_ARGS += --init-args="/test/run_regression_test.sh"
 else ifeq ($(AUTO_TEST), boot)
 CARGO_OSDK_BUILD_ARGS += --init-args="/test/boot_hello.sh"
