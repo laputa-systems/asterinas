@@ -10,16 +10,16 @@ LINUX_BZIMAGE_SETUP_DIR="ostd/libs/linux-bzimage/setup"
 usage() {
     cat <<'EOF'
 Usage:
-  ./tools/clippy_check.sh osdk
-      Runs `cargo clippy --all-targets --no-deps` for the standalone `osdk`
+  ./tools/rust_check.sh osdk
+      Runs `cargo check --all-targets` for the standalone `osdk`
       crate.
 
   [OSDK_TARGET_ARCH=x86_64|riscv64|loongarch64] \
-  ./tools/clippy_check.sh workspace
-      Runs the workspace clippy checks used by `make check`.
+  ./tools/rust_check.sh workspace
+      Runs the workspace checks used by `make check`.
       This checks:
-        - workspace `default-members` with `cargo osdk clippy`
-        - non-default workspace members with `cargo clippy --all-targets`
+        - workspace `default-members` with `cargo osdk check`
+        - non-default workspace members with `cargo check --all-targets`
         - `ostd/libs/linux-bzimage/setup` separately on `x86_64`
 
 Options:
@@ -59,11 +59,11 @@ run_check_osdk() {
     echo "Checking osdk"
     (
         cd "$PROJECT_ROOT/osdk"
-        cargo clippy --all-targets --no-deps
+        cargo check --all-targets
     )
 }
 
-run_workspace_clippy() {
+run_workspace_check() {
     local -a non_default_package_args=()
     local -a filtered_non_default_package_args=()
 
@@ -73,8 +73,8 @@ run_workspace_clippy() {
     echo "Checking default workspace members"
     (
         cd "$PROJECT_ROOT"
-        cargo osdk clippy -- --no-deps
-        cargo osdk clippy --ktests -- --no-deps
+        cargo osdk check
+        cargo osdk check --ktests
         cargo osdk udeps
     )
 
@@ -94,7 +94,7 @@ run_workspace_clippy() {
         echo "Checking non-default workspace members"
         (
             cd "$PROJECT_ROOT"
-            cargo clippy "${filtered_non_default_package_args[@]}" --all-targets --no-deps
+            cargo check "${filtered_non_default_package_args[@]}" --all-targets
             cargo udeps "${filtered_non_default_package_args[@]}"
         )
     fi
@@ -105,8 +105,8 @@ run_workspace_clippy() {
         echo "Checking ${LINUX_BZIMAGE_SETUP_DIR}"
         (
             cd "$PROJECT_ROOT/$LINUX_BZIMAGE_SETUP_DIR"
-            cargo osdk clippy -- --no-deps
-            cargo osdk clippy --ktests -- --no-deps
+            cargo osdk check
+            cargo osdk check --ktests
             cargo osdk udeps
         )
     fi
@@ -125,7 +125,7 @@ main() {
             run_check_osdk
             ;;
         workspace)
-            run_workspace_clippy
+            run_workspace_check
             ;;
         *)
             usage >&2

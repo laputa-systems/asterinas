@@ -310,7 +310,7 @@ $(CARGO_OSDK): $(OSDK_SRC_FILES)
 
 .PHONY: check_osdk
 check_osdk:
-	@./tools/clippy_check.sh osdk
+	@./tools/rust_check.sh osdk
 
 .PHONY: test_osdk
 test_osdk:
@@ -506,7 +506,7 @@ format:
 
 .PHONY: lint
 lint: $(CARGO_OSDK)
-	@./tools/clippy_check.sh workspace
+	@./tools/rust_check.sh workspace
 
 .PHONY: check
 check: private WORKSPACE_MEMBER_DIRS = \
@@ -531,7 +531,7 @@ check: $(CARGO_OSDK)
 	@./tools/format_all.sh --check
 	@
 	@# Check compilation of the Rust code
-	@./tools/clippy_check.sh workspace
+	@./tools/rust_check.sh workspace
 	@
 	@# Check Nix formatting
 	@./tools/nixfmt.sh --check flake.nix distro tools/dev_env/nix
