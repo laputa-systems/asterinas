@@ -4,7 +4,7 @@
 # Include only tools needed to build OSDK, required by OSDK at runtime, or
 # generally useful for developing an OSDK-based kernel.
 
-FROM oci.17166969.xyz/owned-tools@sha256:cd325e1e2ad50b6361cab193506fd569072ed7d5cdf0709fb941b918c639efcf AS owned-tools
+FROM oci.17166969.xyz/owned-tools@sha256:eec462469e1c37ed397ef3aab7a8e4fbcff940729e31b948ff7efdcc89118ba2 AS owned-tools
 
 FROM ubuntu:24.04 AS dev-base
 
