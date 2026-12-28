@@ -36,19 +36,6 @@ LOCKED_PROFILES = (
     "s0-errors",
     "s0-block",
     "s0-persistence",
-    "ext4-read",
-    "ext4-policy",
-    "ext4-recovery",
-    "ext4-read-extra",
-    "ext4-journal",
-    "ext4-alloc",
-    "ext4-dir",
-    "ext4-ops",
-    "ext4-inode-enospc",
-    "ext4-orphan",
-    "ext4-xattr",
-    "ext4-durability",
-    "ext4-errors",
     "effects",
     "xfs-policy",
     "xfs-read",
@@ -139,8 +126,8 @@ def build_asterinas(repo: Path) -> None:
         "osdk_root=target/qualification/inputs/cache/osdk-root; "
         "osdk=$osdk_root/bin/cargo-osdk; "
         "OSDK_LOCAL_DEV=1 cargo install cargo-osdk --path osdk --root \"$osdk_root\" --force >/dev/null; "
-        "for suffix in '' '-rw' '-xfs-rw'; do "
-        "case $suffix in -rw) features=pvh_boot,ext4_rw_experimental;; -xfs-rw) features=pvh_boot,xfs_rw_experimental;; *) features=pvh_boot;; esac; "
+        "for suffix in '' '-xfs-rw'; do "
+        "case $suffix in -xfs-rw) features=pvh_boot,xfs_rw_experimental;; '') features=pvh_boot;; esac; "
         "cd kernel; "
         "CARGO_INCREMENTAL=0 OSDK_TARGET_ARCH=x86_64 /root/asterinas/$osdk osdk build --boot-method=vmm-direct --strip-elf --features=\"$features\" "
         "--kcmd-args=loglevel=error --kcmd-args=earlycon --kcmd-args=console=ttyS0 >/dev/null; "
@@ -179,46 +166,13 @@ def build_adapter_fixtures(repo: Path) -> None:
         "export SOURCE_DATE_EPOCH=0 E2FSPROGS_FAKE_TIME=0; "
         "staging=/tmp/qual-adapter-mkfs; "
         "rm -rf \"$staging\"; "
-        "mkdir -p \"$staging/good\" \"$staging/wrong\" \"$staging/ext4\" \"$staging/multigroup\" \"$staging/sparse\"; "
+        "mkdir -p \"$staging/good\" \"$staging/wrong\"; "
         "printf 'lc06-adapter\\n' > \"$staging/good/marker.txt\"; "
         "printf 'lc06-adapter\\n' > \"$staging/wrong/marker.txt\"; "
-        "printf 'lc14-basic\\n' > \"$staging/ext4/marker.txt\"; "
-        "for i in $(seq 1 64); do printf 'group-%03d\\n' \"$i\" > \"$staging/multigroup/f$i.txt\"; done; "
-        "printf 'lc14-sparse\\n' > \"$staging/sparse/marker.txt\"; "
-        "truncate -s 12M \"$staging/sparse/sparse.bin\"; printf 'tail\\n' >> \"$staging/sparse/sparse.bin\"; "
         "rm -f target/qualification/inputs/cache/adapter-disk.ext2.tmp; truncate -s 16M target/qualification/inputs/cache/adapter-disk.ext2.tmp; "
         "\"$result/bin/mkfs.ext2\" -q -F -b 4096 -I 128 -d \"$staging/good\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-disk.ext2.tmp; "
         "mv target/qualification/inputs/cache/adapter-disk.ext2.tmp target/qualification/inputs/cache/adapter-disk.ext2; "
         "sh test/qualification/fixtures/ext2/pressure.sh \"$result/bin\" target/qualification/inputs/cache/adapter-pressure.ext2; "
-        "truncate -s 16M \"$staging/adapter-disk.ext4\"; "
-        "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 128 -O ^64bit,^metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 \"$staging/adapter-disk.ext4\" >/dev/null 2>&1; "
-        "\"$result/bin/e2fsck\" -fn \"$staging/adapter-disk.ext4\"; "
-        "cp \"$staging/adapter-disk.ext4\" target/qualification/inputs/cache/adapter-disk.ext4.tmp; "
-        "mv target/qualification/inputs/cache/adapter-disk.ext4.tmp target/qualification/inputs/cache/adapter-disk.ext4; "
-        "sh test/qualification/fixtures/ext4/make-recovery-adapter.sh \"$result/bin/debugfs\" \"$staging/adapter-disk.ext4\" target/qualification/inputs/cache/adapter-recovery.ext4 \"$staging\"; "
-        "cp \"$staging/adapter-disk.ext4\" target/qualification/inputs/cache/adapter-bad-root.ext4.tmp; "
-        "\"$result/bin/debugfs\" -w -R 'set_inode_field <2> mode 0100755' target/qualification/inputs/cache/adapter-bad-root.ext4.tmp; "
-        "mv target/qualification/inputs/cache/adapter-bad-root.ext4.tmp target/qualification/inputs/cache/adapter-bad-root.ext4; "
-        "truncate -s 16M \"$staging/adapter-checksummed.ext4\"; "
-        "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 256 -O metadata_csum,^metadata_csum_seed -d \"$staging/ext4\" -U 6c636f36-6164-4070-7465-723031323334 -E hash_seed=11111111-2222-3333-4444-555555555555 \"$staging/adapter-checksummed.ext4\"; "
-        "\"$result/bin/e2fsck\" -fn \"$staging/adapter-checksummed.ext4\"; "
-        "cp \"$staging/adapter-checksummed.ext4\" target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp; "
-        "root_location=$(\"$result/bin/debugfs\" -R 'imap <2>' target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp); "
-        "case \"$root_location\" in *'located at block 35, offset 0x0100'*) ;; *) exit 1 ;; esac; "
-        "\"$result/bin/debugfs\" -w -R 'zap_block -b 3040 35' target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp; "
-        "root_status=$(\"$result/bin/debugfs\" -R 'stat <2>' target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp 2>&1); "
-        "case \"$root_status\" in *'Inode checksum does not match inode'*) ;; *) exit 1 ;; esac; "
-        "cp \"$staging/adapter-checksummed.ext4\" target/qualification/inputs/cache/adapter-checksummed.ext4.tmp; "
-        "mv target/qualification/inputs/cache/adapter-checksummed.ext4.tmp target/qualification/inputs/cache/adapter-checksummed.ext4; "
-        "mv target/qualification/inputs/cache/adapter-bad-root-checksum.ext4.tmp target/qualification/inputs/cache/adapter-bad-root-checksum.ext4; "
-        "rm -f target/qualification/inputs/cache/adapter-multigroup.ext4.tmp; truncate -s 128M target/qualification/inputs/cache/adapter-multigroup.ext4.tmp; "
-        "\"$result/bin/mkfs.ext4\" -q -F -b 1024 -I 128 -O ^64bit,^metadata_csum,^metadata_csum_seed -d \"$staging/multigroup\" -U 6c636f36-6164-4070-7465-723031323335 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-multigroup.ext4.tmp >/dev/null 2>&1; "
-        "\"$result/bin/e2fsck\" -fn target/qualification/inputs/cache/adapter-multigroup.ext4.tmp; "
-        "mv target/qualification/inputs/cache/adapter-multigroup.ext4.tmp target/qualification/inputs/cache/adapter-multigroup.ext4; "
-        "rm -f target/qualification/inputs/cache/adapter-sparse.ext4.tmp; truncate -s 16M target/qualification/inputs/cache/adapter-sparse.ext4.tmp; "
-        "\"$result/bin/mkfs.ext4\" -q -F -b 4096 -I 128 -O ^64bit,^metadata_csum,^metadata_csum_seed -d \"$staging/sparse\" -U 6c636f36-6164-4070-7465-723031323336 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-sparse.ext4.tmp >/dev/null 2>&1; "
-        "\"$result/bin/e2fsck\" -fn target/qualification/inputs/cache/adapter-sparse.ext4.tmp; "
-        "mv target/qualification/inputs/cache/adapter-sparse.ext4.tmp target/qualification/inputs/cache/adapter-sparse.ext4; "
         "rm -f target/qualification/inputs/cache/adapter-wrong-disk.ext2.tmp; truncate -s 16M target/qualification/inputs/cache/adapter-wrong-disk.ext2.tmp; "
         "\"$result/bin/mkfs.ext2\" -q -F -b 4096 -I 128 -d \"$staging/wrong\" -U 77726f6e-6764-4973-6b31-323334353637 -E hash_seed=11111111-2222-3333-4444-555555555555 target/qualification/inputs/cache/adapter-wrong-disk.ext2.tmp; "
         "mv target/qualification/inputs/cache/adapter-wrong-disk.ext2.tmp target/qualification/inputs/cache/adapter-wrong-disk.ext2; "
@@ -584,9 +538,6 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
     adapter_wrong_filesystem = repo / CACHE_DIR / "adapter-wrong-filesystem.img"
-    adapter_ext4_disk = repo / CACHE_DIR / "adapter-disk.ext4"
-    adapter_multigroup_disk = repo / CACHE_DIR / "adapter-multigroup.ext4"
-    adapter_sparse_disk = repo / CACHE_DIR / "adapter-sparse.ext4"
     return {
         "schema": 1,
         "lock_revision": "lc07-r1",
@@ -633,20 +584,6 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "pressure_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-pressure.ext2"),
             "disk_path": str(CACHE_DIR / "adapter-disk.ext2"),
             "disk_sha256": _sha256_file(adapter_disk),
-            "ext4_disk_path": str(CACHE_DIR / "adapter-disk.ext4"),
-            "ext4_disk_sha256": _sha256_file(adapter_ext4_disk),
-            "bad_root_disk_path": str(CACHE_DIR / "adapter-bad-root.ext4"),
-            "bad_root_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-bad-root.ext4"),
-            "checksummed_disk_path": str(CACHE_DIR / "adapter-checksummed.ext4"),
-            "checksummed_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-checksummed.ext4"),
-            "bad_root_checksum_disk_path": str(CACHE_DIR / "adapter-bad-root-checksum.ext4"),
-            "bad_root_checksum_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-bad-root-checksum.ext4"),
-            "recovery_disk_path": str(CACHE_DIR / "adapter-recovery.ext4"),
-            "recovery_disk_sha256": _sha256_file(repo / CACHE_DIR / "adapter-recovery.ext4"),
-            "multigroup_disk_path": str(CACHE_DIR / "adapter-multigroup.ext4"),
-            "multigroup_disk_sha256": _sha256_file(adapter_multigroup_disk),
-            "sparse_disk_path": str(CACHE_DIR / "adapter-sparse.ext4"),
-            "sparse_disk_sha256": _sha256_file(adapter_sparse_disk),
             "wrong_disk_path": str(CACHE_DIR / "adapter-wrong-disk.ext2"),
             "wrong_disk_sha256": _sha256_file(adapter_wrong_disk),
             "wrong_filesystem_path": str(CACHE_DIR / "adapter-wrong-filesystem.img"),
@@ -678,8 +615,6 @@ def generate_lock(repo: Path) -> dict[str, Any]:
             "nixpkgs_sha256": _sha256_file(repo / "distro/nixpkgs.nix"),
             "kernel_path": str(CACHE_DIR / "asterinas-kernel"),
             "kernel_sha256": _sha256_file(repo / CACHE_DIR / "asterinas-kernel"),
-            "rw_kernel_path": str(CACHE_DIR / "asterinas-kernel-rw"),
-            "rw_kernel_sha256": _sha256_file(repo / CACHE_DIR / "asterinas-kernel-rw"),
             "xfs_rw_kernel_path": str(CACHE_DIR / "asterinas-kernel-xfs-rw"),
             "xfs_rw_kernel_sha256": _sha256_file(repo / CACHE_DIR / "asterinas-kernel-xfs-rw"),
             "source_tree_sha256": asterinas_source_tree_hash(repo),
@@ -800,20 +735,6 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("adapter", "disk_sha256"),
         ("adapter", "pressure_disk_path"),
         ("adapter", "pressure_disk_sha256"),
-        ("adapter", "ext4_disk_path"),
-        ("adapter", "ext4_disk_sha256"),
-        ("adapter", "bad_root_disk_path"),
-        ("adapter", "bad_root_disk_sha256"),
-        ("adapter", "checksummed_disk_path"),
-        ("adapter", "checksummed_disk_sha256"),
-        ("adapter", "bad_root_checksum_disk_path"),
-        ("adapter", "bad_root_checksum_disk_sha256"),
-        ("adapter", "recovery_disk_path"),
-        ("adapter", "recovery_disk_sha256"),
-        ("adapter", "multigroup_disk_path"),
-        ("adapter", "multigroup_disk_sha256"),
-        ("adapter", "sparse_disk_path"),
-        ("adapter", "sparse_disk_sha256"),
         ("adapter", "wrong_disk_path"),
         ("adapter", "wrong_disk_sha256"),
         ("adapter", "wrong_filesystem_path"),
@@ -841,8 +762,6 @@ def _require_lock_shape(lock: dict[str, Any]) -> None:
         ("asterinas_build", "nixpkgs_sha256"),
         ("asterinas_build", "kernel_path"),
         ("asterinas_build", "kernel_sha256"),
-        ("asterinas_build", "rw_kernel_path"),
-        ("asterinas_build", "rw_kernel_sha256"),
         ("asterinas_build", "xfs_rw_kernel_path"),
         ("asterinas_build", "xfs_rw_kernel_sha256"),
         ("asterinas_build", "source_tree_sha256"),
@@ -976,13 +895,6 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
     for path_key, hash_key, label in (
         ("disk_path", "disk_sha256", "adapter disk"),
         ("pressure_disk_path", "pressure_disk_sha256", "ext2 pressure disk"),
-        ("ext4_disk_path", "ext4_disk_sha256", "adapter ext4 disk"),
-        ("bad_root_disk_path", "bad_root_disk_sha256", "adapter ext4 disk with invalid root"),
-        ("checksummed_disk_path", "checksummed_disk_sha256", "adapter checksummed ext4 disk"),
-        ("bad_root_checksum_disk_path", "bad_root_checksum_disk_sha256", "adapter ext4 disk with invalid root checksum"),
-        ("recovery_disk_path", "recovery_disk_sha256", "adapter ext4 disk with pending replay"),
-        ("multigroup_disk_path", "multigroup_disk_sha256", "adapter multi-group ext4 disk"),
-        ("sparse_disk_path", "sparse_disk_sha256", "adapter sparse ext4 disk"),
         ("wrong_disk_path", "wrong_disk_sha256", "adapter wrong-disk fixture"),
         ("wrong_filesystem_path", "wrong_filesystem_sha256", "adapter wrong-filesystem fixture"),
     ):
@@ -1065,15 +977,12 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
         checked.append("Asterinas source tree")
 
     asterinas_kernel = repo / asterinas_build["kernel_path"]
-    rw_kernel = repo / asterinas_build["rw_kernel_path"]
     xfs_rw_kernel = repo / asterinas_build["xfs_rw_kernel_path"]
-    if not all(path.exists() for path in (asterinas_kernel, rw_kernel, xfs_rw_kernel)) and build_missing and not failures:
+    if not all(path.exists() for path in (asterinas_kernel, xfs_rw_kernel)) and build_missing and not failures:
         build_asterinas(repo)
     _check_file_hash(repo, asterinas_build["kernel_path"], asterinas_build["kernel_sha256"], "Asterinas kernel", failures, checked)
-    _check_file_hash(repo, asterinas_build["rw_kernel_path"], asterinas_build["rw_kernel_sha256"], "Asterinas experimental ext4 kernel", failures, checked)
     _check_file_hash(repo, asterinas_build["xfs_rw_kernel_path"], asterinas_build["xfs_rw_kernel_sha256"], "Asterinas experimental XFS kernel", failures, checked)
-    kernel_hashes = {asterinas_build[name] for name in ("kernel_sha256", "rw_kernel_sha256", "xfs_rw_kernel_sha256")}
-    if len(kernel_hashes) != 3:
+    if asterinas_build["kernel_sha256"] == asterinas_build["xfs_rw_kernel_sha256"]:
         failures.append("default and experimental Asterinas kernels do not have distinct hashes")
 
     for profile_name in LOCKED_PROFILES:

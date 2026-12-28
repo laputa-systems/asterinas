@@ -10,7 +10,7 @@ use crate::prelude::*;
 
 /// Common interface implemented by each concrete file system instance.
 pub(crate) trait FileSystem: Any + Sync + Send {
-    /// Gets the name of this FS type such as `"ext4"` or `"sysfs"`.
+    /// Gets the name of this FS type such as `"xfs"` or `"sysfs"`.
     fn name(&self) -> &'static str;
 
     /// Gets the source of this file system, e.g., the device name or user-provided source string.

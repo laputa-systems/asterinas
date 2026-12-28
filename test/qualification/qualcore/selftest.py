@@ -1796,7 +1796,6 @@ def selftest_main() -> int:
         backend = bundle.work_dir / f"verified-backend-{change}"
         backend.write_bytes(b"verified backend")
         policy = json.loads((repo / lock_module.LOCK_PATH).read_bytes())
-        policy["asterinas_build"]["rw_kernel_sha256"] = "f" * 64
         policy["qemu"] = {
             "path": str(backend),
             "resolved_path": str(backend.resolve()),

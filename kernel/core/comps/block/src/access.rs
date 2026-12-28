@@ -89,6 +89,8 @@ static DISK_CLAIMS: Mutex<BTreeMap<DeviceId, Claims>> = Mutex::new(BTreeMap::new
 
 #[cfg(ktest)]
 mod tests {
+    use alloc::sync::Arc;
+
     use ostd::prelude::ktest;
 
     use super::*;
@@ -103,10 +105,12 @@ mod tests {
         assert!(BlockAccessGuard::acquire_disk(disk, BlockAccess::Exclusive).is_err());
         drop(second);
 
-        let exclusive = BlockAccessGuard::acquire_disk(disk, BlockAccess::Exclusive).unwrap();
+        let exclusive = Arc::new(BlockAccessGuard::acquire_disk(disk, BlockAccess::Exclusive).unwrap());
+        let worker = exclusive.clone();
+        drop(exclusive);
         assert!(BlockAccessGuard::acquire_disk(disk, BlockAccess::Shared).is_err());
         assert!(BlockAccessGuard::acquire_disk(disk, BlockAccess::Exclusive).is_err());
-        drop(exclusive);
+        drop(worker);
         assert!(BlockAccessGuard::acquire_disk(disk, BlockAccess::Shared).is_ok());
     }
 }

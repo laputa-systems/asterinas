@@ -143,7 +143,6 @@ dependencies = [
  "aster-cmdline",
  "aster-console",
  "aster-device",
- "aster-ext4",
  "aster-framebuffer",
  "aster-fuse",
  "aster-input",
@@ -233,10 +232,6 @@ dependencies = [
  "spin",
  "zerocopy",
 ]
-
-[[package]]
-name = "aster-ext4"
-version = "0.1.0"
 
 [[package]]
 name = "aster-framebuffer"
@@ -494,9 +489,6 @@ dependencies = [
 [[package]]
 name = "aster-xfs"
 version = "0.1.0"
-dependencies = [
- "aster-ext4",
-]
 
 [[package]]
 name = "asterinas"

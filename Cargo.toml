@@ -48,7 +48,6 @@ members = [
     "kernel/core/comps/time",
     "kernel/core/comps/virtio",
     "kernel/libs/aster-bigtcp",
-    "kernel/libs/aster-ext4",
     "kernel/libs/aster-xfs",
     "kernel/libs/aster-fuse",
     "kernel/libs/aster-rights",
@@ -195,7 +194,6 @@ aster-virtio = { path = "kernel/core/comps/virtio" }
 
 # Crates under kernel/libs
 aster-bigtcp = { path = "kernel/libs/aster-bigtcp" }
-aster-ext4 = { path = "kernel/libs/aster-ext4" }
 aster-xfs = { path = "kernel/libs/aster-xfs" }
 aster-fuse = { path = "kernel/libs/aster-fuse" }
 aster-rights = { path = "kernel/libs/aster-rights" }
