@@ -8,15 +8,49 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from qualcore.lock import (
-    LOCK_PATH, LockError, asterinas_source_tree_hash, repository_provenance,
+    LOCK_PATH, LOCKED_PROFILES, LockError, LockVerification, _require_lock_shape, _selection_lock,
+    asterinas_source_tree_hash, repository_provenance,
     require_current_policy, require_passing_paired_selection, verify_paired_policy,
 )
+from qualcore.runner import ASTERINAS_KERNELS, RunFailure, create_snapshot, load_selection
 from qualcore.util import sha256_bytes
 
 
 class RefusalPolicyBindingTests(unittest.TestCase):
+    def test_storage_profiles_require_only_current_kernels_and_disks(self) -> None:
+        repo = Path(__file__).resolve().parents[3]
+        policy = json.loads((repo / LOCK_PATH).read_bytes())
+        build = policy["asterinas_build"]
+        build.pop("rw_kernel_path", None)
+        build.pop("rw_kernel_sha256", None)
+        for key, path in list(policy["adapter"].items()):
+            if key.endswith("_path") and path.endswith(".ext4"):
+                del policy["adapter"][key]
+                del policy["adapter"][key.removesuffix("_path") + "_sha256"]
+        _require_lock_shape(policy)
+        verification = LockVerification("0" * 64, (), {}, policy)
+        self.assertNotIn("ext4_rw_experimental", ASTERINAS_KERNELS)
+        with patch("qualcore.runner.assert_backend_snapshot"):
+            retired = load_selection(repo, "ext4-read")
+            policy["selections"]["ext4-read"] = _selection_lock(retired)
+            with self.assertRaises(RunFailure):
+                create_snapshot(verification, retired)
+            for profile in LOCKED_PROFILES:
+                with self.subTest(profile=profile):
+                    selection = load_selection(repo, profile)
+                    snapshot = create_snapshot(verification, selection)
+                    for case in selection.cases:
+                        kernel = ASTERINAS_KERNELS[case.payload.get("features")]
+                        self.assertIn(kernel, snapshot.expected_hashes)
+                        if "disk_image" in case.payload:
+                            self.assertIn(case.payload["disk_image"], snapshot.expected_hashes)
+        del build["xfs_rw_kernel_sha256"]
+        with self.assertRaises(LockError):
+            _require_lock_shape(policy)
+
     def test_both_drivers_reject_a_stale_copied_policy_before_boot(self):
         root_source = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as temporary:

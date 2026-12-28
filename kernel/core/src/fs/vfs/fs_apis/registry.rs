@@ -27,7 +27,7 @@ pub(crate) trait FsType: Send + Sync + 'static {
     /// of any caching — every mount is fresh.
     type Key: Eq + Ord + Clone + Send + Sync + 'static;
 
-    /// Gets the name of this FS type such as `"ext4"` or `"sysfs"`.
+    /// Gets the name of this FS type such as `"xfs"` or `"sysfs"`.
     fn name(&self) -> &'static str;
 
     /// Gets the properties of this FS type.
@@ -61,7 +61,7 @@ pub(crate) trait FsType: Send + Sync + 'static {
 /// Implemented automatically for every [`FsType`] via a blanket impl, so FS
 /// authors only implement [`FsType`].
 pub(crate) trait DynFsType: Send + Sync + 'static {
-    /// Gets the name of this FS type such as `"ext4"` or `"sysfs"`.
+    /// Gets the name of this FS type such as `"xfs"` or `"sysfs"`.
     fn name(&self) -> &'static str;
 
     /// Gets the properties of this FS type.

@@ -24,6 +24,7 @@ from .xfs_image import inspect_xfs_image, reconstruct_torn_first_record
 from .lock import (
     CACHE_DIR,
     LOCK_PATH,
+    LOCKED_PROFILES,
     LockError,
     LockVerification,
     verify_lock,
@@ -65,7 +66,6 @@ class RunFailure(Exception):
 
 ASTERINAS_KERNELS = {
     None: "asterinas-kernel",
-    "ext4_rw_experimental": "asterinas-kernel-rw",
     "xfs_rw_experimental": "asterinas-kernel-xfs-rw",
 }
 
@@ -118,7 +118,7 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
     document = verification.document
     qemu = document["qemu"]
     policy_selection = document["selections"].get(selection.profile_name)
-    if policy_selection is None:
+    if selection.profile_name not in LOCKED_PROFILES or policy_selection is None:
         raise RunFailure(f"profile has no verified selection: {selection.profile_name}")
     needs_apps = any(case.payload.get("workload_artifact") for case in selection.cases)
     initramfs_key = "apps_initramfs" if needs_apps else "initramfs"
@@ -126,7 +126,6 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         "linux-bzImage": document["linux"]["bzimage_sha256"],
         "linux-config": document["linux"]["config_sha256"],
         "asterinas-kernel": document["asterinas_build"]["kernel_sha256"],
-        "asterinas-kernel-rw": document["asterinas_build"]["rw_kernel_sha256"],
         "asterinas-kernel-xfs-rw": document["asterinas_build"]["xfs_rw_kernel_sha256"],
         "initramfs.cpio": document["probe"][f"{initramfs_key}_sha256"],
         "probe": document["probe"]["binary_sha256"],
@@ -134,13 +133,6 @@ def create_snapshot(verification: LockVerification, selection: Selection) -> Run
         "inputs.lock.json": verification.lock_hash,
         "adapter-pressure.ext2": document["adapter"]["pressure_disk_sha256"],
         "adapter-disk.ext2": document["adapter"]["disk_sha256"],
-        "adapter-disk.ext4": document["adapter"]["ext4_disk_sha256"],
-        "adapter-bad-root.ext4": document["adapter"]["bad_root_disk_sha256"],
-        "adapter-checksummed.ext4": document["adapter"]["checksummed_disk_sha256"],
-        "adapter-bad-root-checksum.ext4": document["adapter"]["bad_root_checksum_disk_sha256"],
-        "adapter-recovery.ext4": document["adapter"]["recovery_disk_sha256"],
-        "adapter-multigroup.ext4": document["adapter"]["multigroup_disk_sha256"],
-        "adapter-sparse.ext4": document["adapter"]["sparse_disk_sha256"],
         "adapter-wrong-disk.ext2": document["adapter"]["wrong_disk_sha256"],
         "adapter-wrong-filesystem.img": document["adapter"]["wrong_filesystem_sha256"],
     }
@@ -271,7 +263,6 @@ def copy_run_inputs(
         "linux-bzImage": repo / "test/qualification/linux/bzImage",
         "linux-config": repo / "test/qualification/linux/config",
         "asterinas-kernel": repo / CACHE_DIR / "asterinas-kernel",
-        "asterinas-kernel-rw": repo / CACHE_DIR / "asterinas-kernel-rw",
         "asterinas-kernel-xfs-rw": repo / CACHE_DIR / "asterinas-kernel-xfs-rw",
         "initramfs.cpio": repo / snapshot.initramfs_path,
         "probe": repo / CACHE_DIR / "probe",
@@ -282,13 +273,6 @@ def copy_run_inputs(
         sources.update(
             {
                 "adapter-disk.ext2": repo / CACHE_DIR / "adapter-disk.ext2",
-                "adapter-disk.ext4": repo / CACHE_DIR / "adapter-disk.ext4",
-                "adapter-bad-root.ext4": repo / CACHE_DIR / "adapter-bad-root.ext4",
-                "adapter-checksummed.ext4": repo / CACHE_DIR / "adapter-checksummed.ext4",
-                "adapter-bad-root-checksum.ext4": repo / CACHE_DIR / "adapter-bad-root-checksum.ext4",
-                "adapter-recovery.ext4": repo / CACHE_DIR / "adapter-recovery.ext4",
-                "adapter-multigroup.ext4": repo / CACHE_DIR / "adapter-multigroup.ext4",
-                "adapter-sparse.ext4": repo / CACHE_DIR / "adapter-sparse.ext4",
                 "adapter-wrong-disk.ext2": repo / CACHE_DIR / "adapter-wrong-disk.ext2",
                 "adapter-wrong-filesystem.img": repo / CACHE_DIR / "adapter-wrong-filesystem.img",
             }
