@@ -494,9 +494,6 @@ dependencies = [
 [[package]]
 name = "aster-xfs"
 version = "0.1.0"
-dependencies = [
- "aster-ext4",
-]
 
 [[package]]
 name = "asterinas"

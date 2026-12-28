@@ -434,7 +434,7 @@ fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'
     raw[136..144].copy_from_slice(&free_inodes.to_be_bytes());
     raw[144..152].copy_from_slice(&free_blocks.to_be_bytes());
     raw[224..228].fill(0);
-    let crc = aster_ext4::crc32c(0, &raw);
+    let crc = crate::crc32c(0, &raw);
     raw[224..228].copy_from_slice(&crc.to_le_bytes());
     Superblock::decode(&raw, crate::MountMode::ReadOnly)?;
     staged.stage(0, &raw)
@@ -601,7 +601,7 @@ mod tests {
         let free = be32(&agi, 28).unwrap();
         agi[28..32].copy_from_slice(&(free - 1).to_be_bytes());
         agi[312..316].fill(0);
-        let crc = aster_ext4::crc32c(0, &agi);
+        let crc = crate::crc32c(0, &agi);
         agi[312..316].copy_from_slice(&crc.to_le_bytes());
         staged.stage(offset, &agi).unwrap();
         stage_counters(&superblock, &mut staged).unwrap();

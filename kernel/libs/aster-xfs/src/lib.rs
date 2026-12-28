@@ -32,6 +32,23 @@ pub const MAGIC: u32 = 0x5846_5342;
 const MAX_LOG_BYTES: u64 = 128 * 1024 * 1024;
 const SUPPORTED_INCOMPAT: u32 = 0xef;
 
+/// Computes CRC32C (Castagnoli) for XFS metadata and log records.
+/// Start with zero or pass the checksum of the preceding bytes.
+pub fn crc32c(seed: u32, bytes: &[u8]) -> u32 {
+    let mut crc = !seed;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0x82F6_3B78
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
 /// Failure to validate or read XFS metadata.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -167,9 +184,9 @@ fn be64(data: &[u8], offset: usize) -> Result<u64, Error> {
 
 fn checksum(data: &[u8], offset: usize) -> Result<(), Error> {
     let stored = u32::from_le_bytes(data.get(offset..offset + 4).ok_or(Error::Corrupt)?.try_into().map_err(|_| Error::Corrupt)?);
-    let crc = aster_ext4::crc32c(0, data.get(..offset).ok_or(Error::Corrupt)?);
-    let crc = aster_ext4::crc32c(crc, &[0; 4]);
-    let crc = aster_ext4::crc32c(crc, data.get(offset + 4..).ok_or(Error::Corrupt)?);
+    let crc = crc32c(0, data.get(..offset).ok_or(Error::Corrupt)?);
+    let crc = crc32c(crc, &[0; 4]);
+    let crc = crc32c(crc, data.get(offset + 4..).ok_or(Error::Corrupt)?);
     if crc != stored { return Err(Error::Corrupt); }
     Ok(())
 }
@@ -386,6 +403,27 @@ mod tests {
 
     struct Fixture(Mutex<File>);
 
+    #[test]
+    fn crc32c_matches_known_vector() {
+        let data = b"123456789";
+        for split in 0..=data.len() {
+            let crc = crc32c(0, &data[..split]);
+            assert_eq!(crc32c(crc, &data[split..]), 0xE306_9283);
+        }
+    }
+
+    #[test]
+    fn truncated_or_corrupted_superblock_is_refused() {
+        let mut bytes = fixture("clean").read_at(0, 512).unwrap();
+        Superblock::decode(&bytes, MountMode::ReadOnly).unwrap();
+        for i in 0..bytes.len() {
+            assert!(Superblock::decode(&bytes[..i], MountMode::ReadOnly).is_err());
+            bytes[i] ^= 0xff;
+            assert!(Superblock::decode(&bytes, MountMode::ReadOnly).is_err());
+            bytes[i] ^= 0xff;
+        }
+    }
+
     struct ModifiedLog<'a> {
         image: &'a Fixture,
         offset: u64,
@@ -418,7 +456,7 @@ mod tests {
 
     fn update_checksum(data: &mut [u8], offset: usize) {
         data[offset..offset + 4].fill(0);
-        let crc = aster_ext4::crc32c(0, data);
+        let crc = crc32c(0, data);
         data[offset..offset + 4].copy_from_slice(&crc.to_le_bytes());
     }
 

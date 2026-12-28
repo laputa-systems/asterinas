@@ -334,7 +334,7 @@ pub fn prepare_buffer_update(
         }
         output[24..32].copy_from_slice(&lsn.to_be_bytes());
         output[12..16].fill(0);
-        let crc = aster_ext4::crc32c(0, &output);
+        let crc = crate::crc32c(0, &output);
         output[12..16].copy_from_slice(&crc.to_le_bytes());
         return Ok(output);
     }
@@ -410,7 +410,7 @@ pub fn prepare_buffer_update(
     }
     output[lsn_offset..lsn_offset + 8].copy_from_slice(&lsn.to_be_bytes());
     output[crc_offset..crc_offset + 4].fill(0);
-    let crc = aster_ext4::crc32c(0, &output);
+    let crc = crate::crc32c(0, &output);
     output[crc_offset..crc_offset + 4].copy_from_slice(&crc.to_le_bytes());
     Ok(output)
 }
@@ -583,7 +583,7 @@ pub fn prepare_inode_update(
         }
     }
     output[100..104].fill(0);
-    let crc = aster_ext4::crc32c(0, &output);
+    let crc = crate::crc32c(0, &output);
     output[100..104].copy_from_slice(&crc.to_le_bytes());
     struct InodeReader<'a> { offset: u64, bytes: &'a [u8] }
     impl crate::BlockReader for InodeReader<'_> {
@@ -787,7 +787,7 @@ pub fn prepare_inode_creation(superblock: &crate::Superblock, item: &LogItem) ->
             inode[96..100].copy_from_slice(&u32::MAX.to_be_bytes());
             inode[152..160].copy_from_slice(&ino.to_be_bytes());
             inode[160..176].copy_from_slice(&superblock.uuid);
-            let crc = aster_ext4::crc32c(0, inode);
+            let crc = crate::crc32c(0, inode);
             inode[100..104].copy_from_slice(&crc.to_le_bytes());
             ino = ino.checked_add(1).ok_or(Error::Corrupt)?;
         }
@@ -1272,14 +1272,14 @@ fn circular_bytes(log: &[u8], offset: usize, size: usize) -> Result<Vec<u8>, Err
 }
 
 fn record_checksum(headers: &[u8], data: &[u8], header_size: usize) -> u32 {
-    let mut crc = aster_ext4::crc32c(0, &headers[..32]);
-    crc = aster_ext4::crc32c(crc, &[0; 4]);
-    crc = aster_ext4::crc32c(crc, &headers[36..header_size]);
+    let mut crc = crate::crc32c(0, &headers[..32]);
+    crc = crate::crc32c(crc, &[0; 4]);
+    crc = crate::crc32c(crc, &headers[36..header_size]);
     for header in 1..data.len().div_ceil(CYCLE_DATA_BLOCKS * BASIC_BLOCK) {
         let offset = header * BASIC_BLOCK;
-        crc = aster_ext4::crc32c(crc, &headers[offset..offset + 260]);
+        crc = crate::crc32c(crc, &headers[offset..offset + 260]);
     }
-    aster_ext4::crc32c(crc, data)
+    crate::crc32c(crc, data)
 }
 
 #[cfg(test)]
@@ -1351,7 +1351,7 @@ mod tests {
         let agfl = crate::BlockReader::read_at(&reader, u64::from(sb.sector_size) * 3, size).unwrap();
         agf[208..216].copy_from_slice(&(u64::from(MAGIC) << 32).to_be_bytes());
         agf[216..220].fill(0);
-        let crc = aster_ext4::crc32c(0, &agf);
+        let crc = crate::crc32c(0, &agf);
         agf[216..220].copy_from_slice(&crc.to_le_bytes());
         assert_eq!(sb.validate_ag(0, &agf, &agi, &agfl), Err(Error::Corrupt));
     }
@@ -1365,7 +1365,7 @@ mod tests {
         let mut agi = crate::BlockReader::read_at(&reader, offset, usize::from(sb.sector_size)).unwrap();
         agi[40..44].copy_from_slice(&42u32.to_be_bytes());
         agi[312..316].fill(0);
-        let crc = aster_ext4::crc32c(0, &agi);
+        let crc = crate::crc32c(0, &agi);
         agi[312..316].copy_from_slice(&crc.to_le_bytes());
         reader.patches.insert(offset, agi);
         assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Unsupported));
@@ -1381,7 +1381,7 @@ mod tests {
         agf[84..88].copy_from_slice(&2u32.to_be_bytes());
         agf[92..96].copy_from_slice(&2u32.to_be_bytes());
         agf[216..220].fill(0);
-        let crc = aster_ext4::crc32c(0, &agf);
+        let crc = crate::crc32c(0, &agf);
         agf[216..220].copy_from_slice(&crc.to_le_bytes());
         reader.patches.insert(agf_offset, agf);
         let offset = u64::from(root) * u64::from(sb.block_size);
@@ -1392,7 +1392,7 @@ mod tests {
         let pointers = 56 + ((sb.block_size as usize - 56) / 8) * 4;
         tree[pointers..pointers + 4].copy_from_slice(&root.to_be_bytes());
         tree[52..56].fill(0);
-        let crc = aster_ext4::crc32c(0, &tree);
+        let crc = crate::crc32c(0, &tree);
         tree[52..56].copy_from_slice(&crc.to_le_bytes());
         reader.patches.insert(offset, tree);
         assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Corrupt));
@@ -1408,7 +1408,7 @@ mod tests {
         let mut tree = crate::BlockReader::read_at(&reader, offset, sb.block_size as usize).unwrap();
         tree[24..32].copy_from_slice(&1u64.to_be_bytes());
         tree[52..56].fill(0);
-        let crc = aster_ext4::crc32c(0, &tree);
+        let crc = crate::crc32c(0, &tree);
         tree[52..56].copy_from_slice(&crc.to_le_bytes());
         reader.patches.insert(offset, tree);
         assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Corrupt));
@@ -1428,7 +1428,7 @@ mod tests {
         tree[60..64].copy_from_slice(&1u32.to_be_bytes());
         tree[64..68].copy_from_slice(&1u32.to_be_bytes());
         tree[52..56].fill(0);
-        let crc = aster_ext4::crc32c(0, &tree);
+        let crc = crate::crc32c(0, &tree);
         tree[52..56].copy_from_slice(&crc.to_le_bytes());
         reader.patches.insert(offset, tree);
         assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Unsupported));

@@ -376,7 +376,7 @@ mod tests {
         superblock[96..100].copy_from_slice(&1u32.to_be_bytes());
         superblock[100..108].copy_from_slice(&[0, 5, 2, 0, 2, 0, 0, 8]);
         superblock[120..125].copy_from_slice(&[12, 9, 9, 3, 3]);
-        let crc = aster_ext4::crc32c(0, &superblock);
+        let crc = aster_xfs::crc32c(0, &superblock);
         superblock[224..228].copy_from_slice(&crc.to_le_bytes());
         let superblock = Superblock::decode(&superblock, MountMode::ReadOnly).unwrap();
 
@@ -388,7 +388,7 @@ mod tests {
         raw[48..52].copy_from_slice(&946684800u32.to_be_bytes());
         raw[152..160].copy_from_slice(&8u64.to_be_bytes());
         raw[160..176].copy_from_slice(&uuid);
-        let crc = aster_ext4::crc32c(0, &raw);
+        let crc = aster_xfs::crc32c(0, &raw);
         raw[100..104].copy_from_slice(&crc.to_le_bytes());
         let raw = superblock.read_inode(&SetIdInode(raw), 8).unwrap();
         let inode = Arc::new(XfsInode::new(Weak::new(), raw));
