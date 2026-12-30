@@ -4,8 +4,8 @@ use super::{*, extent_trees::check_file, resizes::resize, writes::{TIME, pattern
 
 const BLOCK: u64 = 4096;
 
-fn range(inode: u64, offset: u64, length: u64) -> FilePreallocation {
-    FilePreallocation { inode, offset, length, permissions: 0o644, time: TIME }
+pub(super) fn range(inode: u64, offset: u64, length: u64) -> FileRange {
+    FileRange { inode, offset, length, permissions: 0o644, time: TIME }
 }
 
 /// Returns the number of transactions.
@@ -16,12 +16,12 @@ pub(super) fn preallocate(journal: &mut Journal, device: &mut Device, inode: u64
 }
 
 /// Returns the logical start, the length and the unwritten state of each extent.
-fn layout(device: &Device, inode: u64) -> Vec<(u64, u32, bool)> {
+pub(super) fn layout(device: &Device, inode: u64) -> Vec<(u64, u32, bool)> {
     device.mappings(inode).iter().map(|extent| (extent.logical, extent.blocks, extent.unwritten)).collect()
 }
 
 /// Fills the free space with bytes that no file should show.
-fn soil_free_space(device: &mut Device) {
+pub(super) fn soil_free_space(device: &mut Device) {
     let superblock = device.superblock();
     let inode = device.marker();
     let mut journal = Journal::open(device).unwrap();
@@ -54,7 +54,7 @@ fn fills_the_holes_of_a_range_without_a_new_size() {
     check_file(&device, inode);
 
     // Nothing is left to allocate, so only the times change.
-    let later = FilePreallocation { time: CTIME, ..range(inode, 0, 5 * BLOCK) };
+    let later = FileRange { time: CTIME, ..range(inode, 0, 5 * BLOCK) };
     assert_eq!(journal.preallocate(&mut device, later), Ok(false));
     assert_eq!(device.free_blocks(), free - 4);
     assert_eq!(device.superblock().read_inode(&device, inode).unwrap().mtime.seconds, CTIME.seconds);

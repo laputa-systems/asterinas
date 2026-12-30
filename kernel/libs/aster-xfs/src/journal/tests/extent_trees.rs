@@ -139,14 +139,14 @@ fn trees_grow_and_shrink_by_several_levels() {
 }
 
 /// Returns how many extents an inode has room for, and how many entries its root can have.
-fn room(device: &Device, inode: u64) -> (usize, usize) {
+pub(super) fn room(device: &Device, inode: u64) -> (usize, usize) {
     let raw = device.inode_bytes(inode);
     let fork = if raw[82] == 0 { raw.len() - 176 } else { usize::from(raw[82]) * 8 };
     (fork / 16, (fork - 4) / 16)
 }
 
 /// Returns a device with a file of `extents` extents of one block with a hole after each.
-fn fragmented(extents: u64) -> (Device, u64) {
+pub(super) fn fragmented(extents: u64) -> (Device, u64) {
     let mut device = Device::clean();
     device.keeps_cuts = false;
     let inode = device.marker();
@@ -159,7 +159,7 @@ fn fragmented(extents: u64) -> (Device, u64) {
 }
 
 /// Fills the free blocks of the inode's group with tree blocks of the inode that claim to be newer than the log.
-fn soil_with_newer_blocks(device: &mut Device, inode: u64) {
+pub(super) fn soil_with_newer_blocks(device: &mut Device, inode: u64) {
     let superblock = device.superblock();
     let agno = (inode >> superblock.inodes_per_block_log >> superblock.ag_block_log) as u32;
     let first = u64::from(agno) << superblock.ag_block_log;
@@ -179,7 +179,7 @@ fn soil_with_newer_blocks(device: &mut Device, inode: u64) {
 }
 
 /// Checks that a crash at any point of a change leaves the old or the new file.
-fn check_crash_states(device: &Device, inode: u64, old: &[Extent], shape: &[usize]) {
+pub(super) fn check_crash_states(device: &Device, inode: u64, old: &[Extent], shape: &[usize]) {
     let new = device.mappings(inode);
     assert_ne!(old, new);
     assert_eq!(check_file(device, inode), shape);

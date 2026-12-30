@@ -54,14 +54,16 @@ struct FileData {
 /// shared mappings, so a dirty page always matches the disk.
 struct XfsPageBackend {
     fs: Weak<Xfs>,
-    mapping: SpinLock<Arc<aster_xfs::FileMapping>>,
+    /// A page fill holds this lock until the page is up to date. A new mapping
+    /// waits for it, so that no fill reads blocks that another file got.
+    mapping: RwMutex<Arc<aster_xfs::FileMapping>>,
 }
 
 impl PageCacheBackend for XfsPageBackend {
     fn read_page_async(&self, index: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
         let offset = index.checked_mul(PAGE_SIZE).ok_or_else(|| errno!(EINVAL))?;
         let fs = self.fs.upgrade().ok_or_else(|| errno!(EIO))?;
-        let mapping = self.mapping.lock().clone();
+        let mapping = self.mapping.read();
         let data = fs.format().read_mapped(&fs.reader(), &mapping, offset as u64, PAGE_SIZE).map_err(|_| errno!(EIO))?;
         page.writer().fill_zeros(PAGE_SIZE);
         page.write_bytes(0, &data)?;
@@ -90,7 +92,7 @@ impl XfsInode {
     /// Adopts the file's state after a committed write or change of size.
     pub(super) fn apply_committed_change(&self, raw: &aster_xfs::Inode, mapping: aster_xfs::FileMapping) {
         if let Some(file) = &self.file {
-            *file.backend.mapping.lock() = Arc::new(mapping);
+            *file.backend.mapping.write() = Arc::new(mapping);
         }
         *self.attributes.lock() = Attributes::new(raw);
     }
@@ -154,7 +156,7 @@ impl XfsInode {
             let size = usize::try_from(raw.size).map_err(|_| errno!(EOVERFLOW))?;
             let size = size.checked_add(PAGE_SIZE - 1).ok_or_else(|| errno!(EOVERFLOW))? / PAGE_SIZE * PAGE_SIZE;
             let mapping = Arc::new(fs.format().file_mapping(&fs.reader(), &raw).map_err(|_| errno!(EIO))?);
-            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), mapping: SpinLock::new(mapping) });
+            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), mapping: RwMutex::new(mapping) });
             let weak: Weak<dyn PageCacheBackend> = Arc::downgrade(&backend) as _;
             let cache = PageCache::new_with_backend(size, weak)?;
             file = Some(FileData { vmo: cache.clone_vmo(), cache: RwMutex::new(cache), backend });
@@ -198,7 +200,7 @@ impl XfsInode {
         let block_size = self.filesystem()?.block_size();
         let file = self.file.as_ref().ok_or_else(|| errno!(EIO))?;
         let cache = file.cache.read();
-        let mapping = file.backend.mapping.lock().clone();
+        let mapping = file.backend.mapping.read().clone();
         let extents = mapping.extents();
         let mut current = offset;
         for extent in extents {
@@ -358,17 +360,28 @@ impl Inode for XfsInode {
         let file = self.file.as_ref().ok_or_else(|| errno!(EINVAL))?;
         let fs = self.filesystem()?;
         if !fs.is_writable() { return Err(errno!(EROFS)); }
-        let keeps_size = match mode {
-            FallocMode::Allocate => false,
-            FallocMode::AllocateKeepSize => true,
-            _ => return Err(errno!(EOPNOTSUPP, "xfs can only allocate blocks")),
+        let (punches, allocates, keeps_size) = match mode {
+            FallocMode::Allocate => (false, true, false),
+            FallocMode::AllocateKeepSize => (false, true, true),
+            FallocMode::PunchHoleKeepSize => (true, false, true),
+            FallocMode::ZeroRange => (true, true, false),
+            FallocMode::ZeroRangeKeepSize => (true, true, true),
+            _ => return Err(errno!(EOPNOTSUPP, "xfs cannot move or unshare blocks")),
         };
         let end = offset.checked_add(len).ok_or_else(|| errno!(EFBIG))?;
         let mut cache = file.cache.write();
         let grows = !keeps_size && end > self.size();
+        if punches {
+            let result = fs.punch_file(self, offset as u64, len as u64);
+            // A failed call can have cleared a part of the range.
+            let stale = offset..end.min(cache.size());
+            let evicted = if stale.is_empty() { Ok(()) } else { cache.invalidate_range(stale) };
+            result.and(evicted)?;
+        }
         // Check the new size first, as its refusal would leave the new blocks behind.
+        // A punch can free old blocks that a refusal would be about.
         if grows { fs.check_resize(self, end as u64)?; }
-        fs.preallocate_file(self, offset as u64, len as u64)?;
+        if allocates { fs.preallocate_file(self, offset as u64, len as u64)?; }
         if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }
     }
     fn create(&self, _dentry: &Dentry, _name: &str, _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }

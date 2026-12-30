@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{FilePreallocation, FileResize, FileWrite, Journal, JournalError},
+    journal::{FileRange, FileResize, FileWrite, Journal, JournalError},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -81,12 +81,28 @@ impl Xfs {
     /// Updates the inode's attributes and mapping. An error leaves the file
     /// with the blocks that it already got.
     pub(super) fn preallocate_file(&self, inode: &XfsInode, offset: u64, length: u64) -> Result<()> {
+        self.change_range(inode, offset, length, |journal, device, range| journal.preallocate(device, range))
+    }
+
+    /// Durably makes a range of a file read as zeroes and frees the blocks that it covers.
+    ///
+    /// Updates the inode's attributes and mapping, but not its page cache.
+    /// An error can leave a part of the range changed.
+    pub(super) fn punch_file(&self, inode: &XfsInode, offset: u64, length: u64) -> Result<()> {
+        self.change_range(inode, offset, length, |journal, device, range| journal.punch(device, range))
+    }
+
+    /// Repeats a change of a range until a call reports that nothing is left to do.
+    fn change_range(
+        &self, inode: &XfsInode, offset: u64, length: u64,
+        change: impl Fn(&mut Journal, &mut RecoveryDevice, FileRange) -> core::result::Result<bool, JournalError>,
+    ) -> Result<()> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
         let mut journal = journal.lock();
         let reader = self.reader();
-        let range = FilePreallocation { inode: inode.ino(), offset, length, permissions: inode.permissions(), time: now() };
+        let range = FileRange { inode: inode.ino(), offset, length, permissions: inode.permissions(), time: now() };
         loop {
-            let more = journal.preallocate(&mut RecoveryDevice::new(&reader, &self.access), range).map_err(journal_error)?;
+            let more = change(&mut journal, &mut RecoveryDevice::new(&reader, &self.access), range).map_err(journal_error)?;
             self.adopt(&mut journal, inode)?;
             if !more { return Ok(()); }
         }

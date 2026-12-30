@@ -83,14 +83,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "e4bbfac5c3bd5ed838429c4d18f7a87bfe214e9c1997b9a7565e18d08783a74f",
+    "kernel_sha256": "d256449db0d1fb703c6d099860a63c706182fcd37cb033290c5f3be41d27c594",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
-    "source_tree_sha256": "c1d468eb106d5d24938d7b45902430db6d9ed754b11c044e452393cd7097878b",
+    "source_tree_sha256": "97ea0488095a4090f2dc2e3f256d057535671fa01d2b478abb56befcc1ddfcae",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
-    "xfs_rw_kernel_sha256": "da6e209143dfb7cb7ba3d2ef2e2dfd657eb1b4fca0c23a51fe352325a632287c"
+    "xfs_rw_kernel_sha256": "5a8b2d5ca30e556dad9322bdecae71f7362b556fce9ac894d89537516dfd2611"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -162,11 +162,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "f0b1028494b0b172d2419b7b7c6f4f5a47e8747704ad573cd7ad3e9d0e141d10",
+    "apps_initramfs_sha256": "cae8a6971a88c9403971c6a93332f2ef1c77ae6579e92169c26f4e25399715f0",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "13701abc20a27ae38d9d5785237ffbc68af9a40db9c06cf04048dd054f8155c4",
+    "binary_sha256": "da3f7b64dc863ca7c5cb28c516b21bac08cb8526b87dc56bc58a9c9f74d3689c",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "b17bba1b695f5ffba35f5e2c48a385d3dbadfa82e477f73287301e67de623da2",
+    "initramfs_sha256": "46cc8a8f5aaef5997d15d4055ad70ce47226ef7256dd91f872752d44bc857661",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -209,7 +209,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "99a8a0e28734b983eccb3df61a53397e4e791e9f120b46b245cf33b68e82c053",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "00b4bb5c80b8f8c9e2fded452713a9b53a705a5bbb80fd7b13c1c1cbfb284e2d"
+    "source_sha256": "f311cb905435d2aa6b0ea3a93934c6c14afa794383ae1366d10f89a3ed378dd6"
   },
   "python": {
     "minimum_version": "3.11"
@@ -1779,6 +1779,11 @@
         "xfs.alloc-falloc-cut",
         "xfs.alloc-falloc-uncommitted",
         "xfs.alloc-falloc-committed",
+        "xfs.alloc-punch",
+        "xfs.alloc-punch-linux-readback",
+        "xfs.alloc-punch-cut",
+        "xfs.alloc-punch-uncommitted",
+        "xfs.alloc-punch-committed",
         "xfs.alloc-extents",
         "xfs.alloc-extents-linux-readback",
         "xfs.alloc-extents-cut",
@@ -1956,6 +1961,54 @@
         },
         {
           "artifacts": [],
+          "contract_revision": "xfs-alloc-punch-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-punch",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-punch-linux-readback-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-punch-linux-readback",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-punch-cut-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-punch-cut",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-punch-uncommitted-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-punch-uncommitted",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-punch-committed-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-punch-committed",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
           "contract_revision": "xfs-alloc-extents-r1",
           "deadline_seconds": 600.0,
           "id": "xfs.alloc-extents",
@@ -2052,9 +2105,9 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "7198cf41aed243e23d12e4c3d9d1df3c5ea834702f6d4e2a452424a0e5d03436",
+      "manifest_hash": "4d23d5e5f760780bc082752f265dff99988de4f071bb8d79345f58314e6ad34a",
       "normalization_rules": [],
-      "payload_hash": "a64f242320fcaa7f4a78070ef6bee7cf0fe5d1d8174c8a705589ec20911cbaeb"
+      "payload_hash": "fe836091ad4e64dbc7b6110e687086f1754fa30677790e3b7a6cdaed07d0cb07"
     },
     "xfs-journal": {
       "case_ids": [

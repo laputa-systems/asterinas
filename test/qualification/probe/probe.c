@@ -134,6 +134,11 @@
 #define XFS_ALLOC_FALLOC_CUT_CASE_ID "xfs.alloc-falloc-cut"
 #define XFS_ALLOC_FALLOC_UNCOMMITTED_CASE_ID "xfs.alloc-falloc-uncommitted"
 #define XFS_ALLOC_FALLOC_COMMITTED_CASE_ID "xfs.alloc-falloc-committed"
+#define XFS_ALLOC_PUNCH_CASE_ID "xfs.alloc-punch"
+#define XFS_ALLOC_PUNCH_READBACK_CASE_ID "xfs.alloc-punch-linux-readback"
+#define XFS_ALLOC_PUNCH_CUT_CASE_ID "xfs.alloc-punch-cut"
+#define XFS_ALLOC_PUNCH_UNCOMMITTED_CASE_ID "xfs.alloc-punch-uncommitted"
+#define XFS_ALLOC_PUNCH_COMMITTED_CASE_ID "xfs.alloc-punch-committed"
 #define XFS_ALLOC_EXTENTS_CASE_ID "xfs.alloc-extents"
 #define XFS_ALLOC_EXTENTS_READBACK_CASE_ID "xfs.alloc-extents-linux-readback"
 #define XFS_ALLOC_EXTENTS_CUT_CASE_ID "xfs.alloc-extents-cut"
@@ -662,6 +667,8 @@ static bool is_xfs_alloc_writer_case(void) {
            strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_FALLOC_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_FALLOC_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_PUNCH_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_PUNCH_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_EXTENTS_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_EXTENTS_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0 ||
@@ -3070,6 +3077,133 @@ static void run_xfs_alloc_falloc_cut_case(const char *run_id, const char *nonce,
     }
 }
 
+#define XFS_PUNCH_WRITTEN 400000
+#define XFS_PUNCH_SIZE 420000
+/* The punched range covers blocks 25 to 47 and parts of their neighbors. */
+#define XFS_PUNCH_OFFSET 100100
+#define XFS_PUNCH_BYTES 100000
+#define XFS_PUNCH_BLOCKS 23
+#define XFS_PUNCH_ZEROED_OFFSET 250000
+#define XFS_PUNCH_ZEROED_BYTES 20000
+#define XFS_PUNCH_TAIL_OFFSET 390000
+#define XFS_PUNCH_FILL_OFFSET 150000
+#define XFS_PUNCH_FILL_BYTES 5000
+/* The cut case clears the ends of the first and the last written block and frees the two between them. */
+#define XFS_PUNCH_CUT_OFFSET (XFS_ALLOC_CUT_OFFSET + 100)
+#define XFS_PUNCH_CUT_BYTES (3 * 4096)
+#define XFS_PUNCH_CUT_SIZE (XFS_ALLOC_CUT_OFFSET + 4 * 4096)
+
+static size_t build_xfs_punch_model(void) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    fill_xfs_pattern(0, XFS_PUNCH_TAIL_OFFSET);
+    memset(xfs_model + XFS_PUNCH_OFFSET, 0, XFS_PUNCH_BYTES);
+    memset(xfs_model + XFS_PUNCH_ZEROED_OFFSET, 0, XFS_PUNCH_ZEROED_BYTES);
+    fill_xfs_pattern(XFS_PUNCH_FILL_OFFSET, XFS_PUNCH_FILL_BYTES);
+    return XFS_PUNCH_SIZE;
+}
+
+/* A punched range loses its blocks and a zeroed one gets unwritten ones. Mapped pages must show the zeros. */
+static void run_xfs_alloc_punch_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    struct statfs full, freed;
+    struct stat before, status;
+    const off_t first_hole = (XFS_PUNCH_OFFSET / 4096 + 1) * 4096, next_data = (XFS_PUNCH_OFFSET + XFS_PUNCH_BYTES) / 4096 * 4096;
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    fill_xfs_pattern(0, XFS_PUNCH_WRITTEN);
+    bool written = write_xfs_model(fd, 0, XFS_PUNCH_WRITTEN) && fsync(fd) == 0 && fstat(fd, &before) == 0
+        && statfs(ADAPTER_MOUNT_POINT, &full) == 0;
+    const unsigned char *mapping = mmap(NULL, XFS_PUNCH_WRITTEN, PROT_READ, MAP_SHARED, fd, 0);
+    bool mapped = mapping != MAP_FAILED && memcmp(mapping, xfs_model, XFS_PUNCH_WRITTEN) == 0;
+
+    bool punched = fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, XFS_PUNCH_OFFSET, XFS_PUNCH_BYTES) == 0
+        && fstat(fd, &status) == 0 && status.st_size == XFS_PUNCH_WRITTEN
+        && status.st_blocks == before.st_blocks - XFS_PUNCH_BLOCKS * 8;
+    memset(xfs_model + XFS_PUNCH_OFFSET, 0, XFS_PUNCH_BYTES);
+    mapped = mapped && memcmp(mapping, xfs_model, XFS_PUNCH_WRITTEN) == 0;
+    bool counted = fsync(fd) == 0 && statfs(ADAPTER_MOUNT_POINT, &freed) == 0 && freed.f_bfree >= full.f_bfree + XFS_PUNCH_BLOCKS;
+    bool sought = lseek(fd, first_hole, SEEK_HOLE) == first_hole && lseek(fd, first_hole, SEEK_DATA) == next_data;
+    bool outside = fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, 2 * XFS_PUNCH_SIZE, 8192) == 0
+        && fallocate(fd, FALLOC_FL_PUNCH_HOLE, 0, 4096) == -1 && errno == EOPNOTSUPP;
+
+    bool zeroed = fallocate(fd, FALLOC_FL_ZERO_RANGE | FALLOC_FL_KEEP_SIZE, XFS_PUNCH_ZEROED_OFFSET, XFS_PUNCH_ZEROED_BYTES) == 0
+        && fstat(fd, &before) == 0 && before.st_size == status.st_size && before.st_blocks == status.st_blocks;
+    memset(xfs_model + XFS_PUNCH_ZEROED_OFFSET, 0, XFS_PUNCH_ZEROED_BYTES);
+    mapped = mapped && memcmp(mapping, xfs_model, XFS_PUNCH_WRITTEN) == 0;
+    bool extended = fallocate(fd, FALLOC_FL_ZERO_RANGE, XFS_PUNCH_TAIL_OFFSET, XFS_PUNCH_SIZE - XFS_PUNCH_TAIL_OFFSET) == 0
+        && fstat(fd, &status) == 0 && status.st_size == XFS_PUNCH_SIZE;
+    size_t size = build_xfs_punch_model();
+    bool filled = write_xfs_model(fd, XFS_PUNCH_FILL_OFFSET, XFS_PUNCH_FILL_BYTES) && fsync(fd) == 0;
+    mapped = mapped && memcmp(mapping, xfs_model, XFS_PUNCH_WRITTEN) == 0;
+    bool matches = xfs_marker_matches(size);
+    if (mapping != MAP_FAILED) munmap((void *)mapping, XFS_PUNCH_WRITTEN);
+    close(fd);
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    const struct { const char *name; bool ok; } checks[] = {
+        {"write", written}, {"punch", punched}, {"free-blocks", counted}, {"seek", sought}, {"punch-outside", outside},
+        {"zero-keep-size", zeroed}, {"zero-extend", extended}, {"hole-fill", filled}, {"mapped-read", mapped}, {"content", matches},
+        {"unmount", unmounted == 0},
+    };
+    size_t count = sizeof(checks) / sizeof(checks[0]);
+    bool passed = true;
+    for (size_t i = 0; i < count; i++) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, checks[i].name, "ok", checks[i].ok, checks[i].ok);
+        passed = passed && checks[i].ok;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + count, SETUP_ASSERTIONS + count);
+}
+
+static size_t build_xfs_punch_cut_model(bool punched) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    memcpy(xfs_model, XFS_MARKER, XFS_MARKER_BYTES);
+    fill_xfs_pattern(XFS_ALLOC_CUT_OFFSET, XFS_PUNCH_CUT_SIZE - XFS_ALLOC_CUT_OFFSET);
+    if (punched) memset(xfs_model + XFS_PUNCH_CUT_OFFSET, 0, XFS_PUNCH_CUT_BYTES);
+    return XFS_PUNCH_CUT_SIZE;
+}
+
+/* Before the commit, only the sectors at the ends of the range can already have their zeros. */
+static bool xfs_marker_is_partly_cleared(void) {
+    static unsigned char old[XFS_PUNCH_CUT_SIZE];
+    const size_t freed = XFS_ALLOC_CUT_OFFSET + 4096;
+    build_xfs_punch_cut_model(false);
+    memcpy(old, xfs_model, sizeof(old));
+    if (xfs_marker_matches(build_xfs_punch_cut_model(true))) return true;
+    struct stat status;
+    if (stat(XFS_JOURNAL_MARKER_PATH, &status) != 0 || status.st_size != XFS_PUNCH_CUT_SIZE) return false;
+    for (size_t sector = 0; sector < XFS_PUNCH_CUT_SIZE; sector += 512) {
+        if (memcmp(xfs_actual + sector, old + sector, 512) != 0 && memcmp(xfs_actual + sector, xfs_model + sector, 512) != 0) return false;
+    }
+    return memcmp(xfs_actual + freed, old + freed, 8192) == 0;
+}
+
+static void run_xfs_alloc_punch_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    build_xfs_punch_cut_model(false);
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    bool written = write_xfs_model(fd, XFS_ALLOC_CUT_OFFSET, XFS_PUNCH_CUT_SIZE - XFS_ALLOC_CUT_OFFSET) && fsync(fd) == 0;
+    bool punched = fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, XFS_PUNCH_CUT_OFFSET, XFS_PUNCH_CUT_BYTES) == 0
+        && fsync(fd) == 0;
+    bool matches = xfs_marker_matches(build_xfs_punch_cut_model(true));
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "write", "ok", written, written);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "punch", "ok", punched, punched);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    bool passed = written && punched && matches;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
+    if (passed) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 /* Written and unwritten blocks alternate, so each block is an extent. A tree leaf holds 251 of them. */
 #define XFS_EXTENTS_BLOCKS 256
 #define XFS_EXTENTS_LEAVES 2
@@ -3296,6 +3430,12 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
         bool committed = strcmp(active_case_id, XFS_ALLOC_FALLOC_COMMITTED_CASE_ID) == 0;
         matches = xfs_marker_matches(build_xfs_falloc_cut_model(true))
             || (!committed && xfs_marker_matches(build_xfs_falloc_cut_model(false)));
+    } else if (strcmp(active_case_id, XFS_ALLOC_PUNCH_READBACK_CASE_ID) == 0) {
+        matches = xfs_marker_matches(build_xfs_punch_model());
+    } else if (strcmp(active_case_id, XFS_ALLOC_PUNCH_COMMITTED_CASE_ID) == 0) {
+        matches = xfs_marker_matches(build_xfs_punch_cut_model(true));
+    } else if (strcmp(active_case_id, XFS_ALLOC_PUNCH_UNCOMMITTED_CASE_ID) == 0) {
+        matches = xfs_marker_is_partly_cleared();
     } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_READBACK_CASE_ID) == 0) {
         matches = xfs_marker_matches(build_xfs_extents_model(XFS_EXTENTS_BLOCKS, XFS_EXTENTS_BLOCKS - 2));
     } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_COMMITTED_CASE_ID) == 0 ||
@@ -4940,6 +5080,10 @@ int main(int argc, char **argv) {
         run_xfs_alloc_falloc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_FALLOC_CUT_CASE_ID) == 0) {
         run_xfs_alloc_falloc_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_PUNCH_CASE_ID) == 0) {
+        run_xfs_alloc_punch_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_PUNCH_CUT_CASE_ID) == 0) {
+        run_xfs_alloc_punch_cut_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_CASE_ID) == 0) {
         run_xfs_alloc_extents_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_CUT_CASE_ID) == 0) {
