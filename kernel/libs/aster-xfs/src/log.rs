@@ -41,7 +41,7 @@ pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
         first_cycle_in(log, start, estimate, 0)?.unwrap_or(estimate)
     } else if first_cycle == last_cycle {
         let start = blocks.saturating_sub(4096);
-        first_cycle_in(log, start, blocks, last_cycle.wrapping_sub(1))?.unwrap_or(blocks)
+        first_cycle_in(log, start, blocks, previous_cycle(last_cycle))?.unwrap_or(blocks)
     } else {
         let estimate = cycle_start(log, blocks - 1, last_cycle)?;
         let scan = blocks.min(4096);
@@ -49,7 +49,7 @@ pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
             first_cycle_in(log, estimate - scan, estimate, last_cycle)?.unwrap_or(estimate)
         } else {
             let start = blocks - (scan - estimate);
-            first_cycle_in(log, start, blocks, last_cycle.wrapping_sub(1))?
+            first_cycle_in(log, start, blocks, previous_cycle(last_cycle))?
                 .or(first_cycle_in(log, 0, estimate, last_cycle)?)
                 .unwrap_or(estimate)
         }
@@ -200,6 +200,7 @@ pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record
     } else {
         1
     };
+    if size > header_blocks * CYCLE_DATA_BLOCKS * BASIC_BLOCK { return Err(Error::Corrupt); }
     let header_len = header_blocks.checked_mul(BASIC_BLOCK).ok_or(Error::Corrupt)?;
     let total = header_len.checked_add(size).ok_or(Error::Corrupt)?;
     if total > log.len() { return Err(Error::Corrupt); }
@@ -216,9 +217,6 @@ pub fn decode_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<Record
         let cycle_index = index % CYCLE_DATA_BLOCKS;
         let saved = if cycle_header == 0 { 44 + cycle_index * 4 }
             else { cycle_header * BASIC_BLOCK + 4 + cycle_index * 4 };
-        if cycle_header != 0 && be32(&headers, cycle_header * BASIC_BLOCK)? != cycle {
-            return Err(Error::Corrupt);
-        }
         data[data_offset..data_offset + 4].copy_from_slice(headers.get(saved..saved + 4).ok_or(Error::Corrupt)?);
     }
     Ok(Record { lsn, tail_lsn, previous_block: be32(&header, 36)?,
@@ -1396,6 +1394,43 @@ mod tests {
         log
     }
 
+    /// Returns a log whose blocks before `head` carry `cycle` and the others the cycle before it.
+    fn used_log(blocks: usize, head: usize, cycle: u32) -> Vec<u8> {
+        let mut log = vec![0; blocks * 512];
+        for (block, bytes) in log.as_chunks_mut::<512>().0.iter_mut().enumerate() {
+            let stamp = if block < head { cycle } else { previous_cycle(cycle) };
+            bytes[..4].copy_from_slice(&stamp.to_be_bytes());
+        }
+        log
+    }
+
+    /// Writes a record at `head` as Linux does: it stamps the blocks past the log end with the next
+    /// cycle, extended headers too, and then takes the checksum.
+    fn place(log: &mut [u8], mut source: Vec<u8>, head: LogHead, tail_lsn: u64) -> LogHead {
+        let blocks = log.len() / 512;
+        let header_blocks = be32(&source, 320).unwrap() as usize / 32768;
+        let length = header_blocks + be32(&source, 12).unwrap() as usize / 512;
+        source.truncate(length * 512);
+        source[4..8].copy_from_slice(&head.cycle.to_be_bytes());
+        source[16..24].copy_from_slice(&head.lsn().to_be_bytes());
+        source[24..32].copy_from_slice(&tail_lsn.to_be_bytes());
+        source[36..40].copy_from_slice(&(head.previous as u32).to_be_bytes());
+        for index in 1..length {
+            let cycle = if head.block + index < blocks { head.cycle } else { next_cycle(head.cycle) };
+            source[index * 512..index * 512 + 4].copy_from_slice(&cycle.to_be_bytes());
+        }
+        source[32..36].fill(0);
+        let sum = record_checksum(&source[..header_blocks * 512], &source[header_blocks * 512..], 328);
+        source[32..36].copy_from_slice(&sum.to_le_bytes());
+        for (index, bytes) in source.as_chunks::<512>().0.iter().enumerate() {
+            let block = (head.block + index) % blocks;
+            log[block * 512..(block + 1) * 512].copy_from_slice(bytes);
+        }
+        let end = head.block + length;
+        let cycle = if end < blocks { head.cycle } else { next_cycle(head.cycle) };
+        LogHead { block: end % blocks, cycle, previous: head.block }
+    }
+
     struct GuardFixture {
         file: std::sync::Mutex<std::fs::File>,
         patches: BTreeMap<u64, Vec<u8>>,
@@ -1986,6 +2021,46 @@ mod tests {
         second[16..24].copy_from_slice(&((1u64 << 32) | 2).to_be_bytes());
         log[1024..1536].copy_from_slice(&second[..512]);
         assert_eq!(discover(&log, &[1; 16]).unwrap(), LogState::NeedsReplay { head: 2, tail: 0 });
+    }
+
+    #[test]
+    fn finds_the_head_after_a_record_that_wraps_inside_its_headers() {
+        let blocks = 4096;
+        let mut log = used_log(blocks, 4090, 1);
+        let first = LogHead { block: 4090, cycle: 1, previous: 4088 };
+        let next = place(&mut log, record(512, 1), first, first.lsn());
+        let next = place(&mut log, record(504 * 512, 8), next, first.lsn());
+        assert_eq!(next, LogHead { block: 508, cycle: 2, previous: 4092 });
+        place(&mut log, record(512, 1), next, first.lsn());
+        assert_eq!(discover(&log, &[1; 16]), Ok(LogState::NeedsReplay { head: 510, tail: 4090 }));
+        assert_eq!(replay_records(&log, &[1; 16], 510, 4090).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn keeps_the_head_while_stale_sectors_are_written_after_a_skipped_cycle() {
+        let blocks = 4096;
+        let cycle = MAGIC + 1;
+        let mut log = used_log(blocks, 4082, cycle);
+        let first = LogHead { block: 4082, cycle, previous: 4080 };
+        let next = place(&mut log, record(512, 1), first, first.lsn());
+        let torn = place(&mut log, record(512, 1), next, first.lsn());
+        place(&mut log, record(9 * 512, 1), torn, first.lsn());
+        log[4088 * 512 + 100] ^= 1;
+        let state = LogState::NeedsReplay { head: 4086, tail: 4082 };
+        assert_eq!(discover(&log, &[1; 16]), Ok(state));
+        let stale = stale_sectors(&log, head_after(&log, state.head()).unwrap()).unwrap();
+        assert_eq!(stale.len(), 10);
+        for (block, bytes) in stale {
+            log[block * 512..(block + 1) * 512].copy_from_slice(&bytes);
+            assert_eq!(discover(&log, &[1; 16]), Ok(state), "after block {block}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_record_with_more_data_than_its_headers_describe() {
+        let mut log = record(65 * 512, 2);
+        log[8..12].copy_from_slice(&1u32.to_be_bytes());
+        assert_eq!(decode_record(&log, 0, &[1; 16]).unwrap_err(), Error::Corrupt);
     }
 
     #[test]
