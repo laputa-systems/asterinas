@@ -75,6 +75,7 @@ impl Device {
         for (offset, bytes) in writes {
             self.write_atomic_sector(offset, bytes.as_slice().try_into().unwrap()).unwrap();
         }
+        for (offset, bytes) in replay.stale_log_sectors() { self.write_atomic_sector(offset, bytes).unwrap(); }
         self.flush().unwrap();
         if let Some((offset, checkpoint)) = replay.checkpoint() {
             for (index, sector) in checkpoint.as_chunks::<SECTOR>().0.iter().enumerate() {
@@ -185,14 +186,74 @@ fn discards_either_sector_of_the_first_mode_change_without_writes() {
     assert!(prepare_replay(&committed.superblock(), &committed).unwrap().checkpoint().is_some());
 
     for (&offset, &sector) in &committed.durable {
-        let torn = Device::with(Sectors::from([(offset, sector)]));
+        let mut torn = Device::with(Sectors::from([(offset, sector)]));
         let sb = torn.superblock();
         let replay = prepare_replay(&sb, &torn).unwrap();
         assert_eq!(replay.writes().count(), 0);
         assert!(replay.checkpoint().is_none());
         assert_eq!(torn.inode_bytes(inode), old);
         assert_eq!(sb.read_inode(&torn, inode).unwrap().mode, 0o100644);
-        assert!(Journal::open(&torn).is_err());
+        assert_eq!(Journal::open(&torn).unwrap_err(), Error::NeedsRecovery);
+        torn.recover();
+        Journal::open(&torn).unwrap().set_mode(&mut torn, inode, 0o600, CTIME).unwrap();
+        assert_eq!(sb.read_inode(&torn, inode).unwrap().mode, 0o100600);
+    }
+}
+
+#[test]
+fn walks_back_from_a_record_with_a_bad_checksum() {
+    let mut device = Device::clean();
+    let superblock = device.superblock();
+    let uuid = superblock.filesystem_uuid;
+    let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+    let inode = device.marker();
+    let mut journal = Journal::open(&device).unwrap();
+    journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
+    journal.set_mode(&mut device, inode, 0o604, CTIME).unwrap();
+    for (cut, block, mode) in [(1, 2, 0o100644), (4, 6, 0o100640)] {
+        let mut torn = device.crash(cut);
+        torn.durable.get_mut(&(log_offset + ((block + 1) * SECTOR) as u64)).unwrap()[100] ^= 1;
+        assert_eq!(discover(&torn.log(), &uuid), Ok(LogState::Clean { head: block }));
+        assert_eq!(Journal::open(&torn).unwrap_err(), Error::NeedsRecovery);
+        torn.recover();
+        assert_eq!(superblock.read_inode(&torn, inode).unwrap().mode, mode);
+        Journal::open(&torn).unwrap().set_mode(&mut torn, inode, 0o600, CTIME).unwrap();
+        assert_eq!(superblock.read_inode(&torn, inode).unwrap().mode, 0o100600);
+    }
+}
+
+#[test]
+fn keeps_records_written_over_the_start_of_a_longer_torn_one() {
+    let blocks = Device::clean().log().len() / SECTOR;
+    for start in [4, blocks - 3, blocks - 2] {
+        let mut device = Device::clean();
+        let superblock = device.superblock();
+        let uuid = superblock.filesystem_uuid;
+        let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
+        let sector = |block: usize| log_offset + (block * SECTOR) as u64;
+        let inode = device.marker();
+        let mut used = [0; SECTOR];
+        used[..4].copy_from_slice(&1u32.to_be_bytes());
+        for block in 0..start { device.durable.insert(sector(block), used); }
+        let clean = LogHead { block: start, cycle: 1, previous: start - 2 };
+        let unmount = log::encode_unmount_record(blocks, clean, clean.lsn(), &uuid).unwrap();
+        for (block, bytes) in unmount.sectors { device.durable.insert(sector(block), bytes); }
+        let region = [1; 20 * SECTOR];
+        let long = log::encode_record(blocks, unmount.next, unmount.next.lsn(), &uuid, &[LogOperation {
+            transaction: 9, client: TRANSACTION_CLIENT, flags: 0, region: &region,
+        }]).unwrap();
+        for (index, (block, bytes)) in long.sectors.iter().enumerate() {
+            if index != 5 { device.durable.insert(sector(*block), *bytes); }
+        }
+
+        assert_eq!(discover(&device.log(), &uuid), Ok(LogState::Clean { head: unmount.next.block }));
+        assert_eq!(Journal::open(&device).unwrap_err(), Error::NeedsRecovery);
+        device.recover();
+        assert!(prepare_replay(&superblock, &device).unwrap().stale_log_sectors().next().is_none());
+        Journal::open(&device).unwrap().set_mode(&mut device, inode, 0o600, CTIME).unwrap();
+        let committed = device.crash(device.cuts.len() - 3);
+        let [transaction]: [_; 1] = transactions(&committed.log(), &uuid).unwrap().try_into().unwrap();
+        assert_eq!(transaction.lsn, unmount.next.lsn());
     }
 }
 
@@ -250,7 +311,7 @@ fn never_opens_a_torn_or_corrupt_unmount_record_as_clean() {
     let mut sector = complete[&data];
     sector[100] ^= 1;
     corrupt.durable.insert(data, sector);
-    assert!(!matches!(discover(&corrupt.log(), &uuid), Ok(LogState::Clean { .. })));
+    assert_eq!(discover(&corrupt.log(), &uuid), Ok(LogState::NeedsReplay { head: 4, tail: 2 }));
     assert!(Journal::open(&corrupt).is_err());
 }
 

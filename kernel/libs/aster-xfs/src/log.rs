@@ -9,6 +9,8 @@ const BASIC_BLOCK: usize = 512;
 const CYCLE_DATA_BLOCKS: usize = 64;
 const MAX_RECORD_BYTES: usize = 256 * 1024;
 const MAX_RECORD_BLOCKS: usize = MAX_RECORD_BYTES / BASIC_BLOCK + MAX_RECORD_BYTES / 32768;
+/// The number of log buffers in Linux, and so of records that it writes at the same time.
+const MAX_RECORDS_IN_FLIGHT: usize = 8;
 
 /// The position and recovery state of an XFS log.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,7 +19,13 @@ pub enum LogState {
     NeedsReplay { head: usize, tail: usize },
 }
 
-/// Finds the log head and tail, rolling back a partial final record.
+impl LogState {
+    pub(crate) fn head(self) -> usize {
+        match self { Self::Clean { head } | Self::NeedsReplay { head, .. } => head }
+    }
+}
+
+/// Finds the log head and tail, leaving out records at the end that a crash tore.
 ///
 /// # Errors
 /// Returns an error when the log cannot be interpreted safely.
@@ -46,30 +54,63 @@ pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
                 .unwrap_or(estimate)
         }
     };
-    let mut previous = previous_header(log, head % blocks, MAX_RECORD_BLOCKS)?;
-    let header = &log[previous * BASIC_BLOCK..(previous + 1) * BASIC_BLOCK];
+    head %= blocks;
+    let mut previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
+    if record_end(log, previous)? != head {
+        head = previous;
+        previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
+    }
+    if let Some(torn) = first_torn_record(log, previous, uuid)? {
+        head = torn;
+        previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
+    }
+    if record_end(log, previous)? != head { return Err(Error::Corrupt); }
+    if is_unmount_record(log, previous, uuid)? {
+        Ok(LogState::Clean { head })
+    } else {
+        Ok(LogState::NeedsReplay { head, tail: tail_block(log, previous)? })
+    }
+}
+
+/// Returns the block after the record at `block`, from its header alone.
+fn record_end(log: &[u8], block: usize) -> Result<usize, Error> {
+    let header = &log[block * BASIC_BLOCK..(block + 1) * BASIC_BLOCK];
     let size = be32(header, 12)? as usize;
     let capacity = be32(header, 320)? as usize;
     if size == 0 || size > MAX_RECORD_BYTES || capacity == 0 || capacity > MAX_RECORD_BYTES {
         return Err(Error::Corrupt);
     }
     let headers = if be32(header, 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
-    let end = (previous + headers + size.div_ceil(BASIC_BLOCK)) % blocks;
-    if end != head % blocks {
-        head = previous;
-        previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
-    } else {
-        head %= blocks;
+    Ok((block + headers + size.div_ceil(BASIC_BLOCK)) % (log.len() / BASIC_BLOCK))
+}
+
+fn tail_block(log: &[u8], block: usize) -> Result<usize, Error> { Ok(be32(log, block * BASIC_BLOCK + 28)? as usize) }
+
+/// Finds the earliest damaged record among those that can have been in flight with the one at `last`.
+///
+/// A crash can leave any of their sectors unwritten. Nothing that depends on
+/// such a record has reached the device, because its flush never completed.
+fn first_torn_record(log: &[u8], last: usize, uuid: &[u8; 16]) -> Result<Option<usize>, Error> {
+    let tail = tail_block(log, last)?;
+    let mut block = last;
+    let mut torn = None;
+    for _ in 0..MAX_RECORDS_IN_FLIGHT {
+        match is_unmount_record(log, block, uuid) {
+            Ok(false) => {}
+            Ok(true) => break,
+            Err(Error::Corrupt) => torn = Some(block),
+            Err(error) => return Err(error),
+        }
+        if block == tail { break; }
+        block = previous_header(log, block, MAX_RECORD_BLOCKS)?;
     }
-    if previous == 0 && head == 2 && is_mkfs_record(&log[..BASIC_BLOCK * 2], uuid) {
-        return Ok(LogState::Clean { head });
-    }
-    let last = decode_record(log, previous, uuid)?;
-    if last.operation_count == 1 && last.data.get(9).is_some_and(|flags| flags & 0x20 != 0) {
-        Ok(LogState::Clean { head })
-    } else {
-        Ok(LogState::NeedsReplay { head, tail: last.tail_lsn as u32 as usize })
-    }
+    Ok(torn)
+}
+
+fn is_unmount_record(log: &[u8], block: usize, uuid: &[u8; 16]) -> Result<bool, Error> {
+    if block == 0 && is_mkfs_record(&log[..BASIC_BLOCK * 2], uuid) { return Ok(true); }
+    let record = decode_record(log, block, uuid)?;
+    Ok(record.operation_count == 1 && record.data.get(9).is_some_and(|flags| flags & 0x20 != 0))
 }
 
 /// Reports whether `record` is the unmount record that mkfs writes at the start of a log.
@@ -1156,7 +1197,7 @@ pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Op
     let LogState::NeedsReplay { head, .. } = state else { return Ok(None); };
     let blocks = log.len() / BASIC_BLOCK;
     if head.checked_add(2).is_none_or(|end| end > blocks) { return Err(Error::Unsupported); }
-    let (head, _) = head_after(log, uuid, head)?;
+    let head = head_after(log, head)?;
     let record = encode_unmount_record(blocks, head, head.lsn(), uuid)?;
     let mut checkpoint = [0; 1024];
     for (bytes, (_, sector)) in checkpoint.as_chunks_mut::<BASIC_BLOCK>().0.iter_mut().zip(&record.sectors) {
@@ -1198,19 +1239,43 @@ fn next_cycle(cycle: u32) -> u32 {
     if next == MAGIC { next.wrapping_add(1) } else { next }
 }
 
-/// Returns the head following the last record before `head`, and where that record ends.
-pub(crate) fn head_after(log: &[u8], uuid: &[u8; 16], head: usize) -> Result<(LogHead, usize), Error> {
-    let blocks = log.len() / BASIC_BLOCK;
+fn previous_cycle(cycle: u32) -> u32 {
+    let previous = cycle.wrapping_sub(1);
+    if previous == MAGIC { previous.wrapping_sub(1) } else { previous }
+}
+
+/// Returns the position of the next record in a log whose head [`discover`] found.
+pub(crate) fn head_after(log: &[u8], head: usize) -> Result<LogHead, Error> {
     let previous = previous_header(log, head, MAX_RECORD_BLOCKS)?;
-    let record = decode_record(log, previous, uuid)?;
-    let capacity = be32(log, previous * BASIC_BLOCK + 320)? as usize;
-    let headers = if be32(log, previous * BASIC_BLOCK + 8)? & 2 != 0 { capacity.div_ceil(32768) } else { 1 };
-    let end = previous.checked_add(headers).and_then(|end| end.checked_add(record.data.len() / BASIC_BLOCK))
-        .ok_or(Error::Corrupt)?;
-    let mut cycle = (record.lsn >> 32) as u32;
-    if end >= blocks { cycle = next_cycle(cycle); }
+    let mut cycle = block_cycle(log, previous)?;
+    if head <= previous { cycle = next_cycle(cycle); }
     if cycle == 0 { return Err(Error::Unsupported); }
-    Ok((LogHead { block: head, cycle, previous }, end % blocks))
+    Ok(LogHead { block: head, cycle, previous })
+}
+
+/// Prepares sectors that take the place of torn records after `head`.
+///
+/// Log discovery relies on every block after the head holding the previous
+/// cycle. Without that, it would find the head after the leftover blocks and
+/// drop the records written over the start of them. The sectors can become
+/// durable in any order, because discovery finds the same head throughout.
+pub(crate) fn stale_sectors(log: &[u8], head: LogHead) -> Result<Vec<(usize, [u8; BASIC_BLOCK])>, Error> {
+    let blocks = log.len() / BASIC_BLOCK;
+    let mut sectors = Vec::new();
+    for position in head.block..head.block + blocks.min(MAX_RECORDS_IN_FLIGHT * MAX_RECORD_BLOCKS) {
+        let (cycle, previous) = if position < blocks {
+            (head.cycle, previous_cycle(head.cycle))
+        } else {
+            (next_cycle(head.cycle), head.cycle)
+        };
+        let block = position % blocks;
+        if block_cycle(log, block)? == cycle {
+            let mut sector = [0; BASIC_BLOCK];
+            sector[..4].copy_from_slice(&previous.to_be_bytes());
+            sectors.push((block, sector));
+        }
+    }
+    Ok(sectors)
 }
 
 /// Encodes a v2 record with a single header at `head`, splitting it at the log end.

@@ -20,11 +20,12 @@ const MAX_STAGED_BYTES: usize = 128 * 1024 * 1024;
 const MAX_STAGED_SECTORS: usize = MAX_STAGED_BYTES / SECTOR_SIZE;
 
 /// Validated home-sector updates that have not been written to the device.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct PreparedReplay {
     writes: BTreeMap<u64, Vec<u8>>,
     objects: BTreeSet<(u64, usize)>,
     restartable: BTreeSet<(u64, usize)>,
+    stale_log: Vec<(u64, [u8; SECTOR_SIZE])>,
     checkpoint: Option<(u64, [u8; 1024])>,
 }
 
@@ -34,7 +35,16 @@ impl PreparedReplay {
         self.writes.iter().map(|(&sector, bytes)| (sector * SECTOR_SIZE as u64, bytes.as_slice()))
     }
 
-    /// Returns the clean-log record to publish after all home writes are durable.
+    /// Iterates over the log sectors that hide records torn by a crash.
+    ///
+    /// Make them durable before the clean-log record. If there is no such record,
+    /// make them durable before the next record is written. A read-only mount of a
+    /// clean log can leave them out.
+    pub fn stale_log_sectors(&self) -> impl Iterator<Item = (u64, &[u8; SECTOR_SIZE])> + '_ {
+        self.stale_log.iter().map(|(offset, bytes)| (*offset, bytes))
+    }
+
+    /// Returns the clean-log record to publish after all home writes and stale log sectors are durable.
     pub fn checkpoint(&self) -> Option<(u64, &[u8; 1024])> {
         self.checkpoint.as_ref().map(|(offset, bytes)| (*offset, bytes))
     }
@@ -241,7 +251,7 @@ fn stage_replay(
 ) -> Result<PreparedReplay, Error> {
     match superblock.check_clean_log(reader) {
         Ok(()) if reverse_map_replay == ReverseMapReplay::ValidateUnmaps => return Err(Error::Unsupported),
-        Ok(()) => return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), restartable: BTreeSet::new(), checkpoint: None }),
+        Ok(()) => return Ok(PreparedReplay::default()),
         Err(Error::NeedsRecovery) => {},
         Err(error) => return Err(error),
     }
@@ -270,15 +280,19 @@ fn stage_log(
     log_offset: u64,
     raw: &[u8],
 ) -> Result<PreparedReplay, Error> {
+    let head = log::head_after(raw, log::discover(raw, &superblock.filesystem_uuid)?.head())?;
+    let stale_log = log::stale_sectors(raw, head)?.into_iter()
+        .map(|(block, bytes)| (log_offset + (block * SECTOR_SIZE) as u64, bytes)).collect();
     let Some((head, checkpoint)) = log::prepare_clean_checkpoint(raw, &superblock.filesystem_uuid)? else {
         if reverse_map_replay == ReverseMapReplay::ValidateUnmaps {
             return Err(Error::Unsupported);
         }
-        return Ok(PreparedReplay { writes: BTreeMap::new(), objects: BTreeSet::new(), restartable: BTreeSet::new(), checkpoint: None });
+        return Ok(PreparedReplay { stale_log, ..PreparedReplay::default() });
     };
     let checkpoint_offset = log_offset.checked_add((head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
     let transactions = log::transactions(raw, &superblock.filesystem_uuid)?;
-    stage_transactions(superblock, reader, reverse_map_replay, &transactions, (checkpoint_offset, checkpoint))
+    let replay = stage_transactions(superblock, reader, reverse_map_replay, &transactions, (checkpoint_offset, checkpoint))?;
+    Ok(PreparedReplay { stale_log, ..replay })
 }
 
 fn stage_transactions(
@@ -397,7 +411,7 @@ fn stage_transactions(
     stage_counters(superblock, &mut staged)?;
     objects.insert((0, usize::from(superblock.sector_size)));
     superblock.read_root(&staged)?;
-    Ok(PreparedReplay { writes: staged.writes, objects, restartable: attr_objects, checkpoint: Some(checkpoint) })
+    Ok(PreparedReplay { writes: staged.writes, objects, restartable: attr_objects, stale_log: Vec::new(), checkpoint: Some(checkpoint) })
 }
 
 fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'_, R>) -> Result<(), Error> {
@@ -624,7 +638,7 @@ mod tests {
         }
         let mut objects = BTreeSet::new();
         objects.insert((first * 512, 1024));
-        let plan = PreparedReplay { writes, objects, restartable: BTreeSet::new(), checkpoint: None };
+        let plan = PreparedReplay { writes, objects, ..PreparedReplay::default() };
         assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
     }
 

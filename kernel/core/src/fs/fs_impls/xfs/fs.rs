@@ -134,24 +134,27 @@ fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Resu
         }
         Err(error) => return Err(format_error(error)),
     };
-    let Some((checkpoint_offset, checkpoint)) = replay.checkpoint() else {
-        return Ok(superblock);
-    };
     let device = &reader.0;
-    let writes = replay.atomic_home_writes(reader).map_err(format_error)?;
-    let checkpoint_offset = usize::try_from(checkpoint_offset).map_err(|_| errno!(EINVAL, "invalid xfs checkpoint offset"))?;
-    if !device.supports_atomic_write(Sid::from_offset(checkpoint_offset), 2)
+    let mut writes = replay.atomic_home_writes(reader).map_err(format_error)?;
+    writes.extend(replay.stale_log_sectors().map(|(offset, bytes)| (offset, bytes.as_slice())));
+    let checkpoint = replay.checkpoint().map(|(offset, bytes)| {
+        usize::try_from(offset).map(|offset| (offset, bytes)).map_err(|_| errno!(EINVAL, "invalid xfs checkpoint offset"))
+    }).transpose()?;
+    if checkpoint.is_some_and(|(offset, _)| !device.supports_atomic_write(Sid::from_offset(offset), 2))
         || writes.iter().any(|(offset, _)| usize::try_from(*offset).ok()
             .is_none_or(|offset| !device.supports_atomic_write(Sid::from_offset(offset), 1))) {
         return Err(errno!(EOPNOTSUPP, "device cannot atomically complete xfs recovery"));
     }
+    if writes.is_empty() && checkpoint.is_none() { return Ok(superblock); }
     for (offset, bytes) in writes {
-        let offset = usize::try_from(offset).map_err(|_| errno!(EINVAL, "invalid xfs home offset"))?;
+        let offset = usize::try_from(offset).map_err(|_| errno!(EINVAL, "invalid xfs recovery offset"))?;
         device.write_atomic(offset, bytes).map_err(|_| errno!(EIO, "failed xfs recovery write"))?;
     }
     if device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed xfs recovery flush")); }
-    device.write_atomic(checkpoint_offset, checkpoint).map_err(|_| errno!(EIO, "failed xfs checkpoint"))?;
-    if device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed xfs checkpoint flush")); }
+    if let Some((offset, bytes)) = checkpoint {
+        device.write_atomic(offset, bytes).map_err(|_| errno!(EIO, "failed xfs checkpoint"))?;
+        if device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed xfs checkpoint flush")); }
+    }
     read_superblock(reader)
 }
 

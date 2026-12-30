@@ -161,7 +161,7 @@ Virtio 1.2 makes a write stable only after a later completed FLUSH and promises 
 
 The VZ path therefore needs three changes, with no new device capability:
 
-- CRC-verified head walk-back in `log::discover`. It currently rejects a CRC mismatch as corruption.
+- CRC-verified head walk-back in `log::discover`. Done; see XF-14A in the [roadmap](roadmap.md#status).
 - LSN-idempotent replay without the atomic recovery checkpoint.
 - An unmount record written only at unmount, after a flush.
 

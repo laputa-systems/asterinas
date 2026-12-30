@@ -113,7 +113,7 @@ impl Journal {
     ///
     /// # Errors
     /// Returns the errors of [`Journal::admit`], `NeedsRecovery` for a dirty
-    /// log and `Corrupt` for an invalid clean log.
+    /// log or one with torn records after its head, and `Corrupt` for an invalid clean log.
     pub fn open(device: &impl AtomicSectorDevice) -> Result<Self, Error> {
         let mut journal = Self::describe(device)?;
         let superblock = &journal.superblock;
@@ -123,8 +123,8 @@ impl Journal {
                 let log = read_log(superblock, device, journal.log_offset)?;
                 let uuid = &superblock.filesystem_uuid;
                 let LogState::Clean { head } = log::discover(&log, uuid)? else { return Err(Error::NeedsRecovery); };
-                let (head, end) = log::head_after(&log, uuid, head)?;
-                if end != head.block { return Err(Error::Corrupt); }
+                let head = log::head_after(&log, head)?;
+                if !log::stale_sectors(&log, head)?.is_empty() { return Err(Error::NeedsRecovery); }
                 head
             }
             Err(error) => return Err(error),

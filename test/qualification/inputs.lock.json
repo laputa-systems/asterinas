@@ -83,14 +83,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "fff72e388fd68b98eb2f25e147ff4517794c4e4fc3f0e5a7841c8be4cd64a552",
+    "kernel_sha256": "f674edcf3e76cd7548f3079b83ba4fd510df11d7086115f2cb48ce6b09cb450d",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
-    "source_tree_sha256": "3d15af4a3319d020dcc348f079e6ecaab60b557c6b6334c3fd8a287cf3438130",
+    "source_tree_sha256": "dde5fc421072207dd6ff79204b58dbb8ee8b42449a57314e44b14a8a47bbffa9",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
-    "xfs_rw_kernel_sha256": "a6f8abb29a3a34c48867bbd4f6e1131559299bc4d21a0024d8a45c378154417d"
+    "xfs_rw_kernel_sha256": "630dfec35cbfb3f426b9628246ad67079230cd560ad8f04948b80c9778e1a1db"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -128,12 +128,12 @@
       "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "9b8954c4da541e8f0bca44ee3b12daef78a18a49947c4e9b40dfd221d583e787",
+      "test/qualification/qualcore/runner.py": "a5072cf13b29555bc372bd36bf27498762f20d2732ee4d9a6090c0b99dafebe7",
       "test/qualification/qualcore/selftest.py": "2772b286d7c48994e93bff7fc8a612f36c62075d9435128130ceb56458f33113",
       "test/qualification/qualcore/supervisor.py": "1914b257e7c42ca67320c5e432b27a1f5d8bfb615dbda5c1ad1970479a59db51",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
-      "test/qualification/qualcore/xfs_image.py": "949da2f05405574022516ea6e729b6173e5c33f47fea39f5f273122c9a7795ec",
+      "test/qualification/qualcore/xfs_image.py": "683957536f3f6acc1a1d6f1264677ed3e91de287298cd514ee1ca836b2256a43",
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
       "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
       "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",
@@ -162,11 +162,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "67a7c819f6b6a4e26c997de6ae743a23d7e8a06aea1f220d3b8c00fdb1481af9",
+    "apps_initramfs_sha256": "6652a03ae38f5cbf52558178c10d14899399886ff45970694def26e535a78ba2",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "8a8fb7a5c07516e16cd0052f18cf874f5ffae17ad1f78f37a12a4787081526e7",
+    "binary_sha256": "ea0f3dca1182239bdf8d540ebe5d3d89352d79f43a6fedc96b2f2baeb8b01b55",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "ad1a8839fb5ba58929f4e5daa286d8e1321f72c7536d3e2003de77a5108a26d2",
+    "initramfs_sha256": "db27e0a0fe4367d6e49bd70a338e65f0441ef8cbb55991b33bcea0e4bf304b9f",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -209,7 +209,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "99a8a0e28734b983eccb3df61a53397e4e791e9f120b46b245cf33b68e82c053",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "b6940d9c2e3ea8905fdbadcaa9202277312118e2ba8a2d3b005a602e8c438cef"
+    "source_sha256": "812e98f230460d595ff9791a5b79709b95cb0db27bbe32e15fea2606152d3859"
   },
   "python": {
     "minimum_version": "3.11"
@@ -2126,7 +2126,9 @@
       "case_ids": [
         "xfs.journal-chmod-cut",
         "xfs.journal-torn-first-header",
-        "xfs.journal-torn-first-data"
+        "xfs.journal-torn-first-data",
+        "xfs.journal-torn-first-checksum",
+        "xfs.journal-chmod-after-tear"
       ],
       "cases": [
         {
@@ -2157,12 +2159,31 @@
             "reference-contract",
             "xfsprogs-repair"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-torn-first-checksum-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-torn-first-checksum",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-journal-chmod-after-tear-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.journal-chmod-after-tear",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "43ab4d089694904eb5a12f81c55da3a9ebdc5d56df991cea8ce04615b7721a08",
+      "manifest_hash": "61fd81d148d95f9f57196e2f1a0c875bd2d8c734d4ee29dc522257e4b3c69960",
       "normalization_rules": [],
-      "payload_hash": "327a4b65fe6f899aa1fe172bf7501e09af2d6de1cbcd1363a05d0077fa2a40bb"
+      "payload_hash": "c3f7130467dcae9e874747ea4ea8561491c411a65aa5d4a8ac46003f3e8c9144"
     }
   }
 }

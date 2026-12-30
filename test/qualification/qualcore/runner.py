@@ -936,7 +936,7 @@ def run_crash_cut_case(
     torn_sector = case.payload.get("torn_first_record_sector")
     if torn_sector is not None:
         image = bundle.work_dir / f"{_case_label('crash', case.case_id)}.img"
-        record = reconstruct_torn_first_record(seed, log, image, torn_sector)
+        records = reconstruct_torn_first_record(seed, log, image, torn_sector)
         digest = sha256_bytes(image.read_bytes())
         bundle.register_artifact(
             f"{_case_label('crash', case.case_id)}.json",
@@ -944,7 +944,7 @@ def run_crash_cut_case(
                 "producer": producer.stream_run_id,
                 "write_log": artifact["sha256"],
                 "retained": torn_sector,
-                "sector": record.sector,
+                "sectors": [record.sector for record in records],
                 "image_sha256": digest,
             }, indent=2) + "\n").encode(),
         )
