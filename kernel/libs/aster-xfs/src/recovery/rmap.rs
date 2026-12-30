@@ -174,6 +174,11 @@ impl Mapping {
         if is_special_owner(self.owner) || self.flags & BMAP_BLOCK != 0 { 0 } else { self.file_block + (block - self.start) }
     }
 
+    /// Describes a block of the B-tree of an inode's data fork. `start` is relative to the group.
+    pub(crate) fn extent_tree_block(inode: u64, start: u64) -> Self {
+        Self { start, end: start + 1, owner: inode, file_block: 0, flags: BMAP_BLOCK }
+    }
+
     /// Describes blocks of an inode's data fork. `start` is relative to the group.
     pub(crate) fn file_blocks(inode: u64, start: u64, extent: &Extent) -> Self {
         Self {

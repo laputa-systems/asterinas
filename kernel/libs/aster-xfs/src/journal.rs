@@ -19,8 +19,10 @@ use crate::{
     timestamp, write_durably,
 };
 
+mod extent_tree;
 mod write;
 
+use extent_tree::Fork;
 #[doc(inline)]
 pub use write::{FilePreallocation, FileResize, FileWrite};
 
@@ -28,6 +30,7 @@ const SECTOR: usize = 512;
 const INODE_ITEM: u16 = 0x123b;
 const INODE_CORE: u32 = 1;
 const INODE_EXTENTS: u32 = 4;
+const INODE_BTREE: u32 = 8;
 const TRANSACTION_CLIENT: u8 = 0x69;
 const START: u8 = 1;
 const COMMIT: u8 = 2;
@@ -125,8 +128,8 @@ struct InodeUpdate<'a> {
     /// The inode on disk.
     old: &'a [u8],
     core: [u8; 176],
-    /// The data fork's extent records, if they change.
-    extents: Option<&'a [u8]>,
+    /// The data fork, if it changes.
+    fork: Option<&'a Fork>,
 }
 
 impl Journal {
@@ -223,18 +226,20 @@ impl Journal {
         if old.len() != inode_size { return Err(Error::Io); }
         let mode = (be16(&old, 2)? & 0xf000) | permissions;
         let core = self.log_dinode(&old, inode, mode, timestamp(&old, 40, be64(&old, 120)? & BIGTIME != 0)?, ctime)?;
-        self.prepare_transaction(device, head, &[], InodeUpdate { number: inode, home, old: &old, core, extents: None })
+        self.prepare_transaction(device, head, &[], InodeUpdate { number: inode, home, old: &old, core, fork: None })
     }
 
     /// Prepares one transaction that logs whole buffers and one inode.
     fn prepare_transaction(
         &self, device: &impl BlockReader, head: LogHead, buffers: &[LoggedBuffer], inode: InodeUpdate<'_>,
     ) -> Result<Publication, Error> {
-        let format = self.clusters.format(&self.superblock, inode.number, inode.home, inode.extents)?;
+        // Linux logs no data fork for a file without extents.
+        let fork = inode.fork.filter(|fork| !fork.image.is_empty());
+        let format = self.clusters.format(&self.superblock, inode.number, inode.home, fork)?;
         let mut items = Vec::new();
         for buffer in buffers { items.push(log::full_buffer_item(buffer.offset, buffer.kind, &buffer.image)?); }
         let mut regions = vec![format.to_vec(), inode.core.to_vec()];
-        regions.extend(inode.extents.map(<[u8]>::to_vec));
+        regions.extend(fork.map(|fork| fork.image.clone()));
         items.push(LogItem { regions });
         let transaction = u32::try_from(head.block).map_err(|_| Error::Corrupt)?.wrapping_add(1);
         let mut header = [0; 16];
@@ -270,7 +275,7 @@ impl Journal {
             // Replay keeps a block whose LSN is newer than the log, and would so undo this update.
             if image == old { return Err(Error::Corrupt); }
             for (offset, sector) in changed_sectors(device, buffer.offset, &image)? {
-                // The LSN of an AGF and of a B-tree block with a short header is in the first sector.
+                // The LSN of an AGF and of a B-tree block is in the first sector.
                 let group = if offset == buffer.offset { &mut publication.headers } else { &mut publication.bodies };
                 group.push((offset, sector));
             }
@@ -406,7 +411,7 @@ impl InodeClusters {
         Ok(Self { blocks, alignment_mask: cluster_alignment - 1 })
     }
 
-    fn format(&self, superblock: &Superblock, inode: u64, home: u64, extents: Option<&[u8]>) -> Result<[u8; 56], Error> {
+    fn format(&self, superblock: &Superblock, inode: u64, home: u64, fork: Option<&Fork>) -> Result<[u8; 56], Error> {
         let shift = u32::from(superblock.inodes_per_block_log);
         let block = inode >> shift;
         let agno = block >> superblock.ag_block_log;
@@ -426,10 +431,10 @@ impl InodeClusters {
         let length = u32::try_from(self.blocks * sectors_per_block).map_err(|_| Error::Unsupported)?;
         let mut format = [0; 56];
         format[0..2].copy_from_slice(&INODE_ITEM.to_le_bytes());
-        let (regions, fields) = if extents.is_some() { (3u16, INODE_CORE | INODE_EXTENTS) } else { (2, INODE_CORE) };
+        let (regions, fields) = fork.map_or((2u16, INODE_CORE), |fork| (3, INODE_CORE | fork.field));
         format[2..4].copy_from_slice(&regions.to_le_bytes());
         format[4..8].copy_from_slice(&fields.to_le_bytes());
-        let fork_bytes = u16::try_from(extents.map_or(0, <[u8]>::len)).map_err(|_| Error::Unsupported)?;
+        let fork_bytes = u16::try_from(fork.map_or(0, |fork| fork.image.len())).map_err(|_| Error::Unsupported)?;
         format[10..12].copy_from_slice(&fork_bytes.to_le_bytes());
         format[16..24].copy_from_slice(&inode.to_le_bytes());
         format[40..48].copy_from_slice(&daddr.to_le_bytes());

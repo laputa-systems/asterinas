@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Allocation and freeing of blocks within one allocation group.
+//! Allocation and freeing of blocks.
 //!
-//! Two B-trees hold the group's free space, by block and by size. A third, if
+//! Each allocation group records its own space. Two B-trees hold the group's free space, by block and by size. A third, if
 //! the volume has it, holds the owner of each used block. They take new blocks
 //! from the group's free list (AGFL) and return unused ones to it. Each
 //! changed block is returned as a complete image, so that a transaction can
 //! log it whole.
 
-use alloc::{collections::VecDeque, vec::Vec};
+use alloc::{collections::{BTreeMap, VecDeque, btree_map::Entry}, vec::Vec};
 
 use crate::{BlockReader, Error, Extent, Superblock, be32, recovery::Mapping};
 
@@ -48,11 +48,12 @@ pub(crate) struct Request {
     pub(crate) goal: Option<u64>,
 }
 
-/// Contiguous blocks and the metadata that records them as allocated.
-pub(crate) struct Allocation {
-    pub(crate) physical: u64,
-    pub(crate) blocks: u32,
-    pub(crate) buffers: Vec<LoggedBuffer>,
+/// The space of a volume, with the changes of one transaction.
+pub(crate) struct Space<'a, D> {
+    superblock: &'a Superblock,
+    reader: &'a D,
+    /// The groups that the transaction changes.
+    groups: BTreeMap<u32, Group<'a, D>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -95,79 +96,135 @@ struct Group<'a, D> {
     list: BlockList,
     /// The log and the roots of the group's other trees.
     fixed: Vec<(u64, u64)>,
+    /// Blocks that got an owner in this transaction, other than those of the free list.
+    allocated: Vec<FreeExtent>,
+    /// Blocks that lost their owner in this transaction. Their contents must
+    /// stay intact until it commits.
+    freed: Vec<FreeExtent>,
 }
 
-/// Allocates up to `request.blocks` blocks in one group.
-///
-/// Returns `None` if the group has no blocks to spare.
-///
-/// # Errors
-/// Returns `Unsupported` if the group's free list is too short for a B-tree
-/// to grow, and other errors for invalid metadata or failed reads.
-pub(crate) fn allocate(
-    superblock: &Superblock, reader: &impl BlockReader, agno: u32, request: &Request,
-) -> Result<Option<Allocation>, Error> {
-    let mut group = Group::read(superblock, reader, agno)?;
-    group.adjust_list()?;
-    let reserved = reserved_blocks(group.geometry.blocks, superblock.block_size);
-    let wanted = request.blocks.min(group.free_blocks.saturating_sub(reserved));
-    if wanted == 0 { return Ok(None); }
-    let goal = request.goal.filter(|goal| goal >> superblock.ag_block_log == u64::from(agno)).map(|goal| goal - group.first);
-    let beside = match goal {
-        Some(goal) => group.by_block.at_most([goal, 0, 0])?.map(|ByBlock(extent)| extent).filter(|extent| u64::from(extent.start) == goal),
-        None => None,
-    };
-    let chosen = match beside { Some(extent) => extent, None => group.best_fit(wanted)? };
-    let blocks = wanted.min(chosen.blocks);
-    group.take_free(chosen, blocks)?;
-    let start = u64::from(chosen.start);
-    let extent = Extent { logical: request.logical, physical: group.first | start, blocks, unwritten: request.unwritten };
-    group.map(Mapping::file_blocks(request.inode, start, &extent))?;
-    Ok(Some(Allocation { physical: extent.physical, blocks, buffers: group.into_buffers(Some(FreeExtent { blocks, ..chosen }))? }))
-}
+impl<'a, D: BlockReader> Space<'a, D> {
+    pub(crate) fn new(superblock: &'a Superblock, reader: &'a D) -> Self {
+        Self { superblock, reader, groups: BTreeMap::new() }
+    }
 
-/// Returns the metadata that records an extent of a file's data as free.
-///
-/// # Errors
-/// Returns `Unsupported` if another owner has the blocks or if the group's
-/// free list is too short for a B-tree to grow, `Corrupt` for blocks that
-/// cannot belong to a file, and other errors for invalid metadata or failed
-/// reads.
-pub(crate) fn free(
-    superblock: &Superblock, reader: &impl BlockReader, inode: u64, extent: &Extent,
-) -> Result<Vec<LoggedBuffer>, Error> {
-    let (mut group, start) = Group::with_blocks(superblock, reader, extent)?;
-    group.adjust_list()?;
-    group.add_free(FreeExtent { start, blocks: extent.blocks })?;
-    group.unmap(Mapping::file_blocks(inode, u64::from(start), extent))?;
-    group.into_buffers(None)
-}
+    pub(crate) fn superblock(&self) -> &'a Superblock { self.superblock }
 
-/// Returns the metadata that records unwritten blocks of a file as written.
-///
-/// # Errors
-/// Returns the same errors as [`free`].
-pub(crate) fn mark_written(
-    superblock: &Superblock, reader: &impl BlockReader, inode: u64, written: &Extent,
-) -> Result<Vec<LoggedBuffer>, Error> {
-    // Only the reverse map records whether blocks are written.
-    if !superblock.rmapbt { return Ok(Vec::new()); }
-    let (mut group, start) = Group::with_blocks(superblock, reader, written)?;
-    group.adjust_list()?;
-    group.unmap(Mapping::file_blocks(inode, u64::from(start), &Extent { unwritten: true, ..*written }))?;
-    group.map(Mapping::file_blocks(inode, u64::from(start), written))?;
-    group.into_buffers(None)
-}
+    /// Allocates up to `request.blocks` contiguous blocks for the data of a file.
+    ///
+    /// Tries the group of the goal or else of the inode first, then the
+    /// others. Returns `None` if no group has blocks to spare.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` if the free list of a group is too short for a
+    /// B-tree to grow and no other group has room, and other errors for
+    /// invalid metadata or failed reads.
+    pub(crate) fn allocate(&mut self, request: &Request) -> Result<Option<Extent>, Error> {
+        let near = request.goal.unwrap_or(request.inode >> self.superblock.inodes_per_block_log);
+        self.in_some_group(near, |group| group.allocate_data(request))
+    }
 
-impl<'a, D: BlockReader> Group<'a, D> {
-    /// Reads the group that holds an extent and returns the extent's first block in it.
-    fn with_blocks(superblock: &'a Superblock, reader: &'a D, extent: &Extent) -> Result<(Self, u32), Error> {
-        let agno = u32::try_from(extent.physical >> superblock.ag_block_log).map_err(|_| Error::Corrupt)?;
-        let group = Self::read(superblock, reader, agno)?;
-        let start = u32::try_from(extent.physical - group.first).map_err(|_| Error::Corrupt)?;
+    /// Allocates a block for the B-tree of a file's extents, or returns `None` if the volume is full.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Space::allocate`].
+    pub(crate) fn allocate_tree_block(&mut self, inode: u64) -> Result<Option<u64>, Error> {
+        self.in_some_group(inode >> self.superblock.inodes_per_block_log, |group| {
+            // A tree that cannot grow would make its file useless, so it can have the reserved blocks.
+            let Some(block) = group.allocate(None, 1, 0)? else { return Ok(None) };
+            group.map(Mapping::extent_tree_block(inode, u64::from(block.start)))?;
+            Ok(Some(group.first | u64::from(block.start)))
+        })
+    }
+
+    /// Records an extent of a file's data as free.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` if another owner has the blocks or if the group's
+    /// free list is too short for a B-tree to grow, `Corrupt` for blocks that
+    /// cannot belong to a file, and other errors for invalid metadata or failed
+    /// reads.
+    pub(crate) fn free(&mut self, inode: u64, extent: &Extent) -> Result<(), Error> {
+        let (group, start) = self.group_of(extent.physical)?;
+        group.free(FreeExtent { start, blocks: extent.blocks }, Mapping::file_blocks(inode, u64::from(start), extent))
+    }
+
+    /// Records a block of the B-tree of a file's extents as free.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Space::free`].
+    pub(crate) fn free_tree_block(&mut self, inode: u64, block: u64) -> Result<(), Error> {
+        let (group, start) = self.group_of(block)?;
+        group.free(FreeExtent { start, blocks: 1 }, Mapping::extent_tree_block(inode, u64::from(start)))
+    }
+
+    /// Records unwritten blocks of a file as written.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Space::free`].
+    pub(crate) fn mark_written(&mut self, inode: u64, written: &Extent) -> Result<(), Error> {
+        // Only the reverse map records whether blocks are written.
+        if !self.superblock.rmapbt { return Ok(()); }
+        let (group, start) = self.group_of(written.physical)?;
+        group.adjust_list()?;
+        group.unmap(Mapping::file_blocks(inode, u64::from(start), &Extent { unwritten: true, ..*written }))?;
+        group.map(Mapping::file_blocks(inode, u64::from(start), written))
+    }
+
+    /// Returns the new metadata of the changed groups.
+    ///
+    /// # Errors
+    /// Returns `Corrupt` if blocks have two uses.
+    pub(crate) fn into_buffers(self) -> Result<Vec<LoggedBuffer>, Error> {
+        let mut buffers = Vec::new();
+        for group in self.groups.into_values() { buffers.extend(group.into_buffers()?); }
+        Ok(buffers)
+    }
+
+    /// Allocates in the group of the block `near` or else in another one.
+    fn in_some_group<T>(
+        &mut self, near: u64, mut allocate: impl FnMut(&mut Group<'a, D>) -> Result<Option<T>, Error>,
+    ) -> Result<Option<T>, Error> {
+        let first = u32::try_from(near >> self.superblock.ag_block_log).map_err(|_| Error::Corrupt)?;
+        let mut unsupported = false;
+        for index in 0..self.superblock.ag_count {
+            let agno = (first + index) % self.superblock.ag_count;
+            let changed = self.groups.contains_key(&agno);
+            match self.group(agno).and_then(&mut allocate) {
+                Ok(Some(found)) => return Ok(Some(found)),
+                Ok(None) => {}
+                // The failed attempt can have changed a part of the group's metadata.
+                Err(Error::Unsupported) if !changed => unsupported = true,
+                Err(error) => return Err(error),
+            }
+            if !changed { self.groups.remove(&agno); }
+        }
+        if unsupported { Err(Error::Unsupported) } else { Ok(None) }
+    }
+
+    fn group(&mut self, agno: u32) -> Result<&mut Group<'a, D>, Error> {
+        match self.groups.entry(agno) {
+            Entry::Occupied(known) => Ok(known.into_mut()),
+            Entry::Vacant(place) => Ok(place.insert(Group::read(self.superblock, self.reader, agno)?)),
+        }
+    }
+
+    /// Returns the group of a filesystem block and the block's position in it.
+    fn group_of(&mut self, block: u64) -> Result<(&mut Group<'a, D>, u32), Error> {
+        let agno = u32::try_from(block >> self.superblock.ag_block_log).map_err(|_| Error::Corrupt)?;
+        let group = self.group(agno)?;
+        let start = u32::try_from(block - group.first).map_err(|_| Error::Corrupt)?;
         Ok((group, start))
     }
 
+    /// Allocates file data in one group only.
+    #[cfg(test)]
+    pub(crate) fn allocate_in(&mut self, agno: u32, request: &Request) -> Result<Option<Extent>, Error> {
+        self.group(agno)?.allocate_data(request)
+    }
+}
+
+impl<'a, D: BlockReader> Group<'a, D> {
     fn read(superblock: &'a Superblock, reader: &'a D, agno: u32) -> Result<Self, Error> {
         let first = u64::from(agno) << superblock.ag_block_log;
         let ag_offset = superblock.fsb_offset(first)?;
@@ -190,18 +247,55 @@ impl<'a, D: BlockReader> Group<'a, D> {
             // A tree that the volume does not have has block 0 as its root.
             if root != 0 { fixed.push((root, root + 1)); }
         }
-        Ok(Self {
+        let mut group = Self {
             geometry, first, agf_offset: ag_offset + sector as u64, free_blocks: be32(&agf, 52)?,
             by_block: Tree::new(geometry, reader, be32(&agf, 16)?, be32(&agf, 28)?)?,
             by_size: Tree::new(geometry, reader, be32(&agf, 20)?, be32(&agf, 32)?)?,
             mappings: if superblock.rmapbt { Some(Tree::new(geometry, reader, be32(&agf, 24)?, be32(&agf, 36)?)?) } else { None },
-            list: BlockList::read(&agf, &agfl)?, agf, agfl, fixed,
-        })
+            list: BlockList::read(&agf, &agfl)?, agf, agfl, fixed, allocated: Vec::new(), freed: Vec::new(),
+        };
+        if group.longest()? != be32(&group.agf, 56)? { return Err(Error::Corrupt); }
+        Ok(group)
+    }
+
+    /// Allocates up to `request.blocks` blocks, or returns `None` if the group has none to spare.
+    fn allocate_data(&mut self, request: &Request) -> Result<Option<Extent>, Error> {
+        let superblock = self.geometry.superblock;
+        let goal = request.goal.filter(|goal| goal >> superblock.ag_block_log == u64::from(self.geometry.agno)).map(|goal| goal - self.first);
+        let reserved = reserved_blocks(self.geometry.blocks, superblock.block_size);
+        let Some(FreeExtent { start, blocks }) = self.allocate(goal, request.blocks, reserved)? else { return Ok(None) };
+        let start = u64::from(start);
+        let extent = Extent { logical: request.logical, physical: self.first | start, blocks, unwritten: request.unwritten };
+        self.map(Mapping::file_blocks(request.inode, start, &extent))?;
+        Ok(Some(extent))
+    }
+
+    /// Takes up to `blocks` free blocks, at `goal` if possible, but leaves `reserved` blocks.
+    fn allocate(&mut self, goal: Option<u64>, blocks: u32, reserved: u32) -> Result<Option<FreeExtent>, Error> {
+        self.adjust_list()?;
+        let wanted = blocks.min(self.free_blocks.saturating_sub(reserved));
+        if wanted == 0 { return Ok(None); }
+        let beside = match goal {
+            Some(goal) => self.by_block.at_most([goal, 0, 0])?.map(|ByBlock(extent)| extent).filter(|extent| u64::from(extent.start) == goal),
+            None => None,
+        };
+        let chosen = match beside { Some(extent) => extent, None => self.best_fit(wanted)? };
+        let blocks = wanted.min(chosen.blocks);
+        self.take_free(chosen, blocks)?;
+        let taken = FreeExtent { blocks, ..chosen };
+        self.allocated.push(taken);
+        Ok(Some(taken))
+    }
+
+    fn free(&mut self, extent: FreeExtent, mapping: Mapping) -> Result<(), Error> {
+        self.adjust_list()?;
+        self.add_free(extent)?;
+        self.freed.push(extent);
+        self.unmap(mapping)
     }
 
     /// Gives the free list the length that Linux keeps it at, enough for one split at each level of each tree.
     fn adjust_list(&mut self) -> Result<(), Error> {
-        if self.longest()? != be32(&self.agf, 56)? { return Err(Error::Corrupt); }
         while self.list.blocks.len() > self.wanted_list() {
             let block = self.list.pop()?;
             self.add_free(FreeExtent { start: block, blocks: 1 })?;
@@ -309,7 +403,12 @@ impl<'a, D: BlockReader> Group<'a, D> {
     ///
     /// File data and tree blocks must not replace the log or live metadata, even if the image says
     /// that those blocks are free.
-    fn check_uses(&mut self, allocated: Option<FreeExtent>) -> Result<(), Error> {
+    fn check_uses(&mut self) -> Result<(), Error> {
+        // The contents of these blocks change before the transaction commits.
+        let used = self.list.used.iter().map(|&start| FreeExtent { start, blocks: 1 });
+        for new in used.chain(self.allocated.iter().copied()) {
+            if self.freed.iter().any(|freed| new.start < freed.end() && freed.start < new.end()) { return Err(Error::Unsupported); }
+        }
         // This reads all records of a tree with one leaf, which then hold all free blocks.
         self.by_block.at_least([0; 3])?;
         let free: Vec<_> = self.by_block.known_records().map(|ByBlock(extent)| *extent).collect();
@@ -320,7 +419,7 @@ impl<'a, D: BlockReader> Group<'a, D> {
             .chain(self.mappings.iter().flat_map(Tree::known_blocks));
         let mut uses: Vec<_> = trees.chain(self.list.blocks.iter().copied()).chain(self.list.returned.iter().copied())
             .map(|block| (u64::from(block), u64::from(block) + 1))
-            .chain(free.iter().chain(&allocated).map(|extent| (u64::from(extent.start), u64::from(extent.end()))))
+            .chain(free.iter().chain(&self.allocated).map(|extent| (u64::from(extent.start), u64::from(extent.end()))))
             .chain(self.fixed.iter().copied()).collect();
         uses.sort_unstable();
         if uses.array_windows().any(|[left, right]| left.1 > right.0) { return Err(Error::Corrupt); }
@@ -333,8 +432,8 @@ impl<'a, D: BlockReader> Group<'a, D> {
     }
 
     /// Returns the new AGF, free list and tree blocks.
-    fn into_buffers(mut self, allocated: Option<FreeExtent>) -> Result<Vec<LoggedBuffer>, Error> {
-        self.check_uses(allocated)?;
+    fn into_buffers(mut self) -> Result<Vec<LoggedBuffer>, Error> {
+        self.check_uses()?;
         let longest = self.longest()?;
         let mut trees = Vec::from([
             (16, 28, self.by_block.root(), self.by_block.levels()), (20, 32, self.by_size.root(), self.by_size.levels()),

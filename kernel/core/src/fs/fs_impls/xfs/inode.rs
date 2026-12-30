@@ -366,7 +366,7 @@ impl Inode for XfsInode {
         let end = offset.checked_add(len).ok_or_else(|| errno!(EFBIG))?;
         let mut cache = file.cache.write();
         let grows = !keeps_size && end > self.size();
-        // A refusal must not leave new blocks behind.
+        // Check the new size first, as its refusal would leave the new blocks behind.
         if grows { fs.check_resize(self, end as u64)?; }
         fs.preallocate_file(self, offset as u64, len as u64)?;
         if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }

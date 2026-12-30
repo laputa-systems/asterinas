@@ -31,7 +31,7 @@ impl Extent {
         let high = be64(bytes, 0)?;
         let low = be64(bytes, 8)?;
         let extent = Self {
-            logical: (high >> 9) & ((1u64 << 54) - 1),
+            logical: Self::logical_of(high),
             physical: ((high & 0x1ff) << 43) | (low >> 21),
             blocks: (low & ((1 << 21) - 1)) as u32,
             unwritten: high >> 63 != 0,
@@ -40,13 +40,13 @@ impl Extent {
         Ok(extent)
     }
 
-    pub(crate) fn encode(&self) -> [u8; 16] {
+    /// Returns the first file block of an extent from the first half of its record.
+    pub(crate) fn logical_of(high: u64) -> u64 { (high >> 9) & ((1 << 54) - 1) }
+
+    /// Returns the two halves of the extent's record.
+    pub(crate) fn encode(&self) -> [u64; 2] {
         let high = u64::from(self.unwritten) << 63 | self.logical << 9 | self.physical >> 43;
-        let low = self.physical << 21 | u64::from(self.blocks);
-        let mut bytes = [0; 16];
-        bytes[..8].copy_from_slice(&high.to_be_bytes());
-        bytes[8..].copy_from_slice(&low.to_be_bytes());
-        bytes
+        [high, self.physical << 21 | u64::from(self.blocks)]
     }
 }
 
@@ -67,7 +67,11 @@ impl Superblock {
         Ok(())
     }
 
-    fn read_bmap_node(&self, reader: &impl BlockReader, inode: &Inode, fsb: u64, level: u16, seen: &mut Vec<u64>, extents: &mut Vec<Extent>) -> Result<(), Error> {
+    #[expect(clippy::too_many_arguments, reason = "a recursive walk carries its state")]
+    fn read_bmap_node(
+        &self, reader: &impl BlockReader, inode: &Inode, fsb: u64, level: u16, seen: &mut Vec<u64>, extents: &mut Vec<Extent>,
+        visit: &mut impl FnMut(u64, &[u8]),
+    ) -> Result<(), Error> {
         if seen.len() as u64 >= inode.blocks || seen.contains(&fsb) { return Err(Error::Corrupt); }
         seen.push(fsb);
         let offset = self.fsb_offset(fsb)?;
@@ -79,6 +83,7 @@ impl Superblock {
         let count = usize::from(be16(&data, 6)?);
         let max = (data.len() - 72) / 16;
         if count == 0 || count > max { return Err(Error::Corrupt); }
+        visit(fsb, &data);
         if level == 0 {
             for index in 0..count {
                 if extents.len() as u64 >= inode.nextents { return Err(Error::Corrupt); }
@@ -92,7 +97,7 @@ impl Superblock {
                 if prior.is_some_and(|previous| key <= previous) { return Err(Error::Corrupt); }
                 prior = Some(key);
                 let pointer = be64(&data, 72 + max * 8 + index * 8)?;
-                self.read_bmap_node(reader, inode, pointer, level - 1, seen, extents)?;
+                self.read_bmap_node(reader, inode, pointer, level - 1, seen, extents, visit)?;
             }
         }
         Ok(())
@@ -104,18 +109,23 @@ impl Superblock {
     ///
     /// Returns an error for malformed metadata or failed reads.
     pub fn extents(&self, reader: &impl BlockReader, inode: &Inode) -> Result<Vec<Extent>, Error> {
-        self.extents_and_btree_blocks(reader, inode).map(|(extents, _)| extents)
+        self.visit_extents(reader, inode, &mut |_, _| {})
     }
 
     pub(crate) fn btree_contains(&self, reader: &impl BlockReader, inode: &Inode, fsb: u64) -> Result<bool, Error> {
-        Ok(self.extents_and_btree_blocks(reader, inode)?.1.contains(&fsb))
+        let mut found = false;
+        self.visit_extents(reader, inode, &mut |block, _| found |= block == fsb)?;
+        Ok(found)
     }
 
-    fn extents_and_btree_blocks(&self, reader: &impl BlockReader, inode: &Inode) -> Result<(Vec<Extent>, Vec<u64>), Error> {
+    /// Reads the data fork extent map and passes each block of its B-tree to `visit`, a parent before its children.
+    pub(crate) fn visit_extents(
+        &self, reader: &impl BlockReader, inode: &Inode, visit: &mut impl FnMut(u64, &[u8]),
+    ) -> Result<Vec<Extent>, Error> {
         let mut extents = Vec::new();
         let mut seen = Vec::new();
         match inode.format {
-            1 if inode.nextents == 0 => return Ok((extents, seen)),
+            1 if inode.nextents == 0 => return Ok(extents),
             2 => {
                 let count = usize::try_from(inode.nextents).map_err(|_| Error::Corrupt)?;
                 if count > inode.data_fork.len() / 16 { return Err(Error::Corrupt); }
@@ -130,13 +140,13 @@ impl Superblock {
                 if level == 0 || level > 9 || count == 0 || count > max { return Err(Error::Corrupt); }
                 for index in 0..count {
                     let pointer = be64(&inode.data_fork, 4 + max * 8 + index * 8)?;
-                    self.read_bmap_node(reader, inode, pointer, level - 1, &mut seen, &mut extents)?;
+                    self.read_bmap_node(reader, inode, pointer, level - 1, &mut seen, &mut extents, visit)?;
                 }
             }
             _ => return Err(Error::Corrupt),
         }
         if extents.len() as u64 != inode.nextents { return Err(Error::Corrupt); }
-        Ok((extents, seen))
+        Ok(extents)
     }
 
     /// Reads file data, returning zeros for holes and unwritten extents.

@@ -3,7 +3,6 @@
 use std::{format, string::String};
 
 use super::*;
-use crate::Extent;
 
 pub(super) const TIME: Timestamp = Timestamp { seconds: 1_800_000_100, nanoseconds: 5 };
 
@@ -76,6 +75,20 @@ impl Device {
             agf[52..56].copy_from_slice(&free.to_be_bytes());
             agf[56..60].copy_from_slice(&longest.to_be_bytes());
         });
+    }
+
+    /// Gives the blocks of a group that file data can have to a file, from `logical` on, and returns where they end.
+    pub(super) fn fill_group(&mut self, agno: u32, inode: u64, logical: u64) -> u64 {
+        let superblock = self.superblock();
+        let mut request = Request { inode, logical, blocks: u32::MAX, unwritten: false, goal: None };
+        while let Some(allocation) = allocate(&superblock, self, agno, &request).unwrap() {
+            request.logical += u64::from(allocation.extent.blocks);
+            for buffer in allocation.buffers {
+                let checksum = if buffer.kind == crate::space::AGF_BUFFER { 216 } else { 52 };
+                self.patch(buffer.offset, buffer.image.len(), checksum, |image| image.copy_from_slice(&buffer.image));
+            }
+        }
+        request.logical
     }
 
     /// Returns the free blocks of all groups. The write transaction must keep its checks valid.
@@ -236,17 +249,7 @@ fn reports_a_full_volume_and_still_overwrites() {
     let superblock = device.superblock();
     // Take the space through the allocator alone, as file data would be too large for this device.
     let mut logical = 1 << 20;
-    for agno in 0..superblock.ag_count() {
-        let mut request = crate::space::Request { inode, logical, blocks: u32::MAX, unwritten: false, goal: None };
-        while let Some(allocation) = crate::space::allocate(&superblock, &device, agno, &request).unwrap() {
-            request.logical += u64::from(allocation.blocks);
-            for buffer in allocation.buffers {
-                let checksum = if buffer.kind == crate::space::AGF_BUFFER { 216 } else { 52 };
-                device.patch(buffer.offset, buffer.image.len(), checksum, |image| image.copy_from_slice(&buffer.image));
-            }
-        }
-        logical = request.logical;
-    }
+    for agno in 0..superblock.ag_count() { logical = device.fill_group(agno, inode, logical); }
     assert!(device.free_blocks() > 0);
 
     let mut journal = Journal::open(&device).unwrap();
@@ -332,8 +335,8 @@ fn refuses_free_space_that_overlaps_the_log_or_a_tree() {
         for (blocks, rmapbt) in [(1, true), (1, false), (2, true)] {
             if !rmapbt && block == be32(&agf, 24).unwrap() { continue; }
             let superblock = Superblock { rmapbt, ..device.superblock() };
-            let request = crate::space::Request { inode: device.marker(), logical: 1 << 20, blocks, unwritten: false, goal: None };
-            let result = crate::space::allocate(&superblock, &device, agno, &request);
+            let request = Request { inode: device.marker(), logical: 1 << 20, blocks, unwritten: false, goal: None };
+            let result = allocate(&superblock, &device, agno, &request);
             assert_eq!(result.err(), Some(Error::Corrupt), "{blocks} at block {block}, reverse map {rmapbt}");
         }
     }

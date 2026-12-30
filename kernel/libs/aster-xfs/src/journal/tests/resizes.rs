@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::{*, writes::{TIME, pattern, write}};
-use crate::{Extent, space};
 
 /// Returns the number of transactions.
 pub(super) fn resize(journal: &mut Journal, device: &mut Device, inode: u64, size: u64) -> usize {
@@ -146,7 +145,7 @@ fn refuses_to_free_blocks_that_the_metadata_does_not_give_to_the_file() {
     let inode = device.marker();
     let superblock = device.superblock();
     let owned = device.mappings(inode)[0];
-    let free = |extent: &Extent, inode| space::free(&superblock, &device, inode, extent).err();
+    let free = |extent: &Extent, inode| free_extent(&superblock, &device, inode, extent).err();
     assert_eq!(free(&owned, inode), None);
     assert_eq!(free(&owned, inode + 1), Some(Error::Unsupported));
     assert_eq!(free(&Extent { logical: 1, ..owned }, inode), Some(Error::Unsupported));
@@ -160,7 +159,7 @@ fn refuses_to_free_blocks_that_the_metadata_does_not_give_to_the_file() {
     // Blocks that are free already.
     let mut journal = Journal::open(&device).unwrap();
     resize(&mut journal, &mut device, inode, 0);
-    assert_eq!(space::free(&superblock, &device, inode, &owned).err(), Some(Error::Corrupt));
+    assert_eq!(free_extent(&superblock, &device, inode, &owned).err(), Some(Error::Corrupt));
 }
 
 #[test]
