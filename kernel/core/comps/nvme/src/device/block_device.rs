@@ -22,7 +22,6 @@ use core::{
 use aster_block::{
     BlockDeviceMeta, PartitionManager, SECTOR_SIZE,
     bio::{BioEnqueueError, BioStatus, BioType, SubmittedBio, bio_segment_pool_init},
-    id::Sid,
     request_queue::{BioRequest, BioRequestSingleQueue},
 };
 use aster_util::safe_ptr::SafePtr;
@@ -146,11 +145,6 @@ impl aster_block::BlockDevice for NvmeBlockDevice {
             max_nr_segments_per_bio: self.queue.max_nr_segments_per_bio(),
             nr_sectors: sectors as usize,
         }
-    }
-
-    fn supports_atomic_write(&self, start: Sid, sectors: u64) -> bool {
-        sectors <= (self.device.max_io_bytes.get() / LBA_SIZE) as u64
-            && self.device.namespace.supports_atomic_write(start.to_raw(), sectors)
     }
 
     fn name(&self) -> &str {
@@ -568,7 +562,6 @@ struct InitContext {
     cc_mps_value: u32,
     controller_ready_timeout: Duration,
     max_io_bytes: NonZeroUsize,
-    power_fail_write_unit: u16,
     serial: String,
     volatile_write_cache: bool,
 }
@@ -625,7 +618,6 @@ impl InitContext {
             cc_mps_value,
             controller_ready_timeout,
             max_io_bytes: MAX_BYTES_BY_NLB,
-            power_fail_write_unit: 0,
             serial: String::new(),
             volatile_write_cache: false,
         })
@@ -692,7 +684,6 @@ impl InitContext {
         let firmware = identify_text(&result.firmware);
 
         self.max_io_bytes = max_io_bytes_from_mdts(result.mdts);
-        self.power_fail_write_unit = u16::from_le(result.awupf);
         self.volatile_write_cache = result.vwc & 1 != 0;
 
         info!(
@@ -764,15 +755,6 @@ impl InitContext {
         Ok(NvmeNamespace {
             id: nsid,
             nsze: result.nsze,
-            power_fail_write_unit: u64::from(
-                if result.nsfeat & (1 << 1) != 0 && result.nawupf != 0 {
-                    u16::from_le(result.nawupf)
-                } else {
-                    self.power_fail_write_unit
-                },
-            ) + 1,
-            power_fail_boundary: u64::from(u16::from_le(result.nabspf)),
-            boundary_offset: u64::from(u16::from_le(result.nabo)),
         })
     }
 
@@ -923,12 +905,9 @@ struct IdentifyControllerData {
     mdts: u8,
     _bytes_78_524: [u8; 447],
     vwc: u8,
-    _bytes_526_527: [u8; 2],
-    awupf: u16,
 }
 
 ostd::const_assert!(core::mem::offset_of!(IdentifyControllerData, vwc) == 525);
-ostd::const_assert!(core::mem::offset_of!(IdentifyControllerData, awupf) == 528);
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod)]
@@ -939,7 +918,7 @@ struct IdentifyNamespaceListData {
 /// Identify Namespace data structure returned for CNS 00h
 /// (NVM Command Set Specification Figure 114).
 ///
-/// Only the active LBA format and atomic-write properties are captured here;
+/// Only the fields needed to determine the active LBA format are captured here;
 /// the remaining bytes of the 4096-byte response are not used.
 #[repr(C)]
 #[derive(Clone, Copy, Pod)]
@@ -951,17 +930,13 @@ struct IdentifyNamespaceData {
     /// NUSE: namespace utilization in logical blocks.
     _nuse: u64,
     /// NSFEAT (byte 24).
-    nsfeat: u8,
+    _nsfeat: u8,
     /// NLBAF: number of LBA formats supported minus one (byte 25).
     _nlbaf: u8,
     /// FLBAS: formatted LBA size; bits[3:0] index into `lbaf[]` (byte 26).
     flbas: u8,
-    _bytes_27_35: [u8; 9],
-    nawupf: u16,
-    _bytes_38_41: [u8; 4],
-    nabo: u16,
-    nabspf: u16,
-    _bytes_46_127: [u8; 82],
+    /// RESERVED: bytes 27–127.
+    _reserved: [u8; 101],
     /// LBAF[0..15]: LBA format support descriptors (bytes 128–191).
     ///
     /// Each entry is a u32: bits[23:16] = LBADS (LBA data-size exponent,

@@ -56,7 +56,6 @@ use ostd::sync::Mutex;
 
 use self::{
     bio::{BioEnqueueError, SubmittedBio},
-    id::Sid,
     prelude::*,
 };
 pub use self::{
@@ -85,12 +84,6 @@ pub trait BlockDevice: Send + Sync + Any + Debug {
 
     /// Returns the metadata of the block device.
     fn metadata(&self) -> BlockDeviceMeta;
-
-    /// Whether one write covering this logical sector range remains atomic after
-    /// a write error or power loss. Success does not imply durability without a flush.
-    fn supports_atomic_write(&self, _start: Sid, _sectors: u64) -> bool {
-        false
-    }
 
     /// Returns the name of the block device.
     fn name(&self) -> &str;
