@@ -87,8 +87,8 @@ impl XfsInode {
         attributes.ctime = ctime;
     }
 
-    /// Adopts the file's state after a committed write.
-    pub(super) fn apply_committed_write(&self, raw: &aster_xfs::Inode, mapping: aster_xfs::FileMapping) {
+    /// Adopts the file's state after a committed write or change of size.
+    pub(super) fn apply_committed_change(&self, raw: &aster_xfs::Inode, mapping: aster_xfs::FileMapping) {
         if let Some(file) = &self.file {
             *file.backend.mapping.lock() = Arc::new(mapping);
         }
@@ -321,7 +321,34 @@ impl FileOps for XfsInode {
 
 impl Inode for XfsInode {
     fn size(&self) -> usize { usize::try_from(self.attributes.lock().size).unwrap_or(usize::MAX) }
-    fn resize(&self, _dentry: &Dentry, _size: usize) -> Result<()> { Err(errno!(EROFS)) }
+    fn resize(&self, _dentry: &Dentry, size: usize) -> Result<()> {
+        if self.type_() == InodeType::Dir { return Err(errno!(EISDIR)); }
+        let file = self.file.as_ref().ok_or_else(|| errno!(EINVAL))?;
+        let fs = self.filesystem()?;
+        if !fs.is_writable() { return Err(errno!(EROFS)); }
+        let mut cache = file.cache.write();
+        let old_size = self.size();
+        if size >= old_size {
+            let result = fs.resize_file(self, size as u64);
+            // The tail of the old last page is already zero.
+            if self.size() > old_size { cache.resize(size, old_size.next_multiple_of(PAGE_SIZE).min(size))?; }
+            return result;
+        }
+        // A refusal must not disturb processes that map the file.
+        fs.check_resize(self, size as u64)?;
+        // Faults do not take the lock. The cache shrinks first, and so waits
+        // for those that still read blocks that another file can soon own.
+        // The last page stays cached with zeroes after the new end.
+        cache.resize(size, old_size)?;
+        let result = fs.resize_file(self, size as u64);
+        if self.size() == old_size {
+            cache.resize(old_size, size)?;
+            cache.invalidate_range(size..old_size)?;
+        } else {
+            cache.flush_range(size..cache.size())?;
+        }
+        result
+    }
     fn fallocate(&self, _mode: FallocMode, _offset: usize, _len: usize) -> Result<()> { Err(errno!(EROFS)) }
     fn create(&self, _dentry: &Dentry, _name: &str, _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
     fn create_bytes(&self, _dentry: &Dentry, _name: &[u8], _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }

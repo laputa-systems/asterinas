@@ -3,7 +3,7 @@
 use alloc::{collections::BTreeMap, vec::Vec};
 
 use crate::{
-    BlockReader, Error, Superblock, be16, be32, be64, checksum,
+    BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum,
     log::{self, ReverseMapIntent, ReverseMapUnmap, Transaction},
 };
 
@@ -67,7 +67,8 @@ impl UnmapValidation {
             for extent in extents {
                 let start = extent.start & ((1u64 << superblock.ag_block_log) - 1);
                 let end = start.checked_add(extent.blocks).ok_or(Error::Corrupt)?;
-                let original = apply_unmap(&mut expected, extent.owner, start, end, extent.file_block)?;
+                let removed = Mapping { start, end, owner: extent.owner, file_block: extent.file_block, flags: 0 };
+                let original = apply_unmap(&mut expected, removed)?;
                 touched.push(original);
                 freed.push((start, end));
             }
@@ -119,13 +120,24 @@ impl CompletedUnmaps {
     }
 }
 
+/// A record of the reverse-map B-tree: who owns the blocks of a group from `start` to `end`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Mapping {
+pub(crate) struct Mapping {
     start: u64,
     end: u64,
     owner: u64,
     file_block: u64,
     flags: u64,
+}
+
+impl Mapping {
+    /// Describes blocks of an inode's data fork. `start` is relative to the group.
+    pub(crate) fn file_blocks(inode: u64, start: u64, extent: &Extent) -> Self {
+        Self {
+            start, end: start + u64::from(extent.blocks), owner: inode, file_block: extent.logical,
+            flags: if extent.unwritten { UNWRITTEN } else { 0 },
+        }
+    }
 }
 
 fn overlaps(record: &Mapping, start: u64, end: u64) -> bool {
@@ -138,12 +150,12 @@ fn in_touched_range(record: &Mapping, touched: &[Mapping]) -> bool {
     })
 }
 
-fn apply_unmap(
-    records: &mut Vec<Mapping>, owner: u64, start: u64, end: u64, file_block: u64,
-) -> Result<Mapping, Error> {
+/// Removes `removed` from the one record that contains it, and returns that record as it was.
+fn apply_unmap(records: &mut Vec<Mapping>, removed: Mapping) -> Result<Mapping, Error> {
+    let Mapping { start, end, owner, file_block, flags } = removed;
     let mut matches = records.iter().enumerate().filter(|(_, record)| overlaps(record, start, end));
     let (index, record) = matches.next().ok_or(Error::Unsupported)?;
-    if matches.next().is_some() || record.owner != owner || record.flags != 0
+    if matches.next().is_some() || record.owner != owner || record.flags != flags
         || record.start > start || record.end < end
         || record.file_block + (start - record.start) != file_block
     {
@@ -174,13 +186,9 @@ fn apply_unmap(
 /// `Corrupt` if a block is already mapped, and other errors for invalid
 /// metadata or failed reads.
 pub(crate) fn map_file_blocks(
-    superblock: &Superblock, reader: &impl BlockReader, agno: u32, start: u64, blocks: u64, owner: u64, file_block: u64,
+    superblock: &Superblock, reader: &impl BlockReader, agno: u32, mut mapping: Mapping,
 ) -> Result<(u64, Vec<u8>), Error> {
-    let root = read_root(superblock, reader, agno)?;
-    let mut image = reader.read_at(root.offset, superblock.block_size as usize).ok_or(Error::Io)?;
-    checksum(&image, 52)?;
-    let mut records = decode_leaf(superblock, &image, root)?.records;
-    let mut mapping = Mapping { start, end: start + blocks, owner, file_block, flags: 0 };
+    let (offset, mut image, mut records) = read_single_leaf(superblock, reader, agno)?;
     if records.iter().any(|record| overlaps(record, mapping.start, mapping.end)) { return Err(Error::Corrupt); }
     let continues = |left: &Mapping, right: &Mapping| {
         left.end == right.start && left.owner == right.owner && left.flags == right.flags
@@ -196,15 +204,48 @@ pub(crate) fn map_file_blocks(
         mapping.end = records.remove(index).end;
     }
     records.insert(index, mapping);
+    write_records(&mut image, &records)?;
+    Ok((offset, image))
+}
+
+/// Records blocks of an inode's data fork as no longer mapped.
+///
+/// Returns the device offset and new image of the group's only reverse-map leaf.
+///
+/// # Errors
+/// Returns `Unsupported` if the tree has several blocks, if the leaf is full,
+/// or if no record maps exactly these blocks, and other errors for invalid
+/// metadata or failed reads.
+pub(crate) fn unmap_file_blocks(
+    superblock: &Superblock, reader: &impl BlockReader, agno: u32, mapping: Mapping,
+) -> Result<(u64, Vec<u8>), Error> {
+    let (offset, mut image, mut records) = read_single_leaf(superblock, reader, agno)?;
+    apply_unmap(&mut records, mapping)?;
+    write_records(&mut image, &records)?;
+    Ok((offset, image))
+}
+
+/// Returns the offset, image and records of a tree that is a single leaf.
+fn read_single_leaf(
+    superblock: &Superblock, reader: &impl BlockReader, agno: u32,
+) -> Result<(u64, Vec<u8>, Vec<Mapping>), Error> {
+    let root = read_root(superblock, reader, agno)?;
+    let image = reader.read_at(root.offset, superblock.block_size as usize).ok_or(Error::Io)?;
+    checksum(&image, 52)?;
+    let records = decode_leaf(superblock, &image, root)?.records;
+    Ok((root.offset, image, records))
+}
+
+fn write_records(image: &mut [u8], records: &[Mapping]) -> Result<(), Error> {
     if records.len() > maximum_leaf_records(image.len()) { return Err(Error::Unsupported); }
     image[6..8].copy_from_slice(&(records.len() as u16).to_be_bytes());
-    for (bytes, record) in image[LEAF_HEADER..].as_chunks_mut::<RECORD_BYTES>().0.iter_mut().zip(&records) {
+    for (bytes, record) in image[LEAF_HEADER..].as_chunks_mut::<RECORD_BYTES>().0.iter_mut().zip(records) {
         bytes[..4].copy_from_slice(&(record.start as u32).to_be_bytes());
         bytes[4..8].copy_from_slice(&((record.end - record.start) as u32).to_be_bytes());
         bytes[8..16].copy_from_slice(&record.owner.to_be_bytes());
         bytes[16..].copy_from_slice(&(record.flags | record.file_block).to_be_bytes());
     }
-    Ok((root.offset, image))
+    Ok(())
 }
 
 pub(super) struct RootLeaf {
@@ -367,7 +408,7 @@ mod tests {
 
     fn subtract(start: u64, end: u64, file_block: u64) -> CompletedUnmaps {
         let mut expected = vec![ORIGINAL];
-        let touched = apply_unmap(&mut expected, OWNER, start, end, file_block).unwrap();
+        let touched = apply_unmap(&mut expected, Mapping { start, end, file_block, ..ORIGINAL }).unwrap();
         CompletedUnmaps {
             agno: 0,
             root: 5,

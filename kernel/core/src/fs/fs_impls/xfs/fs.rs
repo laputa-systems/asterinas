@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{FileWrite, Journal, JournalError},
+    journal::{FileResize, FileWrite, Journal, JournalError},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -74,17 +74,54 @@ impl Xfs {
         let reader = self.reader();
         let write = FileWrite { inode: inode.ino(), offset, data, permissions: inode.permissions(), time };
         let written = journal.write(&mut RecoveryDevice::new(&reader, &self.access), write).map_err(journal_error)?;
+        self.adopt(&mut journal, inode)?;
+        Ok(written)
+    }
+
+    /// Durably changes a file's size and frees the blocks after its end.
+    ///
+    /// Updates the inode's attributes and mapping, but not its page cache.
+    /// The size can be the new one even after an error. Blocks that cannot be
+    /// freed once the size changed stay with the file until its next resize.
+    pub(super) fn resize_file(&self, inode: &XfsInode, size: u64) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let reader = self.reader();
+        let resize = file_resize(inode, size);
+        let mut resized = false;
+        loop {
+            match journal.resize(&mut RecoveryDevice::new(&reader, &self.access), resize) {
+                Ok(more) => {
+                    self.adopt(&mut journal, inode)?;
+                    if !more { return Ok(()); }
+                    resized = true;
+                }
+                Err(JournalError::Refused(_)) if resized => return Ok(()),
+                Err(error) => return Err(journal_error(error)),
+            }
+        }
+    }
+
+    /// Fails if a file's size cannot change or if blocks after the new end cannot be freed.
+    pub(super) fn check_resize(&self, inode: &XfsInode, size: u64) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        journal.lock().check_resize(&self.reader(), file_resize(inode, size)).map_err(journal_error)
+    }
+
+    /// Gives the inode the state that a transaction committed.
+    fn adopt(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
+        let reader = self.reader();
         let committed = self.superblock.read_inode(&reader, inode.ino())
             .and_then(|raw| Ok((self.superblock.file_mapping(&reader, &raw)?, raw)));
         match committed {
-            Ok((mapping, raw)) => inode.apply_committed_write(&raw, mapping),
+            Ok((mapping, raw)) => inode.apply_committed_change(&raw, mapping),
             Err(error) => {
-                // The write is durable, but this mount cannot show it.
+                // The change is durable, but this mount cannot show it.
                 journal.shut_down();
                 return Err(format_error(error));
             }
         }
-        Ok(written)
+        Ok(())
     }
 
     pub(super) fn is_writable(&self) -> bool { self.journal.is_some() }
@@ -173,6 +210,13 @@ fn read_superblock(reader: &DeviceReader) -> Result<Superblock> {
     if !(512..=32768).contains(&sector_size) || !sector_size.is_power_of_two() { return Err(errno!(EUCLEAN, "invalid xfs sector size")); }
     let raw = reader.read_at(0, sector_size).ok_or_else(|| errno!(EIO, "failed to read xfs superblock"))?;
     Superblock::decode(&raw, aster_xfs::MountMode::ReadOnly).map_err(format_error)
+}
+
+/// Describes a resize that happens now.
+fn file_resize(inode: &XfsInode, size: u64) -> FileResize {
+    let now = FileTime::now();
+    let time = Timestamp { seconds: now.sec(), nanoseconds: now.nsec() };
+    FileResize { inode: inode.ino(), size, permissions: inode.permissions(), time }
 }
 
 fn format_error(error: aster_xfs::Error) -> Error {

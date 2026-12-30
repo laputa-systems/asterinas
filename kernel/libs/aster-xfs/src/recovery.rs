@@ -10,7 +10,7 @@ use crate::{
 mod rmap;
 mod rmap_home;
 
-pub(crate) use rmap::map_file_blocks;
+pub(crate) use rmap::{Mapping, map_file_blocks, unmap_file_blocks};
 #[doc(inline)]
 pub use rmap_home::{PreparedRmapHome, prepare_rmap_home, recover_rmap_unmaps};
 

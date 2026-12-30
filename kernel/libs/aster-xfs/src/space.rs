@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Block allocation within one allocation group.
+//! Allocation and freeing of blocks within one allocation group.
 //!
 //! Both free-space B-trees, and the reverse-map B-tree if there is one, must
 //! consist of a single leaf. Each changed block is returned as a complete
@@ -8,7 +8,7 @@
 
 use alloc::vec::Vec;
 
-use crate::{BlockReader, Error, Superblock, be16, be32, be64, checksum, recovery};
+use crate::{BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum, recovery::{self, Mapping}};
 
 /// The superblock copy, AGF, AGI and AGFL at the start of each group.
 const AG_HEADER_SECTORS: u32 = 4;
@@ -57,6 +57,19 @@ struct FreeLeaf {
     extents: Vec<FreeExtent>,
 }
 
+/// The free space of one allocation group, with the images of the blocks that record it.
+struct Group {
+    /// The group's first filesystem block.
+    first: u64,
+    blocks: u32,
+    agf_offset: u64,
+    agf: Vec<u8>,
+    by_block: FreeLeaf,
+    by_size: FreeLeaf,
+    /// Blocks that can never be free: the log and the roots of the group's trees.
+    fixed: Vec<(u64, u64)>,
+}
+
 /// Allocates up to `request.blocks` blocks in one group.
 ///
 /// Returns `None` if the group has no blocks to spare.
@@ -67,75 +80,133 @@ struct FreeLeaf {
 pub(crate) fn allocate(
     superblock: &Superblock, reader: &impl BlockReader, agno: u32, request: &Request,
 ) -> Result<Option<Allocation>, Error> {
-    let group = u64::from(agno) << superblock.ag_block_log;
-    let ag_offset = superblock.fsb_offset(group)?;
-    let sector = usize::from(superblock.sector_size);
-    let header = |index: u64| reader.read_at(ag_offset + index * sector as u64, sector).ok_or(Error::Io);
-    let mut agf = header(1)?;
-    let agi = header(2)?;
-    superblock.validate_ag(agno, &agf, &agi, &header(3)?)?;
-    if be32(&agf, 28)? != 1 || be32(&agf, 32)? != 1 { return Err(Error::Unsupported); }
-    let mut by_block = FreeLeaf::read(superblock, reader, agno, be32(&agf, 16)?, BY_BLOCK_MAGIC)?;
-    let mut by_size = FreeLeaf::read(superblock, reader, agno, be32(&agf, 20)?, BY_SIZE_MAGIC)?;
-    let ag_blocks = be32(&agf, 12)?;
-    let expected = (superblock.data_blocks - u64::from(agno) * u64::from(superblock.ag_blocks)).min(u64::from(superblock.ag_blocks));
-    if u64::from(ag_blocks) != expected { return Err(Error::Corrupt); }
-    let mut end = (AG_HEADER_SECTORS * u32::from(superblock.sector_size)).div_ceil(superblock.block_size);
-    for extent in &by_block.extents {
-        if extent.blocks == 0 || extent.start < end { return Err(Error::Corrupt); }
-        end = extent.start.checked_add(extent.blocks).filter(|end| *end <= ag_blocks).ok_or(Error::Corrupt)?;
-    }
-    // File data must not land in the log or replace a tree, even if the image says that they are free.
-    let is_free = |start: u64, end: u64| by_block.extents.iter().any(|extent| {
-        u64::from(extent.start) < end && u64::from(extent.start + extent.blocks) > start
-    });
-    if superblock.log_start >> superblock.ag_block_log == u64::from(agno) {
-        let log = superblock.log_start - group;
-        if is_free(log, log + u64::from(superblock.log_blocks)) { return Err(Error::Corrupt); }
-    }
-    // The root of a tree that the volume does not have is block 0, which is never free.
-    for (header, roots) in [(&agf, &AGF_ROOTS[..]), (&agi, &AGI_ROOTS)] {
-        for &root in roots {
-            let root = u64::from(be32(header, root)?);
-            if is_free(root, root + 1) { return Err(Error::Corrupt); }
-        }
-    }
-    let free: u32 = by_block.extents.iter().map(|extent| extent.blocks).sum();
-    if sorted_by_size(&by_block.extents) != by_size.extents || free != be32(&agf, 52)?
-        || by_size.extents.last().map_or(0, |extent| extent.blocks) != be32(&agf, 56)? {
-        return Err(Error::Corrupt);
-    }
-
-    let wanted = request.blocks.min(free.saturating_sub(reserved_blocks(ag_blocks, superblock.block_size)));
+    let mut group = Group::read(superblock, reader, agno)?;
+    let wanted = request.blocks.min(group.free_blocks().saturating_sub(reserved_blocks(group.blocks, superblock.block_size)));
     if wanted == 0 { return Ok(None); }
-    let goal = request.goal.filter(|goal| goal >> superblock.ag_block_log == u64::from(agno)).map(|goal| goal - group);
-    let chosen = by_block.extents.iter().find(|extent| Some(u64::from(extent.start)) == goal)
-        .or_else(|| by_size.extents.iter().find(|extent| extent.blocks >= wanted))
-        .or(by_size.extents.last()).copied().ok_or(Error::Corrupt)?;
+    let goal = request.goal.filter(|goal| goal >> superblock.ag_block_log == u64::from(agno)).map(|goal| goal - group.first);
+    let free = &mut group.by_block.extents;
+    let chosen = free.iter().find(|extent| Some(u64::from(extent.start)) == goal)
+        .or_else(|| group.by_size.extents.iter().find(|extent| extent.blocks >= wanted))
+        .or(group.by_size.extents.last()).copied().ok_or(Error::Corrupt)?;
     let blocks = wanted.min(chosen.blocks);
-    let index = by_block.extents.iter().position(|extent| *extent == chosen).ok_or(Error::Corrupt)?;
+    let index = free.iter().position(|extent| *extent == chosen).ok_or(Error::Corrupt)?;
     if blocks == chosen.blocks {
-        by_block.extents.remove(index);
+        free.remove(index);
     } else {
-        by_block.extents[index] = FreeExtent { start: chosen.start + blocks, blocks: chosen.blocks - blocks };
+        free[index] = FreeExtent { start: chosen.start + blocks, blocks: chosen.blocks - blocks };
     }
-    by_size.extents = sorted_by_size(&by_block.extents);
-    let longest = by_size.extents.last().map_or(0, |extent| extent.blocks);
-    agf[52..56].copy_from_slice(&(free - blocks).to_be_bytes());
-    agf[56..60].copy_from_slice(&longest.to_be_bytes());
-
-    let mut buffers = Vec::from([
-        LoggedBuffer { offset: ag_offset + sector as u64, kind: AGF_BUFFER, image: agf },
-        by_block.into_buffer(),
-        by_size.into_buffer(),
-    ]);
+    let start = u64::from(chosen.start);
+    let extent = Extent { logical: request.logical, physical: group.first | start, blocks, unwritten: false };
+    let mut buffers = group.into_buffers()?;
     if superblock.rmapbt {
-        let (offset, image) = recovery::map_file_blocks(
-            superblock, reader, agno, u64::from(chosen.start), u64::from(blocks), request.inode, request.logical,
-        )?;
+        let mapping = Mapping::file_blocks(request.inode, start, &extent);
+        let (offset, image) = recovery::map_file_blocks(superblock, reader, agno, mapping)?;
         buffers.push(LoggedBuffer { offset, kind: BTREE_BUFFER, image });
     }
-    Ok(Some(Allocation { physical: group | u64::from(chosen.start), blocks, buffers }))
+    Ok(Some(Allocation { physical: extent.physical, blocks, buffers }))
+}
+
+/// Returns the metadata that records an extent of a file's data as free.
+///
+/// # Errors
+/// Returns `Unsupported` for trees with more than one block, or whose leaf is
+/// full or records another owner, `Corrupt` for blocks that cannot belong to a
+/// file, and other errors for invalid metadata or failed reads.
+pub(crate) fn free(
+    superblock: &Superblock, reader: &impl BlockReader, inode: u64, extent: &Extent,
+) -> Result<Vec<LoggedBuffer>, Error> {
+    let agno = u32::try_from(extent.physical >> superblock.ag_block_log).map_err(|_| Error::Corrupt)?;
+    let mut group = Group::read(superblock, reader, agno)?;
+    let start = u32::try_from(extent.physical - group.first).map_err(|_| Error::Corrupt)?;
+    let free = &mut group.by_block.extents;
+    let mut index = free.partition_point(|other| other.start < start);
+    free.insert(index, FreeExtent { start, blocks: extent.blocks });
+    group.check(superblock)?;
+
+    let free = &mut group.by_block.extents;
+    if free.get(index + 1).is_some_and(|right| right.start == start + extent.blocks) {
+        free[index].blocks += free.remove(index + 1).blocks;
+    }
+    if index > 0 && free[index - 1].start + free[index - 1].blocks == start {
+        index -= 1;
+        free[index].blocks += free.remove(index + 1).blocks;
+    }
+    let mut buffers = group.into_buffers()?;
+    if superblock.rmapbt {
+        let mapping = Mapping::file_blocks(inode, u64::from(start), extent);
+        let (offset, image) = recovery::unmap_file_blocks(superblock, reader, agno, mapping)?;
+        buffers.push(LoggedBuffer { offset, kind: BTREE_BUFFER, image });
+    }
+    Ok(buffers)
+}
+
+impl Group {
+    fn read(superblock: &Superblock, reader: &impl BlockReader, agno: u32) -> Result<Self, Error> {
+        let first = u64::from(agno) << superblock.ag_block_log;
+        let ag_offset = superblock.fsb_offset(first)?;
+        let sector = usize::from(superblock.sector_size);
+        let header = |index: u64| reader.read_at(ag_offset + index * sector as u64, sector).ok_or(Error::Io);
+        let agf = header(1)?;
+        let agi = header(2)?;
+        superblock.validate_ag(agno, &agf, &agi, &header(3)?)?;
+        if be32(&agf, 28)? != 1 || be32(&agf, 32)? != 1 { return Err(Error::Unsupported); }
+        let by_block = FreeLeaf::read(superblock, reader, agno, be32(&agf, 16)?, BY_BLOCK_MAGIC)?;
+        let by_size = FreeLeaf::read(superblock, reader, agno, be32(&agf, 20)?, BY_SIZE_MAGIC)?;
+        let blocks = be32(&agf, 12)?;
+        let expected = (superblock.data_blocks - u64::from(agno) * u64::from(superblock.ag_blocks)).min(u64::from(superblock.ag_blocks));
+        if u64::from(blocks) != expected { return Err(Error::Corrupt); }
+        let mut fixed = Vec::new();
+        if superblock.log_start >> superblock.ag_block_log == u64::from(agno) {
+            let log = superblock.log_start - first;
+            fixed.push((log, log + u64::from(superblock.log_blocks)));
+        }
+        // The root of a tree that the volume does not have is block 0, which is never free.
+        for (header, roots) in [(&agf, &AGF_ROOTS[..]), (&agi, &AGI_ROOTS)] {
+            for &root in roots {
+                let root = u64::from(be32(header, root)?);
+                fixed.push((root, root + 1));
+            }
+        }
+        let group = Self { first, blocks, agf_offset: ag_offset + sector as u64, agf, by_block, by_size, fixed };
+        group.check(superblock)?;
+        if sorted_by_size(&group.by_block.extents) != group.by_size.extents || group.free_blocks() != be32(&group.agf, 52)?
+            || group.longest() != be32(&group.agf, 56)? {
+            return Err(Error::Corrupt);
+        }
+        Ok(group)
+    }
+
+    /// Checks that the free extents are in order and that they can be free.
+    ///
+    /// File data must not land in the log or replace a tree, even if the image says that they are free.
+    fn check(&self, superblock: &Superblock) -> Result<(), Error> {
+        let mut end = (AG_HEADER_SECTORS * u32::from(superblock.sector_size)).div_ceil(superblock.block_size);
+        for extent in &self.by_block.extents {
+            if extent.blocks == 0 || extent.start < end { return Err(Error::Corrupt); }
+            end = extent.start.checked_add(extent.blocks).filter(|end| *end <= self.blocks).ok_or(Error::Corrupt)?;
+            if self.fixed.iter().any(|&(start, stop)| u64::from(extent.start) < stop && u64::from(end) > start) {
+                return Err(Error::Corrupt);
+            }
+        }
+        Ok(())
+    }
+
+    fn free_blocks(&self) -> u32 { self.by_block.extents.iter().map(|extent| extent.blocks).sum() }
+
+    fn longest(&self) -> u32 { self.by_block.extents.iter().map(|extent| extent.blocks).max().unwrap_or(0) }
+
+    /// Returns the new AGF and tree blocks for the extents that are now in `by_block`.
+    fn into_buffers(mut self) -> Result<Vec<LoggedBuffer>, Error> {
+        let (free, longest) = (self.free_blocks(), self.longest());
+        self.agf[52..56].copy_from_slice(&free.to_be_bytes());
+        self.agf[56..60].copy_from_slice(&longest.to_be_bytes());
+        self.by_size.extents = sorted_by_size(&self.by_block.extents);
+        Ok(Vec::from([
+            LoggedBuffer { offset: self.agf_offset, kind: AGF_BUFFER, image: self.agf },
+            self.by_block.into_buffer()?,
+            self.by_size.into_buffer()?,
+        ]))
+    }
 }
 
 /// Returns how many blocks of a group to keep free.
@@ -173,13 +244,14 @@ impl FreeLeaf {
         Ok(Self { offset, image, extents })
     }
 
-    /// Writes the records back. Allocation never adds one, so they always fit.
-    fn into_buffer(mut self) -> LoggedBuffer {
+    /// Writes the records back. A full leaf would have to be split.
+    fn into_buffer(mut self) -> Result<LoggedBuffer, Error> {
+        if LEAF_HEADER + self.extents.len() * FREE_RECORD > self.image.len() { return Err(Error::Unsupported); }
         self.image[6..8].copy_from_slice(&(self.extents.len() as u16).to_be_bytes());
         for (record, extent) in self.image[LEAF_HEADER..].as_chunks_mut::<FREE_RECORD>().0.iter_mut().zip(&self.extents) {
             record[..4].copy_from_slice(&extent.start.to_be_bytes());
             record[4..].copy_from_slice(&extent.blocks.to_be_bytes());
         }
-        LoggedBuffer { offset: self.offset, kind: BTREE_BUFFER, image: self.image }
+        Ok(LoggedBuffer { offset: self.offset, kind: BTREE_BUFFER, image: self.image })
     }
 }
