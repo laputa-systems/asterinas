@@ -676,14 +676,14 @@
       "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
     },
     {
-      "id": "xfs.journal-refuse-unsupported-writes",
+      "id": "xfs.journal-attributes",
       "area": "xfs",
-      "item": "XF-05A",
-      "contract_revision": "xfs-journal-refuse-unsupported-writes-r4",
+      "item": "XF-07A",
+      "contract_revision": "xfs-journal-attributes-r1",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-refuse-unsupported-writes-r4",
+        "revision": "xfs-journal-attributes-r1",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -709,7 +709,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "On the experimental writer mount, require EROFS from utimensat and from creating a file, EACCES from a shared writable mmap of a read-only descriptor, and an unchanged disk image. Linux uses a read-only mount as the reference.",
+      "procedure": "Mount the image that Linux left with a 04755 marker. Change its owner and group, set both timestamps, then set the access time alone. The access time is after 2038 and the modification time before 1970. Fsync, and require the new owner, group and times, a cleared set-user-ID bit and a later ctime.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -771,12 +771,465 @@
           ]
         },
         {
+          "id": "seed",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "chown",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
           "id": "utimensat",
           "assertions": [
             {
-              "id": "errno",
-              "type": "errno",
-              "expected": "EROFS",
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "fsync",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "uid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1234,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "gid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4321,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33261,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "atime",
+          "assertions": [
+            {
+              "id": "seconds",
+              "type": "integer",
+              "expected": 2209075200,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mtime",
+          "assertions": [
+            {
+              "id": "seconds",
+              "type": "integer",
+              "expected": -5,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "nanoseconds",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "expect_writes": true,
+        "features": "xfs_rw_experimental",
+        "linux_seed_of": "xfs.journal-chmod-linux-clean"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-attributes-linux-readback",
+      "area": "xfs",
+      "item": "XF-07A",
+      "contract_revision": "xfs-journal-attributes-linux-readback-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-attributes-linux-readback-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Read back the owner, group, mode, timestamps and marker bytes on Linux after each kernel's xfs.journal-attributes.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "uid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 1234,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "gid",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 4321,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33261,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "atime",
+          "assertions": [
+            {
+              "id": "seconds",
+              "type": "integer",
+              "expected": 2209075200,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mtime",
+          "assertions": [
+            {
+              "id": "seconds",
+              "type": "integer",
+              "expected": -5,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "nanoseconds",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "readback_of": "xfs.journal-attributes"
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-refuse-unsupported-writes",
+      "area": "xfs",
+      "item": "XF-05A",
+      "contract_revision": "xfs-journal-refuse-unsupported-writes-r5",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-refuse-unsupported-writes-r5",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "On the experimental writer mount, require EROFS from creating a file, EACCES from a shared writable mmap of a read-only descriptor, and an unchanged disk image. Linux uses a read-only mount as the reference.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
               "mode": "exact"
             }
           ]
@@ -828,171 +1281,6 @@
           "linux": true,
           "asterinas": false
         }
-      },
-      "validators": [
-        "reference-contract"
-      ],
-      "comparison": {
-        "mode": "exact",
-        "ignored_fields": []
-      },
-      "artifacts": [],
-      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
-    },
-    {
-      "id": "xfs.journal-refuse-chown",
-      "area": "xfs",
-      "item": "XF-05A",
-      "contract_revision": "xfs-journal-refuse-chown-r2",
-      "source": {
-        "license": "MPL-2.0",
-        "patch_hash": "0",
-        "revision": "xfs-journal-refuse-chown-r2",
-        "upstream": "asterinas-qualification-xfs-journal"
-      },
-      "membership": "required",
-      "applicability": {
-        "architectures": [
-          "x86_64"
-        ],
-        "backends": [
-          "qemu-tcg"
-        ],
-        "privileges": [
-          "guest-root"
-        ],
-        "required_config": {
-          "CONFIG_BLK_DEV_INITRD": "y",
-          "CONFIG_DEVTMPFS": "y",
-          "CONFIG_DEVTMPFS_MOUNT": "y",
-          "CONFIG_XFS_FS": "y",
-          "CONFIG_MAGIC_SYSRQ": "y",
-          "CONFIG_SERIAL_8250": "y",
-          "CONFIG_SERIAL_8250_CONSOLE": "y",
-          "CONFIG_VIRTIO_BLK": "y",
-          "CONFIG_VIRTIO_PCI": "y"
-        }
-      },
-      "procedure": "Mount the clean Linux image with a 04755 marker. Require chown to return EROFS and preserve the mode and ctime. The experimental writer must issue zero block writes and leave the image unchanged. Linux uses a read-only mount as the reference.",
-      "deadline_seconds": 180,
-      "budget_bytes": 131072,
-      "iterations": 1,
-      "seed": 0,
-      "expected_subtests": [
-        {
-          "id": "setup-disk-identity",
-          "assertions": [
-            {
-              "id": "serial",
-              "type": "text",
-              "expected": "qual-lc06-adapter",
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "setup-write-cache",
-          "assertions": [
-            {
-              "id": "mode",
-              "type": "text",
-              "expected": "write back",
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "setup-filesystem",
-          "assertions": [
-            {
-              "id": "filesystem",
-              "type": "text",
-              "expected": "xfs",
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "setup-mount",
-          "assertions": [
-            {
-              "id": "result",
-              "type": "integer",
-              "expected": 0,
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "setup-privilege",
-          "assertions": [
-            {
-              "id": "uid",
-              "type": "integer",
-              "expected": 0,
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "chown",
-          "assertions": [
-            {
-              "id": "errno",
-              "type": "errno",
-              "expected": "EROFS",
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "mode-unchanged",
-          "assertions": [
-            {
-              "id": "result",
-              "type": "integer",
-              "expected": 1,
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "ctime-unchanged",
-          "assertions": [
-            {
-              "id": "result",
-              "type": "integer",
-              "expected": 1,
-              "mode": "exact"
-            }
-          ]
-        },
-        {
-          "id": "unmount",
-          "assertions": [
-            {
-              "id": "result",
-              "type": "integer",
-              "expected": 0,
-              "mode": "exact"
-            }
-          ]
-        }
-      ],
-      "payload": {
-        "adapter": true,
-        "disk_image": "xfs-clean.xfs",
-        "disk_serial": "qual-lc06-adapter",
-        "disk_size_bytes": 335544320,
-        "filesystem": "xfs",
-        "mount_point": "/mnt/qualification",
-        "features": "xfs_rw_experimental",
-        "reference_control": "xfs-read-only-reference",
-        "expect_writes_by_backend": {
-          "linux": true,
-          "asterinas": false
-        },
-        "linux_seed_of": "xfs.journal-chmod-linux-clean"
       },
       "validators": [
         "reference-contract"

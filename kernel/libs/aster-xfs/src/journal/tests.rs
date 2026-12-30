@@ -13,6 +13,7 @@ use crate::{
     space::{Request, Space}, Extent,
 };
 
+mod attributes;
 mod extent_trees;
 mod preallocations;
 mod punches;
@@ -24,6 +25,10 @@ mod writes;
 type Sectors = BTreeMap<u64, [u8; SECTOR]>;
 
 const CTIME: Timestamp = Timestamp { seconds: 1_800_000_000, nanoseconds: 123_456_789 };
+
+fn chmod(permissions: u16) -> AttributeChange {
+    AttributeChange { permissions: Some(permissions), ctime: Some(CTIME), ..Default::default() }
+}
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Fault {
@@ -109,7 +114,7 @@ impl Device {
     /// Changes a mode and unmounts, as the first writer of this device.
     fn change_mode(&mut self, inode: u64, permissions: u16) {
         let mut journal = Journal::open(self).unwrap();
-        journal.set_mode(self, inode, permissions, CTIME).unwrap();
+        journal.set_attributes(self, inode, chmod(permissions)).unwrap();
         journal.close(self).unwrap();
     }
 
@@ -196,7 +201,7 @@ fn publishes_a_mode_change_that_recovery_decodes() {
     let home = superblock.inode_offset(inode).unwrap();
     let old = device.inode_bytes(inode);
     let mut journal = Journal::open(&device).unwrap();
-    journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
+    journal.set_attributes(&mut device, inode, chmod(0o640)).unwrap();
     assert_eq!((device.writes, device.flushes), (3, 2));
     assert_eq!(discover(&device.log(), &uuid), Ok(LogState::NeedsReplay { head: 4, tail: 2 }));
     journal.close(&mut device).unwrap();
@@ -241,7 +246,7 @@ fn discards_either_sector_of_the_first_mode_change_without_writes() {
     let inode = device.marker();
     let old = device.inode_bytes(inode);
     let mut journal = Journal::open(&device).unwrap();
-    journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
+    journal.set_attributes(&mut device, inode, chmod(0o640)).unwrap();
     let committed = device.crash(1);
     assert_eq!(committed.durable.len(), 2);
     assert!(prepare_replay(&committed.superblock(), &committed).unwrap().is_needed());
@@ -256,7 +261,7 @@ fn discards_either_sector_of_the_first_mode_change_without_writes() {
         assert_eq!(sb.read_inode(&torn, inode).unwrap().mode, 0o100644);
         assert_eq!(Journal::open(&torn).unwrap_err(), Error::NeedsRecovery);
         torn.recover();
-        Journal::open(&torn).unwrap().set_mode(&mut torn, inode, 0o600, CTIME).unwrap();
+        Journal::open(&torn).unwrap().set_attributes(&mut torn, inode, chmod(0o600)).unwrap();
         assert_eq!(sb.read_inode(&torn, inode).unwrap().mode, 0o100600);
     }
 }
@@ -269,8 +274,8 @@ fn walks_back_from_a_record_with_a_bad_checksum() {
     let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
     let inode = device.marker();
     let mut journal = Journal::open(&device).unwrap();
-    journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
-    journal.set_mode(&mut device, inode, 0o604, CTIME).unwrap();
+    journal.set_attributes(&mut device, inode, chmod(0o640)).unwrap();
+    journal.set_attributes(&mut device, inode, chmod(0o604)).unwrap();
     for (cut, block, state, mode) in [
         (1, 2, LogState::Clean { head: 2 }, 0o100644), (3, 4, LogState::NeedsReplay { head: 4, tail: 2 }, 0o100640),
     ] {
@@ -280,7 +285,7 @@ fn walks_back_from_a_record_with_a_bad_checksum() {
         assert_eq!(Journal::open(&torn).unwrap_err(), Error::NeedsRecovery);
         torn.recover();
         assert_eq!(superblock.read_inode(&torn, inode).unwrap().mode, mode);
-        Journal::open(&torn).unwrap().set_mode(&mut torn, inode, 0o600, CTIME).unwrap();
+        Journal::open(&torn).unwrap().set_attributes(&mut torn, inode, chmod(0o600)).unwrap();
         assert_eq!(superblock.read_inode(&torn, inode).unwrap().mode, 0o100600);
     }
 }
@@ -306,7 +311,7 @@ fn keeps_records_written_over_the_start_of_a_longer_torn_one() {
         assert_eq!(discover(&device.log(), &uuid), Ok(LogState::Clean { head: head.block }));
         assert_eq!(Journal::open(&device).unwrap_err(), Error::NeedsRecovery);
         device.recover();
-        Journal::open(&device).unwrap().set_mode(&mut device, inode, 0o600, CTIME).unwrap();
+        Journal::open(&device).unwrap().set_attributes(&mut device, inode, chmod(0o600)).unwrap();
         let [transaction]: [_; 1] = transactions(&device.log(), &uuid).unwrap().try_into().unwrap();
         assert_eq!(transaction.lsn, head.lsn());
     }
@@ -394,7 +399,7 @@ fn replays_only_the_last_of_several_mode_changes() {
     let uuid = device.superblock().filesystem_uuid;
     let inode = device.marker();
     let mut journal = Journal::open(&device).unwrap();
-    for permissions in [0o600, 0o640, 0o604] { journal.set_mode(&mut device, inode, permissions, CTIME).unwrap(); }
+    for permissions in [0o600, 0o640, 0o604] { journal.set_attributes(&mut device, inode, chmod(permissions)).unwrap(); }
     assert_eq!(discover(&device.log(), &uuid), Ok(LogState::NeedsReplay { head: 8, tail: 6 }));
     for (state, mut crashed) in device.torn(4).into_iter().enumerate() {
         crashed.recover();
@@ -413,8 +418,8 @@ fn continues_from_a_clean_head_written_by_the_journal() {
     let mut journal = Journal::open(&device).unwrap();
     assert_eq!(journal.head, Some(LogHead { block: 6, cycle: 1, previous: 4 }));
     let root = device.superblock().root_inode;
-    journal.set_mode(&mut device, root, 0o700, CTIME).unwrap();
-    journal.set_mode(&mut device, inode, 0o604, CTIME).unwrap();
+    journal.set_attributes(&mut device, root, chmod(0o700)).unwrap();
+    journal.set_attributes(&mut device, inode, chmod(0o604)).unwrap();
     journal.close(&mut device).unwrap();
     let log = device.log();
     assert_eq!(discover(&log, &uuid), Ok(LogState::Clean { head: 12 }));
@@ -434,7 +439,7 @@ fn wraps_a_record_at_the_physical_log_end() {
     let inode = device.marker();
     let mut journal = Journal::open(&device).unwrap();
     assert_eq!(journal.head, Some(LogHead { block: blocks - 1, cycle: 1, previous: blocks - 3 }));
-    journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
+    journal.set_attributes(&mut device, inode, chmod(0o640)).unwrap();
     assert_eq!(journal.head, Some(LogHead { block: 1, cycle: 2, previous: blocks - 1 }));
     journal.close(&mut device).unwrap();
     let log = device.log();
@@ -486,13 +491,13 @@ fn refuses_unsupported_log_geometry_and_invalid_updates() {
     assert_eq!(Journal::open(&unsupported).unwrap_err(), Error::Unsupported);
 
     let mut journal = Journal::open(&device).unwrap();
-    assert_eq!(journal.set_mode(&mut device, inode, 0o10000, CTIME), Err(JournalError::Refused(Error::Unsupported)));
+    assert_eq!(journal.set_attributes(&mut device, inode, chmod(0o10000)), Err(JournalError::Refused(Error::Unsupported)));
     let invalid = Timestamp { seconds: 0, nanoseconds: 1_000_000_000 };
-    assert_eq!(journal.set_mode(&mut device, inode, 0o640, invalid), Err(JournalError::Refused(Error::Unsupported)));
-    assert_eq!(journal.set_mode(&mut device, 0, 0o640, CTIME), Err(JournalError::Refused(Error::Corrupt)));
+    assert_eq!(journal.set_attributes(&mut device, inode, AttributeChange { atime: Some(invalid), ..Default::default() }), Err(JournalError::Refused(Error::Unsupported)));
+    assert_eq!(journal.set_attributes(&mut device, 0, chmod(0o640)), Err(JournalError::Refused(Error::Corrupt)));
     let unallocated = 191;
     assert_eq!(device.inode_bytes(unallocated)[..2], [0x49, 0x4e]);
-    assert_eq!(journal.set_mode(&mut device, unallocated, 0o640, CTIME), Err(JournalError::Refused(Error::Unsupported)));
+    assert_eq!(journal.set_attributes(&mut device, unallocated, chmod(0o640)), Err(JournalError::Refused(Error::Unsupported)));
     assert_eq!((device.writes, journal.is_shut_down()), (0, false));
 }
 
@@ -504,10 +509,10 @@ fn shuts_down_after_a_failed_write_or_flush() {
         let old_mode = device.superblock().read_inode(&device, inode).unwrap().mode;
         device.fault = fault;
         let mut journal = Journal::open(&device).unwrap();
-        assert_eq!(journal.set_mode(&mut device, inode, 0o640, CTIME), Err(JournalError::Interrupted { committed }));
+        assert_eq!(journal.set_attributes(&mut device, inode, chmod(0o640)), Err(JournalError::Interrupted { committed }));
         assert!(journal.is_shut_down());
         device.fault = Fault::None;
-        assert_eq!(journal.set_mode(&mut device, inode, 0o640, CTIME), Err(JournalError::ShutDown));
+        assert_eq!(journal.set_attributes(&mut device, inode, chmod(0o640)), Err(JournalError::ShutDown));
         let mut durable = device.crash(device.cuts.len() - 1);
         durable.recover();
         let expected = if committed { 0o100640 } else { old_mode };
@@ -522,9 +527,9 @@ fn replays_the_last_change_after_a_failed_unmount_record() {
         let inode = device.marker();
         device.fault = fault;
         let mut journal = Journal::open(&device).unwrap();
-        journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
+        journal.set_attributes(&mut device, inode, chmod(0o640)).unwrap();
         assert_eq!(journal.close(&mut device), Err(JournalError::Interrupted { committed: true }));
-        assert_eq!(journal.set_mode(&mut device, inode, 0o600, CTIME), Err(JournalError::ShutDown));
+        assert_eq!(journal.set_attributes(&mut device, inode, chmod(0o600)), Err(JournalError::ShutDown));
         let mut durable = device.crash(device.cuts.len() - 1);
         durable.recover();
         assert_eq!(durable.superblock().read_inode(&durable, inode).unwrap().mode, 0o100640);

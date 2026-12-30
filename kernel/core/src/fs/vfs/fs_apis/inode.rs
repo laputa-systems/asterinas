@@ -456,6 +456,26 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     /// Sets the inode's metadata-change time.
     fn set_ctime(&self, self_dentry: &Dentry, time: FileTime) -> Result<()>;
 
+    /// Sets the metadata-change time and, if given, the access and modification times.
+    ///
+    /// A filesystem that journals attributes should override this method so
+    /// that a crash leaves either all of the new times or none of them.
+    fn set_times(
+        &self,
+        dentry: &Dentry,
+        atime: Option<FileTime>,
+        mtime: Option<FileTime>,
+        ctime: FileTime,
+    ) -> Result<()> {
+        if let Some(atime) = atime {
+            self.set_atime(dentry, atime)?;
+        }
+        if let Some(mtime) = mtime {
+            self.set_mtime(dentry, mtime)?;
+        }
+        self.set_ctime(dentry, ctime)
+    }
+
     /// Returns the inode's page cache, if it has one.
     fn page_cache(&self) -> Option<Arc<Vmo>> {
         None

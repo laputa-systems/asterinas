@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use aster_xfs::journal::AttributeChange;
 use device_id::{DeviceId, MajorId, MinorId};
 use io_util::batch::IoBatch;
 use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
@@ -33,8 +34,11 @@ pub(super) struct XfsInode {
 #[derive(Clone, Copy)]
 struct Attributes {
     mode: u16,
+    uid: u32,
+    gid: u32,
     size: u64,
     blocks: u64,
+    atime: FileTime,
     mtime: FileTime,
     ctime: FileTime,
 }
@@ -83,11 +87,17 @@ impl XfsInode {
         Self { fs, raw, attributes, entries: Mutex::new(None), file: None, extension: Extension::new() }
     }
 
-    pub(super) fn apply_committed_mode(&self, permissions: u16, ctime: FileTime) {
+    pub(super) fn apply_committed_attributes(&self, change: AttributeChange) {
         let mut attributes = self.attributes.lock();
-        attributes.mode = (self.raw.mode & 0o170000) | permissions;
-        attributes.ctime = ctime;
+        if let Some(permissions) = change.permissions { attributes.mode = (self.raw.mode & 0o170000) | permissions; }
+        if let Some(uid) = change.uid { attributes.uid = uid; }
+        if let Some(gid) = change.gid { attributes.gid = gid; }
+        if let Some(time) = change.atime { attributes.atime = Self::file_time(time); }
+        if let Some(time) = change.mtime { attributes.mtime = Self::file_time(time); }
+        if let Some(time) = change.ctime { attributes.ctime = Self::file_time(time); }
     }
+
+    fn change_attributes(&self, change: AttributeChange) -> Result<()> { self.filesystem()?.set_attributes(self, change) }
 
     /// Adopts the file's state after a committed write or change of size.
     pub(super) fn apply_committed_change(&self, raw: &aster_xfs::Inode, mapping: aster_xfs::FileMapping) {
@@ -183,6 +193,10 @@ impl XfsInode {
         FileTime::new(time.seconds, time.nanoseconds as _)
     }
 
+    fn timestamp(time: FileTime) -> aster_xfs::Timestamp {
+        aster_xfs::Timestamp { seconds: time.sec(), nanoseconds: time.nsec() }
+    }
+
     fn seek_extent(&self, offset: usize, kind: PageCacheSeek) -> Result<usize> {
         if self.type_() != InodeType::File {
             return Err(errno!(EINVAL));
@@ -262,8 +276,8 @@ impl XfsInode {
 impl Attributes {
     fn new(raw: &aster_xfs::Inode) -> Self {
         Self {
-            mode: raw.mode, size: raw.size, blocks: raw.blocks,
-            mtime: XfsInode::file_time(raw.mtime), ctime: XfsInode::file_time(raw.ctime),
+            mode: raw.mode, uid: raw.uid, gid: raw.gid, size: raw.size, blocks: raw.blocks,
+            atime: XfsInode::file_time(raw.atime), mtime: XfsInode::file_time(raw.mtime), ctime: XfsInode::file_time(raw.ctime),
         }
     }
 }
@@ -410,9 +424,9 @@ impl Inode for XfsInode {
         Ok(Metadata {
             ino: self.raw.number, size: usize::try_from(attributes.size).unwrap_or(usize::MAX), optimal_block_size: fs.block_size(),
             nr_sectors_allocated: attributes.blocks.saturating_mul((fs.block_size() / 512) as u64) as usize,
-            last_access_at: self.atime(), last_modify_at: attributes.mtime, last_meta_change_at: attributes.ctime,
+            last_access_at: attributes.atime, last_modify_at: attributes.mtime, last_meta_change_at: attributes.ctime,
             type_: self.type_(), mode: InodeMode::from_bits_truncate(attributes.mode), nr_hard_links: self.raw.links as usize,
-            uid: self.owner()?, gid: self.group()?, container_dev_id: fs.device().id(),
+            uid: Uid::new(attributes.uid), gid: Gid::new(attributes.gid), container_dev_id: fs.device().id(),
             self_dev_id: if self.type_().is_device() {
                 let major = MajorId::try_from((self.raw.rdev >> 18) as u16).map_err(|_| errno!(EIO))?;
                 let minor = MinorId::try_from(self.raw.rdev & 0x3ffff).map_err(|_| errno!(EIO))?;
@@ -424,34 +438,47 @@ impl Inode for XfsInode {
     fn type_(&self) -> InodeType { InodeType::from_raw_mode(self.raw.mode).unwrap_or(InodeType::Unknown) }
     fn mode(&self) -> Result<InodeMode> { Ok(InodeMode::from_bits_truncate(self.attributes.lock().mode)) }
     fn set_mode(&self, _dentry: &Dentry, mode: InodeMode) -> Result<()> {
-        let permissions = mode.bits() & 0o7777;
-        self.filesystem()?.set_mode(self, permissions)
+        self.change_attributes(AttributeChange { permissions: Some(mode.bits() & 0o7777), ..Default::default() })
     }
-    fn owner(&self) -> Result<Uid> { Ok(Uid::new(self.raw.uid)) }
-    fn set_owner(&self, _dentry: &Dentry, _uid: Uid) -> Result<()> { Err(errno!(EROFS)) }
-    fn group(&self) -> Result<Gid> { Ok(Gid::new(self.raw.gid)) }
-    fn set_group(&self, _dentry: &Dentry, _gid: Gid) -> Result<()> { Err(errno!(EROFS)) }
+    fn owner(&self) -> Result<Uid> { Ok(Uid::new(self.attributes.lock().uid)) }
+    fn set_owner(&self, dentry: &Dentry, uid: Uid) -> Result<()> { self.set_ownership(dentry, Some(uid), None, None) }
+    fn group(&self) -> Result<Gid> { Ok(Gid::new(self.attributes.lock().gid)) }
+    fn set_group(&self, dentry: &Dentry, gid: Gid) -> Result<()> { self.set_ownership(dentry, None, Some(gid), None) }
     fn set_ownership(
         &self,
-        dentry: &Dentry,
+        _dentry: &Dentry,
         uid: Option<Uid>,
         gid: Option<Gid>,
         mode: Option<InodeMode>,
     ) -> Result<()> {
-        if uid.is_some() || gid.is_some() {
-            return Err(errno!(EROFS));
+        // A new owner must not keep the capabilities of a program, and attributes cannot be removed yet.
+        if self.type_() != InodeType::Dir
+            && self.attributes(XattrNamespace::Trusted)?.iter().any(|(name, _)| name == b"security.capability") {
+            return Err(errno!(EOPNOTSUPP, "xfs cannot remove file capabilities"));
         }
-        if let Some(mode) = mode {
-            self.set_mode(dentry, mode)?;
-        }
-        Ok(())
+        self.change_attributes(AttributeChange {
+            permissions: mode.map(|mode| mode.bits() & 0o7777),
+            uid: uid.map(u32::from), gid: gid.map(u32::from), ..Default::default()
+        })
     }
-    fn atime(&self) -> FileTime { Self::file_time(self.raw.atime) }
-    fn set_atime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_times(&self, _dentry: &Dentry, atime: Option<FileTime>, mtime: Option<FileTime>, ctime: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange {
+            atime: atime.map(Self::timestamp), mtime: mtime.map(Self::timestamp), ctime: Some(Self::timestamp(ctime)),
+            ..Default::default()
+        })
+    }
+    fn atime(&self) -> FileTime { self.attributes.lock().atime }
+    fn set_atime(&self, _dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange { atime: Some(Self::timestamp(time)), ..Default::default() })
+    }
     fn mtime(&self) -> FileTime { self.attributes.lock().mtime }
-    fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_mtime(&self, _dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange { mtime: Some(Self::timestamp(time)), ..Default::default() })
+    }
     fn ctime(&self) -> FileTime { self.attributes.lock().ctime }
-    fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_ctime(&self, _dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange { ctime: Some(Self::timestamp(time)), ..Default::default() })
+    }
     fn open(
         &self,
         _dentry: &Dentry,
@@ -555,7 +582,7 @@ mod tests {
         let cleared_mode = Some(InodeMode::from_bits_truncate(0o755));
         for (uid, gid) in [(Some(Uid::new(1)), None), (None, Some(Gid::new(1)))] {
             let result = inode.set_ownership(&dentry, uid, gid, cleared_mode);
-            assert_eq!(result.unwrap_err().error(), Errno::EROFS);
+            assert_eq!(result.unwrap_err().error(), Errno::EIO);
             assert_eq!(inode.mode().unwrap().bits(), 0o4755);
             assert_eq!(inode.ctime(), ctime);
         }

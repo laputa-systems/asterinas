@@ -43,6 +43,8 @@ const COW_EXTENT_SIZE: u64 = 4;
 const BIGTIME: u64 = 8;
 const LARGE_EXTENT_COUNTS: u64 = 16;
 const NULL_AGINO: u32 = u32::MAX;
+/// The first and the last second that Linux accepts for a timestamp in the bigtime format.
+const BIGTIME_SECONDS: (i64, i64) = (-(1 << 31), 16_299_260_424);
 
 /// A journaled update that did not complete.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -86,6 +88,17 @@ impl core::error::Error for JournalError {
             Self::ShutDown | Self::NoSpace | Self::DataFailed | Self::Interrupted { .. } => None,
         }
     }
+}
+
+/// New values for some attributes of an inode. The others stay as they are.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AttributeChange {
+    pub permissions: Option<u16>,
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+    pub atime: Option<Timestamp>,
+    pub mtime: Option<Timestamp>,
+    pub ctime: Option<Timestamp>,
 }
 
 /// The writer of a clean XFS log on an exclusively held device.
@@ -198,35 +211,41 @@ impl Journal {
     /// Reports whether the journal stopped accepting updates, after a failed publication or a close.
     pub fn is_shut_down(&self) -> bool { self.head.is_none() }
 
-    /// Durably replaces the permission bits and change time of an inode.
+    /// Durably changes attributes of an inode in one transaction.
     ///
     /// The inode core is logged with its change counter incremented, as
-    /// Linux logs a mode change. Success means that the transaction and the
+    /// Linux logs such a change. Success means that the transaction and the
     /// inode's home sector are durable.
     ///
     /// # Errors
     /// Returns `Refused` for invalid or unsupported updates,
     /// `ShutDown` after an earlier failure, and `Interrupted` when this publication fails.
-    pub fn set_mode(
-        &mut self, device: &mut impl SectorDevice, inode: u64, permissions: u16, ctime: Timestamp,
+    pub fn set_attributes(
+        &mut self, device: &mut impl SectorDevice, inode: u64, change: AttributeChange,
     ) -> Result<(), JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
-        let publication = self.prepare_mode_change(device, head, inode, permissions, ctime)
-            .map_err(JournalError::Refused)?;
+        let publication = self.prepare_attributes(device, head, inode, change).map_err(JournalError::Refused)?;
         self.publish(device, publication)
     }
 
-    fn prepare_mode_change(
-        &self, device: &impl BlockReader, head: LogHead, inode: u64, permissions: u16, ctime: Timestamp,
+    fn prepare_attributes(
+        &self, device: &impl BlockReader, head: LogHead, inode: u64, change: AttributeChange,
     ) -> Result<Publication, Error> {
-        if permissions & !0o7777 != 0 || ctime.nanoseconds >= 1_000_000_000 { return Err(Error::Unsupported); }
         let inode_size = usize::from(self.superblock.inode_size);
         let home = self.superblock.inode_offset(inode)?;
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         if old.len() != inode_size { return Err(Error::Io); }
-        let mode = (be16(&old, 2)? & 0xf000) | permissions;
-        let core = self.log_dinode(&old, inode, mode, timestamp(&old, 40, be64(&old, 120)? & BIGTIME != 0)?, ctime)?;
+        let core = self.log_dinode(&old, inode, change)?;
         self.prepare_transaction(device, head, &[], InodeUpdate { number: inode, home, old: &old, core, fork: None })
+    }
+
+    /// Returns the time closest to `time` that an inode can store.
+    pub fn storable_time(&self, time: Timestamp) -> Timestamp {
+        let (first, last) = if self.bigtime { BIGTIME_SECONDS } else { (i64::from(i32::MIN), i64::from(i32::MAX)) };
+        // Linux drops the nanoseconds at both ends of the range.
+        if time.seconds <= first { return Timestamp { seconds: first, nanoseconds: 0 }; }
+        if time.seconds >= last { return Timestamp { seconds: last, nanoseconds: 0 }; }
+        time
     }
 
     /// Prepares one transaction that logs whole buffers and one inode.
@@ -284,8 +303,15 @@ impl Journal {
     }
 
     fn log_dinode(
-        &self, old: &[u8], inode: u64, mode: u16, mtime: Timestamp, ctime: Timestamp,
+        &self, old: &[u8], inode: u64, change: AttributeChange,
     ) -> Result<[u8; 176], Error> {
+        let AttributeChange { permissions, uid, gid, atime, mtime, ctime } = change;
+        let old_mode = be16(old, 2)?;
+        let mode = permissions.map_or(old_mode, |permissions| old_mode & 0xf000 | permissions);
+        if permissions.is_some_and(|permissions| permissions & !0o7777 != 0)
+            || [atime, mtime, ctime].iter().flatten().any(|time| time.nanoseconds >= 1_000_000_000) {
+            return Err(Error::Unsupported);
+        }
         let mut flags = be16(old, 90)?;
         let mut flags2 = be64(old, 120)?;
         let mut extent_size = be32(old, 72)?;
@@ -311,7 +337,9 @@ impl Journal {
         for offset in [20, 22, 88] {
             core[offset..offset + 2].copy_from_slice(&be16(old, offset)?.to_le_bytes());
         }
-        for offset in [8, 12, 16, 76, 84, 92] {
+        core[8..12].copy_from_slice(&uid.map_or_else(|| be32(old, 8), Ok)?.to_le_bytes());
+        core[12..16].copy_from_slice(&gid.map_or_else(|| be32(old, 12), Ok)?.to_le_bytes());
+        for offset in [16, 76, 84, 92] {
             core[offset..offset + 4].copy_from_slice(&be32(old, offset)?.to_le_bytes());
         }
         for offset in [56, 64] {
@@ -322,11 +350,8 @@ impl Journal {
         } else {
             core[80..82].copy_from_slice(&be16(old, 80)?.to_le_bytes());
         }
-        let times = [
-            (32, timestamp(old, 32, disk_bigtime)?), (40, mtime), (48, ctime),
-            (144, timestamp(old, 144, disk_bigtime)?),
-        ];
-        for (offset, time) in times {
+        for (offset, new) in [(32, atime), (40, mtime), (48, ctime), (144, None)] {
+            let time = new.map_or_else(|| timestamp(old, offset, disk_bigtime), Ok)?;
             core[offset..offset + 8].copy_from_slice(&log_timestamp(time, flags2 & BIGTIME != 0)?);
         }
         core[72..76].copy_from_slice(&extent_size.to_le_bytes());

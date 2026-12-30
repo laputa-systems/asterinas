@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{FileRange, FileResize, FileWrite, Journal, JournalError},
+    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -45,19 +45,24 @@ impl Xfs {
 
     pub(super) fn inodes(&self) -> &Mutex<BTreeMap<u64, Weak<XfsInode>>> { &self.inodes }
 
-    /// Durably changes an inode's permission bits and change time.
+    /// Durably changes attributes of an inode in one transaction.
     ///
-    /// Updates the cached mode and ctime whenever the transaction is durable,
+    /// The change time becomes the current time unless the caller gives one,
+    /// and each time becomes the closest one that the inode can store.
+    /// Updates the cached attributes whenever the transaction is durable,
     /// even if writing the inode's home sector fails.
-    pub(super) fn set_mode(&self, inode: &XfsInode, permissions: u16) -> Result<()> {
+    pub(super) fn set_attributes(&self, inode: &XfsInode, change: AttributeChange) -> Result<()> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
         let mut journal = journal.lock();
-        let ctime = FileTime::now();
-        let time = Timestamp { seconds: ctime.sec(), nanoseconds: ctime.nsec() };
+        let storable = |time| journal.storable_time(time);
+        let change = AttributeChange {
+            atime: change.atime.map(storable), mtime: change.mtime.map(storable),
+            ctime: Some(storable(change.ctime.unwrap_or_else(now))), ..change
+        };
         let reader = self.reader();
-        let result = journal.set_mode(&mut RecoveryDevice::new(&reader, &self.access), inode.ino(), permissions, time);
+        let result = journal.set_attributes(&mut RecoveryDevice::new(&reader, &self.access), inode.ino(), change);
         if matches!(result, Ok(()) | Err(JournalError::Interrupted { committed: true })) {
-            inode.apply_committed_mode(permissions, ctime);
+            inode.apply_committed_attributes(change);
         }
         result.map_err(journal_error)
     }

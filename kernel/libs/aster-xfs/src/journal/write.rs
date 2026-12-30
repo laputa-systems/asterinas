@@ -6,7 +6,7 @@ use alloc::{vec, vec::Vec};
 use core::ops::Range;
 
 use super::{
-    InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, Publication, SECTOR,
+    AttributeChange, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, Publication, SECTOR,
     extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree, Fork},
 };
 use crate::{
@@ -394,7 +394,9 @@ impl Journal {
         let SpaceUpdate { mut buffers, freed_blocks } = space.into_update()?;
         buffers.extend(file.tree.buffers(&self.superblock)?);
         let inode = file.node.number;
-        let core = self.log_dinode(&file.raw, inode, file.node.mode & 0xf000 | permissions, time, time)?;
+        let core = self.log_dinode(&file.raw, inode, AttributeChange {
+            permissions: Some(permissions), mtime: Some(time), ctime: Some(time), ..Default::default()
+        })?;
         let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, fork: file.fork.as_ref() };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, update)? })
