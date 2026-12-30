@@ -365,13 +365,7 @@ impl Superblock {
         let size = u64::from(self.log_blocks) * u64::from(self.block_size);
         if size > MAX_LOG_BYTES { return Err(Error::NeedsRecovery); }
         let first = reader.read_at(start, 1024).ok_or(Error::Io)?;
-        if first.len() != 1024 || be32(&first, 0)? != log::MAGIC || be32(&first, 4)? != 1
-            || be32(&first, 8)? != 2 || be32(&first, 12)? != 512 || be64(&first, 16)? != 1u64 << 32
-            || be64(&first, 24)? != 1u64 << 32 || be32(&first, 32)? != 0
-            || be32(&first, 36)? != u32::MAX || be32(&first, 40)? != 1
-            || be32(&first, 300)? != 1 || first[520] != 0xaa || first[521] != 0x20
-            || first.get(524..528) != Some([0x6e, 0x55, 0, 0].as_slice())
-            || first.get(304..320) != Some(self.filesystem_uuid.as_slice()) { return Err(Error::NeedsRecovery); }
+        if !log::is_mkfs_record(&first, &self.filesystem_uuid) { return Err(Error::NeedsRecovery); }
         let mut offset = 1024;
         while offset < size {
             let len = core::cmp::min(65536, (size - offset) as usize);

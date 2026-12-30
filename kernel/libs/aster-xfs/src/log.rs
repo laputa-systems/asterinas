@@ -61,12 +61,27 @@ pub fn discover(log: &[u8], uuid: &[u8; 16]) -> Result<LogState, Error> {
     } else {
         head %= blocks;
     }
+    if previous == 0 && head == 2 && is_mkfs_record(&log[..BASIC_BLOCK * 2], uuid) {
+        return Ok(LogState::Clean { head });
+    }
     let last = decode_record(log, previous, uuid)?;
     if last.operation_count == 1 && last.data.get(9).is_some_and(|flags| flags & 0x20 != 0) {
         Ok(LogState::Clean { head })
     } else {
         Ok(LogState::NeedsReplay { head, tail: last.tail_lsn as u32 as usize })
     }
+}
+
+/// Reports whether `record` is the unmount record that mkfs writes at the start of a log.
+///
+/// `mkfs.xfs` leaves its checksum zero, so [`decode_record`] refuses it.
+pub(crate) fn is_mkfs_record(record: &[u8], uuid: &[u8; 16]) -> bool {
+    let words = [(0, MAGIC), (4, 1), (8, 2), (12, 512), (16, 1), (20, 0), (24, 1), (28, 0), (32, 0), (36, u32::MAX), (40, 1), (300, 1)];
+    record.len() == BASIC_BLOCK * 2
+        && words.iter().all(|&(offset, value)| be32(record, offset) == Ok(value))
+        && record[304..320] == *uuid
+        && record[520..522] == [0xaa, 0x20]
+        && record[524..528] == [0x6e, 0x55, 0, 0]
 }
 
 fn block_cycle(log: &[u8], block: usize) -> Result<u32, Error> {
