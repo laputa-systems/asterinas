@@ -129,6 +129,11 @@
 #define XFS_ALLOC_TRUNCATE_CUT_CASE_ID "xfs.alloc-truncate-cut"
 #define XFS_ALLOC_TRUNCATE_UNCOMMITTED_CASE_ID "xfs.alloc-truncate-uncommitted"
 #define XFS_ALLOC_TRUNCATE_COMMITTED_CASE_ID "xfs.alloc-truncate-committed"
+#define XFS_ALLOC_FALLOC_CASE_ID "xfs.alloc-falloc"
+#define XFS_ALLOC_FALLOC_READBACK_CASE_ID "xfs.alloc-falloc-linux-readback"
+#define XFS_ALLOC_FALLOC_CUT_CASE_ID "xfs.alloc-falloc-cut"
+#define XFS_ALLOC_FALLOC_UNCOMMITTED_CASE_ID "xfs.alloc-falloc-uncommitted"
+#define XFS_ALLOC_FALLOC_COMMITTED_CASE_ID "xfs.alloc-falloc-committed"
 #define XFS_ALLOC_TREES_CASE_ID "xfs.alloc-trees"
 #define XFS_ALLOC_TREES_READBACK_CASE_ID "xfs.alloc-trees-linux-readback"
 #define XFS_ALLOC_TREES_CUT_CASE_ID "xfs.alloc-trees-cut"
@@ -650,6 +655,8 @@ static bool is_xfs_alloc_writer_case(void) {
            strcmp(active_case_id, XFS_ALLOC_APPEND_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_FALLOC_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_FALLOC_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0;
 }
@@ -2960,6 +2967,102 @@ static void run_xfs_alloc_truncate_cut_case(const char *run_id, const char *nonc
     }
 }
 
+#define XFS_FALLOC_KEPT_OFFSET 100000
+#define XFS_FALLOC_KEPT_BYTES 200000
+#define XFS_FALLOC_SIZE 400000
+#define XFS_FALLOC_FIRST_OFFSET 120000
+#define XFS_FALLOC_FIRST_BYTES 5000
+#define XFS_FALLOC_SECOND_OFFSET 310000
+#define XFS_FALLOC_SECOND_BYTES 20000
+#define XFS_FALLOC_CUT_BYTES 16384
+
+static size_t build_xfs_falloc_model(void) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    memcpy(xfs_model, XFS_MARKER, XFS_MARKER_BYTES);
+    fill_xfs_pattern(XFS_FALLOC_FIRST_OFFSET, XFS_FALLOC_FIRST_BYTES);
+    fill_xfs_pattern(XFS_FALLOC_SECOND_OFFSET, XFS_FALLOC_SECOND_BYTES);
+    return XFS_FALLOC_SIZE;
+}
+
+/* Preallocated blocks count as used, but read as zeros and as holes until something writes to them. */
+static void run_xfs_alloc_falloc_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    struct statfs before, after;
+    struct stat status, repeated;
+    const off_t first_page = XFS_FALLOC_FIRST_OFFSET / 4096 * 4096;
+    bool have_before = statfs(ADAPTER_MOUNT_POINT, &before) == 0;
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    size_t size = build_xfs_falloc_model();
+    bool kept = fallocate(fd, FALLOC_FL_KEEP_SIZE, XFS_FALLOC_KEPT_OFFSET, XFS_FALLOC_KEPT_BYTES) == 0
+        && fstat(fd, &status) == 0 && status.st_size == (off_t)XFS_MARKER_BYTES && status.st_blocks * 512 >= XFS_FALLOC_KEPT_BYTES;
+    bool grown = ftruncate(fd, 200000) == 0 && fstat(fd, &repeated) == 0 && repeated.st_size == 200000
+        && repeated.st_blocks == status.st_blocks;
+    bool extended = fallocate(fd, 0, 300000, XFS_FALLOC_SIZE - 300000) == 0
+        && fstat(fd, &status) == 0 && status.st_size == XFS_FALLOC_SIZE;
+    bool same = fallocate(fd, 0, XFS_FALLOC_KEPT_OFFSET, XFS_FALLOC_KEPT_BYTES) == 0
+        && fstat(fd, &repeated) == 0 && repeated.st_size == status.st_size && repeated.st_blocks == status.st_blocks;
+    bool counted = have_before && fsync(fd) == 0 && statfs(ADAPTER_MOUNT_POINT, &after) == 0
+        && before.f_bfree >= after.f_bfree + (XFS_FALLOC_SIZE - XFS_FALLOC_KEPT_OFFSET) / 4096;
+    bool written = write_xfs_model(fd, XFS_FALLOC_FIRST_OFFSET, XFS_FALLOC_FIRST_BYTES) && fsync(fd) == 0;
+    bool sought = lseek(fd, 102400, SEEK_DATA) == first_page && lseek(fd, 102400, SEEK_HOLE) == 102400;
+    const unsigned char *mapping = mmap(NULL, XFS_FALLOC_SIZE, PROT_READ, MAP_SHARED, fd, 0);
+    bool mapped = mapping != MAP_FAILED && mapping[XFS_FALLOC_SECOND_OFFSET] == 0;
+    written = written && write_xfs_model(fd, XFS_FALLOC_SECOND_OFFSET, XFS_FALLOC_SECOND_BYTES) && fsync(fd) == 0;
+    mapped = mapped && memcmp(mapping, xfs_model, size) == 0;
+    bool reused = fstat(fd, &repeated) == 0 && repeated.st_blocks == status.st_blocks;
+    bool matches = xfs_marker_matches(size);
+    if (mapping != MAP_FAILED) munmap((void *)mapping, XFS_FALLOC_SIZE);
+    close(fd);
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    const struct { const char *name; bool ok; } checks[] = {
+        {"keep-size", kept}, {"grow-inside", grown}, {"extend", extended}, {"repeat", same}, {"free-blocks", counted}, {"write", written},
+        {"seek", sought}, {"mapped-read", mapped}, {"same-blocks", reused}, {"content", matches}, {"unmount", unmounted == 0},
+    };
+    size_t count = sizeof(checks) / sizeof(checks[0]);
+    bool passed = true;
+    for (size_t i = 0; i < count; i++) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, checks[i].name, "ok", checks[i].ok, checks[i].ok);
+        passed = passed && checks[i].ok;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + count, SETUP_ASSERTIONS + count);
+}
+
+static size_t build_xfs_falloc_cut_model(bool written) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    memcpy(xfs_model, XFS_MARKER, XFS_MARKER_BYTES);
+    if (written) fill_xfs_pattern(XFS_ALLOC_CUT_OFFSET + 4096, 4096);
+    return XFS_ALLOC_CUT_OFFSET + XFS_FALLOC_CUT_BYTES;
+}
+
+/* A write to the second of four unwritten blocks splits their extent in three. */
+static void run_xfs_alloc_falloc_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    size_t size = build_xfs_falloc_cut_model(true);
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    bool allocated = fallocate(fd, 0, XFS_ALLOC_CUT_OFFSET, XFS_FALLOC_CUT_BYTES) == 0 && fsync(fd) == 0;
+    bool written = write_xfs_model(fd, XFS_ALLOC_CUT_OFFSET + 4096, 4096) && fsync(fd) == 0;
+    bool matches = xfs_marker_matches(size);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "allocate", "ok", allocated, allocated);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "write", "ok", written, written);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    bool passed = allocated && written && matches;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
+    if (passed) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 #define XFS_TREES_FILES 256
 #define XFS_TREES_PIECES 4
 #define XFS_TREES_PIECE_BYTES 4096
@@ -3094,6 +3197,13 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
         bool committed = strcmp(active_case_id, XFS_ALLOC_TRUNCATE_COMMITTED_CASE_ID) == 0;
         size_t size = build_xfs_truncate_cut_model();
         matches = xfs_marker_matches(XFS_TRUNCATE_CUT_SIZE) || (!committed && xfs_marker_matches(size));
+    } else if (strcmp(active_case_id, XFS_ALLOC_FALLOC_READBACK_CASE_ID) == 0) {
+        matches = xfs_marker_matches(build_xfs_falloc_model());
+    } else if (strcmp(active_case_id, XFS_ALLOC_FALLOC_COMMITTED_CASE_ID) == 0 ||
+               strcmp(active_case_id, XFS_ALLOC_FALLOC_UNCOMMITTED_CASE_ID) == 0) {
+        bool committed = strcmp(active_case_id, XFS_ALLOC_FALLOC_COMMITTED_CASE_ID) == 0;
+        matches = xfs_marker_matches(build_xfs_falloc_cut_model(true))
+            || (!committed && xfs_marker_matches(build_xfs_falloc_cut_model(false)));
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_READBACK_CASE_ID) == 0) {
         matches = xfs_tree_files_match();
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_COMMITTED_CASE_ID) == 0 ||
@@ -4727,6 +4837,10 @@ int main(int argc, char **argv) {
         run_xfs_alloc_truncate_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CUT_CASE_ID) == 0) {
         run_xfs_alloc_truncate_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_FALLOC_CASE_ID) == 0) {
+        run_xfs_alloc_falloc_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_FALLOC_CUT_CASE_ID) == 0) {
+        run_xfs_alloc_falloc_cut_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0) {
         run_xfs_alloc_trees_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0) {

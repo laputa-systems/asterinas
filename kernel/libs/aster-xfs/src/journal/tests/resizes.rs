@@ -184,6 +184,11 @@ fn checks_every_extent_before_the_size_changes() {
     assert_eq!(journal.check_resize(&device, request(inode, 1 << 30)), Ok(()));
     // Without the check, the size changes before the refusal.
     assert_eq!(journal.resize(&mut device, request(inode, 0)), Ok(true));
+    // Growth inside the first block frees nothing.
+    let home = superblock.inode_offset(inode).unwrap();
+    device.patch(home, usize::from(superblock.inode_size), 100, |node| node[56..64].copy_from_slice(&100u64.to_be_bytes()));
+    assert_eq!(journal.check_resize(&device, request(inode, 100)), refused);
+    assert_eq!(journal.check_resize(&device, request(inode, 200)), Ok(()));
 }
 
 #[test]
@@ -200,8 +205,10 @@ fn refuses_directories_and_growth_over_old_blocks() {
         assert_eq!(journal.resize(&mut device, request(inode, size)), Err(JournalError::Refused(Error::Unsupported)));
     }
     assert_eq!(device.writes, writes);
-    // Growth inside the last block exposes nothing, and then frees the blocks after it.
-    assert_eq!(resize(&mut journal, &mut device, inode, 4096), 4);
+    // Growth inside the last block exposes nothing. The blocks after it stay until a resize that does not grow the file.
+    assert_eq!(resize(&mut journal, &mut device, inode, 4096), 1);
+    assert_eq!(device.mappings(inode).len(), 3);
+    assert_eq!(resize(&mut journal, &mut device, inode, 4096), 3);
     assert_eq!((device.mappings(inode).len(), device.mappings(inode)[0].blocks), (1, 1));
     resize(&mut journal, &mut device, inode, 5000);
     assert_eq!(device.contents(inode), [&pattern(100)[..], &[0; 4900]].concat());

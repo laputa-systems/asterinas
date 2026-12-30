@@ -12,6 +12,7 @@ use crate::{
     recovery::prepare_replay,
 };
 
+mod preallocations;
 mod resizes;
 mod trees;
 mod writes;

@@ -104,8 +104,16 @@ impl Device {
         (low.unwrap_or_default(), high.unwrap_or_default())
     }
 
+    /// Returns the owner, first block, length and file offset of each reverse-map record of a group.
+    pub(super) fn owners(&self, agno: u32) -> Vec<(u64, u32, u32, u64)> {
+        let agf = self.read_at(self.group_block(agno, 0) + SECTOR as u64, SECTOR).unwrap();
+        self.walk(agno, &REVERSE_MAP, be32(&agf, 24).unwrap(), be32(&agf, 36).unwrap()).records.iter().map(|record| {
+            (be64(record, 8).unwrap(), be32(record, 0).unwrap(), be32(record, 4).unwrap(), be64(record, 16).unwrap())
+        }).collect()
+    }
+
     /// Checks all space metadata of a group against each other and returns its free extents and the levels of its trees.
-    fn check_group(&self, agno: u32) -> (Vec<(u32, u32)>, [u32; 3]) {
+    pub(super) fn check_group(&self, agno: u32) -> (Vec<(u32, u32)>, [u32; 3]) {
         let agf = self.read_at(self.group_block(agno, 0) + SECTOR as u64, SECTOR).unwrap();
         let agfl = self.read_at(self.group_block(agno, 0) + 3 * SECTOR as u64, SECTOR).unwrap();
         self.superblock().validate_ag(agno, &agf, &self.read_at(self.group_block(agno, 0) + 2 * SECTOR as u64, SECTOR).unwrap(), &agfl).unwrap();
@@ -156,7 +164,7 @@ impl Device {
     }
 
     fn take_blocks(&mut self, superblock: &Superblock, agno: u32, inode: u64, logical: u64, blocks: u32) -> Extent {
-        let request = Request { inode, logical, blocks, goal: None };
+        let request = Request { inode, logical, blocks, unwritten: false, goal: None };
         let allocation = space::allocate(superblock, self, agno, &request).unwrap().unwrap();
         self.apply(allocation.buffers);
         Extent { logical, physical: allocation.physical, blocks: allocation.blocks, unwritten: false }
@@ -221,7 +229,7 @@ fn before_a_split(minimum: usize) -> (Device, u64, u32) {
     let single: Vec<_> = (0..2000).map(|index| device.take_blocks(&superblock, agno, owner, index * 3, 1)).collect();
     for extent in single.iter().step_by(2) { device.apply(space::free(&superblock, &device, owner, extent).unwrap()); }
     for index in 0.. {
-        let request = Request { inode, logical: 1, blocks: 2, goal: None };
+        let request = Request { inode, logical: 1, blocks: 2, unwritten: false, goal: None };
         let next = space::allocate(&superblock, &device, agno, &request).unwrap().unwrap();
         let logged: usize = next.buffers.iter().map(|buffer| buffer.image.len()).sum();
         if logged > minimum && next.buffers.iter().any(|buffer| buffer.replaces_unused) { break; }
@@ -307,7 +315,7 @@ fn a_tree_refuses_a_spare_block_that_is_in_use() {
     let [agf, agi, agfl] = [1, 2, 3].map(|index| device.read_at(header + index * SECTOR as u64, SECTOR).unwrap());
     let first = be32(&agf, 40).unwrap() as usize;
     let entry = |index: usize| 36 + (first + index) % 119 * 4;
-    let request = Request { inode, logical: 1, blocks: 2, goal: None };
+    let request = Request { inode, logical: 1, blocks: 2, unwritten: false, goal: None };
     assert!(space::allocate(&superblock, &device, agno, &request).unwrap().is_some());
     let file_block = (device.mappings(inode)[0].physical & ((1 << superblock.ag_block_log) - 1)) as u32;
     // Another entry of the list, the root of the inode tree, a block of a file and one after the end of the group.
@@ -329,7 +337,7 @@ fn a_tree_without_spare_blocks_refuses_to_grow() {
         agf[48..52].fill(0);
     });
     let superblock = device.superblock();
-    let request = Request { inode, logical: 1, blocks: 2, goal: None };
+    let request = Request { inode, logical: 1, blocks: 2, unwritten: false, goal: None };
     assert_eq!(space::allocate(&superblock, &device, agno, &request).err(), Some(Error::Unsupported));
     // Another group has room.
     let mut journal = Journal::open(&device).unwrap();

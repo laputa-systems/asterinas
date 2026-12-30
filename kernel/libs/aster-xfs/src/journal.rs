@@ -22,7 +22,7 @@ use crate::{
 mod write;
 
 #[doc(inline)]
-pub use write::{FileResize, FileWrite};
+pub use write::{FilePreallocation, FileResize, FileWrite};
 
 const SECTOR: usize = 512;
 const INODE_ITEM: u16 = 0x123b;

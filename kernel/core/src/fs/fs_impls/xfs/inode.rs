@@ -132,6 +132,15 @@ impl XfsInode {
         Ok(written)
     }
 
+    /// Changes the size to one that is not smaller, and then the page cache.
+    fn grow(&self, fs: &Xfs, cache: &mut PageCache, size: usize) -> Result<()> {
+        let old_size = self.size();
+        let result = fs.resize_file(self, size as u64);
+        // The tail of the old last page is already zero.
+        if self.size() > old_size { cache.resize(size, old_size.next_multiple_of(PAGE_SIZE).min(size))?; }
+        result
+    }
+
     fn load(fs: &Arc<Xfs>, number: u64) -> Result<Arc<dyn Inode>> {
         // The lock is held across the read. Otherwise another task could load,
         // write and drop the inode in between, and this copy would be stale.
@@ -328,12 +337,7 @@ impl Inode for XfsInode {
         if !fs.is_writable() { return Err(errno!(EROFS)); }
         let mut cache = file.cache.write();
         let old_size = self.size();
-        if size >= old_size {
-            let result = fs.resize_file(self, size as u64);
-            // The tail of the old last page is already zero.
-            if self.size() > old_size { cache.resize(size, old_size.next_multiple_of(PAGE_SIZE).min(size))?; }
-            return result;
-        }
+        if size >= old_size { return self.grow(&fs, &mut cache, size); }
         // A refusal must not disturb processes that map the file.
         fs.check_resize(self, size as u64)?;
         // Faults do not take the lock. The cache shrinks first, and so waits
@@ -349,7 +353,24 @@ impl Inode for XfsInode {
         }
         result
     }
-    fn fallocate(&self, _mode: FallocMode, _offset: usize, _len: usize) -> Result<()> { Err(errno!(EROFS)) }
+    fn fallocate(&self, mode: FallocMode, offset: usize, len: usize) -> Result<()> {
+        if self.type_() == InodeType::Dir { return Err(errno!(EISDIR)); }
+        let file = self.file.as_ref().ok_or_else(|| errno!(EINVAL))?;
+        let fs = self.filesystem()?;
+        if !fs.is_writable() { return Err(errno!(EROFS)); }
+        let keeps_size = match mode {
+            FallocMode::Allocate => false,
+            FallocMode::AllocateKeepSize => true,
+            _ => return Err(errno!(EOPNOTSUPP, "xfs can only allocate blocks")),
+        };
+        let end = offset.checked_add(len).ok_or_else(|| errno!(EFBIG))?;
+        let mut cache = file.cache.write();
+        let grows = !keeps_size && end > self.size();
+        // A refusal must not leave new blocks behind.
+        if grows { fs.check_resize(self, end as u64)?; }
+        fs.preallocate_file(self, offset as u64, len as u64)?;
+        if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }
+    }
     fn create(&self, _dentry: &Dentry, _name: &str, _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
     fn create_bytes(&self, _dentry: &Dentry, _name: &[u8], _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
     fn create_symlink(&self, _dentry: &Dentry, _name: &str, _target: &str, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }

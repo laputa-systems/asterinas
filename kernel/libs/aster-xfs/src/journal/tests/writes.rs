@@ -237,7 +237,7 @@ fn reports_a_full_volume_and_still_overwrites() {
     // Take the space through the allocator alone, as file data would be too large for this device.
     let mut logical = 1 << 20;
     for agno in 0..superblock.ag_count() {
-        let mut request = crate::space::Request { inode, logical, blocks: u32::MAX, goal: None };
+        let mut request = crate::space::Request { inode, logical, blocks: u32::MAX, unwritten: false, goal: None };
         while let Some(allocation) = crate::space::allocate(&superblock, &device, agno, &request).unwrap() {
             request.logical += u64::from(allocation.blocks);
             for buffer in allocation.buffers {
@@ -332,7 +332,7 @@ fn refuses_free_space_that_overlaps_the_log_or_a_tree() {
         for (blocks, rmapbt) in [(1, true), (1, false), (2, true)] {
             if !rmapbt && block == be32(&agf, 24).unwrap() { continue; }
             let superblock = Superblock { rmapbt, ..device.superblock() };
-            let request = crate::space::Request { inode: device.marker(), logical: 1 << 20, blocks, goal: None };
+            let request = crate::space::Request { inode: device.marker(), logical: 1 << 20, blocks, unwritten: false, goal: None };
             let result = crate::space::allocate(&superblock, &device, agno, &request);
             assert_eq!(result.err(), Some(Error::Corrupt), "{blocks} at block {block}, reverse map {rmapbt}");
         }
