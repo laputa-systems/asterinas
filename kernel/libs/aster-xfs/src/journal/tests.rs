@@ -10,8 +10,10 @@ use super::*;
 use crate::{
     log::{decode_inode_item, decode_record, discover, prepare_inode_update, transactions},
     recovery::prepare_replay,
+    space::{Request, Space}, Extent,
 };
 
+mod extent_trees;
 mod preallocations;
 mod resizes;
 mod trees;
@@ -36,7 +38,9 @@ struct Device {
     fault: Fault,
     writes: usize,
     flushes: usize,
+    /// The durable states so far, unless a test turns this off to save time.
     cuts: Vec<Sectors>,
+    keeps_cuts: bool,
 }
 
 impl Device {
@@ -47,7 +51,7 @@ impl Device {
         let image = File::open(path).expect("build XFS fixtures before testing");
         Self {
             image: Mutex::new(image), durable: durable.clone(), cache: Sectors::new(),
-            fault: Fault::None, writes: 0, flushes: 0, cuts: vec![durable],
+            fault: Fault::None, writes: 0, flushes: 0, cuts: vec![durable], keeps_cuts: true,
         }
     }
 
@@ -114,6 +118,24 @@ impl Device {
     }
 }
 
+/// An allocation in one group and the metadata that records it.
+struct Allocation {
+    extent: Extent,
+    buffers: Vec<LoggedBuffer>,
+}
+
+fn allocate(superblock: &Superblock, device: &Device, agno: u32, request: &Request) -> Result<Option<Allocation>, Error> {
+    let mut space = Space::new(superblock, device);
+    let Some(extent) = space.allocate_in(agno, request)? else { return Ok(None) };
+    Ok(Some(Allocation { extent, buffers: space.into_buffers()? }))
+}
+
+fn free_extent(superblock: &Superblock, device: &Device, inode: u64, extent: &Extent) -> Result<Vec<LoggedBuffer>, Error> {
+    let mut space = Space::new(superblock, device);
+    space.free(inode, extent)?;
+    space.into_buffers()
+}
+
 impl BlockReader for Device {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> {
         let mut bytes = vec![0; len];
@@ -147,7 +169,7 @@ impl SectorDevice for Device {
         self.flushes += 1;
         if self.fault == Fault::Flush(self.flushes) { return Err(Error::Io); }
         self.durable.append(&mut self.cache);
-        self.cuts.push(self.durable.clone());
+        if self.keeps_cuts { self.cuts.push(self.durable.clone()); }
         Ok(())
     }
 }

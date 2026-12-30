@@ -2801,6 +2801,740 @@
       "replay": "python3 test/qualification/run.py run --profile xfs-alloc --candidate asterinas"
     },
     {
+      "id": "xfs.alloc-extents",
+      "area": "xfs",
+      "item": "XF-06",
+      "contract_revision": "xfs-alloc-extents-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-alloc-extents-r1",
+        "upstream": "asterinas-qualification-xfs-alloc"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Preallocate the marker file and write every other block, so that its 256 extents need a B-tree with two leaves. Truncate it until the extents fit in the inode, and grow it again. Check the block count, which includes the tree, and the content after each step. Then unmount.",
+      "deadline_seconds": 600,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "grow",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "shrink",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "grow-again",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "expect_writes": true,
+        "features": "xfs_rw_experimental"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-alloc --candidate asterinas"
+    },
+    {
+      "id": "xfs.alloc-extents-linux-readback",
+      "area": "xfs",
+      "item": "XF-06",
+      "contract_revision": "xfs-alloc-extents-linux-readback-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-alloc-extents-linux-readback-r1",
+        "upstream": "asterinas-qualification-xfs-alloc"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount the volume that the extents case left on each backend and read the marker file with Linux.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "readback_of": "xfs.alloc-extents"
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-alloc --candidate asterinas"
+    },
+    {
+      "id": "xfs.alloc-extents-cut",
+      "area": "xfs",
+      "item": "XF-06",
+      "contract_revision": "xfs-alloc-extents-cut-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-alloc-extents-cut-r1",
+        "upstream": "asterinas-qualification-xfs-alloc"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Preallocate 13 blocks after the marker file's first one and write every other block. The sixth write needs more extents than the inode has room for and moves them to a B-tree. Then cut power once the passing result is acknowledged.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "extents-in-inode",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "extents-in-tree",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "expect_writes": true,
+        "features": "xfs_rw_experimental",
+        "power_cut_on_acknowledgment": true
+      },
+      "validators": [
+        "reference-contract"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-alloc --candidate asterinas"
+    },
+    {
+      "id": "xfs.alloc-extents-uncommitted",
+      "area": "xfs",
+      "item": "XF-06",
+      "contract_revision": "xfs-alloc-extents-uncommitted-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-alloc-extents-uncommitted-r1",
+        "upstream": "asterinas-qualification-xfs-alloc"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Rebuild the cuts after the fifth write and before the flush of the log record that moves the extents to a B-tree, also with part of the unflushed sectors. Both kernels must recover either zeros or the whole sixth block.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.alloc-extents-cut",
+        "crash_cut_flushes": {
+          "at_least": 21,
+          "at_most": 22
+        },
+        "torn_sectors": true,
+        "expect_writes": null
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-alloc --candidate asterinas"
+    },
+    {
+      "id": "xfs.alloc-extents-committed",
+      "area": "xfs",
+      "item": "XF-06",
+      "contract_revision": "xfs-alloc-extents-committed-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-alloc-extents-committed-r1",
+        "upstream": "asterinas-qualification-xfs-alloc"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Rebuild the cuts from the flush of the log record that moves the extents to a B-tree on, each also with part of the unflushed sectors. Both kernels must recover all six written blocks.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.alloc-extents-cut",
+        "crash_cut_flushes": {
+          "at_least": 23
+        },
+        "torn_sectors": true
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-alloc --candidate asterinas"
+    },
+    {
       "id": "xfs.alloc-trees",
       "area": "xfs",
       "item": "XF-06",

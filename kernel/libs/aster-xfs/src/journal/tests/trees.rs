@@ -3,7 +3,7 @@
 //! Edits of free-space and reverse-map trees that have several blocks.
 
 use super::{*, writes::{TIME, pattern, write}};
-use crate::{Extent, space::{self, AGF_BUFFER, AGFL_BUFFER, Request}};
+use crate::space::{AGF_BUFFER, AGFL_BUFFER};
 
 const GROUP_OWNER: u64 = u64::MAX - 4;
 const NO_BLOCK: u32 = u32::MAX;
@@ -50,7 +50,7 @@ const REVERSE_MAP: Shape = Shape {
 };
 
 impl Device {
-    fn group_block(&self, agno: u32, block: u32) -> u64 {
+    pub(super) fn group_block(&self, agno: u32, block: u32) -> u64 {
         let superblock = self.superblock();
         (u64::from(agno) * u64::from(superblock.ag_blocks()) + u64::from(block)) * 4096
     }
@@ -165,14 +165,14 @@ impl Device {
 
     fn take_blocks(&mut self, superblock: &Superblock, agno: u32, inode: u64, logical: u64, blocks: u32) -> Extent {
         let request = Request { inode, logical, blocks, unwritten: false, goal: None };
-        let allocation = space::allocate(superblock, self, agno, &request).unwrap().unwrap();
+        let allocation = allocate(superblock, self, agno, &request).unwrap().unwrap();
         self.apply(allocation.buffers);
-        Extent { logical, physical: allocation.physical, blocks: allocation.blocks, unwritten: false }
+        allocation.extent
     }
 }
 
 /// Returns pseudorandom numbers that are the same in each run.
-fn random(state: &mut u64) -> usize {
+pub(super) fn random(state: &mut u64) -> usize {
     *state ^= *state << 13;
     *state ^= *state >> 7;
     *state ^= *state << 17;
@@ -192,7 +192,7 @@ fn trees_grow_and_shrink_by_several_levels() {
 
     let mut state = 0x9e37_79b9_7f4a_7c15;
     for index in (0..taken.len()).rev().step_by(2) {
-        device.apply(space::free(&superblock, &device, inode, &taken.swap_remove(index)).unwrap());
+        device.apply(free_extent(&superblock, &device, inode, &taken.swap_remove(index)).unwrap());
     }
     assert_eq!(device.check_group(agno).1, [2; 3]);
     for step in 0..1500 {
@@ -200,13 +200,13 @@ fn trees_grow_and_shrink_by_several_levels() {
             taken.push(device.take_blocks(&superblock, agno, inode, (20_000 + step) * 2, 1));
         } else {
             let extent = taken.swap_remove(random(&mut state) % taken.len());
-            device.apply(space::free(&superblock, &device, inode, &extent).unwrap());
+            device.apply(free_extent(&superblock, &device, inode, &extent).unwrap());
         }
         if step % 300 == 0 { device.check_group(agno); }
     }
     while !taken.is_empty() {
         let extent = taken.swap_remove(random(&mut state) % taken.len());
-        device.apply(space::free(&superblock, &device, inode, &extent).unwrap());
+        device.apply(free_extent(&superblock, &device, inode, &extent).unwrap());
         if taken.len() % 1000 == 0 { device.check_group(agno); }
     }
     let (left, levels) = device.check_group(agno);
@@ -227,10 +227,10 @@ fn before_a_split(minimum: usize) -> (Device, u64, u32) {
     // that no request takes make the free-space trees higher.
     let owner = inode + 1;
     let single: Vec<_> = (0..2000).map(|index| device.take_blocks(&superblock, agno, owner, index * 3, 1)).collect();
-    for extent in single.iter().step_by(2) { device.apply(space::free(&superblock, &device, owner, extent).unwrap()); }
+    for extent in single.iter().step_by(2) { device.apply(free_extent(&superblock, &device, owner, extent).unwrap()); }
     for index in 0.. {
         let request = Request { inode, logical: 1, blocks: 2, unwritten: false, goal: None };
-        let next = space::allocate(&superblock, &device, agno, &request).unwrap().unwrap();
+        let next = allocate(&superblock, &device, agno, &request).unwrap().unwrap();
         let logged: usize = next.buffers.iter().map(|buffer| buffer.image.len()).sum();
         if logged > minimum && next.buffers.iter().any(|buffer| buffer.replaces_unused) { break; }
         device.take_blocks(&superblock, agno, owner, 10_000 + index * 3, 2);
@@ -316,14 +316,14 @@ fn a_tree_refuses_a_spare_block_that_is_in_use() {
     let first = be32(&agf, 40).unwrap() as usize;
     let entry = |index: usize| 36 + (first + index) % 119 * 4;
     let request = Request { inode, logical: 1, blocks: 2, unwritten: false, goal: None };
-    assert!(space::allocate(&superblock, &device, agno, &request).unwrap().is_some());
+    assert!(allocate(&superblock, &device, agno, &request).unwrap().is_some());
     let file_block = (device.mappings(inode)[0].physical & ((1 << superblock.ag_block_log) - 1)) as u32;
     // Another entry of the list, the root of the inode tree, a block of a file and one after the end of the group.
     let used = [be32(&agfl, entry(1)).unwrap(), be32(&agi, 20).unwrap(), file_block, superblock.ag_blocks()];
     for block in used {
         let mut device = Device::with(device.durable.clone());
         device.patch(header + 3 * SECTOR as u64, SECTOR, 32, |agfl| agfl[entry(0)..][..4].copy_from_slice(&block.to_be_bytes()));
-        assert_eq!(space::allocate(&superblock, &device, agno, &request).err(), Some(Error::Corrupt), "block {block}");
+        assert_eq!(allocate(&superblock, &device, agno, &request).err(), Some(Error::Corrupt), "block {block}");
     }
 }
 
@@ -338,7 +338,7 @@ fn a_tree_without_spare_blocks_refuses_to_grow() {
     });
     let superblock = device.superblock();
     let request = Request { inode, logical: 1, blocks: 2, unwritten: false, goal: None };
-    assert_eq!(space::allocate(&superblock, &device, agno, &request).err(), Some(Error::Unsupported));
+    assert_eq!(allocate(&superblock, &device, agno, &request).err(), Some(Error::Unsupported));
     // Another group has room.
     let mut journal = Journal::open(&device).unwrap();
     let data = pattern(8192);

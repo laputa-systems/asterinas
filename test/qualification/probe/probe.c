@@ -134,6 +134,11 @@
 #define XFS_ALLOC_FALLOC_CUT_CASE_ID "xfs.alloc-falloc-cut"
 #define XFS_ALLOC_FALLOC_UNCOMMITTED_CASE_ID "xfs.alloc-falloc-uncommitted"
 #define XFS_ALLOC_FALLOC_COMMITTED_CASE_ID "xfs.alloc-falloc-committed"
+#define XFS_ALLOC_EXTENTS_CASE_ID "xfs.alloc-extents"
+#define XFS_ALLOC_EXTENTS_READBACK_CASE_ID "xfs.alloc-extents-linux-readback"
+#define XFS_ALLOC_EXTENTS_CUT_CASE_ID "xfs.alloc-extents-cut"
+#define XFS_ALLOC_EXTENTS_UNCOMMITTED_CASE_ID "xfs.alloc-extents-uncommitted"
+#define XFS_ALLOC_EXTENTS_COMMITTED_CASE_ID "xfs.alloc-extents-committed"
 #define XFS_ALLOC_TREES_CASE_ID "xfs.alloc-trees"
 #define XFS_ALLOC_TREES_READBACK_CASE_ID "xfs.alloc-trees-linux-readback"
 #define XFS_ALLOC_TREES_CUT_CASE_ID "xfs.alloc-trees-cut"
@@ -657,6 +662,8 @@ static bool is_xfs_alloc_writer_case(void) {
            strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_FALLOC_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_FALLOC_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_EXTENTS_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_EXTENTS_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0;
 }
@@ -3063,6 +3070,91 @@ static void run_xfs_alloc_falloc_cut_case(const char *run_id, const char *nonce,
     }
 }
 
+/* Written and unwritten blocks alternate, so each block is an extent. A tree leaf holds 251 of them. */
+#define XFS_EXTENTS_BLOCKS 256
+#define XFS_EXTENTS_LEAVES 2
+#define XFS_EXTENTS_SHRUNK_BLOCKS 4
+#define XFS_EXTENTS_SHRUNK_SIZE (3 * 4096 + 5)
+/* The marker file's inode has room for 12 extents. Six written blocks among unwritten ones make 14. */
+#define XFS_EXTENTS_CUT_BLOCKS 14
+
+static size_t build_xfs_extents_model(int blocks, int last_written) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    memcpy(xfs_model, XFS_MARKER, XFS_MARKER_BYTES);
+    for (int block = 2; block <= last_written; block += 2) fill_xfs_pattern((size_t)block * 4096, 4096);
+    return (size_t)blocks * 4096;
+}
+
+static bool xfs_file_has_blocks(int fd, int blocks) {
+    struct stat status;
+    return fsync(fd) == 0 && fstat(fd, &status) == 0 && status.st_blocks == (blkcnt_t)blocks * 8;
+}
+
+static bool write_xfs_even_blocks(int fd, int first, int last) {
+    for (int block = first; block <= last; block += 2) {
+        if (!write_xfs_model(fd, (size_t)block * 4096, 4096)) {
+            diagnostic("writing block %d: %s", block, strerror(errno));
+            return false;
+        }
+    }
+    return fsync(fd) == 0;
+}
+
+/* The extents move from the inode to a tree of two leaves, back into the inode, and to a tree again. */
+static void run_xfs_alloc_extents_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    size_t size = build_xfs_extents_model(XFS_EXTENTS_BLOCKS, XFS_EXTENTS_BLOCKS - 2);
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    bool grown[2], shrunk = false;
+    for (int round = 0; round < 2; round++) {
+        grown[round] = fallocate(fd, 0, 4096, (off_t)size - 4096) == 0 && write_xfs_even_blocks(fd, 2, XFS_EXTENTS_BLOCKS - 2)
+            && xfs_file_has_blocks(fd, XFS_EXTENTS_BLOCKS + XFS_EXTENTS_LEAVES) && xfs_marker_matches(size);
+        if (round == 0) {
+            shrunk = ftruncate(fd, XFS_EXTENTS_SHRUNK_SIZE) == 0 && xfs_file_has_blocks(fd, XFS_EXTENTS_SHRUNK_BLOCKS)
+                && xfs_marker_matches(XFS_EXTENTS_SHRUNK_SIZE);
+        }
+    }
+    close(fd);
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "grow", "ok", grown[0], grown[0]);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "shrink", "ok", shrunk, shrunk);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "grow-again", "ok", grown[1], grown[1]);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               grown[0] && shrunk && grown[1] && unmounted == 0, SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
+}
+
+/* The last write is the one that moves the extents from the inode to a tree. */
+static void run_xfs_alloc_extents_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const int last = XFS_EXTENTS_CUT_BLOCKS - 2;
+    size_t size = build_xfs_extents_model(XFS_EXTENTS_CUT_BLOCKS, last);
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    bool inside = fallocate(fd, 0, 4096, (off_t)size - 4096) == 0 && write_xfs_even_blocks(fd, 2, last - 2)
+        && xfs_file_has_blocks(fd, XFS_EXTENTS_CUT_BLOCKS);
+    bool outside = write_xfs_even_blocks(fd, last, last) && xfs_file_has_blocks(fd, XFS_EXTENTS_CUT_BLOCKS + 1);
+    bool matches = xfs_marker_matches(size);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "extents-in-inode", "ok", inside, inside);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "extents-in-tree", "ok", outside, outside);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    bool passed = inside && outside && matches;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
+    if (passed) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 #define XFS_TREES_FILES 256
 #define XFS_TREES_PIECES 4
 #define XFS_TREES_PIECE_BYTES 4096
@@ -3204,6 +3296,13 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
         bool committed = strcmp(active_case_id, XFS_ALLOC_FALLOC_COMMITTED_CASE_ID) == 0;
         matches = xfs_marker_matches(build_xfs_falloc_cut_model(true))
             || (!committed && xfs_marker_matches(build_xfs_falloc_cut_model(false)));
+    } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_READBACK_CASE_ID) == 0) {
+        matches = xfs_marker_matches(build_xfs_extents_model(XFS_EXTENTS_BLOCKS, XFS_EXTENTS_BLOCKS - 2));
+    } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_COMMITTED_CASE_ID) == 0 ||
+               strcmp(active_case_id, XFS_ALLOC_EXTENTS_UNCOMMITTED_CASE_ID) == 0) {
+        bool committed = strcmp(active_case_id, XFS_ALLOC_EXTENTS_COMMITTED_CASE_ID) == 0;
+        matches = xfs_marker_matches(build_xfs_extents_model(XFS_EXTENTS_CUT_BLOCKS, XFS_EXTENTS_CUT_BLOCKS - 2))
+            || (!committed && xfs_marker_matches(build_xfs_extents_model(XFS_EXTENTS_CUT_BLOCKS, XFS_EXTENTS_CUT_BLOCKS - 4)));
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_READBACK_CASE_ID) == 0) {
         matches = xfs_tree_files_match();
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_COMMITTED_CASE_ID) == 0 ||
@@ -4841,6 +4940,10 @@ int main(int argc, char **argv) {
         run_xfs_alloc_falloc_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_FALLOC_CUT_CASE_ID) == 0) {
         run_xfs_alloc_falloc_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_CASE_ID) == 0) {
+        run_xfs_alloc_extents_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_CUT_CASE_ID) == 0) {
+        run_xfs_alloc_extents_cut_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0) {
         run_xfs_alloc_trees_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0) {

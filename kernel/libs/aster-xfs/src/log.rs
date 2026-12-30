@@ -351,12 +351,23 @@ pub(crate) fn full_buffer_item(offset: u64, kind: u8, image: &[u8]) -> Result<Lo
 }
 
 impl BufferItem<'_> {
-    /// Whether the item holds the complete image of a B-tree block that has a short header.
+    /// Whether the item holds the complete image of a B-tree block.
     pub(crate) fn is_full_btree_block(&self) -> bool {
         let BufferAction::Update { inode_buffer: false, buffer_type: 4, chunks } = &self.action else { return false };
         chunks.len() == 1 && chunks[0].data.len() == self.bytes
-            && be32(chunks[0].data, 0).is_ok_and(|magic| magic != 0x424d4133)
     }
+}
+
+/// Returns the LSN of a block if it holds an intact block of any B-tree.
+fn btree_block_lsn(superblock: &crate::Superblock, block: u64, bytes: &[u8]) -> Option<u64> {
+    let (crc_at, lsn_at, uuid_at, block_at) = match be32(bytes, 0).ok()? {
+        0x424d4133 => (64, 32, 40, 24),
+        magic if is_short_btree(magic) => (52, 24, 32, 16),
+        _ => return None,
+    };
+    let intact = be64(bytes, block_at) == Ok(block) && crate::checksum(bytes, crc_at).is_ok()
+        && bytes.get(uuid_at..uuid_at + 16) == Some(superblock.uuid.as_slice());
+    be64(bytes, lsn_at).ok().filter(|_| intact)
 }
 
 /// Whether a block with this magic number belongs to a B-tree of an allocation group.
@@ -475,18 +486,16 @@ pub fn prepare_buffer_update(
         Ok(())
     };
     // A tree can take a block that held anything before, or a block of another tree.
-    let known = if replaced {
-        is_short_btree(be32(old, 0)?) && be64(old, 16)? == buffer.block && crate::checksum(old, crc_offset).is_ok()
-            && old.get(uuid_offset..uuid_offset + 16) == Some(superblock.uuid.as_slice())
+    let old_lsn = if replaced {
+        btree_block_lsn(superblock, buffer.block, old)
+    } else if newly_initialized {
+        None
     } else {
-        !newly_initialized
+        identity(old)?;
+        crate::checksum(old, crc_offset)?;
+        Some(be64(old, lsn_offset)?)
     };
-    if known {
-        if !replaced {
-            identity(old)?;
-            crate::checksum(old, crc_offset)?;
-        }
-        let old_lsn = be64(old, lsn_offset)?;
+    if let Some(old_lsn) = old_lsn {
         if old_lsn != 0 && old_lsn != u64::MAX {
             if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
             if old_lsn > lsn { return Ok(old.to_vec()); }
