@@ -12,6 +12,8 @@ use crate::{
     recovery::prepare_replay,
 };
 
+mod writes;
+
 type Sectors = BTreeMap<u64, [u8; SECTOR]>;
 
 const CTIME: Timestamp = Timestamp { seconds: 1_800_000_000, nanoseconds: 123_456_789 };

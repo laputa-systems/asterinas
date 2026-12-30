@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{Journal, JournalError},
+    journal::{FileWrite, Journal, JournalError},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -61,6 +61,33 @@ impl Xfs {
         }
         result.map_err(journal_error)
     }
+
+    /// Durably writes file data and returns the number of bytes written.
+    ///
+    /// Updates the inode's attributes and mapping, but not its page cache.
+    /// After an error, any part of the data can be on the disk.
+    pub(super) fn write_file(&self, inode: &XfsInode, offset: u64, data: &[u8]) -> Result<usize> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let now = FileTime::now();
+        let time = Timestamp { seconds: now.sec(), nanoseconds: now.nsec() };
+        let reader = self.reader();
+        let write = FileWrite { inode: inode.ino(), offset, data, permissions: inode.permissions(), time };
+        let written = journal.write(&mut RecoveryDevice::new(&reader, &self.access), write).map_err(journal_error)?;
+        let committed = self.superblock.read_inode(&reader, inode.ino())
+            .and_then(|raw| Ok((self.superblock.file_mapping(&reader, &raw)?, raw)));
+        match committed {
+            Ok((mapping, raw)) => inode.apply_committed_write(&raw, mapping),
+            Err(error) => {
+                // The write is durable, but this mount cannot show it.
+                journal.shut_down();
+                return Err(format_error(error));
+            }
+        }
+        Ok(written)
+    }
+
+    pub(super) fn is_writable(&self) -> bool { self.journal.is_some() }
 
     /// Fails after a failed publication shut the journal down.
     pub(super) fn check_running(&self) -> Result<()> {
@@ -169,6 +196,8 @@ fn writer_error(error: aster_xfs::Error) -> Error {
 fn journal_error(error: JournalError) -> Error {
     match error {
         JournalError::Refused(error) => writer_error(error),
+        JournalError::NoSpace => errno!(ENOSPC, "xfs has no blocks to spare"),
+        JournalError::DataFailed => errno!(EIO, "failed to write xfs file data"),
         JournalError::ShutDown | JournalError::Interrupted { .. } => {
             errno!(EIO, "xfs shut down after a failed metadata write")
         }
@@ -188,9 +217,10 @@ impl FileSystem for Xfs {
     }
     fn root_inode(&self) -> Arc<dyn Inode> { self.root.clone() }
     fn sb(&self) -> SuperBlock {
+        let free_blocks = self.journal.as_ref().map_or(self.superblock.free_blocks(), |journal| journal.lock().free_blocks());
         SuperBlock {
             magic: u64::from(aster_xfs::MAGIC), bsize: self.block_size(), blocks: self.superblock.data_blocks() as usize,
-            bfree: self.superblock.free_blocks() as usize, bavail: self.superblock.free_blocks() as usize,
+            bfree: free_blocks as usize, bavail: free_blocks as usize,
             files: self.superblock.inode_count() as usize, ffree: self.superblock.free_inodes() as usize,
             fsid: 0, namelen: NAME_MAX, frsize: self.block_size(), flags: 0, container_dev_id: self.device.id(),
         }

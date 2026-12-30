@@ -423,6 +423,15 @@ impl LockedCachePage<CachePage> {
         // for clearing the writeback flag.
     }
 
+    /// Releases a page whose contents the storage already has.
+    ///
+    /// The page must come from `PageCacheBackend::write_page_async`, before
+    /// [`Self::start_writeback`].
+    pub(crate) fn finish_without_writeback(mut self) {
+        debug_assert!(matches!(self.writeback, Some(WritebackStage::Prepared)));
+        self.writeback = None;
+    }
+
     /// Transfers ownership of the locked page to a new guard.
     ///
     /// This method leaves this guard inert so it will not unlock the page when dropped.

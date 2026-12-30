@@ -266,6 +266,18 @@ impl<'a, 'b> VmarMapOptions<'a, 'b> {
             handle_page_faults_around,
         } = self;
 
+        if map_mode.is_shared()
+            && matches!(mappable, Some(MappableObject::Vmo(_)))
+            && let Some(file) = &file
+            && !file.path().inode().supports_shared_writable_mapping()
+        {
+            // Fail before the mappings in a fixed range are removed.
+            if perms.contains(VmPerms::WRITE) {
+                return Err(errno!(ENODEV, "the file does not support writable shared mappings"));
+            }
+            may_perms.remove(VmPerms::MAY_WRITE);
+        }
+
         let mut inner = parent.inner.write();
 
         inner

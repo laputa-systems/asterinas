@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "name": "xfs-alloc",
+  "inherits": [],
+  "cases": [
+    "xfs.alloc-write",
+    "xfs.alloc-write-linux-readback",
+    "xfs.alloc-enospc",
+    "xfs.alloc-overwrite-flush-error",
+    "xfs.alloc-append-cut",
+    "xfs.alloc-append-uncommitted",
+    "xfs.alloc-append-committed"
+  ]
+}

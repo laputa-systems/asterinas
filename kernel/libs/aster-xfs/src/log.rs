@@ -331,11 +331,39 @@ pub fn decode_buffer_item(item: &LogItem) -> Result<BufferItem<'_>, Error> {
     } })
 }
 
+/// Encodes a buffer log item that holds the complete image.
+pub(crate) fn full_buffer_item(offset: u64, kind: u8, image: &[u8]) -> Result<LogItem, Error> {
+    let blocks = u16::try_from(image.len() / BASIC_BLOCK).map_err(|_| Error::Unsupported)?;
+    let chunks = image.len() / 128;
+    let mut format = vec![0; 20];
+    format[0..2].copy_from_slice(&0x123cu16.to_le_bytes());
+    format[2..4].copy_from_slice(&2u16.to_le_bytes());
+    format[4..6].copy_from_slice(&(u16::from(kind) << 11).to_le_bytes());
+    format[6..8].copy_from_slice(&blocks.to_le_bytes());
+    format[8..16].copy_from_slice(&(offset / BASIC_BLOCK as u64).to_le_bytes());
+    format[16..20].copy_from_slice(&(chunks.div_ceil(32) as u32).to_le_bytes());
+    for first in (0..chunks).step_by(32) {
+        let bits = u32::MAX >> (32 - (chunks - first).min(32));
+        format.extend_from_slice(&bits.to_le_bytes());
+    }
+    Ok(LogItem { regions: vec![format, image.to_vec()] })
+}
+
+impl BufferItem<'_> {
+    /// Whether the item holds the complete image of a B-tree block that has a short header.
+    pub(crate) fn is_full_btree_block(&self) -> bool {
+        let BufferAction::Update { inode_buffer: false, buffer_type: 4, chunks } = &self.action else { return false };
+        chunks.len() == 1 && chunks[0].data.len() == self.bytes
+            && be32(chunks[0].data, 0).is_ok_and(|magic| magic != 0x424d4133)
+    }
+}
+
 /// Prepares a checksummed allocation-group or B-tree buffer update.
 ///
 /// Existing partial buffers require valid identity and checksum. A complete
-/// attribute image can replace a torn home buffer; the caller must authenticate
-/// the log and validate its owner tree after staging. A zero-filled new B-map
+/// attribute or short B-tree image can replace a torn home buffer; the caller
+/// must authenticate the log, and validate an attribute image's owner tree
+/// after staging. A zero-filled new B-map
 /// buffer also requires owner-tree reachability and structure validation.
 /// Equal-LSN updates are reapplied in log order.
 ///
@@ -345,6 +373,7 @@ pub fn prepare_buffer_update(
     superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
 ) -> Result<Vec<u8>, Error> {
     let buffer = decode_buffer_item(item)?;
+    let torn = buffer.is_full_btree_block() && crate::checksum(old, 52).is_err();
     let BufferAction::Update { inode_buffer: false, buffer_type, chunks } = buffer.action else {
         return Err(Error::Unsupported);
     };
@@ -394,7 +423,7 @@ pub fn prepare_buffer_update(
     }
     for chunk in chunks { output[chunk.offset..chunk.offset + chunk.data.len()].copy_from_slice(chunk.data); }
     let newly_initialized = old.iter().all(|byte| *byte == 0);
-    let magic = if newly_initialized { be32(&output, 0)? } else { be32(old, 0)? };
+    let magic = if newly_initialized || torn { be32(&output, 0)? } else { be32(old, 0)? };
     let long_btree = buffer_type == 4 && magic == 0x424d4133;
     let (crc_offset, lsn_offset, uuid_offset, owner_offset) = match (buffer_type, magic) {
         (4, 0x424d4133) => {
@@ -405,7 +434,7 @@ pub fn prepare_buffer_update(
         }
         (4, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643) => {
             if buffer.bytes != superblock.block_size as usize || start % u64::from(superblock.block_size) != 0
-                || be64(old, 16)? != buffer.block { return Err(Error::Corrupt); }
+                || be64(if torn { &output } else { old }, 16)? != buffer.block { return Err(Error::Corrupt); }
             (52, 24, 32, 48)
         }
         (5, 0x58414746) | (6, 0x5841464c) | (7, 0x58414749) => {
@@ -438,7 +467,7 @@ pub fn prepare_buffer_update(
             || buffer_type == 4 && be64(data, 16)? != buffer.block { return Err(Error::Corrupt); }
         Ok(())
     };
-    if !newly_initialized {
+    if !newly_initialized && !torn {
         identity(old)?;
         crate::checksum(old, crc_offset)?;
         let old_lsn = be64(old, lsn_offset)?;

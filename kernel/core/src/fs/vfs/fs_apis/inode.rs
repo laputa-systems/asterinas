@@ -461,6 +461,14 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         None
     }
 
+    /// Returns whether a shared mapping may write to the page cache.
+    ///
+    /// Filesystems that cannot write back pages dirtied by a mapping must
+    /// return `false`.
+    fn supports_shared_writable_mapping(&self) -> bool {
+        true
+    }
+
     /// Gives the filesystem an opportunity to discard clean cached data.
     fn advise_dontneed(&self, _offset: i64, _len: usize) {}
 

@@ -679,11 +679,11 @@
       "id": "xfs.journal-refuse-unsupported-writes",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-refuse-unsupported-writes-r2",
+      "contract_revision": "xfs-journal-refuse-unsupported-writes-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-refuse-unsupported-writes-r2",
+        "revision": "xfs-journal-refuse-unsupported-writes-r3",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -709,7 +709,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "On the experimental writer mount, require EROFS from utimensat and writable open, EACCES from a shared writable mmap of a read-only descriptor, and an unchanged disk image. Linux uses a read-only mount as the reference.",
+      "procedure": "On the experimental writer mount, require EROFS from utimensat and truncate, EACCES from a shared writable mmap of a read-only descriptor, and an unchanged disk image. Linux uses a read-only mount as the reference.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -782,7 +782,7 @@
           ]
         },
         {
-          "id": "writable-open",
+          "id": "truncate",
           "assertions": [
             {
               "id": "errno",

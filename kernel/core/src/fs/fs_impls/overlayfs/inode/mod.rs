@@ -445,6 +445,10 @@ impl Inode for OverlayInode {
         self.page_cache_impl()
     }
 
+    fn supports_shared_writable_mapping(&self) -> bool {
+        self.supports_shared_writable_mapping_impl()
+    }
+
     fn set_mode(&self, self_dentry: &Dentry, mode: InodeMode) -> Result<()> {
         self.set_mode_impl(self_dentry, mode)
     }
