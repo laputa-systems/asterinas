@@ -151,38 +151,16 @@ fn refuses_to_free_blocks_that_the_metadata_does_not_give_to_the_file() {
     assert_eq!(free(&owned, inode + 1), Some(Error::Unsupported));
     assert_eq!(free(&Extent { logical: 1, ..owned }, inode), Some(Error::Unsupported));
     assert_eq!(free(&Extent { unwritten: true, ..owned }, inode), Some(Error::Unsupported));
-    // The headers of a group, the log, and blocks past the end of a group.
+    assert_eq!(free(&Extent { physical: superblock.log_start, ..owned }, inode), Some(Error::Unsupported));
+    // The headers of a group, and blocks past the end of a group.
     let end = u64::from(superblock.ag_blocks()) - 1;
-    for (physical, blocks) in [(0, 1), (superblock.log_start, 1), (end, 2)] {
+    for (physical, blocks) in [(0, 1), (end, 2)] {
         assert_eq!(free(&Extent { physical, blocks, ..owned }, inode), Some(Error::Corrupt), "block {physical}");
     }
     // Blocks that are free already.
     let mut journal = Journal::open(&device).unwrap();
     resize(&mut journal, &mut device, inode, 0);
     assert_eq!(space::free(&superblock, &device, inode, &owned).err(), Some(Error::Corrupt));
-}
-
-#[test]
-fn refuses_to_split_a_full_leaf_without_writing() {
-    let mut device = Device::clean();
-    let mut journal = Journal::open(&device).unwrap();
-    let inode = fragment(&mut journal, &mut device);
-    journal.close(&mut device).unwrap();
-    let superblock = device.superblock();
-    let last = device.mappings(inode)[2];
-    let agno = (last.physical >> superblock.ag_block_log) as u32;
-    device.set_free_extents(agno, |records| {
-        // As many single blocks as a leaf can hold, none of them beside the file.
-        let (start, blocks) = *records.iter().max_by_key(|record| record.1).unwrap();
-        assert!(blocks > 2 * 505 + 2);
-        records.clear();
-        records.extend((0..505).map(|index| (start + 2 + index * 2, 1)));
-    });
-    let writes = device.writes;
-    let mut journal = Journal::open(&device).unwrap();
-    assert_eq!(journal.resize(&mut device, request(inode, 0)), Err(JournalError::Refused(Error::Unsupported)));
-    assert_eq!(device.writes, writes);
-    assert!(!journal.is_shut_down());
 }
 
 #[test]

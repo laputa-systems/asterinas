@@ -328,9 +328,14 @@ fn refuses_free_space_that_overlaps_the_log_or_a_tree() {
         let mut device = Device::clean();
         // Both trees agree that the block is free, after or before all other free blocks.
         device.set_free_extents(agno, |records| records.push((block, 1)));
-        // Two blocks, so that the allocator would not take the bad extent itself.
-        let request = crate::space::Request { inode: device.marker(), logical: 1 << 20, blocks: 2, goal: None };
-        assert_eq!(crate::space::allocate(&superblock, &device, agno, &request).err(), Some(Error::Corrupt), "block {block}");
+        // The allocator takes the bad extent for one block, but not for two. Without a reverse map, no owner contradicts it.
+        for (blocks, rmapbt) in [(1, true), (1, false), (2, true)] {
+            if !rmapbt && block == be32(&agf, 24).unwrap() { continue; }
+            let superblock = Superblock { rmapbt, ..device.superblock() };
+            let request = crate::space::Request { inode: device.marker(), logical: 1 << 20, blocks, goal: None };
+            let result = crate::space::allocate(&superblock, &device, agno, &request);
+            assert_eq!(result.err(), Some(Error::Corrupt), "{blocks} at block {block}, reverse map {rmapbt}");
+        }
     }
 }
 

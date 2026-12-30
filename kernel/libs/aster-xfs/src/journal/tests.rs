@@ -13,6 +13,7 @@ use crate::{
 };
 
 mod resizes;
+mod trees;
 mod writes;
 
 type Sectors = BTreeMap<u64, [u8; SECTOR]>;

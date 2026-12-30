@@ -136,7 +136,7 @@ def crash_cuts(path: Path) -> list[int]:
     return enumerate_crash_cuts(records)
 
 
-def _unflushed_sectors(records: list[LogRecord], cut: int) -> list[LogRecord]:
+def unflushed_sectors(records: list[LogRecord], cut: int) -> list[LogRecord]:
     """Splits the data writes between `cut` and the next flush into sectors."""
     sectors = []
     for record in records[cut:]:
@@ -159,7 +159,7 @@ def torn_cuts(path: Path, cut: int) -> list[tuple[int, ...]]:
     but one at both ends, both halves and both alternations. Keeping no sector
     is `cut`, and keeping all of them is the next cut.
     """
-    count = len(_unflushed_sectors(parse_records(path), cut))
+    count = len(unflushed_sectors(parse_records(path), cut))
     everything = range(count)
     if count <= 4:
         return [tuple(index for index in everything if mask >> index & 1) for mask in range(1, (1 << count) - 1)]
@@ -176,7 +176,7 @@ def reconstruct_cut(seed: Path, path: Path, output: Path, cut: int, torn: tuple[
     if cut not in crash_cuts(path):
         raise ValueError(f"{cut} is not a flush-delimited crash cut")
     records = parse_records(path)
-    unflushed = _unflushed_sectors(records, cut)
+    unflushed = unflushed_sectors(records, cut)
     writes = durable_writes(records, cut) + [unflushed[index] for index in torn]
     limit = seed.stat().st_size
     for record in writes:

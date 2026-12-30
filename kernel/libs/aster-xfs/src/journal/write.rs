@@ -233,7 +233,10 @@ impl Journal {
         for (offset, bytes) in &prepared.data {
             device.write_sectors(*offset, bytes).map_err(|_| JournalError::DataFailed)?;
         }
-        if !prepared.data.is_empty() { device.flush().map_err(|_| JournalError::DataFailed)?; }
+        for (offset, sector) in &prepared.publication.unused {
+            device.write_sector(*offset, sector).map_err(|_| JournalError::DataFailed)?;
+        }
+        if !prepared.data.is_empty() || !prepared.publication.unused.is_empty() { device.flush().map_err(|_| JournalError::DataFailed)?; }
         self.publish(device, prepared.publication)?;
         self.superblock.free_blocks = prepared.free_blocks;
         Ok(())

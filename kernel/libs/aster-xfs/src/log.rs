@@ -7,6 +7,7 @@ use crate::{Error, be32, be64};
 pub(crate) const MAGIC: u32 = 0xfeed_babe;
 const BASIC_BLOCK: usize = 512;
 const CYCLE_DATA_BLOCKS: usize = 64;
+const OPERATION_HEADER: usize = 12;
 const MAX_RECORD_BYTES: usize = 256 * 1024;
 const MAX_RECORD_BLOCKS: usize = MAX_RECORD_BYTES / BASIC_BLOCK + MAX_RECORD_BYTES / 32768;
 /// The number of log buffers in Linux, and so of records that it writes at the same time.
@@ -358,10 +359,16 @@ impl BufferItem<'_> {
     }
 }
 
+/// Whether a block with this magic number belongs to a B-tree of an allocation group.
+fn is_short_btree(magic: u32) -> bool {
+    matches!(magic, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643)
+}
+
 /// Prepares a checksummed allocation-group or B-tree buffer update.
 ///
 /// Existing partial buffers require valid identity and checksum. A complete
-/// attribute or short B-tree image can replace a torn home buffer; the caller
+/// attribute image can replace a torn home buffer, and a complete short B-tree
+/// image can replace anything except a newer block of such a tree; the caller
 /// must authenticate the log, and validate an attribute image's owner tree
 /// after staging. A zero-filled new B-map
 /// buffer also requires owner-tree reachability and structure validation.
@@ -373,7 +380,7 @@ pub fn prepare_buffer_update(
     superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
 ) -> Result<Vec<u8>, Error> {
     let buffer = decode_buffer_item(item)?;
-    let torn = buffer.is_full_btree_block() && crate::checksum(old, 52).is_err();
+    let replaced = buffer.is_full_btree_block();
     let BufferAction::Update { inode_buffer: false, buffer_type, chunks } = buffer.action else {
         return Err(Error::Unsupported);
     };
@@ -423,7 +430,7 @@ pub fn prepare_buffer_update(
     }
     for chunk in chunks { output[chunk.offset..chunk.offset + chunk.data.len()].copy_from_slice(chunk.data); }
     let newly_initialized = old.iter().all(|byte| *byte == 0);
-    let magic = if newly_initialized || torn { be32(&output, 0)? } else { be32(old, 0)? };
+    let magic = if newly_initialized || replaced { be32(&output, 0)? } else { be32(old, 0)? };
     let long_btree = buffer_type == 4 && magic == 0x424d4133;
     let (crc_offset, lsn_offset, uuid_offset, owner_offset) = match (buffer_type, magic) {
         (4, 0x424d4133) => {
@@ -432,9 +439,9 @@ pub fn prepare_buffer_update(
             }
             (64, 32, 40, 56)
         }
-        (4, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643) => {
+        (4, magic) if is_short_btree(magic) => {
             if buffer.bytes != superblock.block_size as usize || start % u64::from(superblock.block_size) != 0
-                || be64(if torn { &output } else { old }, 16)? != buffer.block { return Err(Error::Corrupt); }
+                || be64(if replaced { &output } else { old }, 16)? != buffer.block { return Err(Error::Corrupt); }
             (52, 24, 32, 48)
         }
         (5, 0x58414746) | (6, 0x5841464c) | (7, 0x58414749) => {
@@ -451,7 +458,7 @@ pub fn prepare_buffer_update(
         }
         _ => return Err(Error::Unsupported),
     };
-    if newly_initialized && !long_btree { return Err(Error::Unsupported); }
+    if newly_initialized && !long_btree && !replaced { return Err(Error::Unsupported); }
     let owner = if long_btree { be64(&output, owner_offset)? } else { agno };
     if long_btree {
         if owner == 0 { return Err(Error::Corrupt); }
@@ -467,9 +474,18 @@ pub fn prepare_buffer_update(
             || buffer_type == 4 && be64(data, 16)? != buffer.block { return Err(Error::Corrupt); }
         Ok(())
     };
-    if !newly_initialized && !torn {
-        identity(old)?;
-        crate::checksum(old, crc_offset)?;
+    // A tree can take a block that held anything before, or a block of another tree.
+    let known = if replaced {
+        is_short_btree(be32(old, 0)?) && be64(old, 16)? == buffer.block && crate::checksum(old, crc_offset).is_ok()
+            && old.get(uuid_offset..uuid_offset + 16) == Some(superblock.uuid.as_slice())
+    } else {
+        !newly_initialized
+    };
+    if known {
+        if !replaced {
+            identity(old)?;
+            crate::checksum(old, crc_offset)?;
+        }
         let old_lsn = be64(old, lsn_offset)?;
         if old_lsn != 0 && old_lsn != u64::MAX {
             if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
@@ -1253,7 +1269,6 @@ pub(crate) struct LogOperation<'a> {
 /// The basic blocks of an encoded record and the head that follows it.
 #[derive(Debug)]
 pub(crate) struct EncodedRecord {
-    pub(crate) lsn: u64,
     pub(crate) sectors: Vec<(usize, [u8; BASIC_BLOCK])>,
     pub(crate) next: LogHead,
 }
@@ -1355,7 +1370,35 @@ pub(crate) fn encode_record(
     }
     let end = head.block + 1 + data_blocks;
     let next = LogHead { block: end % blocks, cycle: if end >= blocks { wrapped } else { head.cycle }, previous: head.block };
-    Ok(EncodedRecord { lsn, sectors, next })
+    Ok(EncodedRecord { sectors, next })
+}
+
+/// Encodes one transaction as consecutive records that each hold whole operations.
+///
+/// The records must become durable in order. Until the last one is, recovery
+/// finds a transaction without a commit and drops it.
+pub(crate) fn encode_transaction(
+    blocks: usize, head: LogHead, uuid: &[u8; 16], operations: &[LogOperation<'_>],
+) -> Result<Vec<EncodedRecord>, Error> {
+    let mut records: Vec<EncodedRecord> = Vec::new();
+    let mut rest = operations;
+    let mut used = 0;
+    while !rest.is_empty() {
+        let mut bytes = 0;
+        let fitting = rest.iter().take_while(|operation| {
+            bytes += OPERATION_HEADER + operation.region.len();
+            bytes <= CYCLE_DATA_BLOCKS * BASIC_BLOCK
+        }).count();
+        let (now, later) = rest.split_at(fitting);
+        if now.is_empty() { return Err(Error::Unsupported); }
+        let record = encode_record(blocks, records.last().map_or(head, |record| record.next), head.lsn(), uuid, now)?;
+        used += record.sectors.len();
+        // Records must not overwrite the start of their own transaction.
+        if used > blocks { return Err(Error::Unsupported); }
+        records.push(record);
+        rest = later;
+    }
+    Ok(records)
 }
 
 /// Encodes the record that marks the log clean at `head`.

@@ -5,6 +5,7 @@ use alloc::{collections::BTreeMap, vec::Vec};
 use crate::{
     BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum,
     log::{self, ReverseMapIntent, ReverseMapUnmap, Transaction},
+    space::{GroupGeometry, Key, Record},
 };
 
 const LEAF_HEADER: usize = 56;
@@ -14,6 +15,8 @@ const BMAP_BLOCK: u64 = 1 << 62;
 const UNWRITTEN: u64 = 1 << 61;
 const LOGICAL_BLOCK_MASK: u64 = (1 << 54) - 1;
 const FLAGS: u64 = ATTR_FORK | BMAP_BLOCK | UNWRITTEN;
+/// The owner of the free list and of the free-space and reverse-map trees.
+const GROUP_OWNER: u64 = u64::MAX - 4;
 
 #[derive(Default)]
 pub(super) struct UnmapValidation {
@@ -131,6 +134,46 @@ pub(crate) struct Mapping {
 }
 
 impl Mapping {
+    pub(crate) fn start(&self) -> u64 { self.start }
+
+    pub(crate) fn end(&self) -> u64 { self.end }
+
+    /// Describes blocks of the group's free list or of its free-space and reverse-map trees.
+    pub(crate) fn group_blocks(start: u32, blocks: u32) -> Self {
+        Self { start: u64::from(start), end: u64::from(start) + u64::from(blocks), owner: GROUP_OWNER, file_block: 0, flags: 0 }
+    }
+
+    /// Whether this record says that the group's free list or its free-space and reverse-map trees own a block.
+    pub(crate) fn is_group_block(&self, block: u64) -> bool {
+        self.owner == GROUP_OWNER && (self.start..self.end).contains(&block)
+    }
+
+    /// Returns one record for both if `next` continues this one.
+    pub(crate) fn join(&self, next: &Self) -> Option<Self> {
+        (self.end == next.start && self.owner == next.owner && self.flags == next.flags
+            && self.file_block_at(next.start) == next.file_block).then_some(Self { end: next.end, ..*self })
+    }
+
+    /// Returns what is left of this record before and after `removed`.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` unless this record maps all of `removed` in the same way.
+    pub(crate) fn without(&self, removed: &Self) -> Result<[Option<Self>; 2], Error> {
+        if self.owner != removed.owner || self.flags != removed.flags || self.start > removed.start || self.end < removed.end
+            || self.file_block_at(removed.start) != removed.file_block {
+            return Err(Error::Unsupported);
+        }
+        Ok([
+            (self.start < removed.start).then_some(Self { end: removed.start, ..*self }),
+            (removed.end < self.end).then(|| Self { start: removed.end, file_block: self.file_block_at(removed.end), ..*self }),
+        ])
+    }
+
+    /// Returns the file block that belongs to a block of the record. Only file data has one.
+    fn file_block_at(&self, block: u64) -> u64 {
+        if is_special_owner(self.owner) || self.flags & BMAP_BLOCK != 0 { 0 } else { self.file_block + (block - self.start) }
+    }
+
     /// Describes blocks of an inode's data fork. `start` is relative to the group.
     pub(crate) fn file_blocks(inode: u64, start: u64, extent: &Extent) -> Self {
         Self {
@@ -139,6 +182,58 @@ impl Mapping {
         }
     }
 }
+
+impl Record for Mapping {
+    const MAGIC: u32 = 0x524d_4233;
+    const BYTES: usize = RECORD_BYTES;
+    const KEY_BYTES: usize = 20;
+    const HAS_HIGH_KEYS: bool = true;
+
+    fn decode(record: &[u8], group: GroupGeometry<'_>) -> Result<Self, Error> {
+        let start = u64::from(be32(record, 0)?);
+        let blocks = u64::from(be32(record, 4)?);
+        let owner = be64(record, 8)?;
+        let offset = be64(record, 16)?;
+        let file_block = offset & LOGICAL_BLOCK_MASK;
+        let flags = offset & FLAGS;
+        let special_owner = is_special_owner(owner);
+        if blocks == 0 || start + blocks > u64::from(group.blocks)
+            || offset & !(FLAGS | LOGICAL_BLOCK_MASK) != 0
+            || special_owner && (!(u64::MAX - 8..=u64::MAX - 2).contains(&owner) || offset != 0)
+            || flags & BMAP_BLOCK != 0 && file_block != 0
+            || flags & UNWRITTEN != 0 && flags & (ATTR_FORK | BMAP_BLOCK) != 0
+            || !special_owner && start < u64::from(group.headers) {
+            return Err(Error::Corrupt);
+        }
+        if !special_owner { group.superblock.fsb_offset(owner >> group.superblock.inodes_per_block_log)?; }
+        Ok(Self { start, end: start + blocks, owner, file_block, flags })
+    }
+
+    fn encode(&self, bytes: &mut [u8]) {
+        bytes[..4].copy_from_slice(&(self.start as u32).to_be_bytes());
+        bytes[4..8].copy_from_slice(&((self.end - self.start) as u32).to_be_bytes());
+        bytes[8..16].copy_from_slice(&self.owner.to_be_bytes());
+        bytes[16..24].copy_from_slice(&(self.flags | self.file_block).to_be_bytes());
+    }
+
+    fn key(&self) -> Key { [self.start, self.owner, self.flags & !UNWRITTEN | self.file_block] }
+
+    fn high_key(&self) -> Key {
+        let last = self.end - 1;
+        [last, self.owner, self.flags & !UNWRITTEN | self.file_block_at(last)]
+    }
+
+    fn decode_key(bytes: &[u8]) -> Result<Key, Error> { Ok([u64::from(be32(bytes, 0)?), be64(bytes, 4)?, be64(bytes, 12)? & !UNWRITTEN]) }
+
+    fn encode_key([start, owner, offset]: Key, bytes: &mut [u8]) {
+        bytes[..4].copy_from_slice(&(start as u32).to_be_bytes());
+        bytes[4..12].copy_from_slice(&owner.to_be_bytes());
+        bytes[12..20].copy_from_slice(&offset.to_be_bytes());
+    }
+}
+
+/// Whether blocks belong to the filesystem's own structures instead of an inode.
+fn is_special_owner(owner: u64) -> bool { owner >> 63 != 0 }
 
 fn overlaps(record: &Mapping, start: u64, end: u64) -> bool {
     record.start < end && start < record.end
@@ -152,100 +247,12 @@ fn in_touched_range(record: &Mapping, touched: &[Mapping]) -> bool {
 
 /// Removes `removed` from the one record that contains it, and returns that record as it was.
 fn apply_unmap(records: &mut Vec<Mapping>, removed: Mapping) -> Result<Mapping, Error> {
-    let Mapping { start, end, owner, file_block, flags } = removed;
-    let mut matches = records.iter().enumerate().filter(|(_, record)| overlaps(record, start, end));
+    let mut matches = records.iter().enumerate().filter(|(_, record)| overlaps(record, removed.start, removed.end));
     let (index, record) = matches.next().ok_or(Error::Unsupported)?;
-    if matches.next().is_some() || record.owner != owner || record.flags != flags
-        || record.start > start || record.end < end
-        || record.file_block + (start - record.start) != file_block
-    {
-        return Err(Error::Unsupported);
-    }
-    let record = records.remove(index);
-    let mut right_index = index;
-    if record.start < start {
-        records.insert(index, Mapping { end: start, ..record });
-        right_index += 1;
-    }
-    if end < record.end {
-        records.insert(right_index, Mapping {
-            start: end,
-            file_block: record.file_block + (end - record.start),
-            ..record
-        });
-    }
+    if matches.next().is_some() { return Err(Error::Unsupported); }
+    let record = *record;
+    records.splice(index..=index, record.without(&removed)?.into_iter().flatten());
     Ok(record)
-}
-
-/// Records blocks as mapped by an inode's data fork.
-///
-/// Returns the device offset and new image of the group's only reverse-map leaf.
-///
-/// # Errors
-/// Returns `Unsupported` if the tree has several blocks or the leaf is full,
-/// `Corrupt` if a block is already mapped, and other errors for invalid
-/// metadata or failed reads.
-pub(crate) fn map_file_blocks(
-    superblock: &Superblock, reader: &impl BlockReader, agno: u32, mut mapping: Mapping,
-) -> Result<(u64, Vec<u8>), Error> {
-    let (offset, mut image, mut records) = read_single_leaf(superblock, reader, agno)?;
-    if records.iter().any(|record| overlaps(record, mapping.start, mapping.end)) { return Err(Error::Corrupt); }
-    let continues = |left: &Mapping, right: &Mapping| {
-        left.end == right.start && left.owner == right.owner && left.flags == right.flags
-            && left.file_block + (left.end - left.start) == right.file_block
-    };
-    let mut index = records.partition_point(|record| record.start < mapping.start);
-    if index > 0 && continues(&records[index - 1], &mapping) {
-        index -= 1;
-        let left = records.remove(index);
-        mapping = Mapping { end: mapping.end, ..left };
-    }
-    if records.get(index).is_some_and(|right| continues(&mapping, right)) {
-        mapping.end = records.remove(index).end;
-    }
-    records.insert(index, mapping);
-    write_records(&mut image, &records)?;
-    Ok((offset, image))
-}
-
-/// Records blocks of an inode's data fork as no longer mapped.
-///
-/// Returns the device offset and new image of the group's only reverse-map leaf.
-///
-/// # Errors
-/// Returns `Unsupported` if the tree has several blocks, if the leaf is full,
-/// or if no record maps exactly these blocks, and other errors for invalid
-/// metadata or failed reads.
-pub(crate) fn unmap_file_blocks(
-    superblock: &Superblock, reader: &impl BlockReader, agno: u32, mapping: Mapping,
-) -> Result<(u64, Vec<u8>), Error> {
-    let (offset, mut image, mut records) = read_single_leaf(superblock, reader, agno)?;
-    apply_unmap(&mut records, mapping)?;
-    write_records(&mut image, &records)?;
-    Ok((offset, image))
-}
-
-/// Returns the offset, image and records of a tree that is a single leaf.
-fn read_single_leaf(
-    superblock: &Superblock, reader: &impl BlockReader, agno: u32,
-) -> Result<(u64, Vec<u8>, Vec<Mapping>), Error> {
-    let root = read_root(superblock, reader, agno)?;
-    let image = reader.read_at(root.offset, superblock.block_size as usize).ok_or(Error::Io)?;
-    checksum(&image, 52)?;
-    let records = decode_leaf(superblock, &image, root)?.records;
-    Ok((root.offset, image, records))
-}
-
-fn write_records(image: &mut [u8], records: &[Mapping]) -> Result<(), Error> {
-    if records.len() > maximum_leaf_records(image.len()) { return Err(Error::Unsupported); }
-    image[6..8].copy_from_slice(&(records.len() as u16).to_be_bytes());
-    for (bytes, record) in image[LEAF_HEADER..].as_chunks_mut::<RECORD_BYTES>().0.iter_mut().zip(records) {
-        bytes[..4].copy_from_slice(&(record.start as u32).to_be_bytes());
-        bytes[4..8].copy_from_slice(&((record.end - record.start) as u32).to_be_bytes());
-        bytes[8..16].copy_from_slice(&record.owner.to_be_bytes());
-        bytes[16..].copy_from_slice(&(record.flags | record.file_block).to_be_bytes());
-    }
-    Ok(())
 }
 
 pub(super) struct RootLeaf {
@@ -350,35 +357,10 @@ pub(super) fn decode_leaf(
     if lsn != 0 && !superblock.valid_lsn(lsn) {
         return Err(Error::Corrupt);
     }
+    let group = GroupGeometry { superblock, agno, blocks: ag_blocks as u32, headers: static_blocks as u32 };
     let entries = &data[LEAF_HEADER..live_leaf_len(data)?];
-    let mut records = Vec::with_capacity(entries.len() / RECORD_BYTES);
-    let mut previous = None;
-    for record in entries.as_chunks::<RECORD_BYTES>().0 {
-        let start = u64::from(be32(record, 0)?);
-        let blocks = u64::from(be32(record, 4)?);
-        let owner = be64(record, 8)?;
-        let offset = be64(record, 16)?;
-        let key = (start, owner, offset & !UNWRITTEN);
-        let special_owner = owner >> 63 != 0;
-        let file_block = offset & LOGICAL_BLOCK_MASK;
-        let flags = offset & FLAGS;
-        if blocks == 0 || start + blocks > ag_blocks || previous.is_some_and(|prior| prior >= key)
-            || offset & !(FLAGS | LOGICAL_BLOCK_MASK) != 0
-            || special_owner && (!(u64::MAX - 8..=u64::MAX - 2).contains(&owner) || offset != 0)
-            || flags & BMAP_BLOCK != 0 && file_block != 0
-            || flags & UNWRITTEN != 0 && flags & (ATTR_FORK | BMAP_BLOCK) != 0
-        {
-            return Err(Error::Corrupt);
-        }
-        if !special_owner {
-            superblock.fsb_offset(owner >> superblock.inodes_per_block_log)?;
-            if start < static_blocks {
-                return Err(Error::Corrupt);
-            }
-        }
-        previous = Some(key);
-        records.push(Mapping { start, end: start + blocks, owner, file_block, flags });
-    }
+    let records = entries.chunks(RECORD_BYTES).map(|record| Mapping::decode(record, group)).collect::<Result<Vec<_>, _>>()?;
+    if !records.is_sorted_by(|left, right| left.key() < right.key()) { return Err(Error::Corrupt); }
     Ok(RootLeaf { root, lsn, records })
 }
 

@@ -106,7 +106,7 @@ pub trait SectorDevice: BlockReader {
     /// Returns an error when the write fails. Its durability may be unknown.
     fn write_sector(&mut self, offset: u64, bytes: &[u8; 512]) -> Result<(), Error>;
 
-    /// Writes consecutive sectors of file data.
+    /// Writes consecutive sectors.
     ///
     /// # Errors
     /// Returns an error when a write fails. The sectors may be partly written.
@@ -125,8 +125,9 @@ pub trait SectorDevice: BlockReader {
 }
 
 pub(crate) fn write_durably(device: &mut impl SectorDevice, sectors: &[(u64, [u8; 512])]) -> Result<(), Error> {
-    for (offset, bytes) in sectors {
-        device.write_sector(*offset, bytes)?;
+    for run in sectors.chunk_by(|(offset, _), (next, _)| offset + 512 == *next) {
+        let bytes: Vec<u8> = run.iter().flat_map(|(_, bytes)| *bytes).collect();
+        device.write_sectors(run[0].0, &bytes)?;
     }
     device.flush()
 }
