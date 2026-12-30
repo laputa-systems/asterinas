@@ -88,7 +88,7 @@
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
-    "source_tree_sha256": "6bcc8a6dccd339cd0d289e4f4c8fd658b0ec31453ac018eaae8ddfd2e8bc825b",
+    "source_tree_sha256": "818b99dc526f4d5b614c280b41ac1fe60e10a24f345d053b7dedeea2d3cf8d8c",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
     "xfs_rw_kernel_sha256": "faa35d2b8172b38be6de21d89e654aefd6985696a5e2959dab237f278f2613ac"
   },
@@ -123,17 +123,17 @@
       "test/qualification/qualcore/linux_cgroup.py": "bb791fd052a855921a44698d8302edeb2a1ae6c23f8f6fb79110feb77d6ff54a",
       "test/qualification/qualcore/lock.py": "58c63885dc2a26594eabd7b6a7a717f2fa0c5d07e34bcc51c06e2dd3422f9d1d",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
-      "test/qualification/qualcore/persistence.py": "67f84805444d2e2a1b7296dc5ebc485ed000c63cf8b6d5a4c51f1c62578e1479",
+      "test/qualification/qualcore/persistence.py": "cd4e60f0cd86ca15129aeff91438b57d1200ccaba4dab095488174fd71986e8c",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "5d1782dd49d9755ef50d8cdef301322db6f6fc322152441f15ccf12a9718f7f3",
+      "test/qualification/qualcore/runner.py": "cf769a4528d7a59f596456d66dd00e6ff47206c6e355cc6741a91b6a3f53eb93",
       "test/qualification/qualcore/selftest.py": "c32d1b3d1448c808989fdad1009c3778cf48fc9870e9629ec2565cd354a39723",
       "test/qualification/qualcore/supervisor.py": "1914b257e7c42ca67320c5e432b27a1f5d8bfb615dbda5c1ad1970479a59db51",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
       "test/qualification/qualcore/util.py": "4a68c03c01575ffcafb4e066384b2ad4866e9e00849270dc6fc43c8322deb7dd",
-      "test/qualification/qualcore/xfs_image.py": "683957536f3f6acc1a1d6f1264677ed3e91de287298cd514ee1ca836b2256a43",
+      "test/qualification/qualcore/xfs_image.py": "368a9a8ef7838a90fd64bd686c5362cf8fb2d146bf192e91b73384d76eaa0da6",
       "test/qualification/qualcore/xfstests.py": "ea4e283f3383a15c7c4df186a427c8a204c75788dfc6d59013727105295e0531",
       "test/qualification/registry/registry.py": "5fcac37c5338988b24cc5e5949903ccc96cee120d73d6a2053910dbd905b213b",
       "test/qualification/registry/test_registry.py": "2d2fd73677114704cda05dc2b34d18c4ae01e079a5b93d563847b9cf90b61550",
@@ -1762,10 +1762,140 @@
     },
     "xfs-alloc": {
       "case_ids": [
+        "xfs.alloc-write",
+        "xfs.alloc-write-linux-readback",
+        "xfs.alloc-enospc",
+        "xfs.alloc-overwrite-flush-error",
+        "xfs.alloc-append-cut",
+        "xfs.alloc-append-uncommitted",
+        "xfs.alloc-append-committed",
+        "xfs.alloc-truncate",
+        "xfs.alloc-truncate-linux-readback",
+        "xfs.alloc-truncate-cut",
+        "xfs.alloc-truncate-uncommitted",
+        "xfs.alloc-truncate-committed",
         "xfs.alloc-trees",
-        "xfs.alloc-trees-linux-readback"
+        "xfs.alloc-trees-linux-readback",
+        "xfs.alloc-trees-cut",
+        "xfs.alloc-trees-uncommitted",
+        "xfs.alloc-trees-committed"
       ],
       "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-write-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-write",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-write-linux-readback-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-write-linux-readback",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-enospc-r1",
+          "deadline_seconds": 600.0,
+          "id": "xfs.alloc-enospc",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-overwrite-flush-error-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-overwrite-flush-error",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-append-cut-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-append-cut",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-append-uncommitted-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-append-uncommitted",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-append-committed-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-append-committed",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-truncate-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-truncate",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-truncate-linux-readback-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-truncate-linux-readback",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-truncate-cut-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-truncate-cut",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-truncate-uncommitted-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-truncate-uncommitted",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-truncate-committed-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-truncate-committed",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
         {
           "artifacts": [],
           "contract_revision": "xfs-alloc-trees-r1",
@@ -1784,12 +1914,41 @@
           "validators": [
             "reference-contract"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-trees-cut-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-trees-cut",
+          "validators": [
+            "reference-contract"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-trees-uncommitted-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-trees-uncommitted",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-alloc-trees-committed-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.alloc-trees-committed",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "0784360a464a54c5f1cba15f1845aa44998673c1effd5cf97634623200f94bde",
+      "manifest_hash": "39391e63a4f945f0c34e56d78a908af62f784acb78561b038a06bac1e05e4753",
       "normalization_rules": [],
-      "payload_hash": "f8132b8f2054cd92f3b016dc163f114a6bffc7e368fd99ff1ff53d4f2dff08b2"
+      "payload_hash": "84513ebbbaa65b1cdb5274295349d7ceef9ead8c72163a15e4b417bc5b265c56"
     },
     "xfs-journal": {
       "case_ids": [

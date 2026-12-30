@@ -8,7 +8,7 @@ from .evidence import EvidenceBundle
 from .filecopy import copy_file
 from .inspection_container import InspectionContainer
 from .lock import DEV_IMAGE
-from .persistence import LogRecord, crash_cuts, durable_writes, parse_records
+from .persistence import LogRecord, crash_cuts, parse_records, unflushed_sectors
 
 
 def reconstruct_torn_first_record(seed: Path, log: Path, output: Path, retained: str) -> list[LogRecord]:
@@ -19,10 +19,10 @@ def reconstruct_torn_first_record(seed: Path, log: Path, output: Path, retained:
     cuts = crash_cuts(log)
     if len(cuts) < 2:
         raise ValueError("XFS transaction has no completed flush")
-    writes = durable_writes(parse_records(log), cuts[1])
+    writes = unflushed_sectors(parse_records(log), cuts[0])
     if (
         len(writes) != 2
-        or any(record.sector_size != 512 or record.nr_sectors != 1 for record in writes)
+        or any(record.sector_size != 512 for record in writes)
         or writes[1].sector != writes[0].sector + 1
         or (writes[1].sector + 1) * 512 > seed.stat().st_size
     ):
