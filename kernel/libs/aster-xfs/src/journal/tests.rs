@@ -174,6 +174,29 @@ fn publishes_a_mode_change_that_recovery_decodes() {
 }
 
 #[test]
+fn discards_either_sector_of_the_first_mode_change_without_writes() {
+    let mut device = Device::clean();
+    let inode = device.marker();
+    let old = device.inode_bytes(inode);
+    let mut journal = Journal::open(&device).unwrap();
+    journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
+    let committed = device.crash(1);
+    assert_eq!(committed.durable.len(), 2);
+    assert!(prepare_replay(&committed.superblock(), &committed).unwrap().checkpoint().is_some());
+
+    for (&offset, &sector) in &committed.durable {
+        let torn = Device::with(Sectors::from([(offset, sector)]));
+        let sb = torn.superblock();
+        let replay = prepare_replay(&sb, &torn).unwrap();
+        assert_eq!(replay.writes().count(), 0);
+        assert!(replay.checkpoint().is_none());
+        assert_eq!(torn.inode_bytes(inode), old);
+        assert_eq!(sb.read_inode(&torn, inode).unwrap().mode, 0o100644);
+        assert!(Journal::open(&torn).is_err());
+    }
+}
+
+#[test]
 fn recovers_every_crash_cut_idempotently() {
     let mut device = Device::clean();
     let inode = device.marker();
