@@ -88,7 +88,7 @@
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
-    "source_tree_sha256": "f69e3538aebc58a76fe21ecca5d8fdf55fb6f14231847559fc63c513185bbf30",
+    "source_tree_sha256": "9ccd93ff650a94db7bce60876fb8779d587b1ab459e0ef6fb4f989b15b7d5df2",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
     "xfs_rw_kernel_sha256": "bc26fcc7707386233ce76d822e467ae1246db0fe435cb3e3d5469bd2b1af4a0e"
   },

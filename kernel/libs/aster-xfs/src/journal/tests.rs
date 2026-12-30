@@ -446,7 +446,7 @@ fn refuses_unsupported_log_geometry_and_invalid_updates() {
     let mut sector: [u8; SECTOR] = device.read_at(0, SECTOR).unwrap().try_into().unwrap();
     sector[196..200].copy_from_slice(&4096u32.to_be_bytes());
     sector[224..228].fill(0);
-    let crc = crate::crc32c(0, &sector);
+    let crc = crc32c(0, &sector);
     sector[224..228].copy_from_slice(&crc.to_le_bytes());
     let unsupported = Device::with(Sectors::from([(0, sector)]));
     assert_eq!(Journal::admit(&unsupported), Err(Error::Unsupported));
