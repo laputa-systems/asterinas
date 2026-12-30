@@ -4,10 +4,10 @@ use aster_block::{
     BLOCK_SIZE, BlockDevice, SECTOR_SIZE,
     access::BlockAccessGuard,
     bio::{BioDirection, BioSegment, BioStatus},
-    id::{Bid, Sid},
+    id::Bid,
 };
-use aster_xfs::{AtomicSectorDevice, BlockReader, Error};
-use ostd::mm::io::util::HasVmReaderWriter;
+use aster_xfs::{BlockReader, Error, SectorDevice};
+use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
 
 use crate::prelude::*;
 
@@ -49,17 +49,10 @@ impl BlockReader for RecoveryDevice<'_> {
     }
 }
 
-impl AtomicSectorDevice for RecoveryDevice<'_> {
-    fn supports_atomic_sector(&self, offset: u64) -> bool {
-        usize::try_from(offset).is_ok_and(|offset| {
-            offset.is_multiple_of(SECTOR_SIZE) && offset / SECTOR_SIZE < self.reader.0.metadata().nr_sectors
-                && self.reader.0.supports_atomic_write(Sid::from_offset(offset), 1)
-        })
-    }
-
-    fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; SECTOR_SIZE]) -> core::result::Result<(), Error> {
-        let offset = usize::try_from(offset).map_err(|_| Error::Unsupported)?;
-        self.reader.0.write_atomic(offset, bytes).map_err(|_| Error::Io)
+impl SectorDevice for RecoveryDevice<'_> {
+    fn write_sector(&mut self, offset: u64, bytes: &[u8; SECTOR_SIZE]) -> core::result::Result<(), Error> {
+        let offset = usize::try_from(offset).map_err(|_| Error::Io)?;
+        self.reader.0.write_bytes(offset, bytes).map_err(|_| Error::Io)
     }
 
     fn flush(&mut self) -> core::result::Result<(), Error> {

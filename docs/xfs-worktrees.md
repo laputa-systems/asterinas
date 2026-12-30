@@ -71,7 +71,7 @@ It does not qualify writable XFS, arbitrary log recovery or reflink.
 | Copy fallback | `copy_file_range` performs byte copying | Valid fallback behavior remains distinct from the native-sharing gate |
 | Reflink feature bit | Fixtures enable reflink/rmapbt and the reader understands relevant format structures | Correct writable refcount/reverse-map and CoW behavior, including Linux-created shared extents |
 | Recovery breadth | Current recovery refuses unlinked inodes and CoW staging; completed RUI handling is bounded | Recover every log form the writer emits, including interrupted CoW and final-reference cleanup |
-| Block transport | XFS recovery requires atomic 512-byte home writes; current capability comes from NVMe, not virtio block | XF-14's actual device-contract bridge before VZ promotion |
+| Block transport | Recovery and the writer need FLUSH ordering only and pass on QEMU virtio block | The same cases on VZ's block device before VZ promotion |
 
 Sources: [XFS mount/recovery](https://github.com/laputa-systems/asterinas/blob/fc079137d270656f0b13e31e151c059decb6a7a5/kernel/core/src/fs/fs_impls/xfs/fs.rs),
 [inode operations](https://github.com/laputa-systems/asterinas/blob/fc079137d270656f0b13e31e151c059decb6a7a5/kernel/core/src/fs/fs_impls/xfs/inode.rs),
@@ -132,13 +132,9 @@ The old ext4 six-script/540-assertion results stay in their own historical recor
 
 ## Actual device and ctrs integration
 
-XF-14 must define the actual target's ordering, atomicity, flush and error guarantees.
-The current [block trait](https://github.com/laputa-systems/asterinas/blob/fc079137d270656f0b13e31e151c059decb6a7a5/kernel/core/comps/block/src/lib.rs)
-defaults atomic-write support to false; the current XFS adapter cannot obtain it from virtio block.
-Keep the existing atomic-NVMe recovery proof as a scoped result.
-An unsupported capability must not be asserted merely to make a mount succeed.
+XFS relies on FLUSH ordering and on each 512-byte sector keeping its old or new contents across a crash.
+It asks the block layer for no atomic writes.
 Cached+Fsync, a guest restart and a host power-loss guarantee are different contracts.
-This design work should proceed alongside the transaction writer, not wait until a VZ promotion attempt.
 
 ### Device contract diagnosis (XF-14, 2026-12-03)
 
@@ -165,7 +161,7 @@ The VZ path therefore needs three changes, with no new device capability:
 - LSN-idempotent replay without the atomic recovery checkpoint. Done.
 - An unmount record written only at unmount, after a flush. Done.
 
-Torn single-sector home writes of objects the log does not fully cover remain a gap even in Linux. Resolve them by logging full images or by an explicit declared limit, never by asserting atomicity. Existing atomic-NVMe receipts stay valid within their declared model. A virtio claim needs new crash cuts that include torn-sector subsets of unflushed writes.
+Torn single-sector home writes of objects the log does not fully cover remain a gap even in Linux. Asterinas is stricter than Linux here: an object with a sector torn inside fails its checksum, and the mount is refused unless it is an attribute block or reverse-map leaf that the log holds completely. It also refuses any other object with a mix of old and new sectors. The crash cuts keep subsets of whole unflushed sectors and don't tear inside one.
 
 At the ctrs pin, the [guest mount/growth path](https://github.com/joshuarli/ctrs/blob/22c6795271a915c86bd754e3211d822113085fb5/crates/ctrs-init/src/linux/mod.rs)
 mounts ext4 with `noinit_itable`, reads ext4 geometry and uses EXT4_IOC_RESIZE_FS.

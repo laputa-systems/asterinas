@@ -4,11 +4,11 @@
       "id": "xfs.journal-chmod",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-r2",
+      "contract_revision": "xfs-journal-chmod-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-r2",
+        "revision": "xfs-journal-chmod-r3",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -164,7 +164,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -189,11 +188,11 @@
       "id": "xfs.journal-chmod-linux-readback",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-linux-readback-r1",
+      "contract_revision": "xfs-journal-chmod-linux-readback-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-linux-readback-r1",
+        "revision": "xfs-journal-chmod-linux-readback-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -327,7 +326,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -349,11 +347,11 @@
       "id": "xfs.journal-chmod-linux-clean",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-linux-clean-r2",
+      "contract_revision": "xfs-journal-chmod-linux-clean-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-linux-clean-r2",
+        "revision": "xfs-journal-chmod-linux-clean-r3",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -498,7 +496,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -523,11 +520,11 @@
       "id": "xfs.journal-chmod-linux-clean-readback",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-linux-clean-readback-r2",
+      "contract_revision": "xfs-journal-chmod-linux-clean-readback-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-linux-clean-readback-r2",
+        "revision": "xfs-journal-chmod-linux-clean-readback-r3",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -661,7 +658,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -683,11 +679,11 @@
       "id": "xfs.journal-refuse-unsupported-writes",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-refuse-unsupported-writes-r1",
+      "contract_revision": "xfs-journal-refuse-unsupported-writes-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-refuse-unsupported-writes-r1",
+        "revision": "xfs-journal-refuse-unsupported-writes-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -821,7 +817,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -848,11 +843,11 @@
       "id": "xfs.journal-refuse-chown",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-refuse-chown-r1",
+      "contract_revision": "xfs-journal-refuse-chown-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-refuse-chown-r1",
+        "revision": "xfs-journal-refuse-chown-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -986,7 +981,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -1014,11 +1008,11 @@
       "id": "xfs.journal-chmod-flush-error",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-flush-error-r1",
+      "contract_revision": "xfs-journal-chmod-flush-error-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-flush-error-r1",
+        "revision": "xfs-journal-chmod-flush-error-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1141,7 +1135,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -1167,11 +1160,11 @@
       "id": "xfs.journal-chmod-cut",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-cut-r1",
+      "contract_revision": "xfs-journal-chmod-cut-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-cut-r1",
+        "revision": "xfs-journal-chmod-cut-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1305,7 +1298,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -1329,11 +1321,11 @@
       "id": "xfs.journal-chmod-recover",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-recover-r3",
+      "contract_revision": "xfs-journal-chmod-recover-r4",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-recover-r3",
+        "revision": "xfs-journal-chmod-recover-r4",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1467,7 +1459,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -1494,11 +1485,11 @@
       "id": "xfs.journal-chmod-checkpoint",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-checkpoint-r2",
+      "contract_revision": "xfs-journal-chmod-checkpoint-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-checkpoint-r2",
+        "revision": "xfs-journal-chmod-checkpoint-r3",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1632,7 +1623,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -1662,11 +1652,11 @@
       "id": "xfs.journal-torn-first-header",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-torn-first-header-r1",
+      "contract_revision": "xfs-journal-torn-first-header-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-torn-first-header-r1",
+        "revision": "xfs-journal-torn-first-header-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1800,7 +1790,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -1828,11 +1817,11 @@
       "id": "xfs.journal-torn-first-data",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-torn-first-data-r1",
+      "contract_revision": "xfs-journal-torn-first-data-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-torn-first-data-r1",
+        "revision": "xfs-journal-torn-first-data-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1966,7 +1955,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -1994,11 +1982,11 @@
       "id": "xfs.journal-torn-first-checksum",
       "area": "xfs",
       "item": "XF-14A",
-      "contract_revision": "xfs-journal-torn-first-checksum-r1",
+      "contract_revision": "xfs-journal-torn-first-checksum-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-torn-first-checksum-r1",
+        "revision": "xfs-journal-torn-first-checksum-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -2132,7 +2120,6 @@
       ],
       "payload": {
         "adapter": true,
-        "adapter_nvme_atomic": true,
         "disk_image": "xfs-clean.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
@@ -2329,6 +2316,172 @@
       },
       "artifacts": [],
       "replay": "python3 test/qualification/run.py run --profile xfs-torn-first-record --candidate asterinas"
+    },
+    {
+      "id": "xfs.journal-chmod-unmount-torn",
+      "area": "xfs",
+      "item": "XF-14B",
+      "contract_revision": "xfs-journal-chmod-unmount-torn-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-journal-chmod-unmount-torn-r1",
+        "upstream": "asterinas-qualification-xfs-journal"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Rebuild the cut of a cleanly unmounted run before its unmount record was flushed, also with only the first or only the second sector of that record. Both kernels must recover the committed mode, and Asterinas must write during replay.",
+      "deadline_seconds": 180,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "id": "setup-disk-identity",
+          "assertions": [
+            {
+              "id": "serial",
+              "type": "text",
+              "expected": "qual-lc06-adapter",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-write-cache",
+          "assertions": [
+            {
+              "id": "mode",
+              "type": "text",
+              "expected": "write back",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-privilege",
+          "assertions": [
+            {
+              "id": "uid",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "mode",
+          "assertions": [
+            {
+              "id": "value",
+              "type": "integer",
+              "expected": 33184,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "ctime-advanced",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "marker-read",
+          "assertions": [
+            {
+              "id": "bytes",
+              "type": "bytes",
+              "expected": "eGZzLWNsZWFuCg==",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-clean.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.journal-chmod",
+        "crash_cut_flushes": {
+          "at_least": 2,
+          "at_most": 2
+        },
+        "expect_writes": true,
+        "torn_sectors": true
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-journal --candidate asterinas"
     }
   ]
 }

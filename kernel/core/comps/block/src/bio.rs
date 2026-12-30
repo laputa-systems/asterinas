@@ -39,7 +39,6 @@ pub struct Bio {
     metadata: Arc<BioMetadata>,
     complete_fn: Option<BioCompleteFn>,
     segments: Vec<BioSegment>,
-    mergeable: bool,
 }
 
 /// The completion function type for BIO operations.
@@ -76,13 +75,7 @@ impl Bio {
             metadata,
             complete_fn,
             segments,
-            mergeable: true,
         }
-    }
-
-    pub(crate) fn without_merging(mut self) -> Self {
-        self.mergeable = false;
-        self
     }
 
     /// Returns the type.
@@ -124,7 +117,6 @@ impl Bio {
             metadata,
             complete_fn,
             segments,
-            mergeable,
         } = self;
 
         // Change the status from "Init" to "Submit".
@@ -151,7 +143,6 @@ impl Bio {
                 partition_stats: None,
                 complete_fn,
                 segments,
-                mergeable,
                 completion_link: LinkedListLink::new(),
                 completion_status: BioStatus::Submit,
             }),
@@ -231,7 +222,6 @@ pub(super) struct SubmittedBioInner {
     pub(crate) partition_stats: Option<Arc<crate::stats::IoStats>>,
     complete_fn: Option<BioCompleteFn>,
     segments: Vec<BioSegment>,
-    pub(crate) mergeable: bool,
     completion_link: LinkedListLink,
     /// The driver-reported status, kept separate from the published status
     /// until the completion callback has returned.
@@ -276,11 +266,6 @@ impl SubmittedBio {
     /// Attaches partition statistics to this request.
     pub(crate) fn set_partition_stats(&mut self, stats: Option<Arc<crate::stats::IoStats>>) {
         self.inner.partition_stats = stats;
-    }
-
-    /// Reports whether this request may merge with an adjacent request.
-    pub(crate) fn mergeable(&self) -> bool {
-        self.inner.mergeable
     }
 
     /// Returns the status.

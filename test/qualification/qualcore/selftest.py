@@ -46,6 +46,7 @@ from .persistence import (
     parse_records,
     reconstruct_after_flush,
     reconstruct_cut,
+    torn_cuts,
 )
 from .results import ResultContext, ingest_result_stream, make_result_line
 from .runner import (
@@ -1744,6 +1745,29 @@ def selftest_main() -> int:
 
     evaluate("reconstruct-cut-flush-boundaries", reconstruct_cut_control)
 
+    def reconstruct_torn_cut_control() -> tuple[bool, str]:
+        seed = bundle.work_dir / "torn-seed.img"
+        seed.write_bytes(b"S" * 2560)
+        log = _blklog_fixture(bundle.work_dir / "torn-source.log", [
+            (0, 1, 0), (0, 0, LOG_FLUSH_FLAG), (1, 2, 0), (0, 0, LOG_FLUSH_FLAG),
+            (0, 5, 0), (0, 0, LOG_FLUSH_FLAG),
+        ])
+        images = []
+        for index, torn in enumerate(torn_cuts(log, 2)):
+            output = bundle.work_dir / f"torn-{index}.img"
+            reconstruct_cut(seed, log, output, 2, torn)
+            images.append(output.read_bytes())
+        new, old = b"\xAB" * 512, b"S" * 512
+        sampled = torn_cuts(log, 4)
+        ok = (
+            torn_cuts(log, 0) == []
+            and images == [new * 2 + old * 3, new + old + new + old * 2]
+            and sampled == [(0,), (4,), (0, 1, 2, 3), (1, 2, 3, 4), (0, 1), (2, 3, 4), (0, 2, 4), (1, 3)]
+        )
+        return ok, f"two sectors give {len(images)} torn images, five give {sampled}"
+
+    evaluate("reconstruct-torn-sector-subsets", reconstruct_torn_cut_control)
+
     def copied_input_control(name: str, original: bytes, replacement: bytes) -> tuple[bool, str]:
         path = bundle.work_dir / f"copy-{name}"
         path.write_bytes(original)
@@ -1877,17 +1901,17 @@ def selftest_main() -> int:
 
     reference_fixture = backend_fixture()
 
-    def crash_cut_case_control(fail_candidate: bool) -> tuple[bool, str]:
+    def crash_cut_case_control(fail_candidate: bool, torn_sectors: bool = False) -> tuple[bool, str]:
         qualification = repo / "test/qualification"
         cases = load_case_index([qualification / "contracts/xfs/journal.json"])
         journal = load_profile("xfs-journal", qualification / "profiles", cases)
         recovery = journal.case_map["xfs.journal-chmod-recover"]
         recovery = replace(
             recovery,
-            case_id=f"{recovery.case_id}-{fail_candidate}",
-            payload={**recovery.payload, "crash_cut_flushes": {"at_least": 1, "at_most": 2}},
+            case_id=f"{recovery.case_id}-{fail_candidate}-{torn_sectors}",
+            payload={**recovery.payload, "crash_cut_flushes": {"at_least": 1, "at_most": 2}, "torn_sectors": torn_sectors},
         )
-        fixture = bundle.work_dir / f"crash-case-{fail_candidate}"
+        fixture = bundle.work_dir / f"crash-case-{fail_candidate}-{torn_sectors}"
         fixture.mkdir()
         seed = fixture / "seed.img"
         seed.write_bytes(b"S" * 1536)
@@ -1896,7 +1920,7 @@ def selftest_main() -> int:
             (1, 1, 0), (0, 0, LOG_FLUSH_FLAG),
             (2, 1, 0), (0, 0, LOG_FLUSH_FLAG),
         ])
-        label = f"producer-{fail_candidate}"
+        label = f"producer-{fail_candidate}-{torn_sectors}"
         bundle.register_file(f"{label}/blklogwrites.log", log)
         execution = []
         observations = {
@@ -1919,18 +1943,22 @@ def selftest_main() -> int:
             bundle, journal, {"xfs-clean.xfs": seed}, recovery, backend_fixture(label=label),
             "asterinas", execute,
         )
+        if torn_sectors:
+            return outcome.disposition == "FAIL" and not execution, outcome.reason
         expected_images = [b"\xAB" * 512 + b"S" * 1024, b"\xAB" * 1024 + b"S" * 512]
         expected_execution = [(backend, image) for image in expected_images for backend in ("linux", "asterinas")]
         matches = (
             execution == expected_execution
             and set(evidence) == {f"{recovery.case_id}@cut2", f"{recovery.case_id}@cut4"}
             and outcome.disposition == ("FAIL" if fail_candidate else "PASS")
-            and (not fail_candidate or outcome.reason.startswith("cut 4:"))
+            and (not fail_candidate or outcome.reason.startswith("cut4:"))
+            and len(list(bundle.work_dir.glob(f"crash-*{fail_candidate}-{torn_sectors}*.img"))) == (1 if fail_candidate else 0)
         )
         return matches, outcome.reason
 
     evaluate("crash-cut-case-selects-flush-range", lambda: crash_cut_case_control(False))
     evaluate("crash-cut-case-rejects-wrong-recovered-mode", lambda: crash_cut_case_control(True))
+    evaluate("crash-cut-case-rejects-missing-torn-states", lambda: crash_cut_case_control(False, torn_sectors=True))
 
     def persistence_cut_control(overrides: dict, expected_failure: str | None = None) -> tuple[bool, str]:
         fields = {"execution_outcome": "power-cut", "exit_code": -signal.SIGKILL}

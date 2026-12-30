@@ -12,6 +12,7 @@
     "xfs.journal-chmod-flush-error",
     "xfs.journal-chmod-cut",
     "xfs.journal-chmod-recover",
-    "xfs.journal-chmod-checkpoint"
+    "xfs.journal-chmod-checkpoint",
+    "xfs.journal-chmod-unmount-torn"
   ]
 }

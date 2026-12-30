@@ -1052,7 +1052,9 @@ def require_passing_paired_selection(report: dict[str, Any], document: dict[str,
         or set(outcomes) != set(case_ids)
         or any(outcomes[case_id].get("disposition") != "PASS" for case_id in case_ids)
         or set(backends) != {"reference", "candidate"}
-        or any(set(backends[role]) != set(case_ids) for role in ("reference", "candidate"))
+        # A case with crash cuts has one entry for each state: `case@state`.
+        or any({name.partition("@")[0] for name in backends[role]} != set(case_ids) for role in ("reference", "candidate"))
+        or set(backends["reference"]) != set(backends["candidate"])
         or any(
             (evidence.get("execution_outcome"), evidence.get("exit_code"), evidence.get("teardown_state"),
              evidence.get("final_status"), evidence.get("ingestion_diagnostics"),

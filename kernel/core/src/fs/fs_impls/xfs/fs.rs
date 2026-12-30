@@ -134,10 +134,7 @@ fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Resu
         }
         Err(error) => return Err(format_error(error)),
     };
-    replay.publish(&mut RecoveryDevice::new(reader, access)).map_err(|error| match error {
-        aster_xfs::Error::Unsupported => errno!(EOPNOTSUPP, "device cannot atomically complete xfs recovery"),
-        error => format_error(error),
-    })?;
+    replay.publish(&mut RecoveryDevice::new(reader, access)).map_err(format_error)?;
     read_superblock(reader)
 }
 

@@ -11,10 +11,10 @@
 use alloc::vec;
 
 use crate::{
-    AtomicSectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64,
+    SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64,
     log::{self, EncodedRecord, LogHead, LogItem, LogOperation, LogState},
     recovery::read_log,
-    require_atomic_sectors, timestamp, write_durably,
+    timestamp, write_durably,
 };
 
 const SECTOR: usize = 512;
@@ -103,20 +103,20 @@ impl Journal {
     /// mount before log recovery writes anything.
     ///
     /// # Errors
-    /// Returns `Unsupported` for unsupported writable features, geometry or
-    /// atomic writes, and other errors for invalid metadata or failed reads.
-    pub fn admit(device: &impl AtomicSectorDevice) -> Result<(), Error> { Self::describe(device).map(drop) }
+    /// Returns `Unsupported` for unsupported writable features or geometry,
+    /// and other errors for invalid metadata or failed reads.
+    pub fn admit(device: &impl SectorDevice) -> Result<(), Error> { Self::describe(device).map(drop) }
 
     /// Opens the journal at the head of a clean log.
     ///
     /// Log recovery must already be complete. The device must stay
     /// exclusively held and unchanged by other writers while the journal is
-    /// open. Every log sector must support atomic writes.
+    /// open.
     ///
     /// # Errors
     /// Returns the errors of [`Journal::admit`], `NeedsRecovery` for a dirty
     /// log or one with torn records after its head, and `Corrupt` for an invalid clean log.
-    pub fn open(device: &impl AtomicSectorDevice) -> Result<Self, Error> {
+    pub fn open(device: &impl SectorDevice) -> Result<Self, Error> {
         let mut journal = Self::describe(device)?;
         let superblock = &journal.superblock;
         let head = match superblock.check_clean_log(device) {
@@ -135,7 +135,7 @@ impl Journal {
         Ok(journal)
     }
 
-    fn describe(device: &impl AtomicSectorDevice) -> Result<Self, Error> {
+    fn describe(device: &impl SectorDevice) -> Result<Self, Error> {
         let sector = device.read_at(0, SECTOR).ok_or(Error::Io)?;
         let superblock = Superblock::decode(&sector, MountMode::ReadWrite)?;
         let realtime_extent_blocks = be32(&sector, 80)?;
@@ -148,7 +148,6 @@ impl Journal {
         let log_offset = superblock.fsb_offset(superblock.log_start)?;
         let log_bytes = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
         let log_blocks = usize::try_from(log_bytes / SECTOR as u64).map_err(|_| Error::Unsupported)?;
-        require_atomic_sectors(device, (0..log_bytes / SECTOR as u64).map(|block| log_offset + block * SECTOR as u64))?;
         Ok(Self {
             superblock, clusters, bigtime: be32(&sector, 216)? & 8 != 0, realtime_extent_blocks, log_offset,
             log_blocks, head: None, last_transaction: None,
@@ -165,11 +164,10 @@ impl Journal {
     /// inode's home sector are durable.
     ///
     /// # Errors
-    /// Returns `Refused` for invalid or unsupported updates, including home
-    /// or log sectors without atomic writes, `ShutDown` after an earlier
-    /// failure, and `Interrupted` when this publication fails.
+    /// Returns `Refused` for invalid or unsupported updates,
+    /// `ShutDown` after an earlier failure, and `Interrupted` when this publication fails.
     pub fn set_mode(
-        &mut self, device: &mut impl AtomicSectorDevice, inode: u64, permissions: u16, ctime: Timestamp,
+        &mut self, device: &mut impl SectorDevice, inode: u64, permissions: u16, ctime: Timestamp,
     ) -> Result<(), JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
         let publication = self.prepare_mode_change(device, head, inode, permissions, ctime)
@@ -272,11 +270,9 @@ impl Journal {
         Ok(core)
     }
 
-    fn publish(&mut self, device: &mut impl AtomicSectorDevice, publication: Publication) -> Result<(), JournalError> {
+    fn publish(&mut self, device: &mut impl SectorDevice, publication: Publication) -> Result<(), JournalError> {
         let Publication { record, home } = publication;
         let sectors = log::device_sectors(self.log_offset, record.sectors);
-        require_atomic_sectors(device, sectors.iter().chain([&home]).map(|(offset, _)| *offset))
-            .map_err(JournalError::Refused)?;
         self.head = None;
         write_durably(device, &sectors).map_err(|_| JournalError::Interrupted { committed: false })?;
         write_durably(device, &[home]).map_err(|_| JournalError::Interrupted { committed: true })?;
@@ -294,7 +290,7 @@ impl Journal {
     /// Returns `ShutDown` after an earlier failure or close, and
     /// `Interrupted` if the record may not be durable. The next mount then
     /// replays the last transaction again.
-    pub fn close(&mut self, device: &mut impl AtomicSectorDevice) -> Result<(), JournalError> {
+    pub fn close(&mut self, device: &mut impl SectorDevice) -> Result<(), JournalError> {
         let head = self.head.take().ok_or(JournalError::ShutDown)?;
         let Some(tail) = self.last_transaction else { return Ok(()) };
         let record = log::encode_unmount_record(self.log_blocks, head, tail, &self.superblock.filesystem_uuid)

@@ -3,8 +3,7 @@
   "name": "xfs-recovery-refusal",
   "inherits": [],
   "cases": [
-    "xfs.refuse-unlinked",
-    "xfs.refuse-rmap-nonatomic"
+    "xfs.refuse-unlinked"
   ],
   "excludes": []
 }

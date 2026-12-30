@@ -88,19 +88,22 @@ pub trait BlockReader {
     fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>>;
 }
 
-/// An exclusively held device that can publish atomic metadata sectors.
+/// An exclusively held device that can write metadata sectors.
 ///
 /// All offsets are byte offsets aligned to 512 bytes. A flush that succeeds
 /// makes preceding writes durable, including writes from an earlier attempt.
-pub trait AtomicSectorDevice: BlockReader {
-    /// Reports whether an atomic sector write is supported at this offset.
-    fn supports_atomic_sector(&self, offset: u64) -> bool;
-
-    /// Writes a single sector atomically even if power fails or the write errors.
+/// A crash before that may keep any subset of the written sectors.
+///
+/// Like Linux, callers assume that each sector then has its old or its new
+/// contents. Virtio does not promise this. An object with a sector that a crash
+/// tears inside fails its checksum, and the mount is refused, unless it is an
+/// attribute block or reverse-map leaf of which the log holds a complete image.
+pub trait SectorDevice: BlockReader {
+    /// Writes a single sector.
     ///
     /// # Errors
     /// Returns an error when the write fails. Its durability may be unknown.
-    fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; 512]) -> Result<(), Error>;
+    fn write_sector(&mut self, offset: u64, bytes: &[u8; 512]) -> Result<(), Error>;
 
     /// Makes preceding writes durable.
     ///
@@ -109,13 +112,9 @@ pub trait AtomicSectorDevice: BlockReader {
     fn flush(&mut self) -> Result<(), Error>;
 }
 
-pub(crate) fn require_atomic_sectors(device: &impl AtomicSectorDevice, mut offsets: impl Iterator<Item = u64>) -> Result<(), Error> {
-    if offsets.all(|offset| device.supports_atomic_sector(offset)) { Ok(()) } else { Err(Error::Unsupported) }
-}
-
-pub(crate) fn write_durably(device: &mut impl AtomicSectorDevice, sectors: &[(u64, [u8; 512])]) -> Result<(), Error> {
+pub(crate) fn write_durably(device: &mut impl SectorDevice, sectors: &[(u64, [u8; 512])]) -> Result<(), Error> {
     for (offset, bytes) in sectors {
-        device.write_atomic_sector(*offset, bytes)?;
+        device.write_sector(*offset, bytes)?;
     }
     device.flush()
 }
