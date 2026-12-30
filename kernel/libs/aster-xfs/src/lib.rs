@@ -109,6 +109,17 @@ pub trait AtomicSectorDevice: BlockReader {
     fn flush(&mut self) -> Result<(), Error>;
 }
 
+pub(crate) fn require_atomic_sectors(device: &impl AtomicSectorDevice, mut offsets: impl Iterator<Item = u64>) -> Result<(), Error> {
+    if offsets.all(|offset| device.supports_atomic_sector(offset)) { Ok(()) } else { Err(Error::Unsupported) }
+}
+
+pub(crate) fn write_durably(device: &mut impl AtomicSectorDevice, sectors: &[(u64, [u8; 512])]) -> Result<(), Error> {
+    for (offset, bytes) in sectors {
+        device.write_atomic_sector(*offset, bytes)?;
+    }
+    device.flush()
+}
+
 /// A validated XFS v5 superblock.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Superblock {

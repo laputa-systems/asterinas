@@ -6,7 +6,7 @@ use aster_block::{
     bio::{BioDirection, BioSegment, BioStatus},
     id::{Bid, Sid},
 };
-use aster_xfs::{AtomicSectorDevice, BlockReader, Error, recovery::RmapRecoveryDevice};
+use aster_xfs::{AtomicSectorDevice, BlockReader, Error};
 use ostd::mm::io::util::HasVmReaderWriter;
 
 use crate::prelude::*;
@@ -41,19 +41,6 @@ impl<'a> RecoveryDevice<'a> {
     pub(super) fn new(reader: &'a DeviceReader, access: &'a BlockAccessGuard) -> Self {
         Self { reader, _access: access }
     }
-
-    fn supports_atomic(&self, offset: u64, sectors: usize) -> bool {
-        let Ok(offset) = usize::try_from(offset) else { return false; };
-        offset.is_multiple_of(SECTOR_SIZE)
-            && (offset / SECTOR_SIZE).checked_add(sectors)
-                .is_some_and(|end| end <= self.reader.0.metadata().nr_sectors)
-            && self.reader.0.supports_atomic_write(Sid::from_offset(offset), sectors as u64)
-    }
-
-    fn write_atomic(&self, offset: u64, bytes: &[u8]) -> core::result::Result<(), Error> {
-        let offset = usize::try_from(offset).map_err(|_| Error::Unsupported)?;
-        self.reader.0.write_atomic(offset, bytes).map_err(|_| Error::Io)
-    }
 }
 
 impl BlockReader for RecoveryDevice<'_> {
@@ -64,11 +51,15 @@ impl BlockReader for RecoveryDevice<'_> {
 
 impl AtomicSectorDevice for RecoveryDevice<'_> {
     fn supports_atomic_sector(&self, offset: u64) -> bool {
-        self.supports_atomic(offset, 1)
+        usize::try_from(offset).is_ok_and(|offset| {
+            offset.is_multiple_of(SECTOR_SIZE) && offset / SECTOR_SIZE < self.reader.0.metadata().nr_sectors
+                && self.reader.0.supports_atomic_write(Sid::from_offset(offset), 1)
+        })
     }
 
     fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; SECTOR_SIZE]) -> core::result::Result<(), Error> {
-        self.write_atomic(offset, bytes)
+        let offset = usize::try_from(offset).map_err(|_| Error::Unsupported)?;
+        self.reader.0.write_atomic(offset, bytes).map_err(|_| Error::Io)
     }
 
     fn flush(&mut self) -> core::result::Result<(), Error> {
@@ -76,15 +67,5 @@ impl AtomicSectorDevice for RecoveryDevice<'_> {
             return Err(Error::Io);
         }
         Ok(())
-    }
-}
-
-impl RmapRecoveryDevice for RecoveryDevice<'_> {
-    fn supports_atomic_checkpoint(&self, offset: u64) -> bool {
-        self.supports_atomic(offset, 2)
-    }
-
-    fn write_atomic_checkpoint(&mut self, offset: u64, bytes: &[u8; 2 * SECTOR_SIZE]) -> core::result::Result<(), Error> {
-        self.write_atomic(offset, bytes)
     }
 }

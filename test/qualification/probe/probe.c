@@ -115,6 +115,7 @@
 #define XFS_JOURNAL_FLUSH_ERROR_CASE_ID "xfs.journal-chmod-flush-error"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
+#define XFS_JOURNAL_AFTER_TEAR_CASE_ID "xfs.journal-chmod-after-tear"
 #define XFS_JOURNAL_TORN_FIRST_PREFIX "xfs.journal-torn-first-"
 #define XFS_JOURNAL_MARKER_PATH "/mnt/qualification/marker"
 #define XFS_JOURNAL_ORIGINAL_MODE 0644
@@ -618,6 +619,7 @@ static bool is_xfs_journal_writer_case(void) {
     return strcmp(active_case_id, XFS_JOURNAL_CHMOD_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_CHMOD_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_REOPEN_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_AFTER_TEAR_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_REFUSAL_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_CHOWN_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0;

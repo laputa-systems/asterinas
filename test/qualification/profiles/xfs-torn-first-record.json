@@ -5,6 +5,8 @@
   "cases": [
     "xfs.journal-chmod-cut",
     "xfs.journal-torn-first-header",
-    "xfs.journal-torn-first-data"
+    "xfs.journal-torn-first-data",
+    "xfs.journal-torn-first-checksum",
+    "xfs.journal-chmod-after-tear"
   ]
 }

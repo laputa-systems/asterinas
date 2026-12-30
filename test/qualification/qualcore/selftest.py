@@ -1882,7 +1882,11 @@ def selftest_main() -> int:
         cases = load_case_index([qualification / "contracts/xfs/journal.json"])
         journal = load_profile("xfs-journal", qualification / "profiles", cases)
         recovery = journal.case_map["xfs.journal-chmod-recover"]
-        recovery = replace(recovery, case_id=f"{recovery.case_id}-{fail_candidate}")
+        recovery = replace(
+            recovery,
+            case_id=f"{recovery.case_id}-{fail_candidate}",
+            payload={**recovery.payload, "crash_cut_flushes": {"at_least": 1, "at_most": 2}},
+        )
         fixture = bundle.work_dir / f"crash-case-{fail_candidate}"
         fixture.mkdir()
         seed = fixture / "seed.img"

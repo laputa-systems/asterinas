@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus, id::Sid};
+use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
     journal::{Journal, JournalError},
@@ -48,7 +48,7 @@ impl Xfs {
     /// Durably changes an inode's permission bits and change time.
     ///
     /// Updates the cached mode and ctime whenever the transaction is durable,
-    /// even if the subsequent checkpoint fails.
+    /// even if writing the inode's home sector fails.
     pub(super) fn set_mode(&self, inode: &XfsInode, permissions: u16) -> Result<()> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
         let mut journal = journal.lock();
@@ -80,7 +80,7 @@ fn open_read_only(device: &Arc<dyn BlockDevice>, reader: &DeviceReader) -> Resul
     let access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
     let superblock = read_superblock(reader)?;
     let needs_exclusive = match prepare_replay(&superblock, reader) {
-        Ok(replay) => replay.checkpoint().is_some(),
+        Ok(replay) => replay.is_needed(),
         Err(aster_xfs::Error::Unsupported) => true,
         Err(error) => return Err(format_error(error)),
     };
@@ -134,24 +134,10 @@ fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Resu
         }
         Err(error) => return Err(format_error(error)),
     };
-    let Some((checkpoint_offset, checkpoint)) = replay.checkpoint() else {
-        return Ok(superblock);
-    };
-    let device = &reader.0;
-    let writes = replay.atomic_home_writes(reader).map_err(format_error)?;
-    let checkpoint_offset = usize::try_from(checkpoint_offset).map_err(|_| errno!(EINVAL, "invalid xfs checkpoint offset"))?;
-    if !device.supports_atomic_write(Sid::from_offset(checkpoint_offset), 2)
-        || writes.iter().any(|(offset, _)| usize::try_from(*offset).ok()
-            .is_none_or(|offset| !device.supports_atomic_write(Sid::from_offset(offset), 1))) {
-        return Err(errno!(EOPNOTSUPP, "device cannot atomically complete xfs recovery"));
-    }
-    for (offset, bytes) in writes {
-        let offset = usize::try_from(offset).map_err(|_| errno!(EINVAL, "invalid xfs home offset"))?;
-        device.write_atomic(offset, bytes).map_err(|_| errno!(EIO, "failed xfs recovery write"))?;
-    }
-    if device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed xfs recovery flush")); }
-    device.write_atomic(checkpoint_offset, checkpoint).map_err(|_| errno!(EIO, "failed xfs checkpoint"))?;
-    if device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed xfs checkpoint flush")); }
+    replay.publish(&mut RecoveryDevice::new(reader, access)).map_err(|error| match error {
+        aster_xfs::Error::Unsupported => errno!(EOPNOTSUPP, "device cannot atomically complete xfs recovery"),
+        error => format_error(error),
+    })?;
     read_superblock(reader)
 }
 
@@ -198,6 +184,10 @@ impl FileSystem for Xfs {
         self.check_running()?;
         if self.device.sync()? != BioStatus::Complete { return Err(errno!(EIO, "failed to flush block device")); }
         Ok(())
+    }
+    fn put_super(&self) -> Result<()> {
+        let Some(journal) = &self.journal else { return Ok(()) };
+        journal.lock().close(&mut RecoveryDevice::new(&self.reader(), &self.access)).map_err(journal_error)
     }
     fn root_inode(&self) -> Arc<dyn Inode> { self.root.clone() }
     fn sb(&self) -> SuperBlock {

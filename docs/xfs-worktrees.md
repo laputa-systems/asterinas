@@ -71,7 +71,7 @@ It does not qualify writable XFS, arbitrary log recovery or reflink.
 | Copy fallback | `copy_file_range` performs byte copying | Valid fallback behavior remains distinct from the native-sharing gate |
 | Reflink feature bit | Fixtures enable reflink/rmapbt and the reader understands relevant format structures | Correct writable refcount/reverse-map and CoW behavior, including Linux-created shared extents |
 | Recovery breadth | Current recovery refuses unlinked inodes and CoW staging; completed RUI handling is bounded | Recover every log form the writer emits, including interrupted CoW and final-reference cleanup |
-| Block transport | XFS recovery requires atomic 512-byte home writes and a 1024-byte checkpoint; current capability comes from NVMe, not virtio block | XF-14's actual device-contract bridge before VZ promotion |
+| Block transport | XFS recovery requires atomic 512-byte home writes; current capability comes from NVMe, not virtio block | XF-14's actual device-contract bridge before VZ promotion |
 
 Sources: [XFS mount/recovery](https://github.com/laputa-systems/asterinas/blob/fc079137d270656f0b13e31e151c059decb6a7a5/kernel/core/src/fs/fs_impls/xfs/fs.rs),
 [inode operations](https://github.com/laputa-systems/asterinas/blob/fc079137d270656f0b13e31e151c059decb6a7a5/kernel/core/src/fs/fs_impls/xfs/inode.rs),
@@ -161,9 +161,9 @@ Virtio 1.2 makes a write stable only after a later completed FLUSH and promises 
 
 The VZ path therefore needs three changes, with no new device capability:
 
-- CRC-verified head walk-back in `log::discover`. It currently rejects a CRC mismatch as corruption.
-- LSN-idempotent replay without the atomic recovery checkpoint.
-- An unmount record written only at unmount, after a flush.
+- CRC-verified head walk-back in `log::discover`. Done; see XF-14A in the [roadmap](roadmap.md#status).
+- LSN-idempotent replay without the atomic recovery checkpoint. Done.
+- An unmount record written only at unmount, after a flush. Done.
 
 Torn single-sector home writes of objects the log does not fully cover remain a gap even in Linux. Resolve them by logging full images or by an explicit declared limit, never by asserting atomicity. Existing atomic-NVMe receipts stay valid within their declared model. A virtio claim needs new crash cuts that include torn-sector subsets of unflushed writes.
 
