@@ -86,4 +86,10 @@ impl OverlayInode {
     pub(super) fn page_cache_impl(&self) -> Option<Arc<Vmo>> {
         self.data_object().real_inode().page_cache()
     }
+
+    pub(super) fn supports_shared_writable_mapping_impl(&self) -> bool {
+        self.data_object()
+            .real_inode()
+            .supports_shared_writable_mapping()
+    }
 }

@@ -10,6 +10,7 @@ use crate::{
 mod rmap;
 mod rmap_home;
 
+pub(crate) use rmap::map_file_blocks;
 #[doc(inline)]
 pub use rmap_home::{PreparedRmapHome, prepare_rmap_home, recover_rmap_unmaps};
 
@@ -69,8 +70,8 @@ impl PreparedReplay {
 
     /// Returns changed sectors when each object can be recovered after an interrupted write.
     ///
-    /// Objects with a complete, owner-validated log image can be rebuilt after
-    /// a torn home write. Other objects may change at most one sector.
+    /// Attribute and B-tree blocks whose first logged image is complete can be
+    /// rebuilt after a torn home write. Other objects may change at most one sector.
     /// The reader must still refer to the unchanged device used to prepare this plan.
     ///
     /// # Errors
@@ -331,6 +332,7 @@ fn stage_transactions(
     let mut updated_bmap_blocks = BTreeSet::new();
     let mut attr_blocks = BTreeMap::<u64, Vec<u64>>::new();
     let mut attr_objects = BTreeSet::new();
+    let mut restartable = BTreeSet::new();
     let mut updated_inodes = BTreeSet::new();
     let mut unmap_validation = (reverse_map_replay == ReverseMapReplay::ValidateUnmaps)
         .then(rmap::UnmapValidation::default);
@@ -349,7 +351,9 @@ fn stage_transactions(
                         return Err(Error::Unsupported);
                     }
                     let offset = buffer.block.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
-                    objects.insert((offset, buffer.bytes));
+                    if objects.insert((offset, buffer.bytes)) && buffer.is_full_btree_block() {
+                        restartable.insert((offset, buffer.bytes));
+                    }
                     let old = staged.read_at(offset, buffer.bytes).ok_or(Error::Io)?;
                     let bytes = log::prepare_buffer_update(superblock, item, &old, transaction.lsn)?;
                     if matches!(buffer.action, BufferAction::Update { buffer_type: 15 | 16, .. }) {
@@ -423,10 +427,11 @@ fn stage_transactions(
                 && other.checked_add(size as u64).is_none_or(|other_end| offset < other_end)
         }) { return Err(Error::Unsupported); }
     }
+    restartable.append(&mut attr_objects);
     stage_counters(superblock, &mut staged)?;
     objects.insert((0, usize::from(superblock.sector_size)));
     superblock.read_root(&staged)?;
-    Ok(PreparedReplay { writes: staged.writes, objects, restartable: attr_objects, ..PreparedReplay::default() })
+    Ok(PreparedReplay { writes: staged.writes, objects, restartable, ..PreparedReplay::default() })
 }
 
 fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'_, R>) -> Result<(), Error> {

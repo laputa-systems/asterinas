@@ -18,61 +18,125 @@ use crate::{
     vm::page_cache::{LockedCachePage, PageCache, PageCacheBackend, PageCacheSeek, Vmo},
 };
 
+/// Limits the kernel memory that one write uses to stage user data.
+const MAX_CHUNK_BYTES: usize = 1 << 20;
+
 pub(super) struct XfsInode {
     fs: Weak<Xfs>,
     raw: aster_xfs::Inode,
     attributes: SpinLock<Attributes>,
     entries: Mutex<Option<Arc<Vec<aster_xfs::DirEntry>>>>,
-    mapping: Option<Arc<aster_xfs::FileMapping>>,
-    cache: Option<PageCache>,
-    _backend: Option<Arc<XfsPageBackend>>,
+    file: Option<FileData>,
     extension: Extension,
 }
 
 #[derive(Clone, Copy)]
 struct Attributes {
     mode: u16,
+    size: u64,
+    blocks: u64,
+    mtime: FileTime,
     ctime: FileTime,
 }
 
+struct FileData {
+    /// Writers hold this lock from the disk write until the cache matches.
+    cache: RwMutex<PageCache>,
+    /// The cache's pages. A task that maps the file takes this without the
+    /// lock, because a writer can fault in the same address space.
+    vmo: Arc<Vmo>,
+    backend: Arc<XfsPageBackend>,
+}
+
+/// Fills pages from disk.
+///
+/// A write reaches the disk before the cache, and files have no writable
+/// shared mappings, so a dirty page always matches the disk.
 struct XfsPageBackend {
     fs: Weak<Xfs>,
-    raw: aster_xfs::Inode,
-    mapping: Arc<aster_xfs::FileMapping>,
+    mapping: SpinLock<Arc<aster_xfs::FileMapping>>,
 }
 
 impl PageCacheBackend for XfsPageBackend {
     fn read_page_async(&self, index: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
         let offset = index.checked_mul(PAGE_SIZE).ok_or_else(|| errno!(EINVAL))?;
-        if offset as u64 >= self.raw.size { return Err(errno!(EINVAL)); }
         let fs = self.fs.upgrade().ok_or_else(|| errno!(EIO))?;
-        let data = fs.format().read_mapped(&fs.reader(), &self.mapping, offset as u64, PAGE_SIZE).map_err(|_| errno!(EIO))?;
+        let mapping = self.mapping.lock().clone();
+        let data = fs.format().read_mapped(&fs.reader(), &mapping, offset as u64, PAGE_SIZE).map_err(|_| errno!(EIO))?;
         page.writer().fill_zeros(PAGE_SIZE);
         page.write_bytes(0, &data)?;
         page.set_up_to_date();
         Ok(())
     }
 
-    fn write_page_async(&self, _index: usize, _page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
-        Err(errno!(EROFS))
+    fn write_page_async(&self, _index: usize, page: LockedCachePage, _batch: &mut IoBatch) -> Result<()> {
+        page.finish_without_writeback();
+        Ok(())
     }
 }
 
 impl XfsInode {
     pub(super) fn new(fs: Weak<Xfs>, raw: aster_xfs::Inode) -> Self {
-        let attributes = SpinLock::new(Attributes { mode: raw.mode, ctime: Self::file_time(raw.ctime) });
-        Self { fs, raw, attributes, entries: Mutex::new(None), mapping: None, cache: None, _backend: None, extension: Extension::new() }
+        let attributes = SpinLock::new(Attributes::new(&raw));
+        Self { fs, raw, attributes, entries: Mutex::new(None), file: None, extension: Extension::new() }
     }
 
     pub(super) fn apply_committed_mode(&self, permissions: u16, ctime: FileTime) {
-        *self.attributes.lock() = Attributes {
-            mode: (self.raw.mode & 0o170000) | permissions,
-            ctime,
+        let mut attributes = self.attributes.lock();
+        attributes.mode = (self.raw.mode & 0o170000) | permissions;
+        attributes.ctime = ctime;
+    }
+
+    /// Adopts the file's state after a committed write.
+    pub(super) fn apply_committed_write(&self, raw: &aster_xfs::Inode, mapping: aster_xfs::FileMapping) {
+        if let Some(file) = &self.file {
+            *file.backend.mapping.lock() = Arc::new(mapping);
+        }
+        *self.attributes.lock() = Attributes::new(raw);
+    }
+
+    pub(super) fn permissions(&self) -> u16 { self.attributes.lock().mode & 0o7777 }
+
+    /// Writes one chunk to the disk and then to the page cache.
+    fn write_chunk(&self, fs: &Xfs, cache: &mut PageCache, offset: usize, data: &[u8]) -> Result<usize> {
+        let old_size = self.size();
+        let written = match fs.write_file(self, offset as u64, data) {
+            Ok(written) => written,
+            Err(error) => {
+                // Any of the data can be on the disk, so the cache no longer
+                // tells what a later read would find.
+                let stale = offset..offset.saturating_add(data.len()).min(cache.size());
+                if let Err(cleanup) = cache.invalidate_range(stale) {
+                    error!("xfs: stale pages stay after a failed write: {:?}", cleanup);
+                }
+                return Err(error);
+            }
         };
+        let new_size = self.size();
+        if new_size > old_size {
+            // The tail of the old last page is already zero, so nothing after
+            // the committed write can fail here.
+            cache.resize(new_size, old_size.next_multiple_of(PAGE_SIZE).min(new_size))?;
+        }
+        let end = offset + written;
+        let mut start = offset;
+        while start < end {
+            let next = (start / PAGE_SIZE + 1).saturating_mul(PAGE_SIZE).min(end);
+            if cache.write(start, &mut VmReader::from(&data[start - offset..next - offset]).to_fallible()).is_err() {
+                // The next read then takes the page from the disk.
+                cache.invalidate_range(start..next)?;
+            }
+            start = next;
+        }
+        cache.flush_range(offset..end)?;
+        Ok(written)
     }
 
     fn load(fs: &Arc<Xfs>, number: u64) -> Result<Arc<dyn Inode>> {
-        if let Some(inode) = fs.inodes().lock().get(&number).and_then(Weak::upgrade) {
+        // The lock is held across the read. Otherwise another task could load,
+        // write and drop the inode in between, and this copy would be stale.
+        let mut inodes = fs.inodes().lock();
+        if let Some(inode) = inodes.get(&number).and_then(Weak::upgrade) {
             return Ok(inode);
         }
         let raw = fs.format().read_inode(&fs.reader(), number).map_err(|_| errno!(EIO))?;
@@ -81,20 +145,13 @@ impl XfsInode {
             let size = usize::try_from(raw.size).map_err(|_| errno!(EOVERFLOW))?;
             let size = size.checked_add(PAGE_SIZE - 1).ok_or_else(|| errno!(EOVERFLOW))? / PAGE_SIZE * PAGE_SIZE;
             let mapping = Arc::new(fs.format().file_mapping(&fs.reader(), &raw).map_err(|_| errno!(EIO))?);
-            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), raw: raw.clone(), mapping: mapping.clone() });
+            let backend = Arc::new(XfsPageBackend { fs: Arc::downgrade(fs), mapping: SpinLock::new(mapping) });
             let weak: Weak<dyn PageCacheBackend> = Arc::downgrade(&backend) as _;
-            file = Some((mapping, PageCache::new_with_backend(size, weak)?, backend));
-        }
-        let mut inodes = fs.inodes().lock();
-        if let Some(inode) = inodes.get(&number).and_then(Weak::upgrade) {
-            return Ok(inode);
+            let cache = PageCache::new_with_backend(size, weak)?;
+            file = Some(FileData { vmo: cache.clone_vmo(), cache: RwMutex::new(cache), backend });
         }
         let mut inode = Self::new(Arc::downgrade(fs), raw);
-        if let Some((mapping, cache, backend)) = file {
-            inode.mapping = Some(mapping);
-            inode.cache = Some(cache);
-            inode._backend = Some(backend);
-        }
+        inode.file = file;
         let inode = Arc::new(inode);
         inodes.insert(number, Arc::downgrade(&inode));
         Ok(inode)
@@ -130,8 +187,10 @@ impl XfsInode {
             });
         }
         let block_size = self.filesystem()?.block_size();
-        let extents = self.mapping.as_ref().ok_or_else(|| errno!(EIO))?.extents();
-        let cache = self.cache.as_ref().ok_or_else(|| errno!(EIO))?;
+        let file = self.file.as_ref().ok_or_else(|| errno!(EIO))?;
+        let cache = file.cache.read();
+        let mapping = file.backend.mapping.lock().clone();
+        let extents = mapping.extents();
         let mut current = offset;
         for extent in extents {
             let start = usize::try_from(extent.logical).ok()
@@ -189,6 +248,15 @@ impl XfsInode {
     }
 }
 
+impl Attributes {
+    fn new(raw: &aster_xfs::Inode) -> Self {
+        Self {
+            mode: raw.mode, size: raw.size, blocks: raw.blocks,
+            mtime: XfsInode::file_time(raw.mtime), ctime: XfsInode::file_time(raw.ctime),
+        }
+    }
+}
+
 impl Drop for XfsInode {
     fn drop(&mut self) {
         let Some(fs) = self.fs.upgrade() else { return };
@@ -202,12 +270,37 @@ impl Drop for XfsInode {
 impl FileOps for XfsInode {
     fn read_at(&self, offset: usize, writer: &mut VmWriter, _flags: StatusFlags) -> Result<usize> {
         if self.type_() == InodeType::Dir { return Err(errno!(EISDIR)); }
-        let cache = self.cache.as_ref().ok_or_else(|| errno!(EINVAL))?;
+        let cache = self.file.as_ref().ok_or_else(|| errno!(EINVAL))?.cache.read();
         let count = self.size().saturating_sub(offset).min(writer.avail());
         cache.read_with_len(offset, writer, count)?;
         Ok(count)
     }
-    fn write_at(&self, _offset: usize, _reader: &mut VmReader, _flags: StatusFlags) -> Result<usize> { Err(errno!(EROFS)) }
+    fn write_at(&self, offset: usize, reader: &mut VmReader, flags: StatusFlags) -> Result<usize> {
+        let file = self.file.as_ref().ok_or_else(|| errno!(EINVAL))?;
+        let fs = self.filesystem()?;
+        let mut cache = file.cache.write();
+        // The caller's offset is outdated if another append came first.
+        let offset = if flags.contains(StatusFlags::O_APPEND) { self.size() } else { offset };
+        let mut written = 0;
+        while reader.has_remain() {
+            let mut chunk = vec![0; reader.remain().min(MAX_CHUNK_BYTES)];
+            let copied = match reader.read_fallible(&mut VmWriter::from(chunk.as_mut_slice())) {
+                Ok(copied) => copied,
+                Err((error, 0)) if written == 0 => return Err(error.into()),
+                Err((_, copied)) => copied,
+            };
+            let mut stored = 0;
+            while stored < copied {
+                match self.write_chunk(&fs, &mut cache, offset + written, &chunk[stored..copied]) {
+                    Ok(length) => { stored += length; written += length; }
+                    Err(error) if written == 0 => return Err(error),
+                    Err(_) => return Ok(written),
+                }
+            }
+            if copied < chunk.len() { break; }
+        }
+        Ok(written)
+    }
     fn readdir_at(&self, offset: usize, visitor: &mut dyn DirentVisitor) -> Result<usize> {
         let fs = self.filesystem()?;
         let entries = self.entries(&fs)?;
@@ -227,7 +320,7 @@ impl FileOps for XfsInode {
 }
 
 impl Inode for XfsInode {
-    fn size(&self) -> usize { usize::try_from(self.raw.size).unwrap_or(usize::MAX) }
+    fn size(&self) -> usize { usize::try_from(self.attributes.lock().size).unwrap_or(usize::MAX) }
     fn resize(&self, _dentry: &Dentry, _size: usize) -> Result<()> { Err(errno!(EROFS)) }
     fn fallocate(&self, _mode: FallocMode, _offset: usize, _len: usize) -> Result<()> { Err(errno!(EROFS)) }
     fn create(&self, _dentry: &Dentry, _name: &str, _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
@@ -246,14 +339,17 @@ impl Inode for XfsInode {
     fn access_acl(&self) -> Result<Option<PosixAcl>> { posix_acl::read_stored_acl(self) }
     fn update_access_acl(&self, _dentry: &Dentry, _update: AccessAclUpdate) -> Result<()> { Err(errno!(EROFS)) }
     fn set_xattr(&self, _dentry: &Dentry, _name: XattrName, _value: &mut VmReader, _flags: XattrSetFlags) -> Result<()> { Err(errno!(EROFS)) }
-    fn remove_xattr(&self, _dentry: &Dentry, _name: XattrName) -> Result<()> { Err(errno!(EROFS)) }
+    fn remove_xattr(&self, _dentry: &Dentry, name: XattrName) -> Result<()> {
+        let attrs = self.attributes(XattrNamespace::Trusted)?;
+        if attrs.iter().any(|(key, _)| key == name.full_name().as_bytes()) { Err(errno!(EROFS)) } else { Err(errno!(ENODATA)) }
+    }
     fn metadata(&self) -> Result<Metadata> {
         let fs = self.filesystem()?;
         let attributes = *self.attributes.lock();
         Ok(Metadata {
-            ino: self.raw.number, size: self.size(), optimal_block_size: fs.block_size(),
-            nr_sectors_allocated: self.raw.blocks.saturating_mul((fs.block_size() / 512) as u64) as usize,
-            last_access_at: self.atime(), last_modify_at: self.mtime(), last_meta_change_at: attributes.ctime,
+            ino: self.raw.number, size: usize::try_from(attributes.size).unwrap_or(usize::MAX), optimal_block_size: fs.block_size(),
+            nr_sectors_allocated: attributes.blocks.saturating_mul((fs.block_size() / 512) as u64) as usize,
+            last_access_at: self.atime(), last_modify_at: attributes.mtime, last_meta_change_at: attributes.ctime,
             type_: self.type_(), mode: InodeMode::from_bits_truncate(attributes.mode), nr_hard_links: self.raw.links as usize,
             uid: self.owner()?, gid: self.group()?, container_dev_id: fs.device().id(),
             self_dev_id: if self.type_().is_device() {
@@ -291,7 +387,7 @@ impl Inode for XfsInode {
     }
     fn atime(&self) -> FileTime { Self::file_time(self.raw.atime) }
     fn set_atime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
-    fn mtime(&self) -> FileTime { Self::file_time(self.raw.mtime) }
+    fn mtime(&self) -> FileTime { self.attributes.lock().mtime }
     fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
     fn ctime(&self) -> FileTime { self.attributes.lock().ctime }
     fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
@@ -301,15 +397,16 @@ impl Inode for XfsInode {
         access_mode: AccessMode,
         _status_flags: StatusFlags,
     ) -> Option<Result<Box<dyn PerOpenFileOps>>> {
-        if self.type_().is_regular_file() && access_mode.is_writable() {
-            return Some(Err(errno!(EROFS, "xfs file data is read-only")));
+        if self.type_().is_regular_file() && access_mode.is_writable() && !self.filesystem().is_ok_and(|fs| fs.is_writable()) {
+            return Some(Err(errno!(EROFS, "xfs is mounted read-only")));
         }
         None
     }
+    fn supports_shared_writable_mapping(&self) -> bool { false }
     fn sync(&self, _mode: SyncMode) -> Result<()> { self.filesystem()?.check_running() }
     fn seek_data(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Data) }
     fn seek_hole(&self, offset: usize) -> Result<usize> { self.seek_extent(offset, PageCacheSeek::Hole) }
-    fn page_cache(&self) -> Option<Arc<Vmo>> { self.cache.as_ref().map(|cache| cache.clone_vmo()) }
+    fn page_cache(&self) -> Option<Arc<Vmo>> { self.file.as_ref().map(|file| file.vmo.clone()) }
     fn lookup(&self, name: &str) -> Result<Arc<dyn Inode>> { self.lookup_bytes(name.as_bytes()) }
     fn lookup_bytes(&self, name: &[u8]) -> Result<Arc<dyn Inode>> {
         if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }

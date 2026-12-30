@@ -117,6 +117,13 @@
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
 #define XFS_JOURNAL_UNMOUNT_TORN_CASE_ID "xfs.journal-chmod-unmount-torn"
 #define XFS_JOURNAL_AFTER_TEAR_CASE_ID "xfs.journal-chmod-after-tear"
+#define XFS_ALLOC_WRITE_CASE_ID "xfs.alloc-write"
+#define XFS_ALLOC_READBACK_CASE_ID "xfs.alloc-write-linux-readback"
+#define XFS_ALLOC_ENOSPC_CASE_ID "xfs.alloc-enospc"
+#define XFS_ALLOC_FLUSH_ERROR_CASE_ID "xfs.alloc-overwrite-flush-error"
+#define XFS_ALLOC_APPEND_CUT_CASE_ID "xfs.alloc-append-cut"
+#define XFS_ALLOC_UNCOMMITTED_CASE_ID "xfs.alloc-append-uncommitted"
+#define XFS_ALLOC_COMMITTED_CASE_ID "xfs.alloc-append-committed"
 #define XFS_JOURNAL_TORN_FIRST_PREFIX "xfs.journal-torn-first-"
 #define XFS_JOURNAL_MARKER_PATH "/mnt/qualification/marker"
 #define XFS_JOURNAL_ORIGINAL_MODE 0644
@@ -626,6 +633,13 @@ static bool is_xfs_journal_writer_case(void) {
            strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0;
 }
 
+static bool is_xfs_alloc_writer_case(void) {
+    return strcmp(active_case_id, XFS_ALLOC_WRITE_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_ENOSPC_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_FLUSH_ERROR_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_APPEND_CUT_CASE_ID) == 0;
+}
+
 static bool is_xfs_journal_torn_first_case(void) {
     return strncmp(active_case_id, XFS_JOURNAL_TORN_FIRST_PREFIX, sizeof(XFS_JOURNAL_TORN_FIRST_PREFIX) - 1) == 0;
 }
@@ -720,7 +734,7 @@ static void mount_storage_volume(struct storage_setup *setup, int mount_flags) {
 
 static void setup_storage_volume(struct storage_setup *setup) {
     int mount_flags =
-        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0 && !is_xfs_journal_writer_case()) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0 && !is_xfs_journal_writer_case() && !is_xfs_alloc_writer_case()) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -2332,11 +2346,7 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
     }
 
     long timestamps = utimensat(AT_FDCWD, XFS_JOURNAL_MARKER_PATH, NULL, 0) == 0 ? 0 : errno;
-    int writable = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
-    long writable_open = writable >= 0 ? 0 : errno;
-    if (writable >= 0) {
-        close(writable);
-    }
+    long truncated = truncate(XFS_JOURNAL_MARKER_PATH, 0) == 0 ? 0 : errno;
     int readable = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
     long shared_write = -1;
     if (readable >= 0) {
@@ -2349,11 +2359,11 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
     }
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
     emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "utimensat", "errno", timestamps, timestamps == EROFS);
-    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "writable-open", "errno", writable_open, writable_open == EROFS);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "truncate", "errno", truncated, truncated == EROFS);
     emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "shared-writable-mmap", "errno", shared_write, shared_write == EACCES);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
-               timestamps == EROFS && writable_open == EROFS && shared_write == EACCES && unmounted == 0,
+               timestamps == EROFS && truncated == EROFS && shared_write == EACCES && unmounted == 0,
                SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
 }
 
@@ -2572,6 +2582,276 @@ static void run_xfs_journal_readback_case(const char *run_id, const char *nonce,
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash, mode_ok && ctime_ok && marker_ok && unmounted == 0,
                SETUP_SUBTESTS + 4, SETUP_ASSERTIONS + 4);
+}
+
+#define XFS_ALLOC_APPEND_BYTES 200003
+#define XFS_ALLOC_OVERWRITE_OFFSET 5
+#define XFS_ALLOC_SPARSE_OFFSET 1000000
+#define XFS_ALLOC_SPARSE_BYTES 9000
+#define XFS_ALLOC_FILL_OFFSET 700001
+#define XFS_ALLOC_FILL_BYTES 5000
+#define XFS_ALLOC_SIZE (XFS_ALLOC_SPARSE_OFFSET + XFS_ALLOC_SPARSE_BYTES)
+/* The blocks that the append, the sparse write and the fill add. */
+#define XFS_ALLOC_NEW_BLOCKS (48 + 3 + 3)
+#define XFS_ALLOC_CUT_OFFSET 4096
+#define XFS_ALLOC_CUT_BYTES 8192
+#define XFS_ALLOC_CHUNK (1 << 20)
+#define ADAPTER_XFS_DISK_BYTES 335544320LL
+#define XFS_MARKER "xfs-clean\n"
+#define XFS_MARKER_BYTES (sizeof(XFS_MARKER) - 1)
+
+static unsigned char xfs_model[XFS_ALLOC_CHUNK];
+static unsigned char xfs_actual[XFS_ALLOC_CHUNK];
+
+static void fill_xfs_pattern(size_t offset, size_t length) {
+    for (size_t i = offset; i < offset + length; i++) xfs_model[i] = (unsigned char)(i * 31 % 251 + 1);
+}
+
+static size_t build_xfs_alloc_model(void) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    memcpy(xfs_model, XFS_MARKER, XFS_MARKER_BYTES);
+    fill_xfs_pattern(XFS_MARKER_BYTES, XFS_ALLOC_APPEND_BYTES);
+    fill_xfs_pattern(XFS_ALLOC_OVERWRITE_OFFSET, 9);
+    fill_xfs_pattern(XFS_ALLOC_SPARSE_OFFSET, XFS_ALLOC_SPARSE_BYTES);
+    fill_xfs_pattern(XFS_ALLOC_FILL_OFFSET, XFS_ALLOC_FILL_BYTES);
+    return XFS_ALLOC_SIZE;
+}
+
+static bool write_xfs_model(int fd, size_t offset, size_t length) {
+    return pwrite(fd, xfs_model + offset, length, (off_t)offset) == (ssize_t)length;
+}
+
+static bool xfs_marker_matches(size_t size) {
+    struct stat status;
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    size_t count = 0;
+    ssize_t part;
+    while (count < sizeof(xfs_actual) && (part = pread(fd, xfs_actual + count, sizeof(xfs_actual) - count, (off_t)count)) > 0) {
+        count += (size_t)part;
+    }
+    bool matches = fstat(fd, &status) == 0 && status.st_size == (off_t)size && count == size
+        && memcmp(xfs_actual, xfs_model, size) == 0;
+    close(fd);
+    return matches;
+}
+
+static bool xfs_marker_has_hole(void) {
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    off_t hole = lseek(fd, 400000, SEEK_HOLE);
+    off_t data = lseek(fd, 800000, SEEK_DATA);
+    close(fd);
+    return hole == 400000 && data > 800000 && data <= XFS_ALLOC_SPARSE_OFFSET;
+}
+
+/* A mapping may be refused, but a store through it must not get lost. A refusal must leave the old mapping. */
+static bool xfs_mapped_store_is_kept(int fd) {
+    unsigned char *old = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (old == MAP_FAILED) return false;
+    old[0] = 0x5a;
+    unsigned char *mapping = mmap(old, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
+    if (mapping == MAP_FAILED) {
+        return errno == ENODEV && msync(old, 4096, MS_ASYNC) == 0 && old[0] == 0x5a && munmap(old, 4096) == 0;
+    }
+    unsigned char byte = 0;
+    unsigned char stored = (unsigned char)~xfs_model[0];
+    mapping[0] = stored;
+    bool kept = msync(mapping, 4096, MS_SYNC) == 0 && pread(fd, &byte, 1, 0) == 1 && byte == stored;
+    munmap(mapping, 4096);
+    return kept && write_xfs_model(fd, 0, 1);
+}
+
+struct xfs_mapper {
+    int fd;
+    atomic_bool done;
+    bool mapped;
+};
+
+static void *map_xfs_marker(void *arg) {
+    struct xfs_mapper *mapper = arg;
+    mapper->mapped = true;
+    do {
+        void *mapping = mmap(NULL, 4096, PROT_READ, MAP_SHARED, mapper->fd, 0);
+        if (mapping == MAP_FAILED || munmap(mapping, 4096) != 0) mapper->mapped = false;
+    } while (!atomic_load(&mapper->done));
+    return NULL;
+}
+
+/* Each write faults its buffer in while another thread changes the same address space. */
+static bool xfs_write_races_with_mmap(int fd) {
+    struct xfs_mapper mapper = {.fd = fd, .done = false};
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, map_xfs_marker, &mapper) != 0) return false;
+    bool written = true;
+    for (int i = 0; written && i < 64; i++) {
+        void *cold = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        written = cold != MAP_FAILED && pwrite(fd, cold, 4096, 0) == 4096 && munmap(cold, 4096) == 0;
+    }
+    atomic_store(&mapper.done, true);
+    pthread_join(thread, NULL);
+    return written && mapper.mapped && write_xfs_model(fd, 0, 4096);
+}
+
+static void run_xfs_alloc_write_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    size_t size = build_xfs_alloc_model();
+    struct statfs before, after;
+    struct stat status;
+    bool have_before = statfs(ADAPTER_MOUNT_POINT, &before) == 0;
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    int appender = open(XFS_JOURNAL_MARKER_PATH, O_WRONLY | O_APPEND | O_CLOEXEC);
+    const unsigned char *mapping = mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0);
+    bool mapped = mapping != MAP_FAILED && mapping[0] == XFS_MARKER[0];
+    bool appended = write(appender, xfs_model + XFS_MARKER_BYTES, XFS_ALLOC_APPEND_BYTES) == XFS_ALLOC_APPEND_BYTES;
+    bool overwritten = write_xfs_model(fd, XFS_ALLOC_OVERWRITE_OFFSET, 9);
+    bool coherent = mapped && memcmp(mapping, xfs_model, 4096) == 0;
+    bool sparse = write_xfs_model(fd, XFS_ALLOC_SPARSE_OFFSET, XFS_ALLOC_SPARSE_BYTES);
+    bool filled = write_xfs_model(fd, XFS_ALLOC_FILL_OFFSET, XFS_ALLOC_FILL_BYTES);
+    bool kept = xfs_mapped_store_is_kept(fd);
+    bool raced = xfs_write_races_with_mmap(fd);
+    bool synced = fsync(fd) == 0;
+    bool counted = have_before && statfs(ADAPTER_MOUNT_POINT, &after) == 0
+        && before.f_bfree >= after.f_bfree + XFS_ALLOC_NEW_BLOCKS;
+    bool advanced = fstat(fd, &status) == 0 && status.st_mtim.tv_sec > XFS_FIXTURE_EPOCH
+        && status.st_blocks >= XFS_ALLOC_NEW_BLOCKS * 8;
+    bool matches = xfs_marker_matches(size);
+    bool hole = xfs_marker_has_hole();
+    if (mapping != MAP_FAILED) munmap((void *)mapping, 4096);
+    close(appender);
+    close(fd);
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    const struct { const char *name; bool ok; } checks[] = {
+        {"append", appended}, {"overwrite", overwritten}, {"mapped-read", coherent}, {"sparse-write", sparse},
+        {"hole-fill", filled}, {"mapped-store", kept}, {"write-during-mmap", raced}, {"fsync", synced}, {"free-blocks", counted},
+        {"times-and-blocks", advanced}, {"content", matches}, {"seek-hole", hole}, {"unmount", unmounted == 0},
+    };
+    size_t count = sizeof(checks) / sizeof(checks[0]);
+    bool passed = true;
+    for (size_t i = 0; i < count; i++) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, checks[i].name, "ok", checks[i].ok, checks[i].ok);
+        passed = passed && checks[i].ok;
+    }
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + count, SETUP_ASSERTIONS + count);
+}
+
+/* A failed flush leaves the data on the device, so later reads must not return what the cache held before. */
+static void run_xfs_alloc_flush_error_case(const char *run_id, const char *nonce, const char *manifest_hash,
+                                           const char *payload_hash, const char *control) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    static const char replacement[] = "replaced!\n";
+    int expected = strcmp(control, "xfs-healthy-flush-reference") == 0 ? 0 : EIO;
+    char actual[sizeof(replacement)] = "";
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    bool warmed = pread(fd, actual, sizeof(actual), 0) == XFS_MARKER_BYTES && memcmp(actual, XFS_MARKER, XFS_MARKER_BYTES) == 0;
+    int error = pwrite(fd, replacement, XFS_MARKER_BYTES, 0) == XFS_MARKER_BYTES ? 0 : errno;
+    bool current = pread(fd, actual, sizeof(actual), 0) == XFS_MARKER_BYTES && memcmp(actual, replacement, XFS_MARKER_BYTES) == 0;
+    close(fd);
+    diagnostic("overwrite with a failing flush: error=%d, read back \"%.9s\"", error, actual);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "cached-read", "ok", warmed, warmed);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "overwrite", "expected-result", error == expected, error == expected);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "read-back", "ok", current, current);
+    bool passed = warmed && error == expected && current;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
+    if (passed) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
+static void run_xfs_alloc_enospc_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    fill_xfs_pattern(0, sizeof(xfs_model));
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    off_t end = 0;
+    long error = 0;
+    while (fd >= 0 && end < (off_t)ADAPTER_XFS_DISK_BYTES) {
+        size_t skipped = (size_t)end % sizeof(xfs_model);
+        ssize_t written = pwrite(fd, xfs_model + skipped, sizeof(xfs_model) - skipped, end);
+        if (written < 0) { error = errno; break; }
+        end += written;
+    }
+    diagnostic("the volume was full after %lld bytes", (long long)end);
+    bool overwritten = write_xfs_model(fd, 0, 4096) && fsync(fd) == 0;
+    struct stat status;
+    bool sized = fstat(fd, &status) == 0 && status.st_size == end && end > (off_t)ADAPTER_XFS_DISK_BYTES / 2;
+    bool last = end >= 4096 && pread(fd, xfs_actual, 4096, end - 4096) == 4096;
+    for (size_t i = 0; last && i < 4096; i++) {
+        last = xfs_actual[i] == xfs_model[(size_t)(end - 4096 + (off_t)i) % sizeof(xfs_model)];
+    }
+    close(fd);
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "full-volume", "errno", error, error == ENOSPC);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "size", "ok", sized, sized);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "last-block", "ok", last, last);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "overwrite", "ok", overwritten, overwritten);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               error == ENOSPC && sized && last && overwritten && unmounted == 0, SETUP_SUBTESTS + 5, SETUP_ASSERTIONS + 5);
+}
+
+static size_t build_xfs_cut_model(bool written) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    memcpy(xfs_model, XFS_MARKER, XFS_MARKER_BYTES);
+    if (!written) return XFS_MARKER_BYTES;
+    fill_xfs_pattern(XFS_ALLOC_CUT_OFFSET, XFS_ALLOC_CUT_BYTES);
+    return XFS_ALLOC_CUT_OFFSET + XFS_ALLOC_CUT_BYTES;
+}
+
+static void run_xfs_alloc_append_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    size_t size = build_xfs_cut_model(true);
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    bool written = write_xfs_model(fd, XFS_ALLOC_CUT_OFFSET, XFS_ALLOC_CUT_BYTES) && fsync(fd) == 0;
+    bool matches = xfs_marker_matches(size);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "write", "ok", written, written);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, written && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (written && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
+static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool matches;
+    if (strcmp(active_case_id, XFS_ALLOC_READBACK_CASE_ID) == 0) {
+        matches = xfs_marker_matches(build_xfs_alloc_model()) && xfs_marker_has_hole();
+    } else {
+        bool committed = strcmp(active_case_id, XFS_ALLOC_COMMITTED_CASE_ID) == 0;
+        matches = xfs_marker_matches(build_xfs_cut_model(true))
+            || (!committed && xfs_marker_matches(build_xfs_cut_model(false)));
+    }
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, matches && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
 }
 
 static void run_xfs_rmap_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -4176,6 +4456,16 @@ int main(int argc, char **argv) {
         run_xfs_journal_chown_case(run_id, nonce, manifest_hash, payload_hash, control);
     } else if (strcmp(active_case_id, XFS_JOURNAL_FLUSH_ERROR_CASE_ID) == 0) {
         run_xfs_journal_flush_error_case(run_id, nonce, manifest_hash, payload_hash, control);
+    } else if (strcmp(active_case_id, XFS_ALLOC_WRITE_CASE_ID) == 0) {
+        run_xfs_alloc_write_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_ENOSPC_CASE_ID) == 0) {
+        run_xfs_alloc_enospc_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_FLUSH_ERROR_CASE_ID) == 0) {
+        run_xfs_alloc_flush_error_case(run_id, nonce, manifest_hash, payload_hash, control);
+    } else if (strcmp(active_case_id, XFS_ALLOC_APPEND_CUT_CASE_ID) == 0) {
+        run_xfs_alloc_append_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, "xfs.alloc-", 10) == 0) {
+        run_xfs_alloc_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_xfs_journal_writer_case()) {
         run_xfs_journal_chmod_case(run_id, nonce, manifest_hash, payload_hash, control);
     } else if (is_xfs_journal_reader_case()) {

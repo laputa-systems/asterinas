@@ -39,6 +39,15 @@ impl Extent {
         if extent.blocks == 0 { return Err(Error::Corrupt); }
         Ok(extent)
     }
+
+    pub(crate) fn encode(&self) -> [u8; 16] {
+        let high = u64::from(self.unwritten) << 63 | self.logical << 9 | self.physical >> 43;
+        let low = self.physical << 21 | u64::from(self.blocks);
+        let mut bytes = [0; 16];
+        bytes[..8].copy_from_slice(&high.to_be_bytes());
+        bytes[8..].copy_from_slice(&low.to_be_bytes());
+        bytes
+    }
 }
 
 impl Superblock {

@@ -165,6 +165,48 @@ fn apply_unmap(
     Ok(record)
 }
 
+/// Records blocks as mapped by an inode's data fork.
+///
+/// Returns the device offset and new image of the group's only reverse-map leaf.
+///
+/// # Errors
+/// Returns `Unsupported` if the tree has several blocks or the leaf is full,
+/// `Corrupt` if a block is already mapped, and other errors for invalid
+/// metadata or failed reads.
+pub(crate) fn map_file_blocks(
+    superblock: &Superblock, reader: &impl BlockReader, agno: u32, start: u64, blocks: u64, owner: u64, file_block: u64,
+) -> Result<(u64, Vec<u8>), Error> {
+    let root = read_root(superblock, reader, agno)?;
+    let mut image = reader.read_at(root.offset, superblock.block_size as usize).ok_or(Error::Io)?;
+    checksum(&image, 52)?;
+    let mut records = decode_leaf(superblock, &image, root)?.records;
+    let mut mapping = Mapping { start, end: start + blocks, owner, file_block, flags: 0 };
+    if records.iter().any(|record| overlaps(record, mapping.start, mapping.end)) { return Err(Error::Corrupt); }
+    let continues = |left: &Mapping, right: &Mapping| {
+        left.end == right.start && left.owner == right.owner && left.flags == right.flags
+            && left.file_block + (left.end - left.start) == right.file_block
+    };
+    let mut index = records.partition_point(|record| record.start < mapping.start);
+    if index > 0 && continues(&records[index - 1], &mapping) {
+        index -= 1;
+        let left = records.remove(index);
+        mapping = Mapping { end: mapping.end, ..left };
+    }
+    if records.get(index).is_some_and(|right| continues(&mapping, right)) {
+        mapping.end = records.remove(index).end;
+    }
+    records.insert(index, mapping);
+    if records.len() > maximum_leaf_records(image.len()) { return Err(Error::Unsupported); }
+    image[6..8].copy_from_slice(&(records.len() as u16).to_be_bytes());
+    for (bytes, record) in image[LEAF_HEADER..].as_chunks_mut::<RECORD_BYTES>().0.iter_mut().zip(&records) {
+        bytes[..4].copy_from_slice(&(record.start as u32).to_be_bytes());
+        bytes[4..8].copy_from_slice(&((record.end - record.start) as u32).to_be_bytes());
+        bytes[8..16].copy_from_slice(&record.owner.to_be_bytes());
+        bytes[16..].copy_from_slice(&(record.flags | record.file_block).to_be_bytes());
+    }
+    Ok((root.offset, image))
+}
+
 pub(super) struct RootLeaf {
     root: u32,
     lsn: u64,

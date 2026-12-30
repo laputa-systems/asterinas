@@ -55,6 +55,11 @@ impl SectorDevice for RecoveryDevice<'_> {
         self.reader.0.write_bytes(offset, bytes).map_err(|_| Error::Io)
     }
 
+    fn write_sectors(&mut self, offset: u64, bytes: &[u8]) -> core::result::Result<(), Error> {
+        let offset = usize::try_from(offset).map_err(|_| Error::Io)?;
+        self.reader.0.write_bytes(offset, bytes).map_err(|_| Error::Io)
+    }
+
     fn flush(&mut self) -> core::result::Result<(), Error> {
         if self.reader.0.sync().map_err(|_| Error::Io)? != BioStatus::Complete {
             return Err(Error::Io);

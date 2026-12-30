@@ -21,6 +21,7 @@ mod directory;
 pub mod journal;
 pub mod log;
 pub mod recovery;
+mod space;
 mod xattr;
 pub use data::{Extent, FileMapping};
 pub use directory::DirEntry;
@@ -104,6 +105,17 @@ pub trait SectorDevice: BlockReader {
     /// # Errors
     /// Returns an error when the write fails. Its durability may be unknown.
     fn write_sector(&mut self, offset: u64, bytes: &[u8; 512]) -> Result<(), Error>;
+
+    /// Writes consecutive sectors of file data.
+    ///
+    /// # Errors
+    /// Returns an error when a write fails. The sectors may be partly written.
+    fn write_sectors(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
+        let (sectors, rest) = bytes.as_chunks::<512>();
+        if !rest.is_empty() { return Err(Error::Io); }
+        for (index, sector) in sectors.iter().enumerate() { self.write_sector(offset + index as u64 * 512, sector)?; }
+        Ok(())
+    }
 
     /// Makes preceding writes durable.
     ///

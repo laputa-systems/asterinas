@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: MPL-2.0
+
+//! Synchronous writes to regular files.
+
+use alloc::{vec, vec::Vec};
+
+use super::{InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, Publication, SECTOR};
+use crate::{
+    BlockReader, Error, Extent, SectorDevice, Timestamp, be16, be64,
+    log::LogHead,
+    space::{self, Request},
+};
+
+const REALTIME: u16 = 1;
+const IMMUTABLE: u16 = 8;
+const APPEND_ONLY: u16 = 0x10;
+const EXTENT_SIZE_HINT: u16 = 0x800;
+const SHARED_EXTENTS: u64 = 2;
+const COW_EXTENT_SIZE_HINT: u64 = 4;
+const EXTENTS_FORMAT: u8 = 2;
+const EXTENT_BYTES: usize = 16;
+const INODE_CORE_BYTES: usize = 176;
+const MAX_EXTENT_BLOCKS: u32 = (1 << 21) - 1;
+const MAX_WRITE_BYTES: u64 = 1024 * 1024;
+
+/// Bytes to write to a regular file.
+#[derive(Clone, Copy, Debug)]
+pub struct FileWrite<'a> {
+    pub inode: u64,
+    pub offset: u64,
+    pub data: &'a [u8],
+    /// The file's permission bits after the write.
+    pub permissions: u16,
+    /// The new modification and change time.
+    pub time: Timestamp,
+}
+
+struct PreparedWrite {
+    length: usize,
+    /// The volume's free blocks after the write.
+    free_blocks: u64,
+    /// Whole sectors to write before the transaction.
+    data: Vec<(u64, Vec<u8>)>,
+    publication: Publication,
+}
+
+/// Where a write starts on the device, and how many contiguous blocks follow.
+struct Run {
+    physical: u64,
+    blocks: u64,
+}
+
+impl Journal {
+    /// Durably writes to a regular file and returns the number of bytes written.
+    ///
+    /// Writes at most one contiguous run of blocks, so callers must repeat
+    /// the call for the remaining bytes. Holes are filled and the file grows
+    /// as needed. New blocks hold their data before a transaction maps them,
+    /// so a crash never exposes their old contents. A crash during an
+    /// overwrite can leave any of its sectors old or new.
+    ///
+    /// # Errors
+    /// Returns `NoSpace` if no group can spare a block, `DataFailed` if
+    /// writing the data failed, `Refused` for unsupported files and layouts,
+    /// `ShutDown` after an earlier failure, and `Interrupted` when the
+    /// transaction's publication fails.
+    pub fn write(&mut self, device: &mut impl SectorDevice, write: FileWrite<'_>) -> Result<usize, JournalError> {
+        let head = self.head.ok_or(JournalError::ShutDown)?;
+        if write.data.is_empty() { return Ok(0); }
+        let prepared = self.prepare_write(device, head, write).map_err(JournalError::Refused)?.ok_or(JournalError::NoSpace)?;
+        for (offset, bytes) in &prepared.data {
+            device.write_sectors(*offset, bytes).map_err(|_| JournalError::DataFailed)?;
+        }
+        device.flush().map_err(|_| JournalError::DataFailed)?;
+        self.publish(device, prepared.publication)?;
+        self.superblock.free_blocks = prepared.free_blocks;
+        Ok(prepared.length)
+    }
+
+    /// Returns `None` if no allocation group can spare a block.
+    fn prepare_write(
+        &self, device: &impl BlockReader, head: LogHead, write: FileWrite<'_>,
+    ) -> Result<Option<PreparedWrite>, Error> {
+        let FileWrite { inode, offset, data, permissions, time } = write;
+        let superblock = &self.superblock;
+        let home = superblock.inode_offset(inode)?;
+        let node = superblock.read_inode(device, inode)?;
+        let mut raw = device.read_at(home, usize::from(superblock.inode_size)).ok_or(Error::Io)?;
+        let old = raw.clone();
+        let flags2 = be64(&raw, 120)?;
+        if node.mode & 0xf000 != 0x8000 || node.format != EXTENTS_FORMAT
+            || be16(&raw, 90)? & (REALTIME | IMMUTABLE | APPEND_ONLY | EXTENT_SIZE_HINT) != 0
+            || flags2 & (SHARED_EXTENTS | COW_EXTENT_SIZE_HINT) != 0
+            || permissions & !0o7777 != 0 || time.nanoseconds >= 1_000_000_000 {
+            return Err(Error::Unsupported);
+        }
+        let mut extents = superblock.extents(device, &node)?;
+        let block_size = u64::from(superblock.block_size);
+        let block = offset / block_size;
+        let within = offset % block_size;
+        let wanted = (data.len() as u64).min(MAX_WRITE_BYTES - within);
+        offset.checked_add(wanted).filter(|end| *end <= i64::MAX as u64).ok_or(Error::Unsupported)?;
+        let wanted_blocks = (within + wanted).div_ceil(block_size);
+
+        // Growing the file past blocks that it already owns would expose their old contents.
+        let size_blocks = node.size.div_ceil(block_size);
+        if block > size_blocks && extents.iter().any(|extent| {
+            !extent.unwritten && extent.logical < block && extent.logical + u64::from(extent.blocks) > size_blocks
+        }) {
+            return Err(Error::Unsupported);
+        }
+
+        let index = extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= block);
+        let (run, allocation) = match extents.get(index) {
+            Some(extent) if extent.logical <= block => {
+                if extent.unwritten { return Err(Error::Unsupported); }
+                let skipped = block - extent.logical;
+                (Run { physical: extent.physical + skipped, blocks: u64::from(extent.blocks) - skipped }, None)
+            }
+            next => {
+                let hole = next.map_or(u64::MAX, |extent| extent.logical - block);
+                let goal = index.checked_sub(1).map(|index| extents[index])
+                    .filter(|extent| extent.logical + u64::from(extent.blocks) == block)
+                    .map(|extent| extent.physical + u64::from(extent.blocks));
+                let blocks = wanted_blocks.min(hole) as u32;
+                let Some(allocation) = self.allocate(device, &Request { inode, logical: block, blocks, goal })? else {
+                    return Ok(None);
+                };
+                (Run { physical: allocation.physical, blocks: u64::from(allocation.blocks) }, Some(allocation))
+            }
+        };
+        let length = wanted.min(run.blocks * block_size - within);
+        let end = offset + length;
+        let sectors = self.file_sectors(device, &extents, node.size, &run, allocation.is_some(), offset, &data[..length as usize])?;
+
+        let mut fork = None;
+        if let Some(allocation) = &allocation {
+            insert_extent(&mut extents, index, Extent {
+                logical: block, physical: allocation.physical, blocks: allocation.blocks, unwritten: false,
+            });
+            let records: Vec<u8> = extents.iter().flat_map(Extent::encode).collect();
+            let fork_end = if raw[82] == 0 { raw.len() } else { INODE_CORE_BYTES + usize::from(raw[82]) * 8 };
+            if INODE_CORE_BYTES + extents.len() * EXTENT_BYTES > fork_end { return Err(Error::Unsupported); }
+            let blocks = be64(&raw, 64)? + u64::from(allocation.blocks);
+            raw[64..72].copy_from_slice(&blocks.to_be_bytes());
+            let count = extents.len() as u64;
+            if flags2 & LARGE_EXTENT_COUNTS != 0 { raw[24..32].copy_from_slice(&count.to_be_bytes()); }
+            else { raw[76..80].copy_from_slice(&(count as u32).to_be_bytes()); }
+            fork = Some(records);
+        }
+        raw[56..64].copy_from_slice(&node.size.max(end).to_be_bytes());
+        let core = self.log_dinode(&raw, inode, node.mode & 0xf000 | permissions, time, time)?;
+        let buffers = allocation.as_ref().map_or(&[][..], |allocation| &allocation.buffers);
+        let update = InodeUpdate { number: inode, home, old: &old, core, extents: fork.as_deref() };
+        let allocated = allocation.as_ref().map_or(0, |allocation| u64::from(allocation.blocks));
+        Ok(Some(PreparedWrite {
+            length: length as usize,
+            free_blocks: superblock.free_blocks.checked_sub(allocated).ok_or(Error::Corrupt)?,
+            data: sectors,
+            publication: self.prepare_transaction(device, head, buffers, update)?,
+        }))
+    }
+
+    /// Tries the group of the goal or else of the inode first, then the others.
+    fn allocate(&self, device: &impl BlockReader, request: &Request) -> Result<Option<space::Allocation>, Error> {
+        let superblock = &self.superblock;
+        let near = request.goal.unwrap_or(request.inode >> superblock.inodes_per_block_log) >> superblock.ag_block_log;
+        let first = u32::try_from(near).map_err(|_| Error::Corrupt)?;
+        let mut unsupported = false;
+        for index in 0..superblock.ag_count {
+            let agno = (first + index) % superblock.ag_count;
+            match space::allocate(superblock, device, agno, request) {
+                Ok(Some(allocation)) => return Ok(Some(allocation)),
+                Ok(None) => {}
+                Err(Error::Unsupported) => unsupported = true,
+                Err(error) => return Err(error),
+            }
+        }
+        if unsupported { Err(Error::Unsupported) } else { Ok(None) }
+    }
+
+    /// Builds the data sectors of a write, with zeroes where the file has none.
+    ///
+    /// Blocks can hold leftover bytes after the end of the file. A write
+    /// that grows the file clears those that become readable.
+    #[expect(clippy::too_many_arguments, reason = "one caller passes the state of the write it plans")]
+    fn file_sectors(
+        &self, device: &impl BlockReader, extents: &[Extent], size: u64, run: &Run, new_blocks: bool, offset: u64, data: &[u8],
+    ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+        let block_size = u64::from(self.superblock.block_size);
+        let end = offset + data.len() as u64;
+        let block_start = offset - offset % block_size;
+        let device_start = self.superblock.fsb_offset(run.physical)?;
+        let mut sectors = Vec::new();
+        let first_stale = size.max(block_start);
+        if new_blocks {
+            let blocks = (end - block_start).div_ceil(block_size);
+            let mut bytes = vec![0; (blocks * block_size) as usize];
+            bytes[(offset - block_start) as usize..][..data.len()].copy_from_slice(data);
+            sectors.push((device_start, bytes));
+        } else {
+            let sector = SECTOR as u64;
+            let start = offset.min(first_stale) / sector * sector;
+            let stop = end.next_multiple_of(if end > size { block_size } else { sector });
+            let position = device_start + (start - block_start);
+            let mut bytes = device.read_at(position, (stop - start) as usize).ok_or(Error::Io)?;
+            if first_stale < stop { bytes[(first_stale.max(start) - start) as usize..].fill(0); }
+            bytes[(offset - start) as usize..][..data.len()].copy_from_slice(data);
+            sectors.push((position, bytes));
+        }
+        let last_block = size / block_size;
+        if size % block_size != 0 && block_start > size
+            && let Some(extent) = extents.iter().find(|extent| {
+                (extent.logical..extent.logical + u64::from(extent.blocks)).contains(&last_block) && !extent.unwritten
+            })
+        {
+            let start = size / SECTOR as u64 * SECTOR as u64;
+            let position = self.superblock.fsb_offset(extent.physical + (last_block - extent.logical))? + start % block_size;
+            let mut bytes = device.read_at(position, (block_size - start % block_size) as usize).ok_or(Error::Io)?;
+            bytes[(size - start) as usize..].fill(0);
+            sectors.push((position, bytes));
+        }
+        Ok(sectors)
+    }
+}
+
+/// Inserts an extent, joining it with neighbors that it continues.
+fn insert_extent(extents: &mut Vec<Extent>, mut index: usize, mut extent: Extent) {
+    let continues = |left: &Extent, right: &Extent| {
+        left.logical + u64::from(left.blocks) == right.logical && left.physical + u64::from(left.blocks) == right.physical
+            && left.unwritten == right.unwritten && left.blocks + right.blocks <= MAX_EXTENT_BLOCKS
+    };
+    if index > 0 && continues(&extents[index - 1], &extent) {
+        index -= 1;
+        let left = extents.remove(index);
+        extent = Extent { blocks: left.blocks + extent.blocks, ..left };
+    }
+    if extents.get(index).is_some_and(|right| continues(&extent, right)) {
+        extent.blocks += extents.remove(index).blocks;
+    }
+    extents.insert(index, extent);
+}

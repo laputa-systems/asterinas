@@ -2,24 +2,32 @@
 
 //! Synchronous transactions for writable mounts.
 //!
-//! Each transaction publishes its log record, then its home sector, flushing
+//! Each transaction publishes its log record, then its home sectors, flushing
 //! after each step, so replay never needs an older record than the last one.
+//! File data becomes durable before the transaction that makes it visible.
 //! Closing the journal records a clean unmount. After any failed write or
 //! flush the journal accepts no further updates, and log recovery completes
 //! or discards the interrupted transaction.
 
-use alloc::vec;
+use alloc::{vec, vec::Vec};
 
 use crate::{
-    SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64,
+    SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64, crc32c,
     log::{self, EncodedRecord, LogHead, LogItem, LogOperation, LogState},
     recovery::read_log,
+    space::LoggedBuffer,
     timestamp, write_durably,
 };
+
+mod write;
+
+#[doc(inline)]
+pub use write::FileWrite;
 
 const SECTOR: usize = 512;
 const INODE_ITEM: u16 = 0x123b;
 const INODE_CORE: u32 = 1;
+const INODE_EXTENTS: u32 = 4;
 const TRANSACTION_CLIENT: u8 = 0x69;
 const START: u8 = 1;
 const COMMIT: u8 = 2;
@@ -40,6 +48,10 @@ pub enum JournalError {
     Refused(Error),
     /// An earlier publication failed, so no further updates are accepted.
     ShutDown,
+    /// No allocation group has blocks to spare.
+    NoSpace,
+    /// Writing file data failed. The filesystem's metadata did not change.
+    DataFailed,
     /// A write or flush failed and the journal shut down.
     ///
     /// With `committed: true`, the transaction was durable before the failure.
@@ -52,6 +64,8 @@ impl core::fmt::Display for JournalError {
         match self {
             Self::Refused(error) => write!(f, "journal update refused: {error}"),
             Self::ShutDown => f.write_str("journal shut down after a publication failure"),
+            Self::NoSpace => f.write_str("no free blocks for file data"),
+            Self::DataFailed => f.write_str("writing file data failed"),
             Self::Interrupted { committed: true } => {
                 f.write_str("journal publication failed after commit")
             }
@@ -66,7 +80,7 @@ impl core::error::Error for JournalError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Refused(error) => Some(error),
-            Self::ShutDown | Self::Interrupted { .. } => None,
+            Self::ShutDown | Self::NoSpace | Self::DataFailed | Self::Interrupted { .. } => None,
         }
     }
 }
@@ -93,7 +107,22 @@ struct InodeClusters {
 
 struct Publication {
     record: EncodedRecord,
-    home: (u64, [u8; SECTOR]),
+    /// The changed sectors without a metadata object's LSN.
+    bodies: Vec<(u64, [u8; SECTOR])>,
+    /// The sectors that hold each object's LSN. Linux does not replay an
+    /// object whose LSN is current, so these must become durable last.
+    headers: Vec<(u64, [u8; SECTOR])>,
+}
+
+/// The new contents of an inode's core and data fork.
+struct InodeUpdate<'a> {
+    number: u64,
+    home: u64,
+    /// The inode on disk.
+    old: &'a [u8],
+    core: [u8; 176],
+    /// The data fork's extent records, if they change.
+    extents: Option<&'a [u8]>,
 }
 
 impl Journal {
@@ -141,7 +170,9 @@ impl Journal {
         let realtime_extent_blocks = be32(&sector, 80)?;
         if usize::from(superblock.sector_size) != SECTOR
             || !matches!((sector[193], be16(&sector, 194)?), (0, 0) | (9, 512))
-            || !matches!(be32(&sector, 196)?, 0 | 1 | 512) || realtime_extent_blocks == 0 {
+            || !matches!(be32(&sector, 196)?, 0 | 1 | 512) || realtime_extent_blocks == 0
+            // Linux would trust quota usage that the writer does not update.
+            || be16(&sector, 176)? != 0 {
             return Err(Error::Unsupported);
         }
         let clusters = InodeClusters::new(&superblock, be16(&sector, 100)? & 0x80 != 0)?;
@@ -153,6 +184,9 @@ impl Journal {
             log_blocks, head: None, last_transaction: None,
         })
     }
+
+    /// Refuses all further updates and leaves the log for recovery.
+    pub fn shut_down(&mut self) { self.head = None; }
 
     /// Reports whether the journal stopped accepting updates, after a failed publication or a close.
     pub fn is_shut_down(&self) -> bool { self.head.is_none() }
@@ -184,36 +218,60 @@ impl Journal {
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         if old.len() != inode_size { return Err(Error::Io); }
         let mode = (be16(&old, 2)? & 0xf000) | permissions;
-        let format = self.clusters.format(&self.superblock, inode, home)?;
-        let core = self.log_dinode(&old, inode, mode, ctime)?;
+        let core = self.log_dinode(&old, inode, mode, timestamp(&old, 40, be64(&old, 120)? & BIGTIME != 0)?, ctime)?;
+        self.prepare_transaction(device, head, &[], InodeUpdate { number: inode, home, old: &old, core, extents: None })
+    }
+
+    /// Prepares one transaction that logs whole buffers and one inode.
+    fn prepare_transaction(
+        &self, device: &impl BlockReader, head: LogHead, buffers: &[LoggedBuffer], inode: InodeUpdate<'_>,
+    ) -> Result<Publication, Error> {
+        let format = self.clusters.format(&self.superblock, inode.number, inode.home, inode.extents)?;
+        let mut items = Vec::new();
+        for buffer in buffers { items.push(log::full_buffer_item(buffer.offset, buffer.kind, &buffer.image)?); }
+        let mut regions = vec![format.to_vec(), inode.core.to_vec()];
+        regions.extend(inode.extents.map(<[u8]>::to_vec));
+        items.push(LogItem { regions });
         let transaction = u32::try_from(head.block).map_err(|_| Error::Corrupt)?.wrapping_add(1);
         let mut header = [0; 16];
         header[0..4].copy_from_slice(&TRANSACTION_MAGIC.to_le_bytes());
         header[4..8].copy_from_slice(&CHECKPOINT_TRANSACTION.to_le_bytes());
         header[8..12].copy_from_slice(&transaction.to_le_bytes());
-        header[12..16].copy_from_slice(&2u32.to_le_bytes());
-        let operations = [(START, &[][..]), (0, &header[..]), (0, &format[..]), (0, &core[..]), (COMMIT, &[][..])]
-            .map(|(flags, region)| LogOperation { transaction, client: TRANSACTION_CLIENT, flags, region });
+        let region_count: usize = items.iter().map(|item| item.regions.len()).sum();
+        header[12..16].copy_from_slice(&u32::try_from(region_count).map_err(|_| Error::Unsupported)?.to_le_bytes());
+        let operation = |flags, region| LogOperation { transaction, client: TRANSACTION_CLIENT, flags, region };
+        let mut operations = vec![operation(START, &[]), operation(0, &header)];
+        operations.extend(items.iter().flat_map(|item| &item.regions).map(|region| operation(0, region)));
+        operations.push(operation(COMMIT, &[]));
         let uuid = &self.superblock.filesystem_uuid;
         let record = log::encode_record(self.log_blocks, head, head.lsn(), uuid, &operations)?;
-        let item = LogItem { regions: vec![format.to_vec(), core.to_vec()] };
-        let image = log::prepare_inode_update(&self.superblock, &item, &old, record.lsn)?;
-        if be16(&image, 2)? != mode || be64(&image, 112)? != record.lsn { return Err(Error::Corrupt); }
-        let changed = |(new, old): (&u8, &u8)| new != old;
-        let first = image.iter().zip(&old).position(changed).ok_or(Error::Corrupt)? as u64;
-        let last = image.iter().zip(&old).rposition(changed).ok_or(Error::Corrupt)? as u64;
-        let sector_offset = (home + first) / SECTOR as u64 * SECTOR as u64;
-        if (home + last) / SECTOR as u64 * SECTOR as u64 != sector_offset { return Err(Error::Unsupported); }
-        let mut sector: [u8; SECTOR] = device.read_at(sector_offset, SECTOR).ok_or(Error::Io)?
-            .try_into().map_err(|_| Error::Io)?;
-        let start = home.max(sector_offset);
-        let end = (home + inode_size as u64).min(sector_offset + SECTOR as u64);
-        sector[(start - sector_offset) as usize..(end - sector_offset) as usize]
-            .copy_from_slice(&image[(start - home) as usize..(end - home) as usize]);
-        Ok(Publication { record, home: (sector_offset, sector) })
+
+        let (inode_item, buffer_items) = items.split_last().ok_or(Error::Corrupt)?;
+        let image = log::prepare_inode_update(&self.superblock, inode_item, inode.old, record.lsn)?;
+        if image.get(2..4) != Some(&[inode.core[3], inode.core[2]]) || be64(&image, 112)? != record.lsn {
+            return Err(Error::Corrupt);
+        }
+        // Replay rebuilds an inode only from an intact old one.
+        let headers = changed_sectors(device, inode.home, &image)?;
+        if headers.len() != 1 { return Err(Error::Unsupported); }
+        let mut publication = Publication { record, bodies: Vec::new(), headers };
+        for (item, buffer) in buffer_items.iter().zip(buffers) {
+            let old = device.read_at(buffer.offset, buffer.image.len()).ok_or(Error::Io)?;
+            let image = log::prepare_buffer_update(&self.superblock, item, &old, publication.record.lsn)?;
+            // Replay keeps a block whose LSN is newer than the log, and would so undo this update.
+            if image == old { return Err(Error::Corrupt); }
+            for (offset, sector) in changed_sectors(device, buffer.offset, &image)? {
+                // The LSN of an AGF and of a B-tree block with a short header is in the first sector.
+                let group = if offset == buffer.offset { &mut publication.headers } else { &mut publication.bodies };
+                group.push((offset, sector));
+            }
+        }
+        Ok(publication)
     }
 
-    fn log_dinode(&self, old: &[u8], inode: u64, mode: u16, ctime: Timestamp) -> Result<[u8; 176], Error> {
+    fn log_dinode(
+        &self, old: &[u8], inode: u64, mode: u16, mtime: Timestamp, ctime: Timestamp,
+    ) -> Result<[u8; 176], Error> {
         let mut flags = be16(old, 90)?;
         let mut flags2 = be64(old, 120)?;
         let mut extent_size = be32(old, 72)?;
@@ -251,7 +309,7 @@ impl Journal {
             core[80..82].copy_from_slice(&be16(old, 80)?.to_le_bytes());
         }
         let times = [
-            (32, timestamp(old, 32, disk_bigtime)?), (40, timestamp(old, 40, disk_bigtime)?), (48, ctime),
+            (32, timestamp(old, 32, disk_bigtime)?), (40, mtime), (48, ctime),
             (144, timestamp(old, 144, disk_bigtime)?),
         ];
         for (offset, time) in times {
@@ -271,14 +329,34 @@ impl Journal {
     }
 
     fn publish(&mut self, device: &mut impl SectorDevice, publication: Publication) -> Result<(), JournalError> {
-        let Publication { record, home } = publication;
+        let Publication { record, bodies, headers } = publication;
         let sectors = log::device_sectors(self.log_offset, record.sectors);
         self.head = None;
         write_durably(device, &sectors).map_err(|_| JournalError::Interrupted { committed: false })?;
-        write_durably(device, &[home]).map_err(|_| JournalError::Interrupted { committed: true })?;
+        for group in [bodies, headers] {
+            if group.is_empty() { continue; }
+            write_durably(device, &group).map_err(|_| JournalError::Interrupted { committed: true })?;
+        }
         self.head = Some(record.next);
         self.last_transaction = Some(record.lsn);
         Ok(())
+    }
+
+    /// Returns the number of free blocks after the last transaction.
+    pub fn free_blocks(&self) -> u64 { self.superblock.free_blocks }
+
+    /// Stores the free block count in the superblock.
+    ///
+    /// Transactions leave it alone: after a crash, both Asterinas and Linux
+    /// recompute it from the allocation groups. A clean mount trusts it.
+    fn write_counters(&self, device: &mut impl SectorDevice) -> Result<(), Error> {
+        let mut sector: [u8; SECTOR] = device.read_at(0, SECTOR).ok_or(Error::Io)?.try_into().map_err(|_| Error::Io)?;
+        if be64(&sector, 144)? == self.superblock.free_blocks { return Ok(()); }
+        sector[144..152].copy_from_slice(&self.superblock.free_blocks.to_be_bytes());
+        sector[224..228].fill(0);
+        let crc = crc32c(0, &sector);
+        sector[224..228].copy_from_slice(&crc.to_le_bytes());
+        write_durably(device, &[(0, sector)])
     }
 
     /// Records a clean unmount, so that the next mount has nothing to replay.
@@ -295,6 +373,7 @@ impl Journal {
         let Some(tail) = self.last_transaction else { return Ok(()) };
         let record = log::encode_unmount_record(self.log_blocks, head, tail, &self.superblock.filesystem_uuid)
             .map_err(JournalError::Refused)?;
+        self.write_counters(device).map_err(|_| JournalError::Interrupted { committed: true })?;
         write_durably(device, &log::device_sectors(self.log_offset, record.sectors))
             .map_err(|_| JournalError::Interrupted { committed: true })
     }
@@ -314,7 +393,7 @@ impl InodeClusters {
         Ok(Self { blocks, alignment_mask: cluster_alignment - 1 })
     }
 
-    fn format(&self, superblock: &Superblock, inode: u64, home: u64) -> Result<[u8; 56], Error> {
+    fn format(&self, superblock: &Superblock, inode: u64, home: u64, extents: Option<&[u8]>) -> Result<[u8; 56], Error> {
         let shift = u32::from(superblock.inodes_per_block_log);
         let block = inode >> shift;
         let agno = block >> superblock.ag_block_log;
@@ -334,14 +413,31 @@ impl InodeClusters {
         let length = u32::try_from(self.blocks * sectors_per_block).map_err(|_| Error::Unsupported)?;
         let mut format = [0; 56];
         format[0..2].copy_from_slice(&INODE_ITEM.to_le_bytes());
-        format[2..4].copy_from_slice(&2u16.to_le_bytes());
-        format[4..8].copy_from_slice(&INODE_CORE.to_le_bytes());
+        let (regions, fields) = if extents.is_some() { (3u16, INODE_CORE | INODE_EXTENTS) } else { (2, INODE_CORE) };
+        format[2..4].copy_from_slice(&regions.to_le_bytes());
+        format[4..8].copy_from_slice(&fields.to_le_bytes());
+        let fork_bytes = u16::try_from(extents.map_or(0, <[u8]>::len)).map_err(|_| Error::Unsupported)?;
+        format[10..12].copy_from_slice(&fork_bytes.to_le_bytes());
         format[16..24].copy_from_slice(&inode.to_le_bytes());
         format[40..48].copy_from_slice(&daddr.to_le_bytes());
         format[48..52].copy_from_slice(&length.to_le_bytes());
         format[52..56].copy_from_slice(&u32::try_from(offset).map_err(|_| Error::Corrupt)?.to_le_bytes());
         Ok(format)
     }
+}
+
+/// Returns the sectors that differ on the device once `image` is written at `offset`.
+fn changed_sectors(
+    device: &impl BlockReader, offset: u64, image: &[u8],
+) -> Result<Vec<(u64, [u8; SECTOR])>, Error> {
+    let first = offset - offset % SECTOR as u64;
+    let start = (offset - first) as usize;
+    let old = device.read_at(first, (start + image.len()).next_multiple_of(SECTOR)).ok_or(Error::Io)?;
+    let mut new = old.clone();
+    new[start..start + image.len()].copy_from_slice(image);
+    Ok(new.as_chunks::<SECTOR>().0.iter().zip(old.as_chunks::<SECTOR>().0).enumerate()
+        .filter(|(_, (new, old))| new != old)
+        .map(|(index, (new, _))| (first + (index * SECTOR) as u64, *new)).collect())
 }
 
 fn log_timestamp(time: Timestamp, bigtime: bool) -> Result<[u8; 8], Error> {
