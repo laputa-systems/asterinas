@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use std::{format, string::String};
+
 use super::*;
 use crate::Extent;
 
-const TIME: Timestamp = Timestamp { seconds: 1_800_000_100, nanoseconds: 5 };
+pub(super) const TIME: Timestamp = Timestamp { seconds: 1_800_000_100, nanoseconds: 5 };
 
 impl Device {
-    fn contents(&self, inode: u64) -> Vec<u8> {
+    pub(super) fn contents(&self, inode: u64) -> Vec<u8> {
         let superblock = self.superblock();
         let inode = superblock.read_inode(self, inode).unwrap();
         superblock.read_file(self, &inode, 0, inode.size as usize).unwrap()
     }
 
-    fn mappings(&self, inode: u64) -> Vec<Extent> {
+    pub(super) fn mappings(&self, inode: u64) -> Vec<Extent> {
         let superblock = self.superblock();
         superblock.extents(self, &superblock.read_inode(self, inode).unwrap()).unwrap()
     }
 
     /// Changes metadata at `offset` and corrects its checksum.
-    fn patch(&mut self, offset: u64, length: usize, checksum: usize, change: impl FnOnce(&mut [u8])) {
+    pub(super) fn patch(&mut self, offset: u64, length: usize, checksum: usize, change: impl FnOnce(&mut [u8])) {
         let mut image = self.read_at(offset, length).unwrap();
         change(&mut image);
         image[checksum..checksum + 4].fill(0);
@@ -29,8 +31,55 @@ impl Device {
         }
     }
 
+    /// Returns what a crash between a flush and the next can leave: each unflushed sector
+    /// alone, all but one, none, and every other one, with a description of the state.
+    pub(super) fn crash_states(&self) -> impl Iterator<Item = (String, Self)> {
+        (0..self.cuts.len()).flat_map(move |cut| {
+            let next = self.cuts.get(cut + 1).unwrap_or(&self.cuts[cut]);
+            let written: Vec<u64> = next.iter().filter(|(offset, bytes)| self.cuts[cut].get(offset) != Some(*bytes))
+                .map(|(&offset, _)| offset).collect();
+            let alone = written.iter().map(|offset| vec![*offset]);
+            let missing = written.iter().map(|gone| written.iter().copied().filter(|offset| offset != gone).collect());
+            let odd = written.iter().copied().step_by(2).collect();
+            let kept: Vec<Vec<u64>> = alone.chain(missing).chain([Vec::new(), odd]).collect();
+            kept.into_iter().map(move |kept| {
+                let mut crashed = self.crash(cut);
+                for offset in &kept { crashed.durable.insert(*offset, next[offset]); }
+                (format!("cut {cut}, kept {kept:?}"), crashed)
+            })
+        })
+    }
+
+    /// Replaces the free extents of a group in both trees and the AGF.
+    pub(super) fn set_free_extents(&mut self, agno: u32, change: impl FnOnce(&mut Vec<(u32, u32)>)) {
+        let superblock = self.superblock();
+        let base = u64::from(agno) * u64::from(superblock.ag_blocks()) * 4096;
+        let agf = self.read_at(base + SECTOR as u64, SECTOR).unwrap();
+        let leaf = |root| base + u64::from(be32(&agf, root).unwrap()) * 4096;
+        let old = self.read_at(leaf(16), 4096).unwrap();
+        let mut records: Vec<(u32, u32)> = old[56..56 + usize::from(be16(&old, 6).unwrap()) * 8].chunks(8)
+            .map(|record| (be32(record, 0).unwrap(), be32(record, 4).unwrap())).collect();
+        change(&mut records);
+        let free: u32 = records.iter().map(|record| record.1).sum();
+        let longest = records.iter().map(|record| record.1).max().unwrap();
+        for by_size in [false, true] {
+            if by_size { records.sort_by_key(|&(start, blocks)| (blocks, start)); } else { records.sort(); }
+            self.patch(leaf(if by_size { 20 } else { 16 }), 4096, 52, |leaf| {
+                leaf[6..8].copy_from_slice(&(records.len() as u16).to_be_bytes());
+                for (slot, (start, blocks)) in leaf[56..].chunks_mut(8).zip(&records) {
+                    slot[..4].copy_from_slice(&start.to_be_bytes());
+                    slot[4..].copy_from_slice(&blocks.to_be_bytes());
+                }
+            });
+        }
+        self.patch(base + SECTOR as u64, SECTOR, 216, |agf| {
+            agf[52..56].copy_from_slice(&free.to_be_bytes());
+            agf[56..60].copy_from_slice(&longest.to_be_bytes());
+        });
+    }
+
     /// Returns the free blocks of all groups. The write transaction must keep its checks valid.
-    fn free_blocks(&self) -> u64 {
+    pub(super) fn free_blocks(&self) -> u64 {
         let superblock = self.superblock();
         crate::recovery::validate_recovery_state(&superblock, self).unwrap();
         (0..superblock.ag_count()).map(|agno| {
@@ -41,7 +90,7 @@ impl Device {
     }
 }
 
-fn write(journal: &mut Journal, device: &mut Device, inode: u64, mut offset: u64, mut data: &[u8]) {
+pub(super) fn write(journal: &mut Journal, device: &mut Device, inode: u64, mut offset: u64, mut data: &[u8]) {
     while !data.is_empty() {
         let request = FileWrite { inode, offset, data, permissions: 0o644, time: TIME };
         let length = journal.write(device, request).unwrap();
@@ -51,7 +100,7 @@ fn write(journal: &mut Journal, device: &mut Device, inode: u64, mut offset: u64
     }
 }
 
-fn pattern(length: usize) -> Vec<u8> { (0..length).map(|index| (index % 251) as u8 + 1).collect() }
+pub(super) fn pattern(length: usize) -> Vec<u8> { (0..length).map(|index| (index % 251) as u8 + 1).collect() }
 
 #[test]
 fn appends_across_blocks_and_updates_the_counters_at_unmount() {
@@ -136,24 +185,14 @@ fn every_crash_state_recovers_to_the_old_or_the_new_file() {
     assert_ne!(new, old);
 
     let mut seen = [0; 2];
-    for cut in 0..device.cuts.len() {
-        let next = device.cuts.get(cut + 1).unwrap_or(&device.cuts[cut]);
-        let written: Vec<u64> = next.iter().filter(|(offset, bytes)| device.cuts[cut].get(offset) != Some(*bytes))
-            .map(|(&offset, _)| offset).collect();
-        let alone = written.iter().map(|offset| vec![*offset]);
-        let missing = written.iter().map(|gone| written.iter().copied().filter(|offset| offset != gone).collect());
-        let odd = written.iter().copied().step_by(2).collect();
-        for kept in alone.chain(missing).chain([Vec::new(), odd]).collect::<Vec<Vec<u64>>>() {
-            let mut crashed = device.crash(cut);
-            for offset in &kept { crashed.durable.insert(*offset, next[offset]); }
-            crashed.recover();
-            let is_new = crashed.contents(inode) == new;
-            assert!(is_new || crashed.contents(inode) == old, "cut {cut}, kept {kept:?}");
-            seen[usize::from(is_new)] += 1;
-            assert_eq!(crashed.free_blocks(), if is_new { free - 2 } else { free }, "cut {cut}, kept {kept:?}");
-            assert_eq!(crashed.superblock().free_blocks(), crashed.free_blocks());
-            Journal::open(&crashed).unwrap();
-        }
+    for (state, mut crashed) in device.crash_states() {
+        crashed.recover();
+        let is_new = crashed.contents(inode) == new;
+        assert!(is_new || crashed.contents(inode) == old, "{state}");
+        seen[usize::from(is_new)] += 1;
+        assert_eq!(crashed.free_blocks(), if is_new { free - 2 } else { free }, "{state}");
+        assert_eq!(crashed.superblock().free_blocks(), crashed.free_blocks());
+        Journal::open(&crashed).unwrap();
     }
     assert!(seen.iter().all(|count| *count > 0));
 }
@@ -287,32 +326,8 @@ fn refuses_free_space_that_overlaps_the_log_or_a_tree() {
     for (agno, block) in cases {
         assert_ne!(block, 0);
         let mut device = Device::clean();
-        let header = base(agno) + SECTOR as u64;
-        let agf = device.read_at(header, SECTOR).unwrap();
         // Both trees agree that the block is free, after or before all other free blocks.
-        let mut free = 0;
-        let mut longest = 0;
-        for (root, by_size) in [(16, false), (20, true)] {
-            let leaf = base(agno) + u64::from(be32(&agf, root).unwrap()) * 4096;
-            device.patch(leaf, 4096, 52, |leaf| {
-                let count = usize::from(be16(leaf, 6).unwrap());
-                let mut records: Vec<(u32, u32)> = leaf[56..56 + count * 8].chunks(8)
-                    .map(|record| (be32(record, 0).unwrap(), be32(record, 4).unwrap())).collect();
-                records.push((block, 1));
-                if by_size { records.sort_by_key(|&(start, blocks)| (blocks, start)); } else { records.sort(); }
-                leaf[6..8].copy_from_slice(&(records.len() as u16).to_be_bytes());
-                for (slot, (start, blocks)) in leaf[56..].chunks_mut(8).zip(&records) {
-                    slot[..4].copy_from_slice(&start.to_be_bytes());
-                    slot[4..].copy_from_slice(&blocks.to_be_bytes());
-                }
-                free = records.iter().map(|record| record.1).sum();
-                longest = records.iter().map(|record| record.1).max().unwrap();
-            });
-        }
-        device.patch(header, SECTOR, 216, |agf| {
-            agf[52..56].copy_from_slice(&free.to_be_bytes());
-            agf[56..60].copy_from_slice(&longest.to_be_bytes());
-        });
+        device.set_free_extents(agno, |records| records.push((block, 1)));
         // Two blocks, so that the allocator would not take the bad extent itself.
         let request = crate::space::Request { inode: device.marker(), logical: 1 << 20, blocks: 2, goal: None };
         assert_eq!(crate::space::allocate(&superblock, &device, agno, &request).err(), Some(Error::Corrupt), "block {block}");
@@ -353,8 +368,12 @@ fn exports_images_for_xfs_repair() {
     write(&mut journal, &mut device, inode, 5_000_000, &pattern(9000));
     write(&mut journal, &mut device, inode, 4_000_000, &pattern(5000));
     let dirty = device.durable.clone();
+    resizes::resize(&mut journal, &mut device, inode, 1_500_001);
+    let shrunk = device.durable.clone();
+    resizes::resize(&mut journal, &mut device, inode, 0);
+    resizes::resize(&mut journal, &mut device, inode, 10_000);
     journal.close(&mut device).unwrap();
-    for (name, sectors) in [("clean.img", &device.durable), ("dirty.img", &dirty)] {
+    for (name, sectors) in [("clean.img", &device.durable), ("dirty.img", &dirty), ("shrunk.img", &shrunk)] {
         use std::{fs, io::Write};
         let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/qualification/inputs/xfs/clean.xfs");
         let path = output.join(name);

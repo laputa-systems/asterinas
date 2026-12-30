@@ -12,6 +12,7 @@ use crate::{
     recovery::prepare_replay,
 };
 
+mod resizes;
 mod writes;
 
 type Sectors = BTreeMap<u64, [u8; SECTOR]>;

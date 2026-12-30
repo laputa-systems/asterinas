@@ -9,6 +9,11 @@
     "xfs.alloc-overwrite-flush-error",
     "xfs.alloc-append-cut",
     "xfs.alloc-append-uncommitted",
-    "xfs.alloc-append-committed"
+    "xfs.alloc-append-committed",
+    "xfs.alloc-truncate",
+    "xfs.alloc-truncate-linux-readback",
+    "xfs.alloc-truncate-cut",
+    "xfs.alloc-truncate-uncommitted",
+    "xfs.alloc-truncate-committed"
   ]
 }
