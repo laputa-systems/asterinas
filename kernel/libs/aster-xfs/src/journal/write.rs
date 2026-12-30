@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Synchronous writes to regular files, changes of their size and preallocation.
+//! Synchronous writes to regular files, changes of their size, preallocation and holes.
 
 use alloc::{vec, vec::Vec};
+use core::ops::Range;
 
 use super::{
     InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, Publication, SECTOR,
@@ -48,9 +49,9 @@ pub struct FileResize {
     pub time: Timestamp,
 }
 
-/// A range of a regular file that needs blocks.
+/// A range of a regular file to preallocate or to punch out.
 #[derive(Clone, Copy, Debug)]
-pub struct FilePreallocation {
+pub struct FileRange {
     pub inode: u64,
     pub offset: u64,
     pub length: u64,
@@ -179,7 +180,7 @@ impl Journal {
     /// unsupported files and layouts, `ShutDown` after an earlier failure,
     /// `Interrupted` when the transaction's publication fails, and
     /// `DataFailed` if a write before the transaction failed.
-    pub fn preallocate(&mut self, device: &mut impl SectorDevice, range: FilePreallocation) -> Result<bool, JournalError> {
+    pub fn preallocate(&mut self, device: &mut impl SectorDevice, range: FileRange) -> Result<bool, JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
         let prepared = self.prepare_preallocation(device, head, range).map_err(JournalError::Refused)?;
         let (prepared, more) = prepared.ok_or(JournalError::NoSpace)?;
@@ -189,9 +190,9 @@ impl Journal {
 
     /// Returns `None` if no allocation group can spare a block.
     fn prepare_preallocation(
-        &self, device: &impl BlockReader, head: LogHead, range: FilePreallocation,
+        &self, device: &impl BlockReader, head: LogHead, range: FileRange,
     ) -> Result<Option<(PreparedWrite, bool)>, Error> {
-        let FilePreallocation { inode, offset, length, permissions, time } = range;
+        let FileRange { inode, offset, length, permissions, time } = range;
         let mut file = self.open_file(device, inode, permissions, time)?;
         let mut space = Space::new(&self.superblock, device);
         let block_size = u64::from(self.superblock.block_size);
@@ -207,6 +208,57 @@ impl Journal {
         }
         let prepared = self.prepare_file(device, head, &file, space, fork.as_ref(), permissions, time)?;
         Ok(Some((prepared, first_hole(&file.extents, first, end).is_some())))
+    }
+
+    /// Durably makes a range of a regular file read as zeroes and frees the blocks that it covers.
+    ///
+    /// The size stays the same. A call frees at most one extent, the first,
+    /// and returns whether others are left, so callers must repeat the call
+    /// until it returns `false`. The last call also clears the bytes in blocks
+    /// that the range covers only partly. A crash can leave any of their
+    /// sectors old or zero.
+    ///
+    /// # Errors
+    /// Returns `NoSpace` if the extent list needs a block that no group can
+    /// spare, `DataFailed` if clearing the bytes failed, `Refused` for
+    /// unsupported files and layouts, `ShutDown` after an earlier failure, and
+    /// `Interrupted` when the transaction's publication fails.
+    pub fn punch(&mut self, device: &mut impl SectorDevice, range: FileRange) -> Result<bool, JournalError> {
+        let head = self.head.ok_or(JournalError::ShutDown)?;
+        let prepared = self.prepare_punch(device, head, range).map_err(JournalError::Refused)?;
+        let (prepared, more) = prepared.ok_or(JournalError::NoSpace)?;
+        self.commit(device, prepared)?;
+        Ok(more)
+    }
+
+    /// Returns `None` if no allocation group can spare a block for the extent list.
+    fn prepare_punch(
+        &self, device: &impl BlockReader, head: LogHead, range: FileRange,
+    ) -> Result<Option<(PreparedWrite, bool)>, Error> {
+        let FileRange { inode, offset, length, permissions, time } = range;
+        let mut file = self.open_file(device, inode, permissions, time)?;
+        let mut space = Space::new(&self.superblock, device);
+        let block_size = u64::from(self.superblock.block_size);
+        let end = offset.checked_add(length).filter(|end| *end <= i64::MAX as u64).ok_or(Error::Unsupported)?;
+        let whole = offset.div_ceil(block_size)..end / block_size;
+        let mut fork = None;
+        if let Some((index, removed)) = first_mapped(&file.extents, &whole) {
+            remove_blocks(&mut file.extents, index, &removed);
+            file.change_blocks(-i64::from(removed.blocks))?;
+            // The list can need a new block. It must not get one that the file uses until the commit.
+            fork = file.store_extents(&mut space)?;
+            if fork.is_none() { return Ok(None); }
+            space.free(inode, &removed)?;
+        }
+        let more = first_mapped(&file.extents, &whole).is_some();
+        let mut data = Vec::new();
+        if !more {
+            let first_end = offset.next_multiple_of(block_size).min(end);
+            let last_start = first_end.max(end - end % block_size);
+            for bytes in [offset..first_end, last_start..end] { data.extend(self.cleared_bytes(device, &file.extents, bytes)?); }
+        }
+        let prepared = self.prepare_file(device, head, &file, space, fork.as_ref(), permissions, time)?;
+        Ok(Some((PreparedWrite { data, ..prepared }, more)))
     }
 
     /// Durably changes the size of a regular file and frees blocks after its end.
@@ -267,7 +319,7 @@ impl Journal {
         let mut fork = None;
         if size > old_size {
             if exposes_old_blocks(&file.extents, old_size.div_ceil(block_size), end) { return Err(Error::Unsupported); }
-            data.extend(self.cleared_tail(device, &file.extents, old_size)?);
+            data.extend(self.cleared_bytes(device, &file.extents, old_size..old_size.next_multiple_of(block_size))?);
         } else if let Some(last) = file.extents.last_mut() && let Some(removed) = part_after(last, end) {
             last.blocks -= removed.blocks;
             if last.blocks == 0 { file.extents.pop(); }
@@ -357,24 +409,23 @@ impl Journal {
             bytes[(offset - start) as usize..][..data.len()].copy_from_slice(data);
             sectors.push((position, bytes));
         }
-        if block_start > size { sectors.extend(self.cleared_tail(device, extents, size)?); }
+        if block_start > size { sectors.extend(self.cleared_bytes(device, extents, size..size.next_multiple_of(block_size))?); }
         Ok(sectors)
     }
 
-    /// Returns the sectors after the end of a file in its last block, without leftover bytes.
-    fn cleared_tail(
-        &self, device: &impl BlockReader, extents: &[Extent], size: u64,
+    /// Returns the sectors of a range within one block with zeroes in the range, or `None` if it already reads as zeroes.
+    fn cleared_bytes(
+        &self, device: &impl BlockReader, extents: &[Extent], range: Range<u64>,
     ) -> Result<Option<(u64, Vec<u8>)>, Error> {
+        if range.is_empty() { return Ok(None); }
         let block_size = u64::from(self.superblock.block_size);
-        let last_block = size / block_size;
-        let extent = extents.iter().find(|extent| {
-            (extent.logical..extent.logical + u64::from(extent.blocks)).contains(&last_block) && !extent.unwritten
-        });
-        let Some(extent) = extent.filter(|_| size % block_size != 0) else { return Ok(None) };
-        let start = size / SECTOR as u64 * SECTOR as u64;
-        let position = self.superblock.fsb_offset(extent.physical + (last_block - extent.logical))? + start % block_size;
-        let mut bytes = device.read_at(position, (block_size - start % block_size) as usize).ok_or(Error::Io)?;
-        bytes[(size - start) as usize..].fill(0);
+        let block = range.start / block_size;
+        let Some((_, mapped)) = first_mapped(extents, &(block..block + 1)).filter(|(_, mapped)| !mapped.unwritten) else { return Ok(None) };
+        let sector = SECTOR as u64;
+        let start = range.start / sector * sector;
+        let position = self.superblock.fsb_offset(mapped.physical)? + start % block_size;
+        let mut bytes = device.read_at(position, (range.end.next_multiple_of(sector) - start) as usize).ok_or(Error::Io)?;
+        bytes[(range.start - start) as usize..(range.end - start) as usize].fill(0);
         Ok(Some((position, bytes)))
     }
 }
@@ -419,6 +470,13 @@ fn part_after(extent: &Extent, end: u64) -> Option<Extent> {
     (kept < u64::from(extent.blocks)).then(|| Extent {
         logical: extent.logical + kept, physical: extent.physical + kept, blocks: extent.blocks - kept as u32, ..*extent
     })
+}
+
+/// Returns the first part of an extent in a range of file blocks, and the extent's position in the list.
+fn first_mapped(extents: &[Extent], range: &Range<u64>) -> Option<(usize, Extent)> {
+    let index = extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= range.start);
+    let part = part_after(extents.get(index)?, range.start).filter(|part| part.logical < range.end)?;
+    Some((index, Extent { blocks: u64::from(part.blocks).min(range.end - part.logical) as u32, ..part }))
 }
 
 /// Returns the first blocks between `start` and `end` that no extent maps.

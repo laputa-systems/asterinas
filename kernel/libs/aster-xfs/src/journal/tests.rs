@@ -15,6 +15,7 @@ use crate::{
 
 mod extent_trees;
 mod preallocations;
+mod punches;
 mod resizes;
 mod trees;
 mod writes;

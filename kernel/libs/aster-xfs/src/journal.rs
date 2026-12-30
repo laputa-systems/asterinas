@@ -24,7 +24,7 @@ mod write;
 
 use extent_tree::Fork;
 #[doc(inline)]
-pub use write::{FilePreallocation, FileResize, FileWrite};
+pub use write::{FileRange, FileResize, FileWrite};
 
 const SECTOR: usize = 512;
 const INODE_ITEM: u16 = 0x123b;
