@@ -17,6 +17,8 @@ const LOGICAL_BLOCK_MASK: u64 = (1 << 54) - 1;
 const FLAGS: u64 = ATTR_FORK | BMAP_BLOCK | UNWRITTEN;
 /// The owner of the free list and of the free-space and reverse-map trees.
 const GROUP_OWNER: u64 = u64::MAX - 4;
+/// The owner of the reference-count tree.
+const REFERENCE_TREE_OWNER: u64 = u64::MAX - 7;
 
 #[derive(Default)]
 pub(super) struct UnmapValidation {
@@ -143,6 +145,9 @@ impl Mapping {
         Self { start: u64::from(start), end: u64::from(start) + u64::from(blocks), owner: GROUP_OWNER, file_block: 0, flags: 0 }
     }
 
+    /// Describes a block of the group's reference-count tree.
+    pub(crate) fn reference_tree_block(block: u32) -> Self { Self { owner: REFERENCE_TREE_OWNER, ..Self::group_blocks(block, 1) } }
+
     /// Whether this record says that the group's free list or its free-space and reverse-map trees own a block.
     pub(crate) fn is_group_block(&self, block: u64) -> bool {
         self.owner == GROUP_OWNER && (self.start..self.end).contains(&block)
@@ -154,15 +159,18 @@ impl Mapping {
             && self.file_block_at(next.start) == next.file_block).then_some(Self { end: next.end, ..*self })
     }
 
+    /// Whether this record maps all of `part` in the same way.
+    pub(crate) fn includes(&self, part: &Self) -> bool {
+        self.owner == part.owner && self.flags == part.flags && self.start <= part.start && self.end >= part.end
+            && self.file_block_at(part.start) == part.file_block
+    }
+
     /// Returns what is left of this record before and after `removed`.
     ///
     /// # Errors
-    /// Returns `Unsupported` unless this record maps all of `removed` in the same way.
+    /// Returns `Unsupported` unless this record includes `removed`.
     pub(crate) fn without(&self, removed: &Self) -> Result<[Option<Self>; 2], Error> {
-        if self.owner != removed.owner || self.flags != removed.flags || self.start > removed.start || self.end < removed.end
-            || self.file_block_at(removed.start) != removed.file_block {
-            return Err(Error::Unsupported);
-        }
+        if !self.includes(removed) { return Err(Error::Unsupported); }
         Ok([
             (self.start < removed.start).then_some(Self { end: removed.start, ..*self }),
             (removed.end < self.end).then(|| Self { start: removed.end, file_block: self.file_block_at(removed.end), ..*self }),

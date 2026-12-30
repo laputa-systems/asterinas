@@ -6,6 +6,7 @@ use super::{*, writes::{TIME, pattern, write}};
 use crate::space::{AGF_BUFFER, AGFL_BUFFER};
 
 const GROUP_OWNER: u64 = u64::MAX - 4;
+const SHARED_TREE_OWNER: u64 = u64::MAX - 7;
 const NO_BLOCK: u32 = u32::MAX;
 
 /// A tree as it is on disk: its leaf records, its blocks and the entries of its smallest block.
@@ -47,6 +48,10 @@ const REVERSE_MAP: Shape = Shape {
         (number(record, 0) + last, owner, if is_data { offset + last } else { offset })
     }),
     stored: |key| (number(key, 0), be64(key, 4).unwrap(), be64(key, 12).unwrap()),
+};
+
+const SHARED: Shape = Shape {
+    magic: 0x5233_4643, record: 12, key: 4, low: |record| (number(record, 0), 0, 0), high: None, stored: |key| (number(key, 0), 0, 0),
 };
 
 impl Device {
@@ -128,19 +133,30 @@ impl Device {
         assert_eq!(field(52), free.iter().map(|extent| extent.1).sum::<u32>());
         assert_eq!(field(56), free.iter().map(|extent| extent.1).max().unwrap_or(0));
 
-        // Each block is free or has one owner, and neighbors that could be one record are.
+        // Each block is free or has an owner, and neighbors that could be one record are.
         let mut all: Vec<_> = free.iter().map(|&(start, blocks)| (start, blocks, 0, 0)).collect();
         all.extend(owners.records.iter().map(|record| {
             let (start, blocks) = extent(record);
             (start, blocks, be64(record, 8).unwrap(), be64(record, 16).unwrap())
         }));
         all.sort_unstable();
-        let mut end = 0;
-        for &(start, blocks, ..) in &all {
-            assert_eq!(start, end);
-            end = start + blocks;
+        let mut uses = vec![0u32; field(12) as usize];
+        for &(start, blocks, ..) in &all { for block in &mut uses[start as usize..(start + blocks) as usize] { *block += 1; } }
+        assert!(uses.iter().all(|&count| count > 0));
+        let mut counted: Vec<(u32, u32, u32)> = Vec::new();
+        for (block, &count) in (0..).zip(&uses).filter(|(_, count)| **count > 1) {
+            match counted.last_mut() {
+                Some((start, blocks, last)) if *start + *blocks == block && *last == count => *blocks += 1,
+                _ => counted.push((block, 1, count)),
+            }
         }
-        assert_eq!(end, field(12));
+        // Only files share blocks.
+        for &(start, blocks, owner, _) in all.iter().filter(|extent| extent.2 >> 63 != 0 || extent.2 == 0) {
+            assert!(uses[start as usize..(start + blocks) as usize].iter().all(|&count| count == 1), "owner {owner}");
+        }
+        let shared = self.walk(agno, &SHARED, field(88), field(92));
+        let recorded: Vec<_> = shared.records.iter().map(|record| (extent(record).0, extent(record).1, be32(record, 8).unwrap())).collect();
+        assert_eq!(recorded, counted);
         for pair in all.windows(2) { assert!(pair[0].2 != pair[1].2 || pair[0].2 >> 63 == 0 && pair[0].2 != 0, "{pair:?}"); }
 
         let count = field(48) as usize;
@@ -149,10 +165,20 @@ impl Device {
         let mut group: Vec<u32> = [&by_block, &by_size, &owners].iter().flat_map(|walk| walk.blocks.iter().copied()).chain(list).collect();
         let trees = group.len() - count;
         group.sort_unstable();
-        let owned: Vec<u32> = all.iter().filter(|extent| extent.2 == GROUP_OWNER).flat_map(|extent| extent.0..extent.0 + extent.1).collect();
-        assert_eq!(group, owned);
+        let owned = |owner| -> Vec<u32> { all.iter().filter(|extent| extent.2 == owner).flat_map(|extent| extent.0..extent.0 + extent.1).collect() };
+        assert_eq!(group, owned(GROUP_OWNER));
+        let mut blocks = shared.blocks;
+        blocks.sort_unstable();
+        assert_eq!((field(84) as usize, blocks), (owned(SHARED_TREE_OWNER).len(), owned(SHARED_TREE_OWNER)));
         assert_eq!((field(60) as usize, field(80) as usize), (trees - 3, owners.blocks.len()));
         (free, [by_block.levels, by_size.levels, owners.levels])
+    }
+
+    /// Returns the first block, the length and the number of owners of each shared extent of a group.
+    pub(super) fn shared_extents(&self, agno: u32) -> Vec<(u32, u32, u32)> {
+        let agf = self.read_at(self.group_block(agno, 0) + SECTOR as u64, SECTOR).unwrap();
+        let tree = self.walk(agno, &SHARED, be32(&agf, 88).unwrap(), be32(&agf, 92).unwrap());
+        tree.records.iter().map(|record| (be32(record, 0).unwrap(), be32(record, 4).unwrap(), be32(record, 8).unwrap())).collect()
     }
 
     /// Applies metadata as a completed transaction would.
@@ -349,9 +375,7 @@ fn a_tree_without_spare_blocks_refuses_to_grow() {
 
 #[test]
 fn edits_trees_that_linux_wrote() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/qualification/inputs/xfs/fragmented.xfs");
-    let mut device = Device::clean();
-    device.image = Mutex::new(File::open(path).unwrap());
+    let mut device = Device::with_fixture("fragmented", Sectors::new());
     let inode = device.marker();
     assert_eq!(device.check_group(0).1, [2; 3]);
     let mut journal = Journal::open(&device).unwrap();

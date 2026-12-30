@@ -8,7 +8,7 @@
 
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 
-use super::{BlockList, LoggedBuffer, BTREE_BUFFER};
+use super::{LoggedBuffer, BTREE_BUFFER};
 use crate::{BlockReader, Error, Superblock, be16, be32, be64, checksum};
 
 const HEADER: usize = 56;
@@ -46,6 +46,18 @@ pub(crate) trait Record: Copy + Eq {
     fn high_key(&self) -> Key { self.key() }
     fn decode_key(bytes: &[u8]) -> Result<Key, Error>;
     fn encode_key(key: Key, bytes: &mut [u8]);
+}
+
+/// Where a B-tree takes its new blocks from and returns unused ones to.
+pub(super) trait BlockSource {
+    /// Takes a block for a tree.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` if there is none, and other errors for invalid
+    /// metadata or failed reads.
+    fn take(&mut self) -> Result<u32, Error>;
+    /// Returns a block whose contents must stay intact until the transaction commits.
+    fn give_back(&mut self, block: u32);
 }
 
 /// A block one level down, with the lowest and highest key that it holds.
@@ -98,11 +110,28 @@ impl<'a, R: Record, D: BlockReader> Tree<'a, R, D> {
 
     pub(super) fn growth(&self) -> i64 { self.growth }
 
-    /// Returns the blocks that were read or added.
-    pub(super) fn known_blocks(&self) -> impl Iterator<Item = u32> { self.nodes.keys().copied() }
+    /// Returns the root and the other blocks that were read or added.
+    pub(super) fn known_blocks(&self) -> impl Iterator<Item = u32> {
+        let unread = (!self.nodes.contains_key(&self.root)).then_some(self.root);
+        self.nodes.keys().copied().chain(unread)
+    }
 
     /// Returns the records of the leaves that were read or added.
     pub(super) fn known_records(&self) -> impl Iterator<Item = &R> { self.nodes.values().flat_map(|node| &node.records) }
+
+    /// Returns a record that has blocks between `start` and `end` and that `matches` accepts.
+    pub(super) fn overlapping(&mut self, start: u64, end: u64, matches: impl Fn(&R) -> bool) -> Result<Option<R>, Error> {
+        debug_assert!(R::HAS_HIGH_KEYS);
+        let overlaps = |low: Key, high: Key| low[0] < end && high[0] >= start;
+        let mut pending = vec![(self.root, (self.levels - 1) as u16)];
+        while let Some((block, level)) = pending.pop() {
+            let node = self.node(block, level)?;
+            let found = node.records.iter().find(|record| overlaps(record.key(), record.high_key()) && matches(record));
+            if found.is_some() { return Ok(found.copied()); }
+            pending.extend(node.children.iter().filter(|child| overlaps(child.low, child.high)).map(|child| (child.block, level - 1)));
+        }
+        Ok(None)
+    }
 
     /// Returns the last record whose key is not above `key`.
     pub(super) fn at_most(&mut self, key: Key) -> Result<Option<R>, Error> {
@@ -135,22 +164,26 @@ impl<'a, R: Record, D: BlockReader> Tree<'a, R, D> {
     /// # Errors
     /// Returns `Corrupt` if the tree already has a record with this key, and
     /// `Unsupported` if `spare` has too few blocks.
-    pub(super) fn insert(&mut self, record: R, spare: &mut BlockList) -> Result<(), Error> {
+    pub(super) fn insert(&mut self, record: R, spare: &mut impl BlockSource) -> Result<(), Error> {
         self.apply(record.key(), &Edit::Insert(record), spare)
     }
 
     /// # Errors
     /// Returns `Corrupt` if the tree does not have exactly this record.
-    pub(super) fn remove(&mut self, record: R, spare: &mut BlockList) -> Result<(), Error> {
+    pub(super) fn remove(&mut self, record: R, spare: &mut impl BlockSource) -> Result<(), Error> {
         self.apply(record.key(), &Edit::Remove(record), spare)
     }
 
-    /// Changes a record without moving it past a neighbor.
+    /// Changes a record.
     ///
     /// # Errors
     /// Returns `Corrupt` if the tree does not have exactly the old record.
-    pub(super) fn replace(&mut self, old: R, new: R, spare: &mut BlockList) -> Result<(), Error> {
-        self.apply(old.key(), &Edit::Replace(old, new), spare)
+    pub(super) fn replace(&mut self, old: R, new: R, spare: &mut impl BlockSource) -> Result<(), Error> {
+        // Records that overlap can have others between the old key and the new one.
+        let nearest = if new.key() > old.key() { self.at_most(new.key())? } else { self.at_least(new.key())? };
+        if nearest == Some(old) { return self.apply(old.key(), &Edit::Replace(old, new), spare); }
+        self.remove(old, spare)?;
+        self.insert(new, spare)
     }
 
     /// Returns the complete images of the blocks that changed.
@@ -166,7 +199,7 @@ impl<'a, R: Record, D: BlockReader> Tree<'a, R, D> {
         Ok(buffers)
     }
 
-    fn apply(&mut self, key: Key, edit: &Edit<R>, spare: &mut BlockList) -> Result<(), Error> {
+    fn apply(&mut self, key: Key, edit: &Edit<R>, spare: &mut impl BlockSource) -> Result<(), Error> {
         let level = (self.levels - 1) as u16;
         self.edit(self.root, level, key, edit, spare)?;
         let (superblock, top) = (self.group.superblock, self.root);
@@ -188,7 +221,7 @@ impl<'a, R: Record, D: BlockReader> Tree<'a, R, D> {
         Ok(())
     }
 
-    fn edit(&mut self, block: u32, level: u16, key: Key, edit: &Edit<R>, spare: &mut BlockList) -> Result<(), Error> {
+    fn edit(&mut self, block: u32, level: u16, key: Key, edit: &Edit<R>, spare: &mut impl BlockSource) -> Result<(), Error> {
         let mut node = self.take(block, level)?;
         if level > 0 {
             let index = node.child_for(key);
@@ -209,7 +242,7 @@ impl<'a, R: Record, D: BlockReader> Tree<'a, R, D> {
     }
 
     /// Splits or joins a changed child as its size requires, and updates its keys in `parent`.
-    fn balance(&mut self, parent: &mut Node<R>, index: usize, spare: &mut BlockList) -> Result<(), Error> {
+    fn balance(&mut self, parent: &mut Node<R>, index: usize, spare: &mut impl BlockSource) -> Result<(), Error> {
         let level = parent.level - 1;
         let max = max_entries::<R>(self.group.superblock, level);
         let block = parent.children[index].block;
@@ -258,7 +291,7 @@ impl<'a, R: Record, D: BlockReader> Tree<'a, R, D> {
         Ok(())
     }
 
-    fn drop_block(&mut self, block: u32, spare: &mut BlockList) {
+    fn drop_block(&mut self, block: u32, spare: &mut impl BlockSource) {
         self.nodes.remove(&block);
         spare.give_back(block);
         self.growth -= 1;

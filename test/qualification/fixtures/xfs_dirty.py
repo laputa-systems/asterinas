@@ -24,6 +24,8 @@ RUI_HOME_CUT_DELTA_SHA256 = "f3a4059292daeb034472af186652918363de1a80997f3fb3776
 RUI_HOME_CUT_IMAGE_SHA256 = "64efd0dce5f104e418ff6c91072044a6b1087dfbe075f40c2ac26de09cedea2c"
 FRAGMENTED_LOG_SHA256 = "f1be59051a48afc4b553c1a9bd39bfc761024a0bb3ad6c628fd1e371de041f0c"
 FRAGMENTED_IMAGE_SHA256 = "278d931bef08da6f31c46a4949c3bac041c3b054e2966fc3c2bc8c21caeb0f83"
+SHARED_LOG_SHA256 = "933364ac143479dbe9da265ee89e9abe0df57a489262e63056324f94444a3fcf"
+SHARED_IMAGE_SHA256 = "fce09cdf96f38f9618b1b171db1f91f62f2736fdc89efa36e39460fc2b0c0a99"
 
 
 def validate_clean(clean: Path) -> None:
@@ -85,6 +87,11 @@ def materialize_fragmented(clean: Path, output: Path) -> None:
                  FRAGMENTED_IMAGE_SHA256, None, 131)
 
 
+def materialize_shared(clean: Path, output: Path) -> None:
+    """Reconstruct the volume on which Linux made files that share blocks and unmounted."""
+    _materialize(clean, output, "linux-shared-writes.log.xz", SHARED_LOG_SHA256, SHARED_IMAGE_SHA256, None, 64)
+
+
 def ensure(clean: Path, output: Path) -> None:
     """Create the cached image if missing, and reject a modified cache entry."""
     if not output.exists():
@@ -99,6 +106,14 @@ def ensure_unlinked(clean: Path, output: Path) -> None:
         materialize_unlinked(clean, output)
     if xfs.sha256(output) != UNLINKED_IMAGE_SHA256:
         raise ValueError("cached XFS open-unlinked image hash mismatch")
+
+
+def ensure_shared(clean: Path, output: Path) -> None:
+    """Create the cached image with shared blocks, rejecting a modified entry."""
+    if not output.exists():
+        materialize_shared(clean, output)
+    if xfs.sha256(output) != SHARED_IMAGE_SHA256:
+        raise ValueError("cached XFS shared-extent image hash mismatch")
 
 
 def ensure_attr(clean: Path, output: Path) -> None:
