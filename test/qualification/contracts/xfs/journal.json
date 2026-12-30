@@ -1329,11 +1329,11 @@
       "id": "xfs.journal-chmod-recover",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-recover-r2",
+      "contract_revision": "xfs-journal-chmod-recover-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-recover-r2",
+        "revision": "xfs-journal-chmod-recover-r3",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1359,7 +1359,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Rebuild the cuts after one and two completed flushes. Both kernels must recover the committed mode, and Asterinas must write during replay.",
+      "procedure": "Rebuild every cut after the first completed flush of a run without an unmount. Both kernels must recover the committed mode, and Asterinas must write during replay.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -1475,8 +1475,7 @@
         "mount_point": "/mnt/qualification",
         "crash_cuts_of": "xfs.journal-chmod-cut",
         "crash_cut_flushes": {
-          "at_least": 1,
-          "at_most": 2
+          "at_least": 1
         },
         "expect_writes": true
       },
@@ -1495,11 +1494,11 @@
       "id": "xfs.journal-chmod-checkpoint",
       "area": "xfs",
       "item": "XF-05A",
-      "contract_revision": "xfs-journal-chmod-checkpoint-r1",
+      "contract_revision": "xfs-journal-chmod-checkpoint-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-journal-chmod-checkpoint-r1",
+        "revision": "xfs-journal-chmod-checkpoint-r2",
         "upstream": "asterinas-qualification-xfs-journal"
       },
       "membership": "required",
@@ -1525,7 +1524,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Rebuild the cuts after the third and later completed flushes. Both kernels must read the committed mode. Asterinas must leave the checkpointed image unchanged.",
+      "procedure": "Rebuild the cuts of a cleanly unmounted run after the unmount record was flushed. Both kernels must read the committed mode. Asterinas must leave the clean image unchanged.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -1639,7 +1638,7 @@
         "disk_size_bytes": 335544320,
         "filesystem": "xfs",
         "mount_point": "/mnt/qualification",
-        "crash_cuts_of": "xfs.journal-chmod-cut",
+        "crash_cuts_of": "xfs.journal-chmod",
         "crash_cut_flushes": {
           "at_least": 3
         },

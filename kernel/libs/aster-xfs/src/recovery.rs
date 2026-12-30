@@ -3,17 +3,15 @@
 use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{
-    BlockReader, Error, Superblock, be16, be32, be64, checksum,
-    log::{self, BufferAction, ReplayDisposition},
+    AtomicSectorDevice, BlockReader, Error, Superblock, be16, be32, be64, checksum,
+    log::{self, BufferAction, ReplayDisposition}, require_atomic_sectors, write_durably,
 };
 
 mod rmap;
 mod rmap_home;
 
 #[doc(inline)]
-pub use rmap_home::{
-    PreparedRmapHome, RmapRecoveryDevice, prepare_rmap_home, recover_rmap_unmaps,
-};
+pub use rmap_home::{PreparedRmapHome, prepare_rmap_home, recover_rmap_unmaps};
 
 const SECTOR_SIZE: usize = 512;
 const MAX_STAGED_BYTES: usize = 128 * 1024 * 1024;
@@ -26,7 +24,7 @@ pub struct PreparedReplay {
     objects: BTreeSet<(u64, usize)>,
     restartable: BTreeSet<(u64, usize)>,
     stale_log: Vec<(u64, [u8; SECTOR_SIZE])>,
-    checkpoint: Option<(u64, [u8; 1024])>,
+    checkpoint: Vec<(u64, [u8; SECTOR_SIZE])>,
 }
 
 impl PreparedReplay {
@@ -35,18 +33,33 @@ impl PreparedReplay {
         self.writes.iter().map(|(&sector, bytes)| (sector * SECTOR_SIZE as u64, bytes.as_slice()))
     }
 
-    /// Iterates over the log sectors that hide records torn by a crash.
-    ///
-    /// Make them durable before the clean-log record. If there is no such record,
-    /// make them durable before the next record is written. A read-only mount of a
-    /// clean log can leave them out.
-    pub fn stale_log_sectors(&self) -> impl Iterator<Item = (u64, &[u8; SECTOR_SIZE])> + '_ {
-        self.stale_log.iter().map(|(offset, bytes)| (*offset, bytes))
-    }
+    /// Reports whether the log holds transactions that a mount must replay.
+    pub fn is_needed(&self) -> bool { !self.checkpoint.is_empty() }
 
-    /// Returns the clean-log record to publish after all home writes and stale log sectors are durable.
-    pub fn checkpoint(&self) -> Option<(u64, &[u8; 1024])> {
-        self.checkpoint.as_ref().map(|(offset, bytes)| (*offset, bytes))
+    /// Writes the replay and leaves a clean log without torn records.
+    ///
+    /// The home sectors and the log sectors that hide torn records become
+    /// durable before the unmount record. A crash can leave any of these
+    /// sectors unwritten: recovery then finds the same transactions and
+    /// produces the same sectors. Writes nothing if the log is already clean
+    /// and has no torn records. The device must be unchanged since this plan
+    /// was prepared.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` before any write if a sector cannot be written
+    /// atomically, and the errors of [`Self::atomic_home_writes`]. After a
+    /// failed write or flush, prepare a new plan before retrying.
+    pub fn publish(&self, device: &mut impl AtomicSectorDevice) -> Result<(), Error> {
+        let mut sectors = Vec::new();
+        for (offset, bytes) in self.atomic_home_writes(device)? {
+            sectors.push((offset, bytes.try_into().map_err(|_| Error::Corrupt)?));
+        }
+        sectors.extend_from_slice(&self.stale_log);
+        require_atomic_sectors(device, sectors.iter().chain(&self.checkpoint).map(|(offset, _)| *offset))?;
+        if sectors.is_empty() && self.checkpoint.is_empty() { return Ok(()); }
+        write_durably(device, &sectors)?;
+        if self.checkpoint.is_empty() { return Ok(()); }
+        write_durably(device, &self.checkpoint)
     }
 
     /// Returns changed sectors when each object can be recovered after an interrupted write.
@@ -280,19 +293,17 @@ fn stage_log(
     log_offset: u64,
     raw: &[u8],
 ) -> Result<PreparedReplay, Error> {
-    let head = log::head_after(raw, log::discover(raw, &superblock.filesystem_uuid)?.head())?;
-    let stale_log = log::stale_sectors(raw, head)?.into_iter()
-        .map(|(block, bytes)| (log_offset + (block * SECTOR_SIZE) as u64, bytes)).collect();
-    let Some((head, checkpoint)) = log::prepare_clean_checkpoint(raw, &superblock.filesystem_uuid)? else {
+    let uuid = &superblock.filesystem_uuid;
+    let head = log::head_after(raw, log::discover(raw, uuid)?.head())?;
+    let stale_log = log::device_sectors(log_offset, log::stale_sectors(raw, head)?);
+    let Some(checkpoint) = log::prepare_clean_checkpoint(raw, uuid)? else {
         if reverse_map_replay == ReverseMapReplay::ValidateUnmaps {
             return Err(Error::Unsupported);
         }
         return Ok(PreparedReplay { stale_log, ..PreparedReplay::default() });
     };
-    let checkpoint_offset = log_offset.checked_add((head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
-    let transactions = log::transactions(raw, &superblock.filesystem_uuid)?;
-    let replay = stage_transactions(superblock, reader, reverse_map_replay, &transactions, (checkpoint_offset, checkpoint))?;
-    Ok(PreparedReplay { stale_log, ..replay })
+    let replay = stage_transactions(superblock, reader, reverse_map_replay, &log::transactions(raw, uuid)?)?;
+    Ok(PreparedReplay { stale_log, checkpoint: log::device_sectors(log_offset, checkpoint.sectors), ..replay })
 }
 
 fn stage_transactions(
@@ -300,7 +311,6 @@ fn stage_transactions(
     reader: &impl BlockReader,
     reverse_map_replay: ReverseMapReplay,
     transactions: &[log::Transaction],
-    checkpoint: (u64, [u8; 1024]),
 ) -> Result<PreparedReplay, Error> {
     log::ensure_completed_intents(transactions)?;
     let dispositions = log::buffer_cancellations(transactions, superblock)?;
@@ -411,7 +421,7 @@ fn stage_transactions(
     stage_counters(superblock, &mut staged)?;
     objects.insert((0, usize::from(superblock.sector_size)));
     superblock.read_root(&staged)?;
-    Ok(PreparedReplay { writes: staged.writes, objects, restartable: attr_objects, stale_log: Vec::new(), checkpoint: Some(checkpoint) })
+    Ok(PreparedReplay { writes: staged.writes, objects, restartable: attr_objects, ..PreparedReplay::default() })
 }
 
 fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'_, R>) -> Result<(), Error> {
@@ -680,7 +690,7 @@ mod tests {
         assert_eq!(log::prepare_buffer_update(&superblock, &partial, &old, transactions[0].lsn), Err(Error::Unsupported));
         let mut corrupt_log = raw.clone();
         corrupt_log[2 * 512 + 512 + 256] ^= 1;
-        assert_eq!(log::transactions(&corrupt_log, &superblock.filesystem_uuid).unwrap_err(), Error::Corrupt);
+        assert!(log::transactions(&corrupt_log, &superblock.filesystem_uuid).unwrap().is_empty());
         let plan = prepare_replay(&superblock, &image).unwrap();
         assert_eq!(plan.restartable.len(), 6);
         let writes = plan.atomic_home_writes(&image).unwrap();
@@ -833,8 +843,6 @@ mod tests {
         let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
         let raw = read_log(&superblock, &image, log_offset).unwrap();
         let uuid = &superblock.filesystem_uuid;
-        let (head, checkpoint) = log::prepare_clean_checkpoint(&raw, uuid).unwrap().unwrap();
-        let checkpoint = (log_offset + (head * SECTOR_SIZE) as u64, checkpoint);
 
         let changes = [
             (16, 137u64.to_le_bytes().to_vec(), "owner"),
@@ -850,7 +858,7 @@ mod tests {
                 .find(|item| item.regions[0].starts_with(&0x1240u16.to_le_bytes())).unwrap();
             rui.regions[0][at..at + changed.len()].copy_from_slice(&changed);
             let result = stage_transactions(
-                &superblock, &image, ReverseMapReplay::ValidateUnmaps, &transactions, checkpoint,
+                &superblock, &image, ReverseMapReplay::ValidateUnmaps, &transactions,
             );
             assert!(matches!(result, Err(Error::Unsupported)), "mismatched {field}");
         }
@@ -864,7 +872,7 @@ mod tests {
         transaction.items.remove(position);
         assert_eq!(log::ensure_completed_intents(&transactions), Ok(()));
         assert!(matches!(
-            stage_transactions(&superblock, &image, ReverseMapReplay::ValidateUnmaps, &transactions, checkpoint),
+            stage_transactions(&superblock, &image, ReverseMapReplay::ValidateUnmaps, &transactions),
             Err(Error::Unsupported)
         ), "done item without its intent");
     }
@@ -1043,7 +1051,7 @@ mod tests {
         let image = Image(Mutex::new(std::fs::OpenOptions::new().read(true).write(true).open(path).unwrap()));
         let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let plan = prepare_replay(&superblock, &image).unwrap();
-        let (checkpoint_offset, checkpoint) = plan.checkpoint().unwrap();
+        assert!(plan.is_needed());
         for (offset, bytes) in plan.atomic_home_writes(&image).unwrap() {
             {
                 let mut file = image.0.lock().unwrap();
@@ -1059,14 +1067,16 @@ mod tests {
             }
         }
         let mut file = image.0.lock().unwrap();
-        file.seek(SeekFrom::Start(checkpoint_offset)).unwrap();
-        file.write_all(checkpoint).unwrap();
+        for (offset, bytes) in &plan.checkpoint {
+            file.seek(SeekFrom::Start(*offset)).unwrap();
+            file.write_all(bytes).unwrap();
+        }
         file.sync_all().unwrap();
         drop(file);
         let recovered = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let retry = prepare_replay(&recovered, &image).unwrap();
         assert!(retry.writes.is_empty());
-        assert!(retry.checkpoint().is_none());
+        assert!(!retry.is_needed());
     }
 
     #[test]

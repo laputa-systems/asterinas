@@ -1190,18 +1190,15 @@ pub(super) fn prepare_full_btree_append(
     Ok(RecoveryAppend { head, header, payload })
 }
 
-pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Option<(usize, [u8; 1024])>, Error> {
-    let state = discover(log, uuid)?;
-    let LogState::NeedsReplay { head, .. } = state else { return Ok(None); };
-    let blocks = log.len() / BASIC_BLOCK;
-    if head.checked_add(2).is_none_or(|end| end > blocks) { return Err(Error::Unsupported); }
+pub(crate) fn prepare_clean_checkpoint(log: &[u8], uuid: &[u8; 16]) -> Result<Option<EncodedRecord>, Error> {
+    let LogState::NeedsReplay { head, .. } = discover(log, uuid)? else { return Ok(None); };
     let head = head_after(log, head)?;
-    let record = encode_unmount_record(blocks, head, head.lsn(), uuid)?;
-    let mut checkpoint = [0; 1024];
-    for (bytes, (_, sector)) in checkpoint.as_chunks_mut::<BASIC_BLOCK>().0.iter_mut().zip(&record.sectors) {
-        bytes.copy_from_slice(sector);
-    }
-    Ok(Some((head.block, checkpoint)))
+    encode_unmount_record(log.len() / BASIC_BLOCK, head, head.lsn(), uuid).map(Some)
+}
+
+/// Converts log block numbers to device offsets.
+pub(crate) fn device_sectors(log_offset: u64, blocks: Vec<(usize, [u8; BASIC_BLOCK])>) -> Vec<(u64, [u8; BASIC_BLOCK])> {
+    blocks.into_iter().map(|(block, bytes)| (log_offset + (block * BASIC_BLOCK) as u64, bytes)).collect()
 }
 
 /// The location and cycle of the next record in a log.

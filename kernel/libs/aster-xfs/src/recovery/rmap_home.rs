@@ -3,7 +3,7 @@
 use alloc::{vec, vec::Vec};
 use core::{fmt, ops::Range};
 
-use crate::{AtomicSectorDevice, BlockReader, Error, Superblock, be32, be64};
+use crate::{AtomicSectorDevice, BlockReader, Error, Superblock, be32, be64, require_atomic_sectors, write_durably};
 use crate::log::{self, BufferAction, ReplayDisposition, Transaction};
 
 use super::{
@@ -105,14 +105,14 @@ fn prepare_rmap_replay(
     device: &impl BlockReader, superblock: &Superblock, log_offset: u64, raw: &[u8],
 ) -> Result<RmapReplay, Error> {
     let uuid = &superblock.filesystem_uuid;
-    let (head, checkpoint) = log::prepare_clean_checkpoint(raw, uuid)?.ok_or(Error::Unsupported)?;
+    let checkpoint = log::prepare_clean_checkpoint(raw, uuid)?.ok_or(Error::Unsupported)?.sectors;
     let transactions = log::transactions(raw, uuid)?;
     let last = transactions.last().ok_or(Error::Unsupported)?;
     let last_block = last.lsn as u32 as usize;
     let record = log::decode_record(raw, last_block, uuid)?;
     let operations = record.operations()?;
     if last.lsn >> 32 != 1 || record.tail_lsn >> 32 != 1
-        || usize::try_from(be32(&checkpoint, 36)?).map_err(|_| Error::Corrupt)? != last_block
+        || usize::try_from(be32(&checkpoint[0].1, 36)?).map_err(|_| Error::Corrupt)? != last_block
         || be32(raw, last_block * SECTOR_SIZE + 8)? != 2
         || !operations.iter().map(|op| op.flags).eq([1, 0, 0, 0, 2])
         || operations.iter().any(|op| op.transaction != operations[0].transaction || op.client != 0x69)
@@ -153,10 +153,7 @@ fn prepare_rmap_replay(
         }
     };
 
-    let checkpoint_offset = log_offset.checked_add((head * SECTOR_SIZE) as u64).ok_or(Error::Corrupt)?;
-    let mut replay = stage_transactions(
-        superblock, &seeded, reverse_map_replay, &transactions, (checkpoint_offset, checkpoint),
-    )?;
+    let mut replay = stage_transactions(superblock, &seeded, reverse_map_replay, &transactions)?;
     let resulting = Staged { source: device, superblock, writes: core::mem::take(&mut replay.writes) };
     rmap::verify_redo_leaf(superblock, &resulting, agno, root.root, last.lsn)?;
     if resulting.read_at(offset, canonical.len()).ok_or(Error::Io)? != canonical {
@@ -164,6 +161,7 @@ fn prepare_rmap_replay(
     }
 
     replay.writes = resulting.writes;
+    replay.checkpoint = log::device_sectors(log_offset, checkpoint);
     Ok(RmapReplay { offset, old, canonical, replay, history })
 }
 
@@ -216,18 +214,6 @@ fn full_rmap_redo(transaction: &Transaction) -> Result<Option<FullRmapRedo<'_>>,
     Ok(Some(FullRmapRedo { item, home_sector: full.block, image: image.data }))
 }
 
-/// An exclusive XFS recovery device supporting the standard clean log record.
-pub trait RmapRecoveryDevice: AtomicSectorDevice {
-    /// Reports whether both sectors of the checkpoint can be written atomically.
-    fn supports_atomic_checkpoint(&self, offset: u64) -> bool;
-
-    /// Writes the two-sector XFS clean checkpoint atomically.
-    ///
-    /// # Errors
-    /// Returns an I/O error when the write fails. Its durability may be unknown.
-    fn write_atomic_checkpoint(&mut self, offset: u64, bytes: &[u8; 1024]) -> Result<(), Error>;
-}
-
 /// Recovers a bounded first-cycle log with completed written-data unmaps.
 ///
 /// The caller must hold the device exclusively. This operation validates one
@@ -239,14 +225,20 @@ pub trait RmapRecoveryDevice: AtomicSectorDevice {
 /// # Errors
 /// Returns an error for invalid or unsupported recovery evidence, unsupported
 /// atomic writes, or failed reads, writes or flushes.
-pub fn recover_rmap_unmaps(device: &mut impl RmapRecoveryDevice) -> Result<(), Error> {
+pub fn recover_rmap_unmaps(device: &mut impl AtomicSectorDevice) -> Result<(), Error> {
     let superblock = rmap_recovery_superblock(device)?;
     let log_offset = superblock.fsb_offset(superblock.log_start)?;
     let mut raw = read_log(&superblock, device, log_offset)?;
     let uuid = &superblock.filesystem_uuid;
-    if matches!(log::discover(&raw, uuid)?, log::LogState::Clean { .. }) {
+    let state = log::discover(&raw, uuid)?;
+    if matches!(state, log::LogState::Clean { .. }) {
         return device.flush();
     }
+    let stale = log::stale_sectors(&raw, log::head_after(&raw, state.head())?)?;
+    for (block, bytes) in &stale {
+        raw[block * SECTOR_SIZE..(block + 1) * SECTOR_SIZE].copy_from_slice(bytes);
+    }
+    let stale = log::device_sectors(log_offset, stale);
     let transactions = log::transactions(&raw, uuid)?;
     let append = if full_rmap_redo(transactions.last().ok_or(Error::Unsupported)?)?.is_some() {
         None
@@ -278,23 +270,17 @@ pub fn recover_rmap_unmaps(device: &mut impl RmapRecoveryDevice) -> Result<(), E
         let sector = <&[u8; SECTOR_SIZE]>::try_from(bytes).map_err(|_| Error::Corrupt)?;
         other_writes.push((offset, sector));
     }
-    let (checkpoint_offset, checkpoint) = redo.replay.checkpoint().ok_or(Error::Unsupported)?;
-    if !device.supports_atomic_checkpoint(checkpoint_offset) {
-        return Err(Error::Unsupported);
-    }
-    if let Some(append) = append {
-        let header = log_offset + append.head as u64 * SECTOR_SIZE as u64;
-        let payload_offset = |index: usize| header + (index as u64 + 1) * SECTOR_SIZE as u64;
-        if !device.supports_atomic_sector(header)
-            || (0..append.payload.len()).any(|index| !device.supports_atomic_sector(payload_offset(index)))
-        {
-            return Err(Error::Unsupported);
-        }
+    let append_offset = |append: &log::RecoveryAppend, index: usize| log_offset + ((append.head + index) * SECTOR_SIZE) as u64;
+    let appended = append.iter().flat_map(|append| (0..=append.payload.len()).map(|index| append_offset(append, index)));
+    let log_sectors = stale.iter().chain(&redo.replay.checkpoint).map(|(offset, _)| *offset);
+    require_atomic_sectors(device, log_sectors.chain(appended))?;
+    if !stale.is_empty() { write_durably(device, &stale)?; }
+    if let Some(append) = &append {
         for (index, payload) in append.payload.iter().enumerate() {
-            device.write_atomic_sector(payload_offset(index), payload)?;
+            device.write_atomic_sector(append_offset(append, index + 1), payload)?;
         }
         device.flush()?;
-        device.write_atomic_sector(header, &append.header)?;
+        device.write_atomic_sector(append_offset(append, 0), &append.header)?;
     }
     device.flush()?;
     home.publish(device)?;
@@ -302,8 +288,7 @@ pub fn recover_rmap_unmaps(device: &mut impl RmapRecoveryDevice) -> Result<(), E
         device.write_atomic_sector(offset, sector)?;
     }
     device.flush()?;
-    device.write_atomic_checkpoint(checkpoint_offset, checkpoint)?;
-    device.flush()
+    write_durably(device, &redo.replay.checkpoint)
 }
 
 fn prepare_unmap_append(
