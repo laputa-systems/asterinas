@@ -129,6 +129,11 @@
 #define XFS_ALLOC_TRUNCATE_CUT_CASE_ID "xfs.alloc-truncate-cut"
 #define XFS_ALLOC_TRUNCATE_UNCOMMITTED_CASE_ID "xfs.alloc-truncate-uncommitted"
 #define XFS_ALLOC_TRUNCATE_COMMITTED_CASE_ID "xfs.alloc-truncate-committed"
+#define XFS_ALLOC_TREES_CASE_ID "xfs.alloc-trees"
+#define XFS_ALLOC_TREES_READBACK_CASE_ID "xfs.alloc-trees-linux-readback"
+#define XFS_ALLOC_TREES_CUT_CASE_ID "xfs.alloc-trees-cut"
+#define XFS_ALLOC_TREES_UNCOMMITTED_CASE_ID "xfs.alloc-trees-uncommitted"
+#define XFS_ALLOC_TREES_COMMITTED_CASE_ID "xfs.alloc-trees-committed"
 #define XFS_JOURNAL_TORN_FIRST_PREFIX "xfs.journal-torn-first-"
 #define XFS_JOURNAL_MARKER_PATH "/mnt/qualification/marker"
 #define XFS_JOURNAL_ORIGINAL_MODE 0644
@@ -644,7 +649,9 @@ static bool is_xfs_alloc_writer_case(void) {
            strcmp(active_case_id, XFS_ALLOC_FLUSH_ERROR_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_APPEND_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CASE_ID) == 0 ||
-           strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CUT_CASE_ID) == 0;
+           strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0;
 }
 
 static bool is_xfs_journal_torn_first_case(void) {
@@ -2953,6 +2960,124 @@ static void run_xfs_alloc_truncate_cut_case(const char *run_id, const char *nonc
     }
 }
 
+#define XFS_TREES_FILES 256
+#define XFS_TREES_PIECES 4
+#define XFS_TREES_PIECE_BYTES 4096
+#define XFS_TREES_REWRITTEN_BYTES 5000
+#define XFS_TREES_MARKER "xfs-fragmented\n"
+#define XFS_TREES_CUT_OFFSET 8192
+#define XFS_TREES_CUT_BYTES 4096
+
+static int open_xfs_tree_file(int file, int flags) {
+    char path[256];
+    int length = snprintf(path, sizeof(path), ADAPTER_MOUNT_POINT "/node/%05d", file);
+    memset(path + length, 'a', 175);
+    path[length + 175] = '\0';
+    return open(path, flags | O_CLOEXEC);
+}
+
+/* The final contents: even files keep every other block, and a truncate and a new write changed the odd ones. */
+static size_t build_xfs_tree_file(int file) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    if (file % 2) {
+        memset(xfs_model, file % 251 + 1, XFS_TREES_REWRITTEN_BYTES);
+        return XFS_TREES_REWRITTEN_BYTES;
+    }
+    for (int piece = 0; piece < XFS_TREES_PIECES; piece++) {
+        memset(xfs_model + 2 * piece * XFS_TREES_PIECE_BYTES, (file + piece) % 251 + 1, XFS_TREES_PIECE_BYTES);
+    }
+    return (2 * XFS_TREES_PIECES - 1) * XFS_TREES_PIECE_BYTES;
+}
+
+static bool xfs_tree_files_match(void) {
+    for (int file = 0; file < XFS_TREES_FILES; file++) {
+        size_t size = build_xfs_tree_file(file);
+        struct stat status;
+        int fd = open_xfs_tree_file(file, O_RDONLY);
+        bool matches = fd >= 0 && fstat(fd, &status) == 0 && status.st_size == (off_t)size
+            && pread(fd, xfs_actual, size, 0) == (ssize_t)size && memcmp(xfs_actual, xfs_model, size) == 0;
+        if (fd >= 0) close(fd);
+        if (!matches) {
+            diagnostic("tree file %d differs", file);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Each pass adds one block to every file, so that neighboring blocks belong to different files. */
+static void run_xfs_alloc_trees_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool written = true, truncated = true, rewritten = true;
+    for (int piece = 0; piece < XFS_TREES_PIECES; piece++) {
+        for (int file = 0; written && file < XFS_TREES_FILES; file++) {
+            int fd = open_xfs_tree_file(file, O_WRONLY);
+            memset(xfs_actual, (file + piece) % 251 + 1, XFS_TREES_PIECE_BYTES);
+            written = fd >= 0 && pwrite(fd, xfs_actual, XFS_TREES_PIECE_BYTES, 2 * piece * XFS_TREES_PIECE_BYTES) == XFS_TREES_PIECE_BYTES
+                && fsync(fd) == 0;
+            if (!written) diagnostic("piece %d of tree file %d: %s", piece, file, strerror(errno));
+            if (fd >= 0) close(fd);
+        }
+    }
+    for (int file = 1; written && truncated && file < XFS_TREES_FILES; file += 2) {
+        int fd = open_xfs_tree_file(file, O_WRONLY | O_TRUNC);
+        truncated = fd >= 0;
+        if (!truncated) diagnostic("truncating tree file %d: %s", file, strerror(errno));
+        if (fd >= 0) close(fd);
+    }
+    sync();
+    for (int file = 1; written && truncated && rewritten && file < XFS_TREES_FILES; file += 2) {
+        int fd = open_xfs_tree_file(file, O_WRONLY);
+        size_t size = build_xfs_tree_file(file);
+        rewritten = fd >= 0 && write_xfs_model(fd, 0, size) && fsync(fd) == 0;
+        if (!rewritten) diagnostic("rewriting tree file %d: %s", file, strerror(errno));
+        if (fd >= 0) close(fd);
+    }
+    bool matches = xfs_tree_files_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "write", "ok", written, written);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "truncate", "ok", truncated, truncated);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "rewrite", "ok", rewritten, rewritten);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               written && truncated && rewritten && matches && unmounted == 0, SETUP_SUBTESTS + 5, SETUP_ASSERTIONS + 5);
+}
+
+static size_t build_xfs_trees_cut_model(bool written) {
+    memset(xfs_model, 0, sizeof(xfs_model));
+    memcpy(xfs_model, XFS_TREES_MARKER, sizeof(XFS_TREES_MARKER) - 1);
+    if (!written) return sizeof(XFS_TREES_MARKER) - 1;
+    fill_xfs_pattern(XFS_TREES_CUT_OFFSET, XFS_TREES_CUT_BYTES);
+    return XFS_TREES_CUT_OFFSET + XFS_TREES_CUT_BYTES;
+}
+
+/* One new block joins half-full leaves of the fixture's trees, which takes two log records. */
+static void run_xfs_alloc_trees_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    size_t size = build_xfs_trees_cut_model(true);
+    int fd = open(XFS_JOURNAL_MARKER_PATH, O_RDWR | O_CLOEXEC);
+    bool written = write_xfs_model(fd, XFS_TREES_CUT_OFFSET, XFS_TREES_CUT_BYTES) && fsync(fd) == 0;
+    bool matches = xfs_marker_matches(size);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "write", "ok", written, written);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, written && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (written && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -2969,6 +3094,13 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
         bool committed = strcmp(active_case_id, XFS_ALLOC_TRUNCATE_COMMITTED_CASE_ID) == 0;
         size_t size = build_xfs_truncate_cut_model();
         matches = xfs_marker_matches(XFS_TRUNCATE_CUT_SIZE) || (!committed && xfs_marker_matches(size));
+    } else if (strcmp(active_case_id, XFS_ALLOC_TREES_READBACK_CASE_ID) == 0) {
+        matches = xfs_tree_files_match();
+    } else if (strcmp(active_case_id, XFS_ALLOC_TREES_COMMITTED_CASE_ID) == 0 ||
+               strcmp(active_case_id, XFS_ALLOC_TREES_UNCOMMITTED_CASE_ID) == 0) {
+        bool committed = strcmp(active_case_id, XFS_ALLOC_TREES_COMMITTED_CASE_ID) == 0;
+        matches = xfs_marker_matches(build_xfs_trees_cut_model(true))
+            || (!committed && xfs_marker_matches(build_xfs_trees_cut_model(false)));
     } else {
         bool committed = strcmp(active_case_id, XFS_ALLOC_COMMITTED_CASE_ID) == 0;
         matches = xfs_marker_matches(build_xfs_cut_model(true))
@@ -4595,6 +4727,10 @@ int main(int argc, char **argv) {
         run_xfs_alloc_truncate_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TRUNCATE_CUT_CASE_ID) == 0) {
         run_xfs_alloc_truncate_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0) {
+        run_xfs_alloc_trees_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0) {
+        run_xfs_alloc_trees_cut_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.alloc-", 10) == 0) {
         run_xfs_alloc_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_xfs_journal_writer_case()) {

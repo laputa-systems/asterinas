@@ -295,6 +295,10 @@ def copy_run_inputs(
                 names.add("rui-home-cut")
             if "xfs.refuse-unlinked" in snapshot.case_ids:
                 names.add("unlinked")
+            if {"xfs.alloc-trees", "xfs.alloc-trees-linux-readback"}.intersection(snapshot.case_ids):
+                names.add("dirs")
+            if {"xfs.alloc-trees-cut", "xfs.alloc-trees-uncommitted", "xfs.alloc-trees-committed"}.intersection(snapshot.case_ids):
+                names.add("fragmented")
             for name in names:
                 sources[f"xfs-{name}.xfs"] = repo / "target/qualification/inputs/xfs" / f"{name}.xfs"
     copied: dict[str, Path] = {}

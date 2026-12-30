@@ -2,8 +2,8 @@
 
 //! Synchronous transactions for writable mounts.
 //!
-//! Each transaction publishes its log record, then its home sectors, flushing
-//! after each step, so replay never needs an older record than the last one.
+//! Each transaction publishes its log records, then its home sectors, flushing
+//! after each step, so replay never needs an older transaction than the last one.
 //! File data becomes durable before the transaction that makes it visible.
 //! Closing the journal records a clean unmount. After any failed write or
 //! flush the journal accepts no further updates, and log recovery completes
@@ -106,7 +106,11 @@ struct InodeClusters {
 }
 
 struct Publication {
-    record: EncodedRecord,
+    /// The transaction, whose last record commits it.
+    records: Vec<EncodedRecord>,
+    /// Zeroes for the first sectors of blocks that the transaction starts to use. Replay skips
+    /// a block that seems to be newer, so old contents must not look like one.
+    unused: Vec<(u64, [u8; SECTOR])>,
     /// The changed sectors without a metadata object's LSN.
     bodies: Vec<(u64, [u8; SECTOR])>,
     /// The sectors that hold each object's LSN. Linux does not replay an
@@ -244,20 +248,25 @@ impl Journal {
         operations.extend(items.iter().flat_map(|item| &item.regions).map(|region| operation(0, region)));
         operations.push(operation(COMMIT, &[]));
         let uuid = &self.superblock.filesystem_uuid;
-        let record = log::encode_record(self.log_blocks, head, head.lsn(), uuid, &operations)?;
+        let records = log::encode_transaction(self.log_blocks, head, uuid, &operations)?;
+        let lsn = head.lsn();
 
         let (inode_item, buffer_items) = items.split_last().ok_or(Error::Corrupt)?;
-        let image = log::prepare_inode_update(&self.superblock, inode_item, inode.old, record.lsn)?;
-        if image.get(2..4) != Some(&[inode.core[3], inode.core[2]]) || be64(&image, 112)? != record.lsn {
+        let image = log::prepare_inode_update(&self.superblock, inode_item, inode.old, lsn)?;
+        if image.get(2..4) != Some(&[inode.core[3], inode.core[2]]) || be64(&image, 112)? != lsn {
             return Err(Error::Corrupt);
         }
         // Replay rebuilds an inode only from an intact old one.
         let headers = changed_sectors(device, inode.home, &image)?;
         if headers.len() != 1 { return Err(Error::Unsupported); }
-        let mut publication = Publication { record, bodies: Vec::new(), headers };
+        let mut publication = Publication { records, unused: Vec::new(), bodies: Vec::new(), headers };
         for (item, buffer) in buffer_items.iter().zip(buffers) {
-            let old = device.read_at(buffer.offset, buffer.image.len()).ok_or(Error::Io)?;
-            let image = log::prepare_buffer_update(&self.superblock, item, &old, publication.record.lsn)?;
+            let mut old = device.read_at(buffer.offset, buffer.image.len()).ok_or(Error::Io)?;
+            if buffer.replaces_unused {
+                old[..SECTOR].fill(0);
+                publication.unused.push((buffer.offset, [0; SECTOR]));
+            }
+            let image = log::prepare_buffer_update(&self.superblock, item, &old, lsn)?;
             // Replay keeps a block whose LSN is newer than the log, and would so undo this update.
             if image == old { return Err(Error::Corrupt); }
             for (offset, sector) in changed_sectors(device, buffer.offset, &image)? {
@@ -329,16 +338,20 @@ impl Journal {
     }
 
     fn publish(&mut self, device: &mut impl SectorDevice, publication: Publication) -> Result<(), JournalError> {
-        let Publication { record, bodies, headers } = publication;
-        let sectors = log::device_sectors(self.log_offset, record.sectors);
-        self.head = None;
-        write_durably(device, &sectors).map_err(|_| JournalError::Interrupted { committed: false })?;
+        let Publication { records, bodies, headers, .. } = publication;
+        let first = self.head.take().ok_or(JournalError::ShutDown)?;
+        let mut next = first;
+        for record in records {
+            next = record.next;
+            write_durably(device, &log::device_sectors(self.log_offset, record.sectors))
+                .map_err(|_| JournalError::Interrupted { committed: false })?;
+        }
         for group in [bodies, headers] {
             if group.is_empty() { continue; }
             write_durably(device, &group).map_err(|_| JournalError::Interrupted { committed: true })?;
         }
-        self.head = Some(record.next);
-        self.last_transaction = Some(record.lsn);
+        self.head = Some(next);
+        self.last_transaction = Some(first.lsn());
         Ok(())
     }
 
