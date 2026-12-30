@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{FileResize, FileWrite, Journal, JournalError},
+    journal::{FilePreallocation, FileResize, FileWrite, Journal, JournalError},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -69,13 +69,27 @@ impl Xfs {
     pub(super) fn write_file(&self, inode: &XfsInode, offset: u64, data: &[u8]) -> Result<usize> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
         let mut journal = journal.lock();
-        let now = FileTime::now();
-        let time = Timestamp { seconds: now.sec(), nanoseconds: now.nsec() };
         let reader = self.reader();
-        let write = FileWrite { inode: inode.ino(), offset, data, permissions: inode.permissions(), time };
+        let write = FileWrite { inode: inode.ino(), offset, data, permissions: inode.permissions(), time: now() };
         let written = journal.write(&mut RecoveryDevice::new(&reader, &self.access), write).map_err(journal_error)?;
         self.adopt(&mut journal, inode)?;
         Ok(written)
+    }
+
+    /// Durably gives blocks to the holes in a range of a file, which still reads as zeroes there.
+    ///
+    /// Updates the inode's attributes and mapping. An error leaves the file
+    /// with the blocks that it already got.
+    pub(super) fn preallocate_file(&self, inode: &XfsInode, offset: u64, length: u64) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let reader = self.reader();
+        let range = FilePreallocation { inode: inode.ino(), offset, length, permissions: inode.permissions(), time: now() };
+        loop {
+            let more = journal.preallocate(&mut RecoveryDevice::new(&reader, &self.access), range).map_err(journal_error)?;
+            self.adopt(&mut journal, inode)?;
+            if !more { return Ok(()); }
+        }
     }
 
     /// Durably changes a file's size and frees the blocks after its end.
@@ -214,9 +228,12 @@ fn read_superblock(reader: &DeviceReader) -> Result<Superblock> {
 
 /// Describes a resize that happens now.
 fn file_resize(inode: &XfsInode, size: u64) -> FileResize {
+    FileResize { inode: inode.ino(), size, permissions: inode.permissions(), time: now() }
+}
+
+fn now() -> Timestamp {
     let now = FileTime::now();
-    let time = Timestamp { seconds: now.sec(), nanoseconds: now.nsec() };
-    FileResize { inode: inode.ino(), size, permissions: inode.permissions(), time }
+    Timestamp { seconds: now.sec(), nanoseconds: now.nsec() }
 }
 
 fn format_error(error: aster_xfs::Error) -> Error {

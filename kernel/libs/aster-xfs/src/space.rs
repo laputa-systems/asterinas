@@ -42,6 +42,8 @@ pub(crate) struct Request {
     pub(crate) inode: u64,
     pub(crate) logical: u64,
     pub(crate) blocks: u32,
+    /// Whether the blocks hold no data yet.
+    pub(crate) unwritten: bool,
     /// The filesystem block that would continue the preceding extent.
     pub(crate) goal: Option<u64>,
 }
@@ -119,7 +121,7 @@ pub(crate) fn allocate(
     let blocks = wanted.min(chosen.blocks);
     group.take_free(chosen, blocks)?;
     let start = u64::from(chosen.start);
-    let extent = Extent { logical: request.logical, physical: group.first | start, blocks, unwritten: false };
+    let extent = Extent { logical: request.logical, physical: group.first | start, blocks, unwritten: request.unwritten };
     group.map(Mapping::file_blocks(request.inode, start, &extent))?;
     Ok(Some(Allocation { physical: extent.physical, blocks, buffers: group.into_buffers(Some(FreeExtent { blocks, ..chosen }))? }))
 }
@@ -134,16 +136,38 @@ pub(crate) fn allocate(
 pub(crate) fn free(
     superblock: &Superblock, reader: &impl BlockReader, inode: u64, extent: &Extent,
 ) -> Result<Vec<LoggedBuffer>, Error> {
-    let agno = u32::try_from(extent.physical >> superblock.ag_block_log).map_err(|_| Error::Corrupt)?;
-    let mut group = Group::read(superblock, reader, agno)?;
+    let (mut group, start) = Group::with_blocks(superblock, reader, extent)?;
     group.adjust_list()?;
-    let start = u32::try_from(extent.physical - group.first).map_err(|_| Error::Corrupt)?;
     group.add_free(FreeExtent { start, blocks: extent.blocks })?;
     group.unmap(Mapping::file_blocks(inode, u64::from(start), extent))?;
     group.into_buffers(None)
 }
 
+/// Returns the metadata that records unwritten blocks of a file as written.
+///
+/// # Errors
+/// Returns the same errors as [`free`].
+pub(crate) fn mark_written(
+    superblock: &Superblock, reader: &impl BlockReader, inode: u64, written: &Extent,
+) -> Result<Vec<LoggedBuffer>, Error> {
+    // Only the reverse map records whether blocks are written.
+    if !superblock.rmapbt { return Ok(Vec::new()); }
+    let (mut group, start) = Group::with_blocks(superblock, reader, written)?;
+    group.adjust_list()?;
+    group.unmap(Mapping::file_blocks(inode, u64::from(start), &Extent { unwritten: true, ..*written }))?;
+    group.map(Mapping::file_blocks(inode, u64::from(start), written))?;
+    group.into_buffers(None)
+}
+
 impl<'a, D: BlockReader> Group<'a, D> {
+    /// Reads the group that holds an extent and returns the extent's first block in it.
+    fn with_blocks(superblock: &'a Superblock, reader: &'a D, extent: &Extent) -> Result<(Self, u32), Error> {
+        let agno = u32::try_from(extent.physical >> superblock.ag_block_log).map_err(|_| Error::Corrupt)?;
+        let group = Self::read(superblock, reader, agno)?;
+        let start = u32::try_from(extent.physical - group.first).map_err(|_| Error::Corrupt)?;
+        Ok((group, start))
+    }
+
     fn read(superblock: &'a Superblock, reader: &'a D, agno: u32) -> Result<Self, Error> {
         let first = u64::from(agno) << superblock.ag_block_log;
         let ag_offset = superblock.fsb_offset(first)?;
@@ -286,8 +310,9 @@ impl<'a, D: BlockReader> Group<'a, D> {
     /// File data and tree blocks must not replace the log or live metadata, even if the image says
     /// that those blocks are free.
     fn check_uses(&mut self, allocated: Option<FreeExtent>) -> Result<(), Error> {
+        // This reads all records of a tree with one leaf, which then hold all free blocks.
+        self.by_block.at_least([0; 3])?;
         let free: Vec<_> = self.by_block.known_records().map(|ByBlock(extent)| *extent).collect();
-        // A tree with one leaf holds all free blocks.
         if self.by_block.levels() == 1 && free.iter().map(|extent| u64::from(extent.blocks)).sum::<u64>() != u64::from(self.free_blocks) {
             return Err(Error::Corrupt);
         }
