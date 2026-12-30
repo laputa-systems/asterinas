@@ -20,6 +20,9 @@ class XfsRecoveryProfileTests(unittest.TestCase):
             "xfs.recover-attributes",
             "xfs.recover-rmap-unmaps",
             "xfs.recover-rui-first-home-sector",
+            "xfs.recover-marker-cuts",
+            "xfs.recover-attributes-cuts",
+            "xfs.recover-rmap-unmaps-cuts",
         ))
         for case in selection.cases:
             self.assertIn("xfsprogs-repair", case.validators)
@@ -35,7 +38,6 @@ class XfsRecoveryProfileTests(unittest.TestCase):
             self.assertEqual(base64.b64decode(encoded, validate=True), expected)
         rmap = selection.case_map["xfs.recover-rmap-unmaps"]
         self.assertEqual(rmap.payload["disk_image"], "xfs-efi-cut.xfs")
-        self.assertTrue(rmap.payload["adapter_nvme_atomic"])
         self.assertTrue(rmap.payload["expect_writes"])
         rui = selection.case_map["xfs.recover-rui-first-home-sector"]
         self.assertEqual(rui.payload["disk_image"], "xfs-rui-home-cut.xfs")
@@ -47,10 +49,6 @@ class XfsRecoveryProfileTests(unittest.TestCase):
             tuple(subtest.subtest_id for subtest in rui.expected_subtests),
             tuple(subtest.subtest_id for subtest in rmap.expected_subtests),
         )
-        refusal = load_selection(repo, "xfs-recovery-refusal").case_map["xfs.refuse-rmap-nonatomic"]
-        self.assertEqual(refusal.payload["disk_image"], rmap.payload["disk_image"])
-        self.assertFalse(refusal.payload["adapter_nvme_atomic"])
-        self.assertFalse(refusal.payload["expect_writes"])
         log = lzma.decompress((xfs_dirty.HERE / "linux-attr-writes.log.xz").read_bytes())
         self.assertEqual(hashlib.sha256(log).hexdigest(), xfs_dirty.ATTR_LOG_SHA256)
 

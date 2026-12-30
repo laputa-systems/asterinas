@@ -102,10 +102,10 @@ class RefusalPolicyBindingTests(unittest.TestCase):
                   "outcomes": {case_id: {"disposition": "PASS"} for case_id in selection["case_ids"]}}
         evidence = {"execution_outcome": "exit", "exit_code": 0, "teardown_state": "verified-empty",
                     "final_status": "pass", "ingestion_diagnostics": [], "storage_diagnostics": [], "image_failures": []}
-        report["backends"] = {role: {case_id: dict(evidence) for case_id in selection["case_ids"]}
-                              for role in ("reference", "candidate")}
+        states = ("xfs.recover-marker@cut0", "xfs.recover-marker@cut0-torn1", "xfs.recover-attributes")
+        report["backends"] = {role: {state: dict(evidence) for state in states} for role in ("reference", "candidate")}
         require_passing_paired_selection(report, document)
-        for mutation in ("missing", "extra", "failed", "count", "snapshot", "accounting", "repair"):
+        for mutation in ("missing", "extra", "failed", "count", "snapshot", "accounting", "repair", "state", "case"):
 
             changed = json.loads(json.dumps(report))
             if mutation == "missing": del changed["outcomes"]["xfs.recover-attributes"]
@@ -114,7 +114,10 @@ class RefusalPolicyBindingTests(unittest.TestCase):
             elif mutation == "count": changed["dispositions"] = {"PASS": 1}
             elif mutation == "snapshot": changed["selection_snapshot"]["case_ids"].pop()
             elif mutation == "accounting": changed["accounting_diagnostics"] = ["missing case"]
-            else: changed["backends"]["reference"]["xfs.recover-attributes"]["image_failures"] = ["repair failed"]
+            elif mutation == "repair": changed["backends"]["reference"]["xfs.recover-attributes"]["image_failures"] = ["repair failed"]
+            elif mutation == "state": del changed["backends"]["candidate"]["xfs.recover-marker@cut0"]
+            else:
+                for role in ("reference", "candidate"): del changed["backends"][role]["xfs.recover-attributes"]
             with self.subTest(mutation=mutation), self.assertRaisesRegex(LockError, "complete locked"):
                 require_passing_paired_selection(changed, document)
 

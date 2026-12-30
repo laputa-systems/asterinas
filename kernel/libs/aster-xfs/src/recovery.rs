@@ -3,8 +3,8 @@
 use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{
-    AtomicSectorDevice, BlockReader, Error, Superblock, be16, be32, be64, checksum,
-    log::{self, BufferAction, ReplayDisposition}, require_atomic_sectors, write_durably,
+    SectorDevice, BlockReader, Error, Superblock, be16, be32, be64, checksum,
+    log::{self, BufferAction, ReplayDisposition}, write_durably,
 };
 
 mod rmap;
@@ -38,26 +38,31 @@ impl PreparedReplay {
 
     /// Writes the replay and leaves a clean log without torn records.
     ///
-    /// The home sectors and the log sectors that hide torn records become
+    /// The device may still cache writes of an earlier attempt that failed.
+    /// They read as done, so a flush makes them durable first. The home sectors and the log sectors that hide torn records become
     /// durable before the unmount record. A crash can leave any of these
     /// sectors unwritten: recovery then finds the same transactions and
-    /// produces the same sectors. Writes nothing if the log is already clean
-    /// and has no torn records. The device must be unchanged since this plan
-    /// was prepared.
+    /// produces the same sectors. An object that spans sectors gets its first
+    /// sector last. That sector holds the object's LSN, and Linux does not
+    /// replay an object whose LSN is current. Only flushes if the log is
+    /// already clean and has no torn records. The device must be unchanged
+    /// since this plan was prepared.
     ///
     /// # Errors
-    /// Returns `Unsupported` before any write if a sector cannot be written
-    /// atomically, and the errors of [`Self::atomic_home_writes`]. After a
+    /// Returns the errors of [`Self::home_writes`] before any write. After a
     /// failed write or flush, prepare a new plan before retrying.
-    pub fn publish(&self, device: &mut impl AtomicSectorDevice) -> Result<(), Error> {
-        let mut sectors = Vec::new();
-        for (offset, bytes) in self.atomic_home_writes(device)? {
-            sectors.push((offset, bytes.try_into().map_err(|_| Error::Corrupt)?));
+    pub fn publish(&self, device: &mut impl SectorDevice) -> Result<(), Error> {
+        device.flush()?;
+        let mut sectors = self.stale_log.clone();
+        let mut first_sectors = Vec::new();
+        for (offset, bytes) in self.home_writes(device)? {
+            let starts_object = self.restartable.iter().any(|&(start, _)| start == offset);
+            let group = if starts_object { &mut first_sectors } else { &mut sectors };
+            group.push((offset, bytes.try_into().map_err(|_| Error::Corrupt)?));
         }
-        sectors.extend_from_slice(&self.stale_log);
-        require_atomic_sectors(device, sectors.iter().chain(&self.checkpoint).map(|(offset, _)| *offset))?;
-        if sectors.is_empty() && self.checkpoint.is_empty() { return Ok(()); }
-        write_durably(device, &sectors)?;
+        for group in [&sectors, &first_sectors] {
+            if !group.is_empty() { write_durably(device, group)?; }
+        }
         if self.checkpoint.is_empty() { return Ok(()); }
         write_durably(device, &self.checkpoint)
     }
@@ -65,12 +70,12 @@ impl PreparedReplay {
     /// Returns changed sectors when each object can be recovered after an interrupted write.
     ///
     /// Objects with a complete, owner-validated log image can be rebuilt after
-    /// a torn home write. Other objects may change at most one atomic sector.
+    /// a torn home write. Other objects may change at most one sector.
     /// The reader must still refer to the unchanged device used to prepare this plan.
     ///
     /// # Errors
     /// Returns an error if the device cannot be read or an object spans changed sectors.
-    pub fn atomic_home_writes(&self, reader: &impl BlockReader) -> Result<Vec<(u64, &[u8])>, Error> {
+    pub fn home_writes(&self, reader: &impl BlockReader) -> Result<Vec<(u64, &[u8])>, Error> {
         let mut changed = BTreeSet::new();
         let mut writes = Vec::new();
         for (offset, bytes) in self.writes() {
@@ -111,7 +116,7 @@ impl PreparedRmapAppend {
         })
     }
 
-    /// Returns the header sector to write atomically after the payload is durable.
+    /// Returns the header sector to write after the payload is durable.
     ///
     /// A successful flush of this sector is required before any home write.
     pub fn publication_header(&self) -> (u64, &[u8; SECTOR_SIZE]) {
@@ -636,8 +641,52 @@ mod tests {
         assert_eq!(result.inode_count(), superblock.inode_count());
     }
 
+    struct Recorder<'a> {
+        image: &'a Image,
+        writes: Vec<u64>,
+        flushed: Vec<Vec<u64>>,
+    }
+
+    impl BlockReader for Recorder<'_> {
+        fn read_at(&self, offset: u64, len: usize) -> Option<Vec<u8>> { self.image.read_at(offset, len) }
+    }
+
+    impl SectorDevice for Recorder<'_> {
+        fn write_sector(&mut self, offset: u64, _bytes: &[u8; SECTOR_SIZE]) -> Result<(), Error> {
+            self.writes.push(offset);
+            Ok(())
+        }
+
+        fn flush(&mut self) -> Result<(), Error> {
+            self.flushed.push(core::mem::take(&mut self.writes));
+            Ok(())
+        }
+    }
+
     #[test]
-    fn atomic_home_plan_refuses_a_partially_replaced_metadata_object() {
+    fn replay_makes_the_first_sector_of_each_block_durable_last() {
+        let (_, image) = clean_image();
+        let mut writes = BTreeMap::new();
+        for sector in 2048..2056 {
+            let mut bytes = image.read_at(sector * 512, 512).unwrap();
+            bytes[0] ^= 1;
+            writes.insert(sector, bytes);
+        }
+        let blocks = BTreeSet::from([(2048 * 512, 2048), (2052 * 512, 2048)]);
+        let plan = PreparedReplay {
+            writes, objects: blocks.clone(), restartable: blocks,
+            checkpoint: vec![(4096 * 512, [0; 512])], ..PreparedReplay::default()
+        };
+        let mut device = Recorder { image: &image, writes: Vec::new(), flushed: Vec::new() };
+        plan.publish(&mut device).unwrap();
+        let expected = [vec![], vec![2049, 2050, 2051, 2053, 2054, 2055], vec![2048, 2052], vec![4096]]
+            .map(|sectors| sectors.into_iter().map(|sector: u64| sector * 512).collect::<Vec<_>>());
+        assert_eq!(device.flushed, expected);
+        assert!(device.writes.is_empty());
+    }
+
+    #[test]
+    fn home_plan_refuses_a_partially_replaced_metadata_object() {
         let (_, image) = clean_image();
         let first = 2048;
         let mut writes = BTreeMap::new();
@@ -649,7 +698,7 @@ mod tests {
         let mut objects = BTreeSet::new();
         objects.insert((first * 512, 1024));
         let plan = PreparedReplay { writes, objects, ..PreparedReplay::default() };
-        assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
+        assert_eq!(plan.home_writes(&image), Err(Error::Unsupported));
     }
 
     #[test]
@@ -693,7 +742,7 @@ mod tests {
         assert!(log::transactions(&corrupt_log, &superblock.filesystem_uuid).unwrap().is_empty());
         let plan = prepare_replay(&superblock, &image).unwrap();
         assert_eq!(plan.restartable.len(), 6);
-        let writes = plan.atomic_home_writes(&image).unwrap();
+        let writes = plan.home_writes(&image).unwrap();
         assert!(writes.len() > 12);
         let staged = Staged { source: &image, superblock: &superblock, writes: plan.writes.clone() };
         let root = superblock.read_root(&staged).unwrap();
@@ -717,7 +766,7 @@ mod tests {
             interrupted.stage(offset, bytes).unwrap();
             let current = Superblock::decode(&interrupted.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
             let recovered = prepare_replay(&current, &interrupted).unwrap_or_else(|error| panic!("restart after {offset}: {error:?}"));
-            recovered.atomic_home_writes(&interrupted).unwrap();
+            recovered.home_writes(&interrupted).unwrap();
             let view = Staged { source: &interrupted, superblock: &superblock, writes: recovered.writes };
             for &(at, expected) in &writes {
                 assert_eq!(view.read_at(at, expected.len()).unwrap(), expected, "restart after {offset}, sector {at}");
@@ -785,7 +834,7 @@ mod tests {
         assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
         assert_eq!(validate_rmap_unmaps(&superblock, &image), Ok(()));
         let plan = stage_replay(&superblock, &image, ReverseMapReplay::CompareWithLinux).unwrap();
-        assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
+        assert_eq!(plan.home_writes(&image), Err(Error::Unsupported));
         for (offset, bytes) in plan.writes().filter(|(offset, _)| *offset != 0) {
             assert_eq!(bytes, linux.read_at(offset, bytes.len()).unwrap(), "Linux home sector at {offset}");
         }
@@ -815,7 +864,7 @@ mod tests {
             ReverseMapReplay::CompareWithLinux,
         )
         .unwrap();
-        let pending_writes = pending_plan.atomic_home_writes(&pending_checkpoint).unwrap();
+        let pending_writes = pending_plan.home_writes(&pending_checkpoint).unwrap();
         assert_eq!(pending_writes.len(), 1);
         assert_eq!(pending_writes[0].0, 0);
         assert!(matches!(
@@ -952,7 +1001,7 @@ mod tests {
         published.writes.insert(header_offset / SECTOR_SIZE as u64, header.to_vec());
         assert!(matches!(prepare_rmap_append(&published, home), Err(Error::Unsupported)));
         let replay = prepare_replay(&superblock, &published).unwrap();
-        assert_eq!(replay.atomic_home_writes(&published), Err(Error::Unsupported));
+        assert_eq!(replay.home_writes(&published), Err(Error::Unsupported));
     }
 
     #[test]
@@ -983,7 +1032,7 @@ mod tests {
         }
         assert!(btree_roots > 0);
         let plan = prepare_replay(&superblock, &image).unwrap();
-        assert_eq!(plan.atomic_home_writes(&image), Err(Error::Unsupported));
+        assert_eq!(plan.home_writes(&image), Err(Error::Unsupported));
         let view = Staged { source: &image, superblock: &superblock, writes: plan.writes.clone() };
         let root = superblock.read_root(&view).unwrap();
         let entries = superblock.read_dir(&view, &root).unwrap();
@@ -1052,7 +1101,7 @@ mod tests {
         let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let plan = prepare_replay(&superblock, &image).unwrap();
         assert!(plan.is_needed());
-        for (offset, bytes) in plan.atomic_home_writes(&image).unwrap() {
+        for (offset, bytes) in plan.home_writes(&image).unwrap() {
             {
                 let mut file = image.0.lock().unwrap();
                 file.seek(SeekFrom::Start(offset)).unwrap();
@@ -1088,7 +1137,7 @@ mod tests {
         let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
         let plan = prepare_replay(&superblock, &image).unwrap();
         assert!(!plan.writes.is_empty());
-        assert!(!plan.atomic_home_writes(&image).unwrap().is_empty());
+        assert!(!plan.home_writes(&image).unwrap().is_empty());
         let mut linux = File::open(recovered).unwrap();
         for (offset, bytes) in plan.writes() {
             if offset == 0 {

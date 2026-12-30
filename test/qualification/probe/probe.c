@@ -115,6 +115,7 @@
 #define XFS_JOURNAL_FLUSH_ERROR_CASE_ID "xfs.journal-chmod-flush-error"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
+#define XFS_JOURNAL_UNMOUNT_TORN_CASE_ID "xfs.journal-chmod-unmount-torn"
 #define XFS_JOURNAL_AFTER_TEAR_CASE_ID "xfs.journal-chmod-after-tear"
 #define XFS_JOURNAL_TORN_FIRST_PREFIX "xfs.journal-torn-first-"
 #define XFS_JOURNAL_MARKER_PATH "/mnt/qualification/marker"
@@ -634,6 +635,7 @@ static bool is_xfs_journal_reader_case(void) {
            strcmp(active_case_id, XFS_JOURNAL_REOPEN_READBACK_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_RECOVER_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_JOURNAL_CHECKPOINT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_JOURNAL_UNMOUNT_TORN_CASE_ID) == 0 ||
            is_xfs_journal_torn_first_case();
 }
 
@@ -2664,8 +2666,7 @@ static void run_xfs_policy_case(const char *run_id, const char *nonce, const cha
     bool clean = strcmp(active_case_id, "xfs.clean") == 0;
     int expected_errno = strcmp(active_case_id, "xfs.read-write") == 0 ? EROFS :
                          (strcmp(active_case_id, "xfs.unknown-incompat") == 0 ||
-                          strcmp(active_case_id, "xfs.refuse-unlinked") == 0 ||
-                          strcmp(active_case_id, "xfs.refuse-rmap-nonatomic") == 0) ? EINVAL :
+                          strcmp(active_case_id, "xfs.refuse-unlinked") == 0) ? EINVAL :
                          strcmp(active_case_id, "xfs.bad-agf") == 0 ? EIO : EUCLEAN;
     bool mount_ok = clean ? setup.mounted : !setup.mounted && setup.mount_errno == expected_errno;
     struct stat st;
@@ -4162,9 +4163,11 @@ int main(int argc, char **argv) {
         run_nft_effect(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, ADAPTER_CASE_ID) == 0) {
         run_adapter_probe(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strcmp(active_case_id, "xfs.recover-marker") == 0) {
+    } else if (strcmp(active_case_id, "xfs.recover-marker") == 0 ||
+               strcmp(active_case_id, "xfs.recover-marker-cuts") == 0) {
         run_xfs_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "xfs.recover-rmap-unmaps") == 0 ||
+               strcmp(active_case_id, "xfs.recover-rmap-unmaps-cuts") == 0 ||
                strcmp(active_case_id, "xfs.recover-rui-first-home-sector") == 0) {
         run_xfs_rmap_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_JOURNAL_REFUSAL_CASE_ID) == 0) {
@@ -4177,7 +4180,8 @@ int main(int argc, char **argv) {
         run_xfs_journal_chmod_case(run_id, nonce, manifest_hash, payload_hash, control);
     } else if (is_xfs_journal_reader_case()) {
         run_xfs_journal_readback_case(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0) {
+    } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0 ||
+               strcmp(active_case_id, "xfs.recover-attributes-cuts") == 0) {
         run_xfs_attribute_recovery_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.read-", 9) == 0 && strcmp(active_case_id, "xfs.read-write") != 0) {
         run_xfs_read_case(run_id, nonce, manifest_hash, payload_hash);

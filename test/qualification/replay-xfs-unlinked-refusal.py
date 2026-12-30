@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import secrets
 
-from fixtures.xfs_dirty import EFI_IMAGE_SHA256, UNLINKED_IMAGE_SHA256, materialize_efi, materialize_unlinked
+from fixtures.xfs_dirty import UNLINKED_IMAGE_SHA256, materialize_unlinked
 from qualcore.adapter import validate_blklogwrites
 from qualcore.lock import LockVerification, require_current_policy, require_passing_paired_selection, verify_paired_policy, write_effective_lock
 from qualcore.qemu import VmExclusion, run_qemu
@@ -15,16 +15,8 @@ from qualcore.runner import compare_against_contract, load_selection
 from run import run_with_interrupt_policy
 
 
-CONTROLS = {
-    "xfs.refuse-unlinked": (
-        "xfs-unlinked.xfs", UNLINKED_IMAGE_SHA256, materialize_unlinked,
-        "Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08.",
-    ),
-    "xfs.refuse-rmap-nonatomic": (
-        "xfs-efi-cut.xfs", EFI_IMAGE_SHA256, materialize_efi,
-        "Linux replays on virtio; Asterinas requires atomic writes for recovery.",
-    ),
-}
+CASE_ID = "xfs.refuse-unlinked"
+IMAGE_NAME = "xfs-unlinked.xfs"
 
 
 def sha256(path: Path) -> str:
@@ -33,15 +25,10 @@ def sha256(path: Path) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check that the selected XFS dirty image is refused without writes")
+    parser = argparse.ArgumentParser(description="Check that an open-unlinked XFS dirty image is refused without writes")
     parser.add_argument("bundle", type=Path, help="passing current xfs-recovery qualification bundle")
     parser.add_argument("output", type=Path, help="new output directory below target/qualification")
-    parser.add_argument(
-        "--case", choices=tuple(CONTROLS), default="xfs.refuse-unlinked",
-        help="check either open-unlinked recovery or completed reverse-map recovery on a device without atomic writes",
-    )
     args = parser.parse_args()
-    image_name, image_hash, materialize, policy_reason = CONTROLS[args.case]
     repo = Path(__file__).resolve().parents[2]
     results_root = (repo / "target/qualification").resolve()
     bundle, output = args.bundle.resolve(), args.output.resolve()
@@ -63,7 +50,7 @@ def main() -> int:
     verified = verify_paired_policy(repo, inputs["inputs.lock.json"], report, prior_effective)
     require_passing_paired_selection(report, verified.document)
     selection = load_selection(repo, "xfs-recovery-refusal")
-    case = selection.case_map[args.case]
+    case = selection.case_map[CASE_ID]
     lock = verified.document
     selected = lock["selections"][selection.profile_name]
     if (selection.manifest_hash, selection.payload_hash, list(selection.case_ids)) != (
@@ -73,7 +60,7 @@ def main() -> int:
     driver_path = "test/qualification/replay-xfs-unlinked-refusal.py"
     if sha256(Path(__file__)) != lock["harness"]["files"].get(driver_path):
         raise RuntimeError("refusal driver differs from the pinned lock")
-    if case.payload["disk_image"] != image_name or lock["adapter"]["xfs_images"][image_name]["sha256"] != image_hash:
+    if case.payload["disk_image"] != IMAGE_NAME or lock["adapter"]["xfs_images"][IMAGE_NAME]["sha256"] != UNLINKED_IMAGE_SHA256:
         raise RuntimeError("refusal image differs from the pinned lock")
     if sha256(inputs["asterinas-kernel"]) != lock["asterinas_build"]["kernel_sha256"]:
         raise RuntimeError("candidate kernel differs from the pinned lock")
@@ -84,12 +71,12 @@ def main() -> int:
     if sha256(qemu) != lock["qemu"]["sha256"]:
         raise RuntimeError("QEMU differs from the pinned lock")
     output.mkdir()
-    source_disk = output / image_name
-    materialize(inputs["xfs-clean.xfs"], source_disk)
+    source_disk = output / IMAGE_NAME
+    materialize_unlinked(inputs["xfs-clean.xfs"], source_disk)
     verification = LockVerification(verified.lock_hash,
-        verified.checked + (image_name,), verified.repository, lock)
+        verified.checked + (IMAGE_NAME,), verified.repository, lock)
     hashes = {name: sha256(path) for name, path in inputs.items()}
-    hashes[image_name] = sha256(source_disk)
+    hashes[IMAGE_NAME] = sha256(source_disk)
     hashes["refusal-driver"] = sha256(Path(__file__))
     effective_hash = write_effective_lock(output / "effective-inputs.lock.json", verification,
                                           selection, hashes, report["backend_identity"])
@@ -105,7 +92,7 @@ def main() -> int:
                                  f"attempt-{attempt}", context.run_id, context.nonce, context.manifest_hash,
                                  context.payload_hash, deadline=max(case.deadline_seconds, 180),
                                  output_budget=case.budget_bytes, case_id=case.case_id, adapter_image=source_disk,
-                                 adapter_serial=case.payload["disk_serial"], adapter_nvme_atomic=case.payload["adapter_nvme_atomic"],
+                                 adapter_serial=case.payload["disk_serial"],
                                  isolated_network=True, kernel_kind="asterinas")
             run = output / f"attempt-{attempt}"
             (run / "argv.json").write_text(json.dumps(execution.command, indent=2) + "\n", encoding="utf-8")
@@ -121,7 +108,7 @@ def main() -> int:
                         for record in records if record["kind"] == "subtest"}
             failures = stream.rendered() + compare_against_contract(case, observed)
             failures.extend(validate_blklogwrites(execution.adapter_disk.write_log, expect_writes=False))
-            if sha256(disk) != image_hash:
+            if sha256(disk) != UNLINKED_IMAGE_SHA256:
                 failures.append("refused image changed")
             if failures or stream.finals.get(case.case_id, {}).get("status") != "pass":
                 raise RuntimeError(f"attempt {attempt}: refusal evidence failed: {failures}")
@@ -133,7 +120,7 @@ def main() -> int:
     outcome = {"profile": selection.profile_name, "case": case.case_id, "disposition": "PASS",
                "policy_lock_sha256": verification.lock_hash, "effective_lock_sha256": effective_hash,
                "input_hashes": hashes, "positive_bundle": bundle.name, "backend_identity": report["backend_identity"],
-               "attempts": 2, "d5": policy_reason}
+               "attempts": 2, "d5": "Linux reclaims open-unlinked inodes; Asterinas refuses until XF-08."}
     (output / "report.json").write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
     print(f"PASS: {case.case_id} refused with EINVAL and no block writes")
     return 0

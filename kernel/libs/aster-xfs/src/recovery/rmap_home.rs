@@ -3,7 +3,7 @@
 use alloc::{vec, vec::Vec};
 use core::{fmt, ops::Range};
 
-use crate::{AtomicSectorDevice, BlockReader, Error, Superblock, be32, be64, require_atomic_sectors, write_durably};
+use crate::{SectorDevice, BlockReader, Error, Superblock, be32, be64, write_durably};
 use crate::log::{self, BufferAction, ReplayDisposition, Transaction};
 
 use super::{
@@ -44,8 +44,8 @@ impl<D> fmt::Debug for PreparedRmapHome<'_, D> {
     }
 }
 
-impl<D: AtomicSectorDevice> PreparedRmapHome<'_, D> {
-    /// Makes the body durable before atomically publishing the home header.
+impl<D: SectorDevice> PreparedRmapHome<'_, D> {
+    /// Makes the body durable before publishing the home header.
     ///
     /// The operation stops at the first error. Reprepare from the current
     /// device before retrying. Successful publication only covers this block.
@@ -58,13 +58,13 @@ impl<D: AtomicSectorDevice> PreparedRmapHome<'_, D> {
 }
 
 impl HomeWrites {
-    fn publish(self, device: &mut impl AtomicSectorDevice) -> Result<(), Error> {
+    fn publish(self, device: &mut impl SectorDevice) -> Result<(), Error> {
         for sector in self.body {
-            device.write_atomic_sector(sector.offset, &sector.bytes)?;
+            device.write_sector(sector.offset, &sector.bytes)?;
         }
         device.flush()?;
         if let Some(sector) = self.header {
-            device.write_atomic_sector(sector.offset, &sector.bytes)?;
+            device.write_sector(sector.offset, &sector.bytes)?;
             device.flush()?;
         }
         Ok(())
@@ -83,13 +83,13 @@ impl HomeWrites {
 ///
 /// # Errors
 /// Returns an error for unreadable or invalid metadata, missing or
-/// incompatible redo evidence, unsupported geometry, or unavailable atomic writes.
-pub fn prepare_rmap_home<D: AtomicSectorDevice>(device: &mut D) -> Result<PreparedRmapHome<'_, D>, Error> {
+/// incompatible redo evidence, or unsupported geometry.
+pub fn prepare_rmap_home<D: SectorDevice>(device: &mut D) -> Result<PreparedRmapHome<'_, D>, Error> {
     let superblock = rmap_recovery_superblock(device)?;
     let log_offset = superblock.fsb_offset(superblock.log_start)?;
     let raw = read_log(&superblock, device, log_offset)?;
     let redo = prepare_rmap_replay(device, &superblock, log_offset, &raw)?;
-    let writes = prepare_home_writes(device, &redo)?;
+    let writes = prepare_home_writes(&redo);
     Ok(PreparedRmapHome { device, writes })
 }
 
@@ -165,9 +165,7 @@ fn prepare_rmap_replay(
     Ok(RmapReplay { offset, old, canonical, replay, history })
 }
 
-fn prepare_home_writes(
-    device: &impl AtomicSectorDevice, redo: &RmapReplay,
-) -> Result<HomeWrites, Error> {
+fn prepare_home_writes(redo: &RmapReplay) -> HomeWrites {
     let mut body = Vec::new();
     let mut header = None;
     let (old_sectors, _) = redo.old.as_chunks::<SECTOR_SIZE>();
@@ -177,9 +175,6 @@ fn prepare_home_writes(
             continue;
         }
         let offset = redo.offset + index as u64 * SECTOR_SIZE as u64;
-        if !device.supports_atomic_sector(offset) {
-            return Err(Error::Unsupported);
-        }
         let write = SectorWrite { offset, bytes };
         if index == 0 {
             header = Some(write);
@@ -187,7 +182,7 @@ fn prepare_home_writes(
             body.push(write);
         }
     }
-    Ok(HomeWrites { body, header })
+    HomeWrites { body, header }
 }
 
 struct FullRmapRedo<'a> {
@@ -223,9 +218,9 @@ fn full_rmap_redo(transaction: &Transaction) -> Result<Option<FullRmapRedo<'_>>,
 /// requires a flush, including when retrying an earlier checkpoint error.
 ///
 /// # Errors
-/// Returns an error for invalid or unsupported recovery evidence, unsupported
-/// atomic writes, or failed reads, writes or flushes.
-pub fn recover_rmap_unmaps(device: &mut impl AtomicSectorDevice) -> Result<(), Error> {
+/// Returns an error for invalid or unsupported recovery evidence, or failed
+/// reads, writes or flushes.
+pub fn recover_rmap_unmaps(device: &mut impl SectorDevice) -> Result<(), Error> {
     let superblock = rmap_recovery_superblock(device)?;
     let log_offset = superblock.fsb_offset(superblock.log_start)?;
     let mut raw = read_log(&superblock, device, log_offset)?;
@@ -256,36 +251,30 @@ pub fn recover_rmap_unmaps(device: &mut impl AtomicSectorDevice) -> Result<(), E
     if redo.history != History::CompletedUnmaps {
         return Err(Error::Unsupported);
     }
-    let home = prepare_home_writes(device, &redo)?;
+    let home = prepare_home_writes(&redo);
     let target = byte_range(redo.offset, redo.canonical.len())?;
     redo.replay.restartable.insert((redo.offset, redo.canonical.len()));
     let mut other_writes = Vec::new();
-    for (offset, bytes) in redo.replay.atomic_home_writes(device)? {
+    for (offset, bytes) in redo.replay.home_writes(device)? {
         if target.contains(&offset) {
             continue;
-        }
-        if !device.supports_atomic_sector(offset) {
-            return Err(Error::Unsupported);
         }
         let sector = <&[u8; SECTOR_SIZE]>::try_from(bytes).map_err(|_| Error::Corrupt)?;
         other_writes.push((offset, sector));
     }
     let append_offset = |append: &log::RecoveryAppend, index: usize| log_offset + ((append.head + index) * SECTOR_SIZE) as u64;
-    let appended = append.iter().flat_map(|append| (0..=append.payload.len()).map(|index| append_offset(append, index)));
-    let log_sectors = stale.iter().chain(&redo.replay.checkpoint).map(|(offset, _)| *offset);
-    require_atomic_sectors(device, log_sectors.chain(appended))?;
     if !stale.is_empty() { write_durably(device, &stale)?; }
     if let Some(append) = &append {
         for (index, payload) in append.payload.iter().enumerate() {
-            device.write_atomic_sector(append_offset(append, index + 1), payload)?;
+            device.write_sector(append_offset(append, index + 1), payload)?;
         }
         device.flush()?;
-        device.write_atomic_sector(append_offset(append, 0), &append.header)?;
+        device.write_sector(append_offset(append, 0), &append.header)?;
     }
     device.flush()?;
     home.publish(device)?;
     for (offset, sector) in other_writes {
-        device.write_atomic_sector(offset, sector)?;
+        device.write_sector(offset, sector)?;
     }
     device.flush()?;
     write_durably(device, &redo.replay.checkpoint)

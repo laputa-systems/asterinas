@@ -4,6 +4,8 @@
 A write becomes durable only when a flush record follows it. Every flush
 record therefore defines an admissible crash cut: a prefix of the log in
 which all preceding data writes are durable and later writes are volatile.
+Between two flushes a crash may keep any subset of the written sectors.
+A single sector keeps its old or its new contents.
 The model is deliberately independent of any particular filesystem so that
 the same cut enumeration can validate both kernels and the omitted-sync
 control.
@@ -134,11 +136,48 @@ def crash_cuts(path: Path) -> list[int]:
     return enumerate_crash_cuts(records)
 
 
-def reconstruct_cut(seed: Path, path: Path, output: Path, cut: int) -> None:
-    """Builds the minimum persisted image at an admissible crash cut."""
+def _unflushed_sectors(records: list[LogRecord], cut: int) -> list[LogRecord]:
+    """Splits the data writes between `cut` and the next flush into sectors."""
+    sectors = []
+    for record in records[cut:]:
+        if is_flush(record):
+            break
+        if is_data_write(record):
+            sectors.extend(
+                LogRecord(record.index, record.sector + index, 1, record.flags, record.sector_size,
+                          record.payload_offset + index * record.sector_size)
+                for index in range(record.nr_sectors)
+            )
+    return sectors
+
+
+def torn_cuts(path: Path, cut: int) -> list[tuple[int, ...]]:
+    """Selects sectors written after `cut` that may survive a crash before the next flush.
+
+    Each result indexes those sectors in write order. Up to four sectors give
+    every proper subset. More sectors give each sector alone at both ends, all
+    but one at both ends, both halves and both alternations. Keeping no sector
+    is `cut`, and keeping all of them is the next cut.
+    """
+    count = len(_unflushed_sectors(parse_records(path), cut))
+    everything = range(count)
+    if count <= 4:
+        return [tuple(index for index in everything if mask >> index & 1) for mask in range(1, (1 << count) - 1)]
+    half = count // 2
+    parts = (
+        slice(1), slice(count - 1, None), slice(count - 1), slice(1, None),
+        slice(half), slice(half, None), slice(None, None, 2), slice(1, None, 2),
+    )
+    return [tuple(everything[part]) for part in parts]
+
+
+def reconstruct_cut(seed: Path, path: Path, output: Path, cut: int, torn: tuple[int, ...] = ()) -> None:
+    """Builds the image at an admissible crash cut, plus the `torn` sectors written after it."""
     if cut not in crash_cuts(path):
         raise ValueError(f"{cut} is not a flush-delimited crash cut")
-    writes = durable_writes(parse_records(path), cut)
+    records = parse_records(path)
+    unflushed = _unflushed_sectors(records, cut)
+    writes = durable_writes(records, cut) + [unflushed[index] for index in torn]
     limit = seed.stat().st_size
     for record in writes:
         if (record.sector + record.nr_sectors) * record.sector_size > limit:

@@ -10,7 +10,7 @@ use super::std::{
 
 use alloc::{collections::BTreeMap, vec::Vec};
 
-use crate::AtomicSectorDevice;
+use crate::SectorDevice;
 
 use super::Image;
 use super::super::{
@@ -154,11 +154,11 @@ fn durable_full_rmap_redo_supersedes_partial_updates_after_every_home_cut() {
     durable.writes.insert(offset / SECTOR_SIZE as u64, header.to_vec());
 
     let intact = prepare_replay(&superblock, &durable).unwrap();
-    assert_eq!(intact.atomic_home_writes(&durable), Err(Error::Unsupported));
+    assert_eq!(intact.home_writes(&durable), Err(Error::Unsupported));
     let restartable = replay_with_final_rmap(&superblock, &durable).unwrap();
     assert_eq!(restartable.writes, intact.writes);
     assert_eq!(restartable.checkpoint, intact.checkpoint);
-    let writes = restartable.atomic_home_writes(&durable).unwrap();
+    let writes = restartable.home_writes(&durable).unwrap();
     let home_end = home + log::RECOVERY_BUFFER_BYTES as u64;
     let rmap_writes: Vec<_> = writes.iter().copied()
         .filter(|(offset, _)| (home..home_end).contains(offset)).collect();
@@ -190,7 +190,7 @@ fn durable_full_rmap_redo_supersedes_partial_updates_after_every_home_cut() {
         let resumed = replay_with_final_rmap(&superblock, &interrupted).unwrap();
         assert_eq!(resumed.writes, intact.writes, "staged sectors at cut {cut:#x}");
         assert_eq!(resumed.checkpoint, intact.checkpoint);
-        let remaining = resumed.atomic_home_writes(&interrupted).unwrap();
+        let remaining = resumed.home_writes(&interrupted).unwrap();
         let expected: Vec<_> = writes.iter().copied().filter(|(offset, _)| {
             rmap_writes.iter().position(|(rmap_offset, _)| rmap_offset == offset)
                 .is_none_or(|index| cut & (1 << index) == 0)
@@ -208,12 +208,12 @@ fn durable_full_rmap_redo_supersedes_partial_updates_after_every_home_cut() {
     }
     let current = Superblock::decode(&durable.read_at(0, SECTOR_SIZE).unwrap(), crate::MountMode::ReadOnly).unwrap();
     let pending_header = replay_with_final_rmap(&current, &durable).unwrap();
-    assert_eq!(pending_header.atomic_home_writes(&durable).unwrap(), [rmap_writes[0]]);
+    assert_eq!(pending_header.home_writes(&durable).unwrap(), [rmap_writes[0]]);
     assert_eq!(be64(&durable.read_at(home, SECTOR_SIZE).unwrap(), 24), Ok(0));
 
     durable.stage(home, rmap_writes[0].1).unwrap();
     let resumed = replay_with_final_rmap(&current, &durable).unwrap();
-    assert!(resumed.atomic_home_writes(&durable).unwrap().is_empty());
+    assert!(resumed.home_writes(&durable).unwrap().is_empty());
     assert!(resumed.is_needed());
     assert_eq!(resumed.checkpoint, intact.checkpoint);
     for (offset, sector) in &resumed.checkpoint {
@@ -237,14 +237,13 @@ struct HomeDevice<'a> {
     cache: BTreeMap<u64, [u8; SECTOR_SIZE]>,
     events: Vec<HomeEvent>,
     fail: Option<usize>,
-    unsupported: Option<u64>,
 }
 
 impl<'a> HomeDevice<'a> {
     fn new(base: &'a dyn BlockReader) -> Self {
         Self {
             base, durable: BTreeMap::new(), cache: BTreeMap::new(),
-            events: Vec::new(), fail: None, unsupported: None,
+            events: Vec::new(), fail: None,
         }
     }
 
@@ -281,12 +280,8 @@ impl BlockReader for HomeDevice<'_> {
     }
 }
 
-impl AtomicSectorDevice for HomeDevice<'_> {
-    fn supports_atomic_sector(&self, offset: u64) -> bool {
-        offset.is_multiple_of(SECTOR_SIZE as u64) && self.unsupported != Some(offset)
-    }
-
-    fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; SECTOR_SIZE]) -> Result<(), Error> {
+impl SectorDevice for HomeDevice<'_> {
+    fn write_sector(&mut self, offset: u64, bytes: &[u8; SECTOR_SIZE]) -> Result<(), Error> {
         self.cache.insert(offset, *bytes);
         self.event(HomeEvent::Write(offset))
     }
@@ -330,12 +325,6 @@ fn orders_rmap_home_publication_across_write_and_flush_failures() {
     assert_eq!(complete.events, events);
     assert_eq!(complete.read_at(home, expected_block.len()).unwrap(), expected_block);
     assert_eq!(complete.durable.len(), 3);
-
-    let mut unsupported = HomeDevice::new(&published);
-    unsupported.unsupported = Some(home);
-    assert!(matches!(prepare_rmap_home(&mut unsupported), Err(Error::Unsupported)));
-    assert!(unsupported.events.is_empty());
-    assert!(unsupported.cache.is_empty());
 
     for (failure, _) in events.iter().enumerate() {
         let mut probe = HomeDevice::new(&published);
@@ -612,15 +601,6 @@ fn coordinates_completed_rmap_recovery_through_the_clean_checkpoint() {
         }
         assert_eq!(recovered, expected, "home sector {}", offset / 512);
     }
-
-    let mut unsupported = HomeDevice::new(&image);
-    unsupported.unsupported = Some(checkpoint + 512);
-    assert_eq!(recover_rmap_unmaps(&mut unsupported), Err(Error::Unsupported));
-    assert!(unsupported.events.is_empty() && unsupported.cache.is_empty());
-    let mut unsupported = HomeDevice::new(&image);
-    unsupported.unsupported = Some(match unrelated[0] { Write(offset) => offset, _ => unreachable!() });
-    assert_eq!(recover_rmap_unmaps(&mut unsupported), Err(Error::Unsupported));
-    assert!(unsupported.events.is_empty() && unsupported.cache.is_empty());
 
     let output = env::var_os("XFS_RUI_COORDINATOR_OUTPUT").map(PathBuf::from);
     for (failure, persisted) in [

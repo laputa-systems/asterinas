@@ -232,6 +232,14 @@ class EvidenceBundle:
         entry = {"path": str(path.relative_to(self.root)), "sha256": digest.hexdigest(), "size": size}
         return self._publish_artifact(name, path, temporary, entry)
 
+    def discard_artifact(self, name: str) -> None:
+        """Forgets a registered artifact and deletes its file, if there is one."""
+        self._ensure_mutable()
+        entry = self.registry.pop(name, None)
+        if entry is not None:
+            self._save_registry()
+            (self.root / entry["path"]).unlink()
+
     def validate_artifacts(self) -> list[Diagnostic]:
         diagnostics: list[Diagnostic] = []
         for name, entry in sorted(self.registry.items()):

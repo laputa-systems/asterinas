@@ -32,7 +32,7 @@ from .lock import (
     write_effective_lock,
 )
 from .manifest import CaseSpec, Selection, load_case_index, load_profile
-from .persistence import crash_cuts, reconstruct_after_flush, reconstruct_cut
+from .persistence import crash_cuts, reconstruct_after_flush, reconstruct_cut, torn_cuts
 from .qemu import VmExclusion, qemu_version, resolve_qemu_path, run_qemu
 from .linux_cgroup import BACKEND as LINUX_CGROUP_BACKEND
 from .supervisor import Supervisor
@@ -289,7 +289,6 @@ def copy_run_inputs(
             if (
                 "xfs.recover-rmap-unmaps" in snapshot.case_ids
                 or "xfs.recover-rui-first-home-sector" in snapshot.case_ids
-                or "xfs.refuse-rmap-nonatomic" in snapshot.case_ids
             ):
                 names.add("efi-cut")
             if "xfs.recover-rui-first-home-sector" in snapshot.case_ids:
@@ -923,7 +922,8 @@ def run_crash_cut_case(
 
     `crash_cut_flushes` selects cuts by the number of completed flushes they
     follow, so a contract can separate states before and after the flush that
-    acknowledges an update.
+    acknowledges an update. With `torn_sectors`, each selected cut is also
+    recovered with part of the sectors written before the next flush.
     """
     producer_case = selection.case_map[case.payload["crash_cuts_of"]]
     artifact = bundle.registry.get(f"{producer.label}/blklogwrites.log")
@@ -970,27 +970,46 @@ def run_crash_cut_case(
             case.case_id, "FAIL", reason=f"producer write log has no cuts within {bounds} flushes: {cuts}",
         ), {}
     evidence: dict[str, tuple[BackendEvidence, BackendEvidence]] = {}
-    outcomes: list[tuple[int, CaseOutcome]] = []
-    for cut in selected:
-        key = f"{case.case_id}@cut{cut}"
+    outcomes: list[tuple[str, CaseOutcome]] = []
+    states = [
+        (cut, index, torn) for cut in selected
+        for index, torn in enumerate([(), *(torn_cuts(log, cut) if case.payload.get("torn_sectors") else [])])
+    ]
+    if case.payload.get("torn_sectors") and not any(torn for _, _, torn in states):
+        return CaseOutcome(case.case_id, "FAIL", reason=f"no cut in {selected} leaves unflushed sectors to tear"), {}
+    for cut, index, torn in states:
+        # The label becomes part of the run ID, so it numbers the torn states. The JSON artifact lists their sectors.
+        state = f"cut{cut}" + (f"-torn{index}" if torn else "")
+        key = f"{case.case_id}@{state}"
         image = bundle.work_dir / f"{_case_label('crash', key)}.img"
-        reconstruct_cut(seed, log, image, cut)
+        reconstruct_cut(seed, log, image, cut, torn)
         digest = sha256_bytes(image.read_bytes())
         bundle.register_artifact(
             f"{_case_label('crash', key)}.json",
             (json.dumps({"producer": producer.stream_run_id, "write_log": artifact["sha256"], "cut": cut,
-                         "cuts": cuts, "image_sha256": digest}, indent=2) + "\n").encode(),
+                         "torn": torn, "cuts": cuts, "image_sha256": digest}, indent=2) + "\n").encode(),
         )
-        reference = execute(_case_label("reference", key), "linux", (image, digest))
-        recovered = execute(_case_label("candidate", key), candidate, (image, digest))
+        labels = (_case_label("reference", key), _case_label("candidate", key))
+        reference = execute(labels[0], "linux", (image, digest))
+        recovered = execute(labels[1], candidate, (image, digest))
         evidence[key] = (reference, recovered)
-        outcomes.append((cut, evaluate_case(case, reference, recovered)))
-    for cut, outcome in outcomes:
+        outcome = evaluate_case(case, reference, recovered)
+        outcomes.append((state, outcome))
+        if outcome.disposition == "PASS":
+            # The write log and the cut rebuild these images. A case can have
+            # dozens of states, so keeping them all would fill the disk.
+            image.unlink()
+            for label in labels:
+                bundle.discard_artifact(f"{label}/adapter-disk.img")
+                bundle.discard_artifact(f"{label}-xfs-repair/image.xfs")
+                (bundle.work_dir / label / "adapter-disk.img").unlink(missing_ok=True)
+                (bundle.work_dir / f"{label}-xfs-repair" / "repair.xfs").unlink(missing_ok=True)
+    for state, outcome in outcomes:
         if outcome.disposition != "PASS":
-            return CaseOutcome(case.case_id, outcome.disposition, outcome.results, f"cut {cut}: {outcome.reason}"), evidence
+            return CaseOutcome(case.case_id, outcome.disposition, outcome.results, f"{state}: {outcome.reason}"), evidence
     return CaseOutcome(
         case.case_id, "PASS", outcomes[-1][1].results,
-        f"crash cuts {selected} of {cuts} recovered on both kernels and match the contract",
+        f"{len(states)} states at crash cuts {selected} of {cuts} recovered on both kernels and match the contract",
     ), evidence
 
 

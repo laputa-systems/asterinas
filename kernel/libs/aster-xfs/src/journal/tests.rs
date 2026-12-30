@@ -28,7 +28,6 @@ struct Device {
     image: Mutex<File>,
     durable: Sectors,
     cache: Sectors,
-    atomic: bool,
     fault: Fault,
     writes: usize,
     flushes: usize,
@@ -42,7 +41,7 @@ impl Device {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/qualification/inputs/xfs/clean.xfs");
         let image = File::open(path).expect("build XFS fixtures before testing");
         Self {
-            image: Mutex::new(image), durable: durable.clone(), cache: Sectors::new(), atomic: true,
+            image: Mutex::new(image), durable: durable.clone(), cache: Sectors::new(),
             fault: Fault::None, writes: 0, flushes: 0, cuts: vec![durable],
         }
     }
@@ -131,10 +130,8 @@ impl BlockReader for Device {
     }
 }
 
-impl AtomicSectorDevice for Device {
-    fn supports_atomic_sector(&self, offset: u64) -> bool { self.atomic && offset.is_multiple_of(SECTOR as u64) }
-
-    fn write_atomic_sector(&mut self, offset: u64, bytes: &[u8; SECTOR]) -> Result<(), Error> {
+impl SectorDevice for Device {
+    fn write_sector(&mut self, offset: u64, bytes: &[u8; SECTOR]) -> Result<(), Error> {
         self.writes += 1;
         if self.fault == Fault::Write(self.writes) { return Err(Error::Io); }
         self.cache.insert(offset, *bytes);
@@ -313,6 +310,30 @@ fn recovers_from_every_torn_state_of_a_mode_change() {
 }
 
 #[test]
+fn repeats_a_replay_whose_writes_were_never_flushed() {
+    let mut writer = Device::clean();
+    let inode = writer.marker();
+    writer.change_mode(inode, 0o600);
+    for failed in 1..=3 {
+        let mut device = writer.crash(1);
+        device.fault = Fault::Flush(failed);
+        assert_eq!(prepare_replay(&device.superblock(), &device).unwrap().publish(&mut device), Err(Error::Io));
+        device.fault = Fault::None;
+        // The next mount reads the cached sectors, which a crash can still lose.
+        device.recover();
+        for cut in 0..device.cuts.len() - 1 {
+            for (state, mut crashed) in device.torn(cut).into_iter().enumerate() {
+                crashed.recover();
+                assert_eq!(
+                    crashed.superblock().read_inode(&crashed, inode).unwrap().mode, 0o100600,
+                    "failed flush {failed}, cut {cut}, state {state}",
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn never_opens_a_torn_or_corrupt_unmount_record_as_clean() {
     let mut device = Device::clean();
     let uuid = device.superblock().filesystem_uuid;
@@ -413,22 +434,6 @@ fn recovers_from_torn_records_at_the_physical_log_end() {
             }
         }
     }
-}
-
-#[test]
-fn refuses_devices_without_atomic_sector_writes() {
-    let mut device = Device::clean();
-    let inode = device.marker();
-    device.atomic = false;
-    assert_eq!(Journal::admit(&device), Err(Error::Unsupported));
-    assert_eq!(Journal::open(&device).unwrap_err(), Error::Unsupported);
-    device.atomic = true;
-    let mut journal = Journal::open(&device).unwrap();
-    device.atomic = false;
-    assert_eq!(journal.set_mode(&mut device, inode, 0o640, CTIME), Err(JournalError::Refused(Error::Unsupported)));
-    assert_eq!((device.writes, journal.is_shut_down()), (0, false));
-    device.atomic = true;
-    journal.set_mode(&mut device, inode, 0o640, CTIME).unwrap();
 }
 
 #[test]

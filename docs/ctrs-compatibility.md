@@ -38,9 +38,8 @@ No runtime was executed for this priority change.
   Reflink-enabled fixture bits and successful recovery are not writable or CoW qualification.
 - Git's Linux fast path requires XFS visible through statfs and donor/destination on the same device.
   Use a direct guest XFS mount or XFS-backed named volume; an overlayfs root or Mac virtiofs bind does not meet that check.
-- Current XFS recovery also requires atomic 512-byte home writes.
-  The current NVMe adapter supplies that capability; virtio block does not.
-  XF-14 must bridge the actual device contract before VZ promotion.
+- XFS recovery and the writer need FLUSH ordering, which virtio block supplies.
+  Qualify them on VZ's own block device before VZ promotion.
 - Current ctrs mounts ext4, reads ext4 geometry and uses the ext4 growth ioctl.
   CC-06's unchanged-agent ext4 path is paused.
   CC-06X separately defines an opt-in XFS data-disk or dedicated-volume mode and its lifecycle.
