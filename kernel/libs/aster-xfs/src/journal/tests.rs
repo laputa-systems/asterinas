@@ -25,6 +25,7 @@ mod resizes;
 mod shared;
 mod trees;
 mod writes;
+mod xattrs;
 
 type Sectors = BTreeMap<u64, [u8; SECTOR]>;
 

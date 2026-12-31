@@ -6,8 +6,8 @@ use alloc::{vec, vec::Vec};
 
 use super::{
     AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, INODE_DEVICE,
-    INODE_EXTENTS, INODE_LOCAL, NULL_AGINO, entries::{Directory, NewEntry}, extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp,
-    parents::ShortAttributes, write::{PreparedWrite, store_extent_count},
+    INODE_EXTENTS, INODE_LOCAL, NULL_AGINO, SECTOR, entries::{Directory, NewEntry}, extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp,
+    xattrs::ShortAttributes, write::{PreparedWrite, store_extent_count},
 };
 use crate::{
     BlockReader, Error, SectorDevice, Timestamp, be16, be32, be64,
@@ -146,7 +146,7 @@ impl Journal {
             let fork = attributes.into_fork();
             // A device number has a fixed room, also in files that are not devices but have the same format.
             let is_device = matches!(kind, NewKind::Fifo | NewKind::Socket | NewKind::CharDevice(_) | NewKind::BlockDevice(_));
-            raw[82] = if is_device { 1 } else { (24).min((inode_size - 176 - fork.image.len()) / 8) as u8 };
+            raw[82] = if is_device { 1 } else { (24).min((SECTOR - 176 - fork.image.len()) / 8) as u8 };
             raw[83] = LOCAL_FORMAT;
             Some(fork)
         } else { None };

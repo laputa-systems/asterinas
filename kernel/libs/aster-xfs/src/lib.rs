@@ -25,7 +25,7 @@ mod space;
 mod xattr;
 pub use data::{Extent, FileMapping, MAX_SYMLINK_BYTES};
 pub use directory::DirEntry;
-pub use xattr::{posix_acl, Xattr};
+pub use xattr::{encode_posix_acl, posix_acl, Xattr};
 
 use alloc::vec::Vec;
 

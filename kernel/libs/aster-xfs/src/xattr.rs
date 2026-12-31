@@ -118,7 +118,8 @@ impl Superblock {
     ///
     /// Returns an error for invalid metadata or a failed read.
     pub fn xattrs(&self, reader: &impl BlockReader, inode: &Inode) -> Result<Vec<Xattr>, Error> {
-        if inode.attr_fork.is_empty() { return Ok(Vec::new()); }
+        // Linux can give an inode the room for attributes before the first one.
+        if inode.attr_fork.is_empty() || inode.attr_format == 2 && inode.attr_nextents == 0 { return Ok(Vec::new()); }
         let data = &inode.attr_fork;
         let mut result = Vec::new();
         if inode.attr_format == 1 {
@@ -167,6 +168,24 @@ pub fn posix_acl(value: &[u8]) -> Result<Vec<u8>, Error> {
         result.extend_from_slice(&(tag as u16).to_le_bytes());
         result.extend_from_slice(&perm.to_le_bytes());
         result.extend_from_slice(&(if tag == 2 || tag == 8 { id } else { u32::MAX }).to_le_bytes());
+    }
+    Ok(result)
+}
+
+/// Converts a Linux POSIX ACL xattr into the XFS representation.
+///
+/// # Errors
+///
+/// Returns an error for a malformed ACL.
+pub fn encode_posix_acl(value: &[u8]) -> Result<Vec<u8>, Error> {
+    let entries = value.strip_prefix(&2u32.to_le_bytes()).ok_or(Error::Corrupt)?;
+    let (entries, []) = entries.as_chunks::<8>() else { return Err(Error::Corrupt) };
+    let mut result = (entries.len() as u32).to_be_bytes().to_vec();
+    for &[tag, tag_high, perm, perm_high, ref id @ ..] in entries {
+        result.extend_from_slice(&[0, 0, tag_high, tag]);
+        let id = if tag == 2 || tag == 8 { u32::from_le_bytes(*id) } else { u32::MAX };
+        result.extend_from_slice(&id.to_be_bytes());
+        result.extend_from_slice(&[perm_high, perm, 0, 0]);
     }
     Ok(result)
 }

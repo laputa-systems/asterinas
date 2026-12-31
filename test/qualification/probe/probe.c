@@ -132,6 +132,12 @@
 #define XFS_DIR_RENAME_READBACK_CASE_ID "xfs.dir-rename-linux-readback"
 #define XFS_DIR_RENAME_CUT_CASE_ID "xfs.dir-rename-cut"
 #define XFS_DIR_RENAME_COMMITTED_CASE_ID "xfs.dir-rename-committed"
+#define XFS_OPS_XATTR_CASE_ID "xfs.ops-xattr"
+#define XFS_OPS_XATTR_CUT_CASE_ID "xfs.ops-xattr-cut"
+#define XFS_OPS_XATTR_UNCOMMITTED_CASE_ID "xfs.ops-xattr-uncommitted"
+#define XFS_OPS_XATTR_COMMITTED_CASE_ID "xfs.ops-xattr-committed"
+#define XFS_OPS_ACL_CASE_ID "xfs.ops-acl"
+#define XFS_OPS_CAPABILITY_CASE_ID "xfs.ops-capability"
 #define XFS_RECOVER_UNLINKED_CASE_ID "xfs.recover-unlinked"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
@@ -713,6 +719,13 @@ static bool is_xfs_dir_writer_case(void) {
            strcmp(active_case_id, XFS_DIR_RENAME_CUT_CASE_ID) == 0;
 }
 
+static bool is_xfs_ops_writer_case(void) {
+    return strcmp(active_case_id, XFS_OPS_XATTR_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_OPS_XATTR_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_OPS_ACL_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_OPS_CAPABILITY_CASE_ID) == 0;
+}
+
 static bool is_xfs_journal_torn_first_case(void) {
     return strncmp(active_case_id, XFS_JOURNAL_TORN_FIRST_PREFIX, sizeof(XFS_JOURNAL_TORN_FIRST_PREFIX) - 1) == 0;
 }
@@ -736,6 +749,10 @@ static bool is_ext4_ops_case(void) {
 
 static bool is_ext4_ops_readback_case(void) {
     return strncmp(active_case_id, "ext4.ops-readback-", 18) == 0;
+}
+
+static bool is_xfs_ops_readback_case(void) {
+    return strncmp(active_case_id, "xfs.ops-readback-", 17) == 0;
 }
 
 static bool is_ext4_case(void) {
@@ -807,7 +824,7 @@ static void mount_storage_volume(struct storage_setup *setup, int mount_flags) {
 
 static void setup_storage_volume(struct storage_setup *setup) {
     int mount_flags =
-        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0 && !is_xfs_journal_writer_case() && !is_xfs_alloc_writer_case() && !is_xfs_dir_writer_case()) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0 && !is_xfs_journal_writer_case() && !is_xfs_alloc_writer_case() && !is_xfs_dir_writer_case() && !is_xfs_ops_writer_case()) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -1504,14 +1521,14 @@ static void run_ext4_dir_matrix_case(const char *run_id, const char *nonce, cons
 
 #undef DIR_CHECK
 
-static void run_ext4_ops_readback_case(const char *run_id, const char *nonce,
+static void run_ops_readback_case(const char *run_id, const char *nonce,
                                        const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
         emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
         return;
     }
-    const char *suffix = active_case_id + strlen("ext4.ops-readback-");
+    const char *suffix = active_case_id + strlen(is_xfs_ops_readback_case() ? "xfs.ops-readback-" : "ext4.ops-readback-");
     bool intact = false;
     if (strcmp(suffix, "acl") == 0) {
         struct acl_entry { uint16_t tag, perm; uint32_t id; };
@@ -1741,8 +1758,8 @@ static void run_ext4_direct_case(const char *run_id, const char *nonce,
     emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 8, SETUP_ASSERTIONS + 8);
 }
 
-static void run_ext4_capability_case(const char *run_id, const char *nonce,
-                                     const char *manifest_hash, const char *payload_hash) {
+static void run_capability_case(const char *run_id, const char *nonce,
+                                const char *manifest_hash, const char *payload_hash) {
     const char *path = ADAPTER_MOUNT_POINT "/lc23-capability";
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -1798,8 +1815,8 @@ static void run_ext4_capability_case(const char *run_id, const char *nonce,
     emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 9, SETUP_ASSERTIONS + 9);
 }
 
-static void run_ext4_acl_case(const char *run_id, const char *nonce,
-                              const char *manifest_hash, const char *payload_hash) {
+static void run_acl_case(const char *run_id, const char *nonce,
+                         const char *manifest_hash, const char *payload_hash) {
     struct acl_entry { uint16_t tag, perm; uint32_t id; };
     struct acl_value { uint32_t version; struct acl_entry entry[5]; };
     const struct acl_value acl = {2, {{1, 6, UINT32_MAX}, {2, 4, 65534},
@@ -2418,7 +2435,9 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         return;
     }
 
-    long attribute = setxattr(XFS_JOURNAL_MARKER_PATH, "user.new", "value", 5, 0) == 0 ? 0 : errno;
+    int unnamed = open(ADAPTER_MOUNT_POINT, O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+    long unnamed_file = unnamed >= 0 ? 0 : errno;
+    if (unnamed >= 0) close(unnamed);
     int readable = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
     long shared_write = -1;
     if (readable >= 0) {
@@ -2430,11 +2449,11 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         close(readable);
     }
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
-    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "setxattr", "errno", attribute, attribute == EROFS);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "unnamed-file", "errno", unnamed_file, unnamed_file == EROFS);
     emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "shared-writable-mmap", "errno", shared_write, shared_write == EACCES);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
-               attribute == EROFS && shared_write == EACCES && unmounted == 0,
+               unnamed_file == EROFS && shared_write == EACCES && unmounted == 0,
                SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
 }
 
@@ -4377,6 +4396,189 @@ static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const
     emit_final(run_id, nonce, manifest_hash, payload_hash, matches && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
 }
 
+#define XFS_XATTR_FILE ADAPTER_MOUNT_POINT "/attributes"
+#define XFS_XATTR_PROGRAM ADAPTER_MOUNT_POINT "/program"
+#define XFS_XATTR_LINK ADAPTER_MOUNT_POINT "/link"
+#define XFS_XATTR_FIFO ADAPTER_MOUNT_POINT "/fifo"
+#define XFS_XATTR_LONG_VALUE "a value that is much longer than the one before it, so that its attribute needs more room in the inode"
+
+static bool xattr_is(const char *path, const char *name, const char *value) {
+    char found[256];
+    ssize_t length = lgetxattr(path, name, found, sizeof(found));
+    return length == (ssize_t)strlen(value) && memcmp(found, value, (size_t)length) == 0;
+}
+
+static bool xattr_is_absent(const char *path, const char *name) {
+    return lgetxattr(path, name, NULL, 0) < 0 && errno == ENODATA;
+}
+
+/* Returns whether a file has exactly these attributes, in any order. */
+static bool xattr_names_are(const char *path, const char *const *names, size_t count) {
+    char found[512];
+    ssize_t length = llistxattr(path, found, sizeof(found));
+    size_t expected = 0;
+    for (size_t index = 0; index < count; index++) {
+        bool listed = false;
+        for (ssize_t at = 0; at < length; at += (ssize_t)strlen(found + at) + 1) listed = listed || strcmp(found + at, names[index]) == 0;
+        if (!listed) return false;
+        expected += strlen(names[index]) + 1;
+    }
+    return length == (ssize_t)expected;
+}
+
+static bool xfs_xattrs_match(void) {
+    const char *const names[] = {"user.first", "trusted.first", "security.first"};
+    const char *const kept[] = {"user.kept"};
+    struct stat program;
+    return xattr_names_are(XFS_XATTR_FILE, names, 3) && xattr_is(XFS_XATTR_FILE, "user.first", XFS_XATTR_LONG_VALUE)
+        && xattr_is(XFS_XATTR_FILE, "trusted.first", "") && xattr_is(XFS_XATTR_FILE, "security.first", "three")
+        && xfs_dir_file_has(XFS_XATTR_FILE, XFS_XATTR_FILE, 1) && xattr_is(ADAPTER_MOUNT_POINT, "user.root", "root")
+        && xattr_is(XFS_XATTR_LINK, "trusted.link", "link") && xattr_is(XFS_XATTR_FIFO, "trusted.fifo", "fifo")
+        && xattr_names_are(XFS_XATTR_PROGRAM, kept, 1) && xattr_is(XFS_XATTR_PROGRAM, "user.kept", "kept")
+        && stat(XFS_XATTR_PROGRAM, &program) == 0 && program.st_uid == 1234;
+}
+
+/* Files of every kind take the group and the default list of their directory, and keep the set-group-ID bit. */
+static bool xfs_modes_are_inherited(void) {
+    const struct { uint32_t version; struct { uint16_t tag, perm; uint32_t id; } entry[5]; } acl = {2, {
+        {1, 6, UINT32_MAX}, {2, 4, 65534}, {4, 0, UINT32_MAX}, {16, 4, UINT32_MAX}, {32, 0, UINT32_MAX}}};
+    const struct { const char *path; mode_t mode; } made[] = {
+        {ADAPTER_MOUNT_POINT "/group/file", S_IFREG | 02640}, {ADAPTER_MOUNT_POINT "/group/dir", S_IFDIR | 02640},
+        {ADAPTER_MOUNT_POINT "/group/fifo", S_IFIFO | 0640},
+    };
+    if (mkdir(ADAPTER_MOUNT_POINT "/group", 0755) != 0 || chown(ADAPTER_MOUNT_POINT "/group", 0, 1234) != 0
+        || chmod(ADAPTER_MOUNT_POINT "/group", 02755) != 0
+        || setxattr(ADAPTER_MOUNT_POINT "/group", "system.posix_acl_default", &acl, sizeof(acl), 0) != 0) return false;
+    int file = open(made[0].path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 02755);
+    if (file < 0 || close(file) != 0 || mkdir(made[1].path, 0777) != 0 || mkfifo(made[2].path, 0666) != 0) return false;
+    for (size_t index = 0; index < sizeof(made) / sizeof(made[0]); index++) {
+        struct stat found;
+        if (stat(made[index].path, &found) != 0 || found.st_mode != made[index].mode || found.st_gid != 1234
+            || getxattr(made[index].path, "system.posix_acl_access", NULL, 0) != (ssize_t)sizeof(acl)) return false;
+    }
+    return getxattr(made[1].path, "system.posix_acl_default", NULL, 0) == (ssize_t)sizeof(acl);
+}
+
+/* The owner of a file cannot change its security attributes without privilege. */
+static bool xfs_security_xattrs_need_privilege(void) {
+    const char *path = ADAPTER_MOUNT_POINT "/owned";
+    if (!create_xfs_dir_file(path) || setxattr(path, "security.label", "label", 5, 0) != 0 || chown(path, 65534, 65534) != 0) return false;
+    pid_t child = fork();
+    if (child == 0) {
+        if (setgid(65534) != 0 || setuid(65534) != 0) _exit(1);
+        bool user = setxattr(path, "user.mine", "mine", 4, 0) == 0;
+        bool set = setxattr(path, "security.label", "other", 5, 0) < 0 && errno == EPERM;
+        bool removed = removexattr(path, "security.label") < 0 && errno == EPERM;
+        _exit(user && set && removed ? 0 : 1);
+    }
+    int status;
+    return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0
+        && xattr_is(path, "security.label", "label") && xattr_is(path, "user.mine", "mine");
+}
+
+static void run_xfs_ops_xattr_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const struct vfs_cap_data capability = {
+        .magic_etc = VFS_CAP_REVISION_2 | VFS_CAP_FLAGS_EFFECTIVE, .data = {{.permitted = 1, .inheritable = 0}, {0, 0}},
+    };
+    struct stat before, after;
+    bool created = create_xfs_dir_file(XFS_XATTR_FILE) && create_xfs_dir_file(XFS_XATTR_PROGRAM)
+        && symlink("attributes", XFS_XATTR_LINK) == 0 && mkfifo(XFS_XATTR_FIFO, 0600) == 0;
+    bool set = stat(XFS_XATTR_FILE, &before) == 0 && setxattr(XFS_XATTR_FILE, "user.first", "one", 3, 0) == 0
+        && setxattr(XFS_XATTR_FILE, "trusted.first", "", 0, XATTR_CREATE) == 0
+        && setxattr(XFS_XATTR_FILE, "security.first", "three", 5, 0) == 0 && xattr_is(XFS_XATTR_FILE, "user.first", "one")
+        && xattr_is(XFS_XATTR_FILE, "trusted.first", "") && xattr_is(XFS_XATTR_FILE, "security.first", "three");
+    bool times = stat(XFS_XATTR_FILE, &after) == 0 && timespec_after(after.st_ctim, before.st_ctim)
+        && !timespec_after(after.st_mtim, before.st_mtim);
+    bool kinds = setxattr(ADAPTER_MOUNT_POINT, "user.root", "root", 4, 0) == 0
+        && lsetxattr(XFS_XATTR_LINK, "trusted.link", "link", 4, 0) == 0 && setxattr(XFS_XATTR_FIFO, "trusted.fifo", "fifo", 4, 0) == 0;
+    long exists = setxattr(XFS_XATTR_FILE, "user.first", "two", 3, XATTR_CREATE) == 0 ? 0 : errno;
+    long missing = setxattr(XFS_XATTR_FILE, "user.missing", "two", 3, XATTR_REPLACE) == 0 ? 0 : errno;
+    bool replaced = setxattr(XFS_XATTR_FILE, "user.first", XFS_XATTR_LONG_VALUE, strlen(XFS_XATTR_LONG_VALUE), XATTR_REPLACE) == 0;
+    bool removed = setxattr(XFS_XATTR_FILE, "user.second", "two", 3, 0) == 0 && removexattr(XFS_XATTR_FILE, "user.second") == 0
+        && xattr_is_absent(XFS_XATTR_FILE, "user.second");
+    long absent = removexattr(XFS_XATTR_FILE, "user.second") == 0 ? 0 : errno;
+    /* A new owner does not get the capabilities. */
+    bool chown_clears = setxattr(XFS_XATTR_PROGRAM, "security.capability", &capability, sizeof(capability), 0) == 0
+        && setxattr(XFS_XATTR_PROGRAM, "user.kept", "kept", 4, 0) == 0 && chown(XFS_XATTR_PROGRAM, 1234, (gid_t)-1) == 0
+        && xattr_is_absent(XFS_XATTR_PROGRAM, "security.capability");
+    bool inherited = xfs_modes_are_inherited();
+    bool privileged = xfs_security_xattrs_need_privilege();
+    bool matches = xfs_xattrs_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    const struct { const char *name; bool ok; } checks[] = {
+        {"create", created}, {"set", set}, {"times", times}, {"file-kinds", kinds}, {"replace", replaced}, {"remove", removed},
+        {"chown-clears-capability", chown_clears}, {"inherited-modes", inherited}, {"security-privilege", privileged}, {"content", matches},
+    };
+    const struct { const char *name; long found; long expected; } errors[] = {
+        {"create-existing", exists, EEXIST}, {"replace-missing", missing, ENODATA}, {"remove-missing", absent, ENODATA},
+    };
+    bool passed = unmounted == 0;
+    for (size_t index = 0; index < sizeof(checks) / sizeof(checks[0]); index++) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, checks[index].name, "ok", checks[index].ok, checks[index].ok);
+        passed = passed && checks[index].ok;
+    }
+    for (size_t index = 0; index < sizeof(errors) / sizeof(errors[0]); index++) {
+        bool ok = errors[index].found == errors[index].expected;
+        emit_errno_named(run_id, nonce, manifest_hash, payload_hash, errors[index].name, "errno", errors[index].found, ok);
+        passed = passed && ok;
+    }
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    const int subtests = SETUP_SUBTESTS + sizeof(checks) / sizeof(checks[0]) + sizeof(errors) / sizeof(errors[0]) + 1;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, subtests, subtests);
+}
+
+/* The root directory of the volume has no place for attributes before the case. */
+static bool xfs_xattr_cut_matches(void) {
+    return xattr_is(ADAPTER_MOUNT_POINT, "user.root", XFS_XATTR_LONG_VALUE) && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES);
+}
+
+static void run_xfs_ops_xattr_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool set = setxattr(ADAPTER_MOUNT_POINT, "user.root", XFS_XATTR_LONG_VALUE, strlen(XFS_XATTR_LONG_VALUE), 0) == 0;
+    sync();
+    bool matches = xfs_xattr_cut_matches();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "set", "ok", set, set);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, set && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (set && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
+static void run_xfs_ops_xattr_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool matches;
+    if (strcmp(active_case_id, XFS_OPS_XATTR_COMMITTED_CASE_ID) == 0) {
+        matches = xfs_xattr_cut_matches();
+    } else if (strcmp(active_case_id, XFS_OPS_XATTR_UNCOMMITTED_CASE_ID) == 0) {
+        matches = xfs_xattr_cut_matches()
+            || (xattr_names_are(ADAPTER_MOUNT_POINT, NULL, 0) && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES));
+    } else {
+        matches = xfs_xattrs_match();
+    }
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, matches && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
 static void run_xfs_rmap_recovery_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -6030,6 +6232,18 @@ int main(int argc, char **argv) {
         run_xfs_dir_rename_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_DIR_RENAME_CUT_CASE_ID) == 0) {
         run_xfs_dir_rename_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_XATTR_CASE_ID) == 0) {
+        run_xfs_ops_xattr_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_XATTR_CUT_CASE_ID) == 0) {
+        run_xfs_ops_xattr_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, XFS_OPS_XATTR_CASE_ID "-", sizeof(XFS_OPS_XATTR_CASE_ID)) == 0) {
+        run_xfs_ops_xattr_reader_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_ACL_CASE_ID) == 0) {
+        run_acl_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_CAPABILITY_CASE_ID) == 0) {
+        run_capability_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (is_xfs_ops_readback_case()) {
+        run_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.dir-", 8) == 0 || strcmp(active_case_id, XFS_RECOVER_UNLINKED_CASE_ID) == 0) {
         run_xfs_dir_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_xfs_journal_writer_case()) {
@@ -6066,7 +6280,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, "ext4.readback-dir") == 0 || strcmp(active_case_id, "ext4.readback-xattr") == 0) {
         run_ext4_retained_readback(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_ext4_ops_readback_case()) {
-        run_ext4_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
+        run_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-inode-enospc") == 0 ||
                strcmp(active_case_id, "ext4.ops-xattr-enospc") == 0 ||
                strcmp(active_case_id, "ext4.ops-dir-enospc") == 0) {
@@ -6076,9 +6290,9 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, "ext4.ops-direct") == 0) {
         run_ext4_direct_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-capability") == 0) {
-        run_ext4_capability_case(run_id, nonce, manifest_hash, payload_hash);
+        run_capability_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-acl") == 0) {
-        run_ext4_acl_case(run_id, nonce, manifest_hash, payload_hash);
+        run_acl_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-copy-fault") == 0) {
         run_ext4_copy_fault_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_ALLOC_CASE_ID) == 0) {

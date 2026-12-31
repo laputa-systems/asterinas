@@ -6,7 +6,7 @@ use alloc::{vec, vec::Vec};
 
 use super::{
     AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, SECTOR,
-    extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree}, parents::ShortAttributes,
+    extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree}, xattrs::ShortAttributes,
     write::{APPEND_ONLY, IMMUTABLE, OpenFile, PreparedWrite, REALTIME},
 };
 use crate::{

@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use super::{
     AttributeChange, InodeUpdate, Journal, JournalError, NameChange,
-    create::entry_type, entries::NewEntry, parents::ShortAttributes, remove::LostName, write::{APPEND_ONLY, IMMUTABLE, PreparedWrite},
+    create::entry_type, entries::NewEntry, xattrs::ShortAttributes, remove::LostName, write::{APPEND_ONLY, IMMUTABLE, PreparedWrite},
 };
 use crate::{
     BlockReader, Error, SectorDevice, Timestamp, be16, be32,

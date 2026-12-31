@@ -3,13 +3,13 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename},
+    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename, XattrChange},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
 use super::{device::{DeviceReader, RecoveryDevice}, inode::XfsInode};
 use crate::{
-    fs::{InodeType, utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode}},
+    fs::{InodeType, utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode, xattr::XattrSetFlags}},
     prelude::*,
     time::FileTime,
 };
@@ -53,7 +53,10 @@ impl Xfs {
     /// even if writing the inode's home sector fails.
     pub(super) fn set_attributes(&self, inode: &XfsInode, change: AttributeChange) -> Result<()> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
-        let mut journal = journal.lock();
+        self.publish_attributes(&mut journal.lock(), inode, change)
+    }
+
+    fn publish_attributes(&self, journal: &mut Journal, inode: &XfsInode, change: AttributeChange) -> Result<()> {
         let storable = |time| journal.storable_time(time);
         let change = AttributeChange {
             atime: change.atime.map(storable), mtime: change.mtime.map(storable),
@@ -65,6 +68,28 @@ impl Xfs {
             inode.apply_committed_attributes(change);
         }
         result.map_err(journal_error)
+    }
+
+    /// Durably changes an extended attribute, and other attributes, of an inode in one transaction.
+    ///
+    /// The change time becomes the current time. The removal of an attribute
+    /// that the file does not have still changes the other attributes.
+    ///
+    /// # Errors
+    /// Returns `ENODATA` if `flags` need an attribute that the file does
+    /// not have, and `EEXIST` if they need that the file does not have it.
+    pub(super) fn set_xattr(&self, inode: &XfsInode, change: AttributeChange, xattr: XattrChange, flags: XattrSetFlags) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let exists = inode.has_xattr(self, xattr.namespace, xattr.name)?;
+        if exists && flags.contains(XattrSetFlags::CREATE_ONLY) { return Err(errno!(EEXIST)); }
+        if !exists && flags.contains(XattrSetFlags::REPLACE_ONLY) { return Err(errno!(ENODATA)); }
+        if !exists && xattr.value.is_none() { return self.publish_attributes(&mut journal, inode, change); }
+        let change = AttributeChange { ctime: Some(journal.storable_time(now())), ..change };
+        journal.set_xattr(&mut RecoveryDevice::new(&self.reader(), &self.access), inode.ino(), change, xattr).map_err(journal_error)?;
+        let (raw, xattrs) = self.read_committed(&mut journal, inode, |raw| self.superblock.xattrs(&self.reader(), raw))?;
+        inode.apply_committed_xattrs(&raw, xattrs);
+        Ok(())
     }
 
     /// Durably writes file data and returns the number of bytes written.

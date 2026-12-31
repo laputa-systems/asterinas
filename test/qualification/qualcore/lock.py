@@ -44,6 +44,7 @@ LOCKED_PROFILES = (
     "xfs-journal",
     "xfs-alloc",
     "xfs-dir",
+    "xfs-ops",
     "xfs-torn-first-record",
     "corpus-smoke",
 )
