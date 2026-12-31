@@ -1582,11 +1582,11 @@
       "id": "xfs.dir-remove",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-remove-r2",
+      "contract_revision": "xfs-dir-remove-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-remove-r2",
+        "revision": "xfs-dir-remove-r3",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -1612,7 +1612,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "In a new directory, create a file, a directory, a symbolic link of each form and a FIFO. Require ENOTEMPTY for the removal of the directory, EISDIR and ENOTDIR for the wrong call, and ENOENT for a missing name. Remove everything while the file and the inner directory are open. The file stays readable and writable, the directory gets no new files, and both keep their inodes until they are closed. Then remove the 40 and the 250 files of two directories while listing them, the first directory, and 100 of the 1,600 files of a third one. Require the exact number of inodes in use and the link count of the root. Then unmount.",
+      "procedure": "In a new directory, create a file, a directory, a symbolic link of each form and a FIFO. Require ENOTEMPTY for the removal of the directory, EISDIR and ENOTDIR for the wrong call, and ENOENT for a missing name. Remove everything while the file and the inner directory are open. The file stays readable and writable, the directory gets no new files, and both keep their inodes, and that of the removed directory, until they are closed. Then remove the 40 and the 250 files of two directories while listing them, the first directory, and 100 of the 1,600 files of a third one. Require the exact number of inodes in use and the link count of the root. Then unmount.",
       "deadline_seconds": 600,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -2404,11 +2404,11 @@
       "id": "xfs.dir-rename",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-rename-r1",
+      "contract_revision": "xfs-dir-rename-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-rename-r1",
+        "revision": "xfs-dir-rename-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -2434,7 +2434,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Create two directories with files and empty directories in them. Give a file a second name in the other directory, and require EEXIST and EPERM for a link over a file and to a directory. Require ENOENT, EISDIR, ENOTDIR, ENOTEMPTY, EINVAL and EEXIST for the renames that Linux refuses, and no effect from a rename between two names of one file. Rename a file within its directory and to the other one, over an open file that stays readable and writable, and check the times. Move a directory over an empty one, and one whose 40 entries have a block. Then move 250 files from one directory to another while listing them. Require the names, contents, parents, link counts and the exact number of inodes in use, then unmount.",
+      "procedure": "Create two directories with files and empty directories in them. Give a file a second name in the other directory, and require EEXIST and EPERM for a link over a file and to a directory. Require ENOENT, EISDIR, ENOTDIR, EINVAL and EEXIST for the renames that Linux refuses, and no effect from a rename between two names of one file. Rename a file within its directory and to the other one, over an open file that stays readable and writable, and check the times. Move a directory over an empty one, and one whose 40 entries have a block. Then move 250 files from one directory to another while listing them. Require the names, contents, parents, link counts and the exact number of inodes in use, then unmount.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -2677,7 +2677,7 @@
             {
               "id": "errno",
               "type": "errno",
-              "expected": "ENOTEMPTY",
+              "expected": "EEXIST",
               "mode": "exact"
             }
           ]

@@ -195,7 +195,11 @@ impl Xfs {
             directory: directory.ino(), name, inode: file.ino(), new_directory: new_directory.ino(), new_name,
             replaced: replaced.map(XfsInode::ino), time: journal.storable_time(now()),
         };
-        journal.rename(&mut RecoveryDevice::new(&self.reader(), &self.access), rename).map_err(journal_error)?;
+        journal.rename(&mut RecoveryDevice::new(&self.reader(), &self.access), rename).map_err(|error| match error {
+            // Linux reports this error for XFS, and ENOTEMPTY only for rmdir.
+            JournalError::NotEmpty => errno!(EEXIST, "the replaced xfs directory is not empty"),
+            error => journal_error(error),
+        })?;
         for inode in [Some(file), replaced, Some(directory), Some(new_directory)].into_iter().flatten() {
             self.adopt_names(&mut journal, inode)?;
         }

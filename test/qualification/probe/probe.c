@@ -4132,8 +4132,8 @@ static void run_xfs_dir_remove_case(const char *run_id, const char *nonce, const
         && rmdir(XFS_DIR_REMOVE_PATH) == 0;
     bool usable = removed && xfs_dir_open_file_works(open_file, file);
     long late = openat(open_directory, "late", O_RDWR | O_CREAT | O_CLOEXEC, 0600) >= 0 ? 0 : errno;
-    /* The two open files keep their inodes. */
-    bool kept = xfs_dir_inodes_in_use(XFS_DIR_REMOVE_INODES + 2);
+    /* The two open files keep their inodes, and their cached names keep the inode of the directory. */
+    bool kept = xfs_dir_inodes_in_use(XFS_DIR_REMOVE_INODES + 3);
     if (open_file >= 0) close(open_file);
     if (open_directory >= 0) close(open_directory);
     bool emptied = remove_xfs_dir_files(XFS_DIR_REMOVE_BLOCK_PATH, XFS_DIR_REMOVE_BLOCK_FILES) && rmdir(XFS_DIR_REMOVE_BLOCK_PATH) == 0
@@ -4269,7 +4269,7 @@ static void run_xfs_dir_rename_case(const char *run_id, const char *nonce, const
         {"rename-missing", rename_error(XFS_DIR_RENAME_FROM "/missing", target, 0), ENOENT},
         {"file-over-directory", rename_error(new, empty, 0), EISDIR},
         {"directory-over-file", rename_error(directory, target, 0), ENOTDIR},
-        {"over-full-directory", rename_error(empty, directory, 0), ENOTEMPTY},
+        {"over-full-directory", rename_error(empty, directory, 0), EEXIST},
         {"into-itself", rename_error(directory, XFS_DIR_RENAME_FROM "/dir/other", 0), EINVAL},
         {"no-replace", rename_error(new, target, DIR_NOREPLACE), EEXIST},
     };

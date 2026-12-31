@@ -87,14 +87,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "3ff205dc3b49cb4279741982a7c551df19e19d0139051dd4e154f63adc726f48",
+    "kernel_sha256": "23b7a6c1b07b272e99f6a65360ba88d8f31b23d6b8f3ec8c5d1989d54ad6feea",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
-    "source_tree_sha256": "b91ecc0ef66adba4ab4d09d7feaa210be4e4c6c1b3bf9811b37873d3267fff8a",
+    "source_tree_sha256": "24ec9aca38808f258dad2445dc14e847a5a165565b25d009b09bffad10dba138",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
-    "xfs_rw_kernel_sha256": "678a763346eb1208f57229ac05a520c34335e9e919e890b9b7ca5111f507799d"
+    "xfs_rw_kernel_sha256": "679800949d7f9d2d107d1b47bcb6bac49338684dd575e22f664312896083db66"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -125,7 +125,7 @@
       "test/qualification/qualcore/inspection_container.py": "8b5cbc533e86f073d0e7474f1ed19fdec2c38a0490e0288fa81bad7c19fd0c3e",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
       "test/qualification/qualcore/linux_cgroup.py": "bb791fd052a855921a44698d8302edeb2a1ae6c23f8f6fb79110feb77d6ff54a",
-      "test/qualification/qualcore/lock.py": "3ab1980f6408f3165357bef64aa477b9c98a8947d44e534e201a2bbaaa45b6d1",
+      "test/qualification/qualcore/lock.py": "341c29dafbe961df6b568409b6553fd182e90f81f3730e89713fe4100cd3344b",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "3dd602862c298333266cd835ebbe3e4da499cd26a857ca3dbea783727783e8d3",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
@@ -165,11 +165,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "1d567b37b3ea082731385579742a6adba7e5fed9b5c4646f141dd6bc475acb4d",
+    "apps_initramfs_sha256": "09c2265da6be46d9be5769ba5ecc0988c0c32eee85f22c0cbdadd015e456542a",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "4d660be655af1a973b9bbf7df2a3074cc057debae085bfa276782f5aa042d70d",
+    "binary_sha256": "d159258cb498a5df49fbb75135bab417a60f1a847436ed320287226b0540a67a",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "07a4cf3d687692d74c9f63469af0554cbf8546a35715d674f18784a5e152405d",
+    "initramfs_sha256": "c3fda391977356f676e1ab6ee9a1b07bde19b03cce8e362b6ab7ff75e338c4b0",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -212,7 +212,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "99a8a0e28734b983eccb3df61a53397e4e791e9f120b46b245cf33b68e82c053",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "97b8a6d2b421e3d533a32282ea52869bada16f8a0e198f69341190c31dbdb6fc"
+    "source_sha256": "43f69c35a3e9a6a2e579bd5eeffb1821acb3d663ceaba2db21f0d8d58db8246d"
   },
   "python": {
     "minimum_version": "3.11"
@@ -2287,7 +2287,7 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "xfs-dir-remove-r2",
+          "contract_revision": "xfs-dir-remove-r3",
           "deadline_seconds": 600.0,
           "id": "xfs.dir-remove",
           "validators": [
@@ -2335,7 +2335,7 @@
         },
         {
           "artifacts": [],
-          "contract_revision": "xfs-dir-rename-r1",
+          "contract_revision": "xfs-dir-rename-r2",
           "deadline_seconds": 180.0,
           "id": "xfs.dir-rename",
           "validators": [
@@ -2383,7 +2383,7 @@
         }
       ],
       "excluded": [],
-      "manifest_hash": "00761d8600d7e54b67e49b452f59f61095e59a07954c396530c8f034f264440f",
+      "manifest_hash": "e4250ece1ff6aa1f7af7aa7886b80e41175bf27ced58314b971c87375af6b887",
       "normalization_rules": [],
       "payload_hash": "9bb7109bfb1b0349303dcbbb4a377b24d433c0023dfedaebcfe182e31ba41fbc"
     },
