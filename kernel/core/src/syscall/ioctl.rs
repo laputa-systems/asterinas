@@ -3,12 +3,19 @@
 use super::SyscallReturn;
 use crate::{
     dispatch_ioctl,
-    fs::file::{
-        FileLike, InodeHandle, InodeType, StatusFlags,
-        file_table::{FdFlags, RawFileDesc, WithFileTable, get_file_fast},
+    fs::{
+        self,
+        file::{
+            FileLike, InodeHandle, InodeType, StatusFlags,
+            file_table::{FdFlags, RawFileDesc, WithFileTable, get_file_fast},
+        },
     },
     prelude::*,
-    process::posix_thread::FileTableRefMut,
+    process::{
+        ResourceType,
+        posix_thread::FileTableRefMut,
+        signal::{constants::SIGXFSZ, signals::kernel::KernelSignal},
+    },
     util::ioctl::RawIoctl,
 };
 
@@ -24,7 +31,7 @@ pub(super) fn sys_ioctl(
     let mut file_table = ctx.thread_local.borrow_file_table_mut();
 
     // First, handle the ioctl command that affects the file descriptor.
-    if let Some(res) = handle_fd_ioctl(&mut file_table, raw_fd, raw_ioctl) {
+    if let Some(res) = handle_fd_ioctl(&mut file_table, raw_fd, raw_ioctl, ctx) {
         res?;
         return Ok(SyscallReturn::Return(0));
     }
@@ -68,6 +75,7 @@ fn handle_fd_ioctl(
     file_table: &mut FileTableRefMut,
     raw_fd: RawFileDesc,
     raw_ioctl: RawIoctl,
+    ctx: &Context,
 ) -> Option<Result<()>> {
     use ioctl_defs::*;
 
@@ -95,17 +103,18 @@ fn handle_fd_ioctl(
             }))
         }
         cmd @ CloneFile => {
-            Some(file_table.read_with(|inner| {
+            let files = file_table.read_with(|inner| {
                 let source = inner.get_file(cmd.get().try_into()?)?.clone();
-                let destination = inner.get_file(raw_fd.try_into()?)?;
-                clone_file(&source, destination)
-            }))
+                let destination = inner.get_file(raw_fd.try_into()?)?.clone();
+                Ok::<_, Error>((source, destination))
+            });
+            Some(files.and_then(|(source, destination)| clone_file(&source, &destination, ctx)))
         }
         _ => None,
     })
 }
 
-fn clone_file(source: &Arc<dyn FileLike>, destination: &Arc<dyn FileLike>) -> Result<()> {
+fn clone_file(source: &Arc<dyn FileLike>, destination: &Arc<dyn FileLike>, ctx: &Context) -> Result<()> {
     if source.status_flags().contains(StatusFlags::O_PATH)
         || destination.status_flags().contains(StatusFlags::O_PATH)
     {
@@ -125,7 +134,10 @@ fn clone_file(source: &Arc<dyn FileLike>, destination: &Arc<dyn FileLike>) -> Re
     if !Arc::ptr_eq(&source_inode.fs(), &destination_inode.fs()) {
         return Err(errno!(EXDEV, "the files are on different file systems"));
     }
-    if !source.access_mode().is_readable() || !destination.access_mode().is_writable() {
+    if !source.access_mode().is_readable()
+        || !destination.access_mode().is_writable()
+        || destination.status_flags().contains(StatusFlags::O_APPEND)
+    {
         return Err(errno!(EBADF, "the files are not open for cloning"));
     }
     if source_inode.type_() == InodeType::Dir || destination_inode.type_() == InodeType::Dir {
@@ -135,7 +147,21 @@ fn clone_file(source: &Arc<dyn FileLike>, destination: &Arc<dyn FileLike>) -> Re
         return Err(errno!(EINVAL, "both files must be regular files"));
     }
 
-    Err(errno!(EOPNOTSUPP, "the file system cannot clone files"))
+    let max_file_size = ctx.process.resource_limits().get_rlimit(ResourceType::RLIMIT_FSIZE).get_cur();
+    let source_size = source_inode.size() as u64;
+    if source_size > max_file_size {
+        // Like Linux, this treats a limit that allows a part of the contents as an invalid range.
+        if max_file_size > 0 {
+            return Err(errno!(EINVAL, "the source exceeds the file size limit"));
+        }
+        ctx.posix_thread.enqueue_signal(Box::new(KernelSignal::new(SIGXFSZ)));
+        return Err(errno!(EFBIG, "the file size limit has been reached"));
+    }
+
+    destination_inode.clone_contents(destination_handle.path().dentry(), source_inode)?;
+    fs::vfs::notify::on_access(source);
+    fs::vfs::notify::on_modify(destination);
+    Ok(())
 }
 
 fn handle_file_ioctl(file: &dyn FileLike, raw_ioctl: RawIoctl) -> Option<Result<()>> {

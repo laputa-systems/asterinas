@@ -19,6 +19,7 @@ use crate::{
     timestamp, write_durably,
 };
 
+mod clone;
 mod create;
 mod entries;
 mod extent_tree;
@@ -29,6 +30,8 @@ mod write;
 mod xattrs;
 
 use extent_tree::Fork;
+#[doc(inline)]
+pub use clone::FileClone;
 #[doc(inline)]
 pub use create::{NewFile, NewKind};
 #[doc(inline)]

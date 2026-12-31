@@ -672,6 +672,15 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         Err(errno!(EOPNOTSUPP))
     }
 
+    /// Makes this file share the blocks that hold the contents of `source`, up to its end.
+    ///
+    /// `dentry` refers to this file. Both are regular files of the same
+    /// filesystem. An implementation must also clear this file's privileges, and
+    /// must not copy data instead.
+    fn clone_contents(&self, dentry: &Dentry, source: &Arc<dyn Inode>) -> Result<()> {
+        Err(errno!(EOPNOTSUPP, "the file system cannot clone files"))
+    }
+
     /// Returns the filesystem containing this inode.
     fn fs(&self) -> Arc<dyn FileSystem>;
 

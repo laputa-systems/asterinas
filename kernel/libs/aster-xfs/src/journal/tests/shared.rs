@@ -7,10 +7,10 @@ use super::{
     writes::{pattern, write},
 };
 
-const BLOCK: u64 = 4096;
+pub(super) const BLOCK: u64 = 4096;
 /// `clone` shares all blocks of `source`, `part` shares some, and `many-clone` every other block of `many`. `twice` maps
 /// one block twice, as its blocks 4 and 5, and shares its blocks 6 to 9 with `donor`.
-const FILES: [&str; 9] = ["source", "clone", "part", "many", "many-clone", "wide", "wide-clone", "donor", "twice"];
+pub(super) const FILES: [&str; 9] = ["source", "clone", "part", "many", "many-clone", "wide", "wide-clone", "donor", "twice"];
 
 fn shared() -> Device {
     let mut device = Device::with_fixture("shared", Sectors::new());
@@ -19,21 +19,21 @@ fn shared() -> Device {
 }
 
 /// A volume and what its files must contain.
-struct Volume {
-    device: Device,
-    journal: Journal,
-    files: Vec<(u64, Vec<u8>)>,
+pub(super) struct Volume {
+    pub(super) device: Device,
+    pub(super) journal: Journal,
+    pub(super) files: Vec<(u64, Vec<u8>)>,
 }
 
 impl Volume {
-    fn new() -> Self { Self::with(shared()) }
+    pub(super) fn new() -> Self { Self::with(shared()) }
 
-    fn with(device: Device) -> Self {
+    pub(super) fn with(device: Device) -> Self {
         let files = FILES.map(|name| device.named(name)).map(|inode| (inode, device.contents(inode))).into();
         Self { journal: Journal::open(&device).unwrap(), device, files }
     }
 
-    fn write(&mut self, file: usize, offset: u64, data: &[u8]) {
+    pub(super) fn write(&mut self, file: usize, offset: u64, data: &[u8]) {
         let (inode, contents) = &mut self.files[file];
         write(&mut self.journal, &mut self.device, *inode, offset, data);
         let (start, end) = (offset as usize, offset as usize + data.len());
@@ -41,17 +41,27 @@ impl Volume {
         contents[start..end].copy_from_slice(data);
     }
 
-    fn resize(&mut self, file: usize, size: u64) -> usize {
+    pub(super) fn resize(&mut self, file: usize, size: u64) -> usize {
         let (inode, contents) = &mut self.files[file];
         contents.resize(size as usize, 0);
         resize(&mut self.journal, &mut self.device, *inode, size)
     }
 
-    fn punch(&mut self, file: usize, offset: u64, length: u64) -> usize {
+    pub(super) fn punch(&mut self, file: usize, offset: u64, length: u64) -> usize {
         let (inode, contents) = &mut self.files[file];
         let end = contents.len().min((offset + length) as usize);
         if (offset as usize) < end { contents[offset as usize..end].fill(0); }
         punch(&mut self.journal, &mut self.device, *inode, offset, length)
+    }
+
+    /// Makes one file share the blocks of another and returns the number of transactions.
+    pub(super) fn clone(&mut self, source: usize, destination: usize) -> usize {
+        let contents = self.files[source].1.clone();
+        let clone = FileClone { source: self.files[source].0, destination: self.files[destination].0, permissions: 0o644, time: CTIME };
+        let (inode, old) = &mut self.files[destination];
+        assert_eq!(clone.destination, *inode);
+        if old.len() < contents.len() { *old = contents; } else { old[..contents.len()].copy_from_slice(&contents); }
+        (1..).find(|_| !self.journal.clone_file(&mut self.device, clone).unwrap()).unwrap()
     }
 
     /// Returns the number of blocks in the first group that count owners.
@@ -61,7 +71,7 @@ impl Volume {
     }
 
     /// Checks the contents of all files and all space metadata.
-    fn check(&self) {
+    pub(super) fn check(&self) {
         for (name, (inode, contents)) in FILES.iter().zip(&self.files) {
             assert!(self.device.contents(*inode) == *contents, "{name}");
             check_file(&self.device, *inode);
@@ -163,10 +173,15 @@ fn random_changes_of_shared_files_match_a_model() {
         let offset = random(&mut state) % (size + 5000);
         let length = random(&mut state) % (4 * 4096) + 1;
         let (offset, length) = if step % 3 == 0 { (offset, length) } else { (offset / 4096 * 4096, length.next_multiple_of(4096)) };
-        match random(&mut state) % 8 {
+        match random(&mut state) % 9 {
             0..4 => volume.write(file, offset as u64, &pattern(length)),
             4 | 5 => { volume.punch(file, offset as u64, length as u64); }
-            6 => { preallocate(&mut volume.journal, &mut volume.device, volume.files[file].0, offset as u64, length as u64); }
+            6 => {
+                let source = random(&mut state) % FILES.len();
+                let (from, to) = (volume.files[source].1.len(), volume.files[file].1.len());
+                if source != file && (from >= to || from % 4096 == 0) { volume.clone(source, file); }
+            }
+            7 => { preallocate(&mut volume.journal, &mut volume.device, volume.files[file].0, offset as u64, length as u64); }
             _ => { volume.resize(file, (volume.files[file].1.len() - length.min(size / 2)) as u64); }
         }
         if step % 10 == 0 { volume.check(); }

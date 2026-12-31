@@ -10,7 +10,7 @@ use crate::{
     fs::{
         file::{AccessMode, InodeMode, InodeType, PerOpenFileOps, StatusFlags, SyncMode},
         utils::{DirentVisitor, current_fs_ids},
-        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
+        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags, clear_file_priv}},
     },
     prelude::*,
     process::{Gid, Uid},
@@ -486,6 +486,22 @@ impl Inode for XfsInode {
         if grows { fs.check_resize(self, end as u64)?; }
         if allocates { fs.preallocate_file(self, offset as u64, len as u64)?; }
         if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }
+    }
+    fn clone_contents(&self, dentry: &Dentry, source: &Arc<dyn Inode>) -> Result<()> {
+        let source = source.downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        let file = self.file.as_ref().ok_or_else(|| errno!(EINVAL))?;
+        let fs = self.filesystem()?;
+        if !fs.is_writable() { return Err(errno!(EROFS)); }
+        if !fs.check_clone(source, self)? { return Ok(()); }
+        clear_file_priv(dentry)?;
+        let mut cache = file.cache.write();
+        let old_size = self.size();
+        let result = fs.clone_file(source, self);
+        // A failed call can have replaced a part of the contents.
+        if cache.size() > 0 { cache.invalidate_range(0..cache.size())?; }
+        let size = self.size();
+        if size > old_size { cache.resize(size, old_size.next_multiple_of(PAGE_SIZE).min(size))?; }
+        result
     }
     fn create(&self, dentry: &Dentry, name: &str, type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
         self.create_bytes(dentry, name.as_bytes(), type_, mode)

@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename, XattrChange},
+    journal::{AttributeChange, FileClone, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename, XattrChange},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -134,6 +134,38 @@ impl Xfs {
         loop {
             let more = change(&mut journal, &mut RecoveryDevice::new(&reader, &self.access), range).map_err(journal_error)?;
             self.adopt(&mut journal, inode)?;
+            if !more { return Ok(()); }
+        }
+    }
+
+    /// Returns whether a clone would change the destination, or an error if the files cannot share blocks.
+    pub(super) fn check_clone(&self, source: &XfsInode, destination: &XfsInode) -> Result<bool> {
+        if !self.superblock.shares_blocks() { return Err(errno!(EOPNOTSUPP, "the xfs volume has no reflink feature")); }
+        let size = source.size();
+        if size == 0 { return Ok(false); }
+        if source.ino() == destination.ino() { return Err(errno!(EINVAL, "a file cannot share its own blocks")); }
+        if size < destination.size() && !size.is_multiple_of(self.superblock.block_size() as usize) {
+            return Err(errno!(EINVAL, "the source ends within a block of a longer file"));
+        }
+        Ok(true)
+    }
+
+    /// Durably makes a file share the blocks of another one, up to the end of the source.
+    ///
+    /// Updates the destination's attributes and mapping, but not its page cache.
+    /// An error can leave a part of the destination changed.
+    pub(super) fn clone_file(&self, source: &XfsInode, destination: &XfsInode) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        // The sizes can have changed before this lock.
+        if !self.check_clone(source, destination)? { return Ok(()); }
+        let reader = self.reader();
+        let clone = FileClone {
+            source: source.ino(), destination: destination.ino(), permissions: destination.permissions(), time: now(),
+        };
+        loop {
+            let more = journal.clone_file(&mut RecoveryDevice::new(&reader, &self.access), clone).map_err(journal_error)?;
+            self.adopt(&mut journal, destination)?;
             if !more { return Ok(()); }
         }
     }

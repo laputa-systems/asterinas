@@ -205,6 +205,19 @@ impl<'a, D: BlockReader> Space<'a, D> {
         if is_shared { group.remove_owner(extent, mapping) } else { group.free(extent, mapping) }
     }
 
+    /// Makes a file one more owner of written data that belongs to another file, at the same position in both.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` if the volume cannot share blocks, if the blocks
+    /// do not have the same number of owners, if `owner` is not one of them or
+    /// if a B-tree cannot get a block to grow, `Corrupt` for blocks that cannot
+    /// belong to a file, and other errors for invalid metadata or failed reads.
+    pub(crate) fn share(&mut self, owner: u64, inode: u64, extent: &Extent) -> Result<(), Error> {
+        let (group, start) = self.group_of(extent.physical)?;
+        let [old, new] = [owner, inode].map(|inode| Mapping::file_blocks(inode, u64::from(start), extent));
+        group.add_owner(FreeExtent { start, blocks: extent.blocks }, old, new)
+    }
+
     /// Returns the first blocks of an extent that have the same number of owners, and whether files share them.
     ///
     /// # Errors
@@ -432,6 +445,24 @@ impl<'a, D: BlockReader> Group<'a, D> {
         self.unmap(mapping)
     }
 
+    /// Adds an owner to blocks that have the same number of owners, one of which is `old`.
+    fn add_owner(&mut self, extent: FreeExtent, old: Mapping, new: Mapping) -> Result<(), Error> {
+        self.free_neighbors(extent)?;
+        let (is_shared, _) = self.run(extent.start)?;
+        if let Some(tree) = &mut self.mappings {
+            let (start, end) = (u64::from(extent.start), u64::from(extent.end()));
+            let has_owner = tree.overlapping(start, end, |record| record.includes(&old))?.is_some();
+            let other = tree.overlapping(start, end, |record| !record.includes(&old))?;
+            if !has_owner || other.is_some() != is_shared { return Err(Error::Unsupported); }
+        }
+        let mut tree = self.shared.take().ok_or(Error::Unsupported)?;
+        let result = tree.add_owner(extent, self);
+        self.shared = Some(tree);
+        result?;
+        self.adjust_list()?;
+        self.map_more(new)
+    }
+
     /// Gives the free list the length that Linux keeps it at, enough for one split at each level of each tree.
     fn adjust_list(&mut self) -> Result<(), Error> {
         while self.list.blocks.len() > self.wanted_list() {
@@ -511,10 +542,16 @@ impl<'a, D: BlockReader> Group<'a, D> {
     }
 
     /// Records the owner of blocks that were free.
-    fn map(&mut self, mut mapping: Mapping) -> Result<(), Error> {
+    fn map(&mut self, mapping: Mapping) -> Result<(), Error> {
+        let Some(tree) = &mut self.mappings else { return Ok(()) };
+        if tree.overlapping(mapping.start(), mapping.end(), |_| true)?.is_some() { return Err(Error::Corrupt); }
+        self.map_more(mapping)
+    }
+
+    /// Records an owner of blocks that can have others.
+    fn map_more(&mut self, mut mapping: Mapping) -> Result<(), Error> {
         let Some(tree) = &mut self.mappings else { return Ok(()) };
         let (start, end) = (mapping.start(), mapping.end());
-        if tree.overlapping(start, end, |_| true)?.is_some() { return Err(Error::Corrupt); }
         // Neighbors can overlap others, as files share blocks.
         let left = tree.overlapping(start.saturating_sub(1), start, |left| left.join(&mapping).is_some())?;
         let right = tree.overlapping(end, end + 1, |right| mapping.join(right).is_some())?;
@@ -638,7 +675,11 @@ impl<D: BlockReader> BlockSource for Group<'_, D> {
         Ok(block)
     }
 
-    fn give_back(&mut self, block: u32) { self.removed_from_shared.push(block); }
+    fn give_back(&mut self, block: u32) {
+        // Nothing uses the old contents of a block that this transaction took.
+        self.added_to_shared.retain(|added| *added != block);
+        self.removed_from_shared.push(block);
+    }
 }
 
 impl BlockList {

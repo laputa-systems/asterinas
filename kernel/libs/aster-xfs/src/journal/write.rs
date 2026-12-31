@@ -21,7 +21,7 @@ const PREALLOCATED: u16 = 2;
 pub(super) const IMMUTABLE: u16 = 8;
 pub(super) const APPEND_ONLY: u16 = 0x10;
 const EXTENT_SIZE_HINT: u16 = 0x800;
-const SHARED_EXTENTS: u64 = 2;
+pub(super) const SHARED_EXTENTS: u64 = 2;
 const COW_EXTENT_SIZE_HINT: u64 = 4;
 const MAX_EXTENT_BLOCKS: u32 = (1 << 21) - 1;
 const MAX_WRITE_BYTES: u64 = 1024 * 1024;
@@ -390,7 +390,7 @@ impl Journal {
     }
 
     /// Prepares the transaction that stores a changed file and the space that it uses.
-    fn prepare_file<D: BlockReader>(
+    pub(super) fn prepare_file<D: BlockReader>(
         &self, device: &D, head: LogHead, file: OpenFile, space: Space<'_, D>, permissions: u16, time: Timestamp,
     ) -> Result<PreparedWrite, Error> {
         let SpaceUpdate { mut buffers, freed_blocks } = space.into_update()?;
@@ -427,7 +427,7 @@ impl Journal {
     }
 
     /// Reads a file and refuses those that a write or a resize cannot handle.
-    fn open_file(&self, device: &impl BlockReader, inode: u64, permissions: u16, time: Timestamp) -> Result<OpenFile, Error> {
+    pub(super) fn open_file(&self, device: &impl BlockReader, inode: u64, permissions: u16, time: Timestamp) -> Result<OpenFile, Error> {
         let superblock = &self.superblock;
         let (node, home, old) = self.read_file(device, inode)?;
         // Moving extents back into an inode of several sectors changes more than one of them, which a transaction refuses.
@@ -560,7 +560,7 @@ impl OpenFile {
         self.free_removed(space, &block)
     }
 
-    fn free_removed(&mut self, space: &mut Space<'_, impl BlockReader>, removed: &Extent) -> Result<(), Error> {
+    pub(super) fn free_removed(&mut self, space: &mut Space<'_, impl BlockReader>, removed: &Extent) -> Result<(), Error> {
         space.free(self.node.number, removed)?;
         self.change_blocks(-i64::from(removed.blocks))
     }
@@ -571,7 +571,7 @@ impl OpenFile {
     }
 
     /// Whether other files can share blocks of this one. Linux marks every such file.
-    fn shares_blocks(&self) -> Result<bool, Error> { Ok(be64(&self.raw, 120)? & SHARED_EXTENTS != 0) }
+    pub(super) fn shares_blocks(&self) -> Result<bool, Error> { Ok(be64(&self.raw, 120)? & SHARED_EXTENTS != 0) }
 
     /// Stores changed extents in the inode and its tree. Returns `false` if the tree cannot grow because the volume is full.
     pub(super) fn store_extents(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<bool, Error> {
@@ -586,12 +586,12 @@ impl OpenFile {
     }
 
     /// Removes blocks from the extent that maps them and returns their position in the list.
-    fn remove(&mut self, index: usize, removed: &Extent) -> usize {
+    pub(super) fn remove(&mut self, index: usize, removed: &Extent) -> usize {
         self.has_new_extents = true;
         remove_blocks(&mut self.extents, index, removed)
     }
 
-    fn insert(&mut self, index: usize, extent: Extent) {
+    pub(super) fn insert(&mut self, index: usize, extent: Extent) {
         self.has_new_extents = true;
         insert_extent(&mut self.extents, index, extent);
     }
@@ -604,7 +604,7 @@ impl OpenFile {
     }
 
     /// Changes the number of blocks that the file uses, with those of its tree.
-    fn change_blocks(&mut self, change: i64) -> Result<(), Error> {
+    pub(super) fn change_blocks(&mut self, change: i64) -> Result<(), Error> {
         let blocks = be64(&self.raw, 64)?.checked_add_signed(change).ok_or(Error::Corrupt)?;
         self.raw[64..72].copy_from_slice(&blocks.to_be_bytes());
         Ok(())
