@@ -121,15 +121,27 @@ impl Device {
 
     /// Returns each state that a crash between two cuts can leave behind.
     fn torn(&self, cut: usize) -> impl Iterator<Item = Self> {
-        let written: Vec<_> = self.cuts[cut + 1].iter().filter(|(offset, bytes)| self.cuts[cut].get(offset) != Some(*bytes)).collect();
-        (0..1usize << written.len()).map(move |kept| {
-            let mut device = self.crash(cut);
-            for (index, &(&offset, &bytes)) in written.iter().enumerate() {
-                if kept & (1 << index) != 0 { device.durable.insert(offset, bytes); }
-            }
-            device.cuts = vec![device.durable.clone()];
-            device
-        })
+        let count = self.written(cut).len();
+        (0..1usize << count).map(move |kept| self.keeping(cut, |index| kept & (1 << index) != 0))
+    }
+
+    /// Returns the states between two cuts in which at most one sector is missing or at most one is there.
+    ///
+    /// They stand for the other mixtures of a large write, which are too many.
+    fn sampled(&self, cut: usize) -> impl Iterator<Item = Self> {
+        let count = self.written(cut).len();
+        [true, false].into_iter().flat_map(move |kept| (0..=count).map(move |odd| self.keeping(cut, |index| (index == odd) != kept)))
+    }
+
+    fn written(&self, cut: usize) -> Vec<(u64, [u8; SECTOR])> {
+        self.cuts[cut + 1].iter().filter(|(offset, bytes)| self.cuts[cut].get(offset) != Some(*bytes)).map(|(&offset, &bytes)| (offset, bytes)).collect()
+    }
+
+    fn keeping(&self, cut: usize, keeps: impl Fn(usize) -> bool) -> Self {
+        let mut device = self.crash(cut);
+        device.durable.extend(self.written(cut).into_iter().enumerate().filter(|(index, _)| keeps(*index)).map(|(_, sector)| sector));
+        device.cuts = vec![device.durable.clone()];
+        device
     }
 }
 

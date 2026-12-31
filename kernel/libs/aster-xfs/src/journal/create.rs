@@ -6,13 +6,14 @@ use alloc::{vec, vec::Vec};
 
 use super::{
     AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, INODE_LOCAL, INODE_LOCAL_ATTRIBUTES, NULL_AGINO,
-    Publication, extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp,
+    extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp, write::PreparedWrite,
 };
 use crate::{
     BlockReader, Error, SectorDevice, Timestamp, be16, be32, be64,
     directory::{REGULAR_FILE, ShortDirectory},
     log::LogHead,
-    space::{TakenInode, take_free_inode},
+    recovery::Staged,
+    space::{CHUNK_INODES, TakenInode, take_inode},
 };
 
 /// An empty regular file to create.
@@ -45,45 +46,54 @@ impl Journal {
     /// Durably creates an empty regular file and returns its inode number.
     ///
     /// One transaction takes a free inode and adds the name to the directory,
-    /// so a crash leaves both or neither.
+    /// so a crash leaves both or neither. If the volume has no free inode, the
+    /// same transaction adds 64.
     ///
     /// # Errors
-    /// Returns `Exists` if the directory has the name, `Refused` for
-    /// unsupported volumes and directories, for a directory whose inode has no
-    /// room for the entry, and if the volume has no free inode, `ShutDown`
-    /// after an earlier failure, and `Interrupted` when the transaction's
-    /// publication fails.
+    /// Returns `Exists` if the directory has the name, `NoSpace` if the volume
+    /// has no room for more inodes, `Refused` for unsupported volumes and
+    /// directories and for a directory whose inode has no room for the entry,
+    /// `DataFailed` if writing new inodes failed before the transaction,
+    /// `ShutDown` after an earlier failure, and `Interrupted` when the
+    /// transaction's publication fails.
     pub fn create(&mut self, device: &mut impl SectorDevice, file: NewFile<'_>) -> Result<u64, JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
-        let (inode, publication) = self.prepare_creation(device, head, file).map_err(JournalError::Refused)?.ok_or(JournalError::Exists)?;
-        self.publish(device, publication)?;
-        self.superblock.free_inodes -= 1;
+        let (inode, prepared) = self.prepare_creation(device, head, file)?;
+        let added = if prepared.data.is_empty() { 0 } else { u64::from(CHUNK_INODES) };
+        self.commit(device, prepared)?;
+        self.superblock.inode_count += added;
+        self.superblock.free_inodes = self.superblock.free_inodes + added - 1;
         Ok(inode)
     }
 
-    /// Returns `None` if the directory has the name.
     fn prepare_creation(
         &self, device: &impl BlockReader, head: LogHead, file: NewFile<'_>,
-    ) -> Result<Option<(u64, Publication)>, Error> {
+    ) -> Result<(u64, PreparedWrite), JournalError> {
         let NewFile { directory, name, permissions, uid, gid, time } = file;
         let superblock = &self.superblock;
         let inode_size = usize::from(superblock.inode_size);
-        if !self.creates_inodes || permissions & !0o7777 != 0 { return Err(Error::Unsupported); }
+        if !self.creates_inodes || permissions & !0o7777 != 0 { return Err(Error::Unsupported.into()); }
         let node = superblock.read_inode(device, directory)?;
         let home = superblock.inode_offset(directory)?;
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         // The flags of a directory can ask for a behavior that its new files inherit.
         if node.mode & 0xf000 != 0x4000 || node.format != LOCAL_FORMAT || be16(&old, 90)? != 0
             || be64(&old, 120)? & !(BIGTIME | LARGE_EXTENT_COUNTS) != 0 {
-            return Err(Error::Unsupported);
+            return Err(Error::Unsupported.into());
         }
         let mut entries = ShortDirectory::read(&node)?;
-        if entries.contains(name) { return Ok(None); }
-        if superblock.free_inodes == 0 { return Err(Error::Unsupported); }
-        let TakenInode { number, buffers } = take_free_inode(superblock, device, directory)?.ok_or(Error::Corrupt)?;
+        if entries.contains(name) { return Err(JournalError::Exists); }
+        let can_grow = superblock.max_inodes().checked_sub(superblock.inode_count).is_some_and(|rest| rest >= u64::from(CHUNK_INODES));
+        // The blocks can have held other inodes, whose handles must not find the new ones.
+        let generation = time.nanoseconds ^ time.seconds as u32;
+        let taken = take_inode(superblock, device, directory, can_grow.then_some(generation))?;
+        let TakenInode { number, buffers, freed_blocks, chunk } = taken.ok_or(JournalError::NoSpace)?;
+        if chunk.is_some() != (superblock.free_inodes == 0) { return Err(Error::Corrupt.into()); }
+        let mut device = Staged::new(superblock, device);
+        if let Some((offset, inodes)) = &chunk { device.stage(*offset, inodes)?; }
         entries.insert(name, number, REGULAR_FILE, u64::from(superblock.block_size) << superblock.dir_block_log)?;
         let image = entries.encode()?;
-        if image.len() > node.data_fork.len() { return Err(Error::Unsupported); }
+        if image.len() > node.data_fork.len() { return Err(Error::Unsupported.into()); }
         let mut raw = old.clone();
         raw[56..64].copy_from_slice(&(image.len() as u64).to_be_bytes());
         let core = self.log_dinode(&raw, directory, AttributeChange { mtime: Some(time), ctime: Some(time), ..Default::default() })?;
@@ -93,7 +103,7 @@ impl Journal {
         let home = superblock.inode_offset(number)?;
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         if old.len() != inode_size || be16(&old, 2)? != 0 || be32(&old, 16)? != 0 || be64(&old, 64)? != 0 || be32(&old, 96)? != NULL_AGINO {
-            return Err(Error::Corrupt);
+            return Err(Error::Corrupt.into());
         }
         let mut raw = vec![0; inode_size];
         raw[2..4].copy_from_slice(&(0x8000 | permissions).to_be_bytes());
@@ -115,6 +125,8 @@ impl Journal {
         let mut core = self.log_dinode(&raw, number, times)?;
         core[144..152].copy_from_slice(&log_timestamp(time, self.bigtime)?);
         let child = InodeUpdate { number, home, old: &old, core, fork: attributes.as_ref() };
-        Ok(Some((number, self.prepare_transaction(device, head, &buffers, &[child, parent])?)))
+        let free_blocks = superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
+        let publication = self.prepare_transaction(&device, head, &buffers, &[child, parent])?;
+        Ok((number, PreparedWrite { free_blocks, data: chunk.into_iter().collect(), publication }))
     }
 }

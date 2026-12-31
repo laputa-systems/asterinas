@@ -21,7 +21,7 @@ mod shared;
 use btree::{BlockSource, Tree};
 use shared::SharedExtent;
 pub(crate) use btree::{GroupGeometry, Key, Record};
-pub(crate) use inodes::{TakenInode, take_free_inode};
+pub(crate) use inodes::{CHUNK_INODES, TakenInode, take_inode};
 
 /// The superblock copy, AGF, AGI and AGFL at the start of each group.
 const AG_HEADER_SECTORS: u32 = 4;
@@ -177,6 +177,14 @@ impl<'a, D: BlockReader> Space<'a, D> {
             group.map(Mapping::extent_tree_block(inode, u64::from(block.start)))?;
             Ok(Some(group.first | u64::from(block.start)))
         })
+    }
+
+    /// Allocates blocks for 64 inodes and returns the first, or `None` if no group has them to spare.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Space::allocate`].
+    fn allocate_inode_chunk(&mut self, near: u64) -> Result<Option<u64>, Error> {
+        self.in_some_group(near >> self.superblock.inodes_per_block_log, Group::allocate_inode_chunk)
     }
 
     /// Takes an extent of data away from a file. Its blocks become free unless other files share them.
@@ -354,10 +362,40 @@ impl<'a, D: BlockReader> Group<'a, D> {
         };
         let chosen = match beside { Some(extent) => extent, None => self.best_fit(wanted)? };
         let blocks = wanted.min(chosen.blocks);
-        self.take_free(chosen, blocks)?;
         let taken = FreeExtent { blocks, ..chosen };
+        self.take_free(chosen, taken)?;
         self.allocated.push(taken);
         Ok(Some(taken))
+    }
+
+    /// Allocates blocks for a chunk of inodes and returns the first, or returns `None` if the group has none to spare.
+    fn allocate_inode_chunk(&mut self) -> Result<Option<u64>, Error> {
+        let superblock = self.geometry.superblock;
+        let blocks = CHUNK_INODES >> superblock.inodes_per_block_log;
+        // A block that holds several chunks would need several records.
+        if blocks == 0 { return Err(Error::Unsupported); }
+        self.adjust_list()?;
+        if self.free_blocks < reserved_blocks(self.geometry.blocks, superblock.block_size).saturating_add(blocks) { return Ok(None); }
+        let mut from = [u64::from(blocks), 0, 0];
+        let (extent, start) = loop {
+            let Some(BySize(extent)) = self.by_size.at_least(from)? else { return Ok(None) };
+            let start = extent.start.next_multiple_of(superblock.inode_alignment.max(1));
+            if start + blocks <= extent.end() { break (extent, start); }
+            from = [u64::from(extent.blocks), u64::from(extent.start) + 1, 0];
+        };
+        let taken = FreeExtent { start, blocks };
+        self.take_free(extent, taken)?;
+        self.allocated.push(taken);
+        self.map(Mapping::inode_blocks(start, blocks))?;
+        Ok(Some(self.first | u64::from(start)))
+    }
+
+    /// Allocates a block for a B-tree of the group's inodes.
+    fn allocate_inode_tree_block(&mut self) -> Result<u32, Error> {
+        // The reserved blocks are for this tree too.
+        let block = self.allocate(None, 1, 0)?.ok_or(Error::Unsupported)?.start;
+        self.map(Mapping::inode_tree_block(block))?;
+        Ok(block)
     }
 
     fn free(&mut self, extent: FreeExtent, mapping: Mapping) -> Result<(), Error> {
@@ -403,7 +441,7 @@ impl<'a, D: BlockReader> Group<'a, D> {
             let missing = (self.wanted_list() - self.list.blocks.len()) as u32;
             let chosen = self.best_fit(missing)?;
             let blocks = missing.min(chosen.blocks);
-            self.take_free(chosen, blocks)?;
+            self.take_free(chosen, FreeExtent { blocks, ..chosen })?;
             self.map(Mapping::group_blocks(chosen.start, blocks))?;
             self.list.blocks.extend(chosen.start..chosen.start + blocks);
         }
@@ -426,14 +464,19 @@ impl<'a, D: BlockReader> Group<'a, D> {
         found.map(|BySize(extent)| extent).ok_or(Error::Corrupt)
     }
 
-    /// Takes blocks from the start of a free extent.
-    fn take_free(&mut self, extent: FreeExtent, blocks: u32) -> Result<(), Error> {
-        self.free_blocks = self.free_blocks.checked_sub(blocks).ok_or(Error::Corrupt)?;
+    /// Takes a part of a free extent.
+    fn take_free(&mut self, extent: FreeExtent, taken: FreeExtent) -> Result<(), Error> {
+        self.free_blocks = self.free_blocks.checked_sub(taken.blocks).ok_or(Error::Corrupt)?;
         self.by_size.remove(BySize(extent), &mut self.list)?;
-        if blocks == extent.blocks { return self.by_block.remove(ByBlock(extent), &mut self.list); }
-        let rest = FreeExtent { start: extent.start + blocks, blocks: extent.blocks - blocks };
-        self.by_block.replace(ByBlock(extent), ByBlock(rest), &mut self.list)?;
-        self.by_size.insert(BySize(rest), &mut self.list)
+        let before = FreeExtent { blocks: taken.start - extent.start, ..extent };
+        let after = FreeExtent { start: taken.end(), blocks: extent.end() - taken.end() };
+        let mut rest = [before, after].into_iter().filter(|rest| rest.blocks != 0);
+        let Some(first) = rest.next() else { return self.by_block.remove(ByBlock(extent), &mut self.list) };
+        self.by_block.replace(ByBlock(extent), ByBlock(first), &mut self.list)?;
+        self.by_size.insert(BySize(first), &mut self.list)?;
+        let Some(second) = rest.next() else { return Ok(()) };
+        self.by_block.insert(ByBlock(second), &mut self.list)?;
+        self.by_size.insert(BySize(second), &mut self.list)
     }
 
     /// Adds blocks to the free space and joins them with free neighbors.
@@ -673,10 +716,10 @@ impl Record for BySize {
     }
 }
 
-/// Changes a 32-bit count in an AGF.
-fn add(agf: &mut [u8], at: usize, change: i64) -> Result<(), Error> {
-    let count = u32::try_from(i64::from(be32(agf, at)?) + change).map_err(|_| Error::Corrupt)?;
-    agf[at..at + 4].copy_from_slice(&count.to_be_bytes());
+/// Changes a 32-bit count in a group header.
+fn add(header: &mut [u8], at: usize, change: i64) -> Result<(), Error> {
+    let count = u32::try_from(i64::from(be32(header, at)?) + change).map_err(|_| Error::Corrupt)?;
+    header[at..at + 4].copy_from_slice(&count.to_be_bytes());
     Ok(())
 }
 

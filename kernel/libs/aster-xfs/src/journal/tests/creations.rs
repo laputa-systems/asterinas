@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use crate::{Inode, directory::ShortDirectory};
+use crate::{Inode, directory::ShortDirectory, space::take_inode};
 
 fn file(directory: u64, name: &[u8]) -> NewFile<'_> {
     NewFile { directory, name, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME }
@@ -34,7 +34,7 @@ fn creates_an_empty_file() {
     let old = superblock.read_inode(&device, root).unwrap();
     let mut journal = Journal::open(&device).unwrap();
     let number = journal.create(&mut device, file(root, b"new")).unwrap();
-    assert_eq!((journal.free_inodes(), counted(&device)), (free - 1, free - 1));
+    assert_eq!((journal.superblock.free_inodes, counted(&device)), (free - 1, free - 1));
 
     let new = superblock.read_inode(&device, number).unwrap();
     assert_eq!((new.mode, new.uid, new.gid, new.links), (0o104751, 70_000, 80_000, 1));
@@ -59,7 +59,7 @@ fn creates_an_empty_file() {
     assert_eq!((directory.mtime.seconds, directory.ctime.seconds), (CTIME.seconds, CTIME.seconds));
 
     journal.close(&mut device).unwrap();
-    assert_eq!((device.superblock().free_inodes, Journal::open(&device).unwrap().free_inodes()), (free - 1, free - 1));
+    assert_eq!((device.superblock().free_inodes, Journal::open(&device).unwrap().superblock.free_inodes), (free - 1, free - 1));
 }
 
 #[test]
@@ -70,16 +70,16 @@ fn recovers_the_inode_and_its_name_or_neither() {
     let number = Journal::open(&device).unwrap().create(&mut device, file(root, b"new")).unwrap();
     let new = listing(&device, root);
     for cut in 0..device.cuts.len() - 1 {
-        let whole = (device.cuts[cut + 1].len() - device.cuts[cut].len()) as u32;
-        // One sector that is missing or alone stands for the other mixtures, which are too many.
-        for (state, mut crashed) in device.torn(cut).enumerate().filter(|(state, _)| state.count_ones() < 2 || state.count_ones() + 2 > whole) {
-            let created = cut > 0 || state.count_ones() == whole;
+        let sectors = device.written(cut).len();
+        for (state, mut crashed) in device.sampled(cut).enumerate() {
+            // The state after the one that lacks each sector once has them all.
+            let created = cut > 0 || state == sectors;
             crashed.recover();
             assert!(listing(&crashed, root) == *if created { &new } else { &old }, "cut {cut}, state {state}");
             assert_eq!(be32(&crashed.inode_bytes(number), 16), Ok(u32::from(created)), "cut {cut}, state {state}");
             assert_eq!(counted(&crashed), free - u64::from(created), "cut {cut}, state {state}");
             let mut journal = Journal::open(&crashed).unwrap();
-            assert_eq!(journal.free_inodes(), counted(&crashed));
+            assert_eq!(journal.superblock.free_inodes, counted(&crashed));
             let next = journal.create(&mut crashed, file(root, b"next")).unwrap();
             assert_eq!(next == number, !created, "cut {cut}, state {state}");
         }
@@ -132,7 +132,7 @@ fn refuses_what_it_cannot_create_without_writes() {
     assert_eq!(journal.create(&mut device, file(root, b"new")), unsupported);
     journal.creates_inodes = true;
     let free = core::mem::take(&mut journal.superblock.free_inodes);
-    assert_eq!(journal.create(&mut device, file(root, b"new")), unsupported);
+    assert_eq!(journal.create(&mut device, file(root, b"new")), Err(JournalError::Refused(Error::Corrupt)));
     journal.superblock.free_inodes = free;
     assert_eq!((device.writes, device.flushes), (0, 0));
 
@@ -147,6 +147,127 @@ fn refuses_what_it_cannot_create_without_writes() {
     sector[100..104].copy_from_slice(&sum.to_le_bytes());
     device.durable.insert(next, sector);
     assert_eq!(journal.create(&mut device, file(root, b"second")), Err(JournalError::Refused(Error::Corrupt)));
+}
+
+/// Returns a volume without free inodes.
+fn full_volume() -> Device {
+    let mut device = Device::clean();
+    let superblock = device.superblock();
+    while let Some(taken) = take_inode(&superblock, &device, 0, None).unwrap() {
+        device.apply(taken.buffers);
+        let offset = superblock.inode_offset(taken.number).unwrap();
+        device.patch(offset, usize::from(superblock.inode_size), 100, |inode| inode[2..4].copy_from_slice(&0x81a4u16.to_be_bytes()));
+    }
+    device.patch(0, SECTOR, 224, |superblock| superblock[136..144].fill(0));
+    device.cuts = vec![device.durable.clone()];
+    device
+}
+
+/// Checks all groups and returns the volume's inodes and the free ones.
+fn checked(device: &Device) -> (u64, u64) {
+    (0..device.superblock().ag_count).fold((0, 0), |(all, free), agno| {
+        device.check_group(agno);
+        let (group, group_free, _) = device.check_inodes(agno);
+        (all + u64::from(group), free + u64::from(group_free))
+    })
+}
+
+#[test]
+fn adds_inodes_to_a_volume_that_has_none_left() {
+    let mut device = full_volume();
+    let root = root(&device);
+    let (inodes, free) = checked(&device);
+    assert_eq!(free, 0);
+    let blocks = device.free_blocks();
+    let mut journal = Journal::open(&device).unwrap();
+    let first = journal.create(&mut device, file(root, b"first")).unwrap();
+    // The new inodes, the log record and the home sectors, all of which are the first of their block.
+    assert_eq!((first % 64, device.flushes), (0, 3));
+    assert_eq!(checked(&device), (inodes + 64, 63));
+    assert_eq!((device.free_blocks(), journal.free_blocks()), (blocks - 8, blocks - 8));
+    let raw = device.inode_bytes(first);
+    assert_eq!(be32(&raw, 92).unwrap(), be32(&device.inode_bytes(first + 1), 92).unwrap() + 1);
+    assert_eq!(journal.create(&mut device, file(root, b"second")), Ok(first + 1));
+    assert_eq!(device.superblock().read_inode(&device, first + 1).unwrap().uid, 70_000);
+    journal.close(&mut device).unwrap();
+    let superblock = device.superblock();
+    assert_eq!((superblock.inode_count, superblock.free_inodes, superblock.free_blocks), (inodes + 64, 62, blocks - 8));
+    assert_eq!(superblock.inode_capacity().0 - superblock.inode_capacity().1, inodes + 2);
+}
+
+#[test]
+fn every_sampled_crash_state_has_the_new_inodes_or_not() {
+    let mut device = full_volume();
+    let root = root(&device);
+    let (old, (inodes, _)) = (listing(&device, root), checked(&device));
+    Journal::open(&device).unwrap().create(&mut device, file(root, b"new")).unwrap();
+    let new = listing(&device, root);
+    let mut committed = 0;
+    for cut in 0..device.cuts.len() - 1 {
+        for (state, mut crashed) in device.sampled(cut).enumerate() {
+            crashed.recover();
+            let created = listing(&crashed, root) == new;
+            assert!(created || listing(&crashed, root) == old, "cut {cut}, state {state}");
+            assert_eq!(checked(&crashed), if created { (inodes + 64, 63) } else { (inodes, 0) }, "cut {cut}, state {state}");
+            let mut journal = Journal::open(&crashed).unwrap();
+            journal.create(&mut crashed, file(root, b"next")).unwrap();
+            committed += usize::from(created);
+        }
+    }
+    assert!(committed > 0);
+}
+
+#[test]
+fn the_inode_trees_grow_and_shrink() {
+    let mut device = full_volume();
+    let superblock = device.superblock();
+    let mut levels = [1; 2];
+    for index in 0..300 * 64 {
+        let taken = take_inode(&superblock, &device, 0, Some(7)).unwrap().unwrap();
+        assert_eq!(taken.chunk.is_some(), index % 64 == 0);
+        if let Some((offset, inodes)) = taken.chunk {
+            for (sector, bytes) in (0..).zip(inodes.as_chunks::<SECTOR>().0) { device.durable.insert(offset + sector * SECTOR as u64, *bytes); }
+        }
+        device.apply(taken.buffers);
+        let offset = superblock.inode_offset(taken.number).unwrap();
+        device.patch(offset, usize::from(superblock.inode_size), 100, |inode| inode[2..4].copy_from_slice(&0x81a4u16.to_be_bytes()));
+        if index % 1000 == 0 {
+            device.check_group(0);
+            levels = device.check_inodes(0).2;
+        }
+    }
+    device.check_group(0);
+    assert_eq!((levels, device.check_inodes(0).2), ([2, 1], [2, 1]));
+}
+
+#[test]
+fn refuses_inodes_beyond_the_limit_or_the_free_space() {
+    let mut device = full_volume();
+    let root = root(&device);
+    let mut journal = Journal::open(&device).unwrap();
+    let request = file(root, b"new");
+    let limit = journal.superblock.max_inodes();
+    assert_eq!((journal.superblock.inode_percent, limit), (25, journal.superblock.data_blocks / 4 * 8));
+    let count = core::mem::replace(&mut journal.superblock.inode_count, limit - 63);
+    assert_eq!(journal.create(&mut device, request), Err(JournalError::NoSpace));
+    assert_eq!(journal.superblock.inode_capacity().0, limit);
+
+    // A volume without the limit can use all its blocks but the reserved ones.
+    (journal.superblock.inode_percent, journal.superblock.inode_count) = (0, count);
+    assert_eq!(journal.superblock.max_inodes(), u64::MAX);
+    let superblock = device.superblock();
+    let owner = device.marker();
+    let mut filled = 0;
+    while let Some(taken) = {
+        let mut space = Space::new(&superblock, &device);
+        let request = Request { inode: owner, logical: filled * 5000, blocks: 4096, unwritten: false, goal: None };
+        space.allocate(&request).unwrap().map(|_| space.into_update().unwrap().buffers)
+    } {
+        device.apply(taken);
+        filled += 1;
+    }
+    assert_eq!(journal.create(&mut device, request), Err(JournalError::NoSpace));
+    assert_eq!((device.writes, device.flushes), (0, 0));
 }
 
 /// Returns a directory inode that has a one-letter name at each of these positions.

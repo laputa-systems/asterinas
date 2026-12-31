@@ -319,17 +319,17 @@ impl FileSystem for Xfs {
     }
     fn root_inode(&self) -> Arc<dyn Inode> { self.root.clone() }
     fn sb(&self) -> SuperBlock {
-        let (free_blocks, free_inodes) = match &self.journal {
+        let (free_blocks, (inodes, free_inodes)) = match &self.journal {
             Some(journal) => {
                 let journal = journal.lock();
-                (journal.free_blocks(), journal.free_inodes())
+                (journal.free_blocks(), journal.inode_capacity())
             }
-            None => (self.superblock.free_blocks(), self.superblock.free_inodes()),
+            None => (self.superblock.free_blocks(), self.superblock.inode_capacity()),
         };
         SuperBlock {
             magic: u64::from(aster_xfs::MAGIC), bsize: self.block_size(), blocks: self.superblock.data_blocks() as usize,
             bfree: free_blocks as usize, bavail: free_blocks as usize,
-            files: self.superblock.inode_count() as usize, ffree: free_inodes as usize,
+            files: inodes as usize, ffree: free_inodes as usize,
             fsid: 0, namelen: NAME_MAX, frsize: self.block_size(), flags: 0, container_dev_id: self.device.id(),
         }
     }

@@ -77,12 +77,12 @@ struct OpenFile {
     fork: Option<Fork>,
 }
 
-struct PreparedWrite {
+pub(super) struct PreparedWrite {
     /// The volume's free blocks after the write.
-    free_blocks: u64,
+    pub(super) free_blocks: u64,
     /// Whole sectors to write before the transaction.
-    data: Vec<(u64, Vec<u8>)>,
-    publication: Publication,
+    pub(super) data: Vec<(u64, Vec<u8>)>,
+    pub(super) publication: Publication,
 }
 
 /// Whether file data goes to new blocks before they become part of the file.
@@ -403,7 +403,7 @@ impl Journal {
     }
 
     /// Writes the data and then commits the transaction that makes it part of the file.
-    fn commit(&mut self, device: &mut impl SectorDevice, prepared: PreparedWrite) -> Result<(), JournalError> {
+    pub(super) fn commit(&mut self, device: &mut impl SectorDevice, prepared: PreparedWrite) -> Result<(), JournalError> {
         for (offset, bytes) in &prepared.data {
             device.write_sectors(*offset, bytes).map_err(|_| JournalError::DataFailed)?;
         }

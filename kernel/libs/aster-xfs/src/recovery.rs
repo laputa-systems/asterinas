@@ -175,7 +175,8 @@ fn rmap_recovery_superblock(reader: &impl BlockReader) -> Result<Superblock, Err
     Ok(superblock)
 }
 
-struct Staged<'a, R> {
+/// A device with sectors that are not written yet.
+pub(crate) struct Staged<'a, R> {
     source: &'a R,
     superblock: &'a Superblock,
     writes: BTreeMap<u64, Vec<u8>>,
@@ -199,8 +200,10 @@ impl<R: BlockReader> BlockReader for Staged<'_, R> {
     }
 }
 
-impl<R: BlockReader> Staged<'_, R> {
-    fn stage(&mut self, offset: u64, data: &[u8]) -> Result<(), Error> {
+impl<'a, R: BlockReader> Staged<'a, R> {
+    pub(crate) fn new(superblock: &'a Superblock, source: &'a R) -> Self { Self { source, superblock, writes: BTreeMap::new() } }
+
+    pub(crate) fn stage(&mut self, offset: u64, data: &[u8]) -> Result<(), Error> {
         if data.is_empty() { return Err(Error::Corrupt); }
         let end = offset.checked_add(data.len() as u64).ok_or(Error::Corrupt)?;
         let disk_end = self.superblock.data_blocks.checked_mul(u64::from(self.superblock.block_size)).ok_or(Error::Corrupt)?;
@@ -327,7 +330,7 @@ fn stage_transactions(
     {
         return Err(Error::Unsupported);
     }
-    let mut staged = Staged { source: reader, superblock, writes: BTreeMap::new() };
+    let mut staged = Staged::new(superblock, reader);
     let mut objects = BTreeSet::new();
     let mut updated_bmap_blocks = BTreeSet::new();
     let mut attr_blocks = BTreeMap::<u64, Vec<u64>>::new();
@@ -616,7 +619,7 @@ mod tests {
         let (superblock, image) = clean_image();
         let offset = 1024 * 1024;
         let original = image.read_at(offset, 512).unwrap();
-        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut staged = Staged::new(&superblock, &image);
         staged.stage(offset + 10, &[1, 2, 3, 4]).unwrap();
         staged.stage(offset + 12, &[5, 6]).unwrap();
         let result = staged.read_at(offset, 512).unwrap();
@@ -629,7 +632,7 @@ mod tests {
     #[test]
     fn rebuilds_superblock_counters_from_staged_allocation_groups() {
         let (superblock, image) = clean_image();
-        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut staged = Staged::new(&superblock, &image);
         let offset = u64::from(superblock.sector_size) * 2;
         let mut agi = staged.read_at(offset, usize::from(superblock.sector_size)).unwrap();
         let free = be32(&agi, 28).unwrap();
@@ -710,7 +713,7 @@ mod tests {
     fn refuses_to_stage_writes_into_the_log() {
         let (superblock, image) = clean_image();
         let offset = superblock.fsb_offset(superblock.log_start).unwrap();
-        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut staged = Staged::new(&superblock, &image);
         assert_eq!(staged.stage(offset, &[1; 512]), Err(Error::Corrupt));
         assert!(staged.writes.is_empty());
     }
@@ -766,7 +769,7 @@ mod tests {
             linux.read_exact(&mut expected).unwrap();
             assert_eq!(bytes, expected, "Linux home sector at {offset}");
         }
-        let mut interrupted = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut interrupted = Staged::new(&superblock, &image);
         for &(offset, bytes) in &writes {
             interrupted.stage(offset, bytes).unwrap();
             let current = Superblock::decode(&interrupted.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
@@ -1020,7 +1023,7 @@ mod tests {
         let raw = image.read_at(offset, size as usize).unwrap();
         let transactions = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
         let dispositions = log::buffer_cancellations(&transactions, &superblock).unwrap();
-        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut staged = Staged::new(&superblock, &image);
         let mut offsets = BTreeSet::new();
         let mut btree_roots = 0;
         for (tx, row) in transactions.iter().zip(dispositions) {
@@ -1078,7 +1081,7 @@ mod tests {
         let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
         let raw = image.read_at(log_offset, log_size as usize).unwrap();
         let transactions = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
-        let mut staged = Staged { source: &image, superblock: &superblock, writes: BTreeMap::new() };
+        let mut staged = Staged::new(&superblock, &image);
         let mut agi_updates = 0;
         for tx in &transactions {
             for item in &tx.items {

@@ -68,7 +68,7 @@ pub enum JournalError {
     Refused(Error),
     /// An earlier publication failed, so no further updates are accepted.
     ShutDown,
-    /// No allocation group has blocks to spare.
+    /// No allocation group has blocks to spare, or the volume has as many inodes as it can have.
     NoSpace,
     /// The directory already has an entry with this name.
     Exists,
@@ -86,7 +86,7 @@ impl core::fmt::Display for JournalError {
         match self {
             Self::Refused(error) => write!(f, "journal update refused: {error}"),
             Self::ShutDown => f.write_str("journal shut down after a publication failure"),
-            Self::NoSpace => f.write_str("no free blocks for file data"),
+            Self::NoSpace => f.write_str("no free blocks or inodes"),
             Self::Exists => f.write_str("the directory already has this name"),
             Self::DataFailed => f.write_str("writing file data failed"),
             Self::Interrupted { committed: true } => {
@@ -97,6 +97,10 @@ impl core::fmt::Display for JournalError {
             }
         }
     }
+}
+
+impl From<Error> for JournalError {
+    fn from(error: Error) -> Self { Self::Refused(error) }
 }
 
 impl core::error::Error for JournalError {
@@ -427,20 +431,21 @@ impl Journal {
     /// Returns the number of free blocks after the last transaction.
     pub fn free_blocks(&self) -> u64 { self.superblock.free_blocks }
 
-    /// Returns the number of free inodes after the last transaction.
-    pub fn free_inodes(&self) -> u64 { self.superblock.free_inodes }
+    /// Returns [`Superblock::inode_capacity`] after the last transaction.
+    pub fn inode_capacity(&self) -> (u64, u64) { self.superblock.inode_capacity() }
 
-    /// Stores the free block and inode counts in the superblock.
+    /// Stores the inode and free block counts in the superblock.
     ///
     /// Transactions leave them alone: after a crash, both Asterinas and Linux
     /// recompute them from the allocation groups. A clean mount trusts them.
     fn write_counters(&self, device: &mut impl SectorDevice) -> Result<(), Error> {
         let mut sector: [u8; SECTOR] = device.read_at(0, SECTOR).ok_or(Error::Io)?.try_into().map_err(|_| Error::Io)?;
-        let mut counts = [0; 16];
-        counts[..8].copy_from_slice(&self.superblock.free_inodes.to_be_bytes());
-        counts[8..].copy_from_slice(&self.superblock.free_blocks.to_be_bytes());
-        if sector[136..152] == counts { return Ok(()); }
-        sector[136..152].copy_from_slice(&counts);
+        let mut counts = [0; 24];
+        counts[..8].copy_from_slice(&self.superblock.inode_count.to_be_bytes());
+        counts[8..16].copy_from_slice(&self.superblock.free_inodes.to_be_bytes());
+        counts[16..].copy_from_slice(&self.superblock.free_blocks.to_be_bytes());
+        if sector[128..152] == counts { return Ok(()); }
+        sector[128..152].copy_from_slice(&counts);
         sector[224..228].fill(0);
         let crc = crc32c(0, &sector);
         sector[224..228].copy_from_slice(&crc.to_le_bytes());
