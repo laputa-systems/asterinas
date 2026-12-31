@@ -5,8 +5,9 @@ use alloc::{vec, vec::Vec};
 use crate::{be16, be32, be64, checksum, BlockReader, Error, Inode, Superblock};
 
 mod blocks;
+mod tree;
 
-pub(crate) use blocks::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER};
+pub(crate) use blocks::{BlockDirectory, DATA_BUFFER, FREE_BUFFER, INDEX_BUFFER, LEAF_BUFFER, NODE_BUFFER, SINGLE_BUFFER};
 
 /// The type of an entry that names a directory.
 pub(crate) const DIRECTORY: u8 = 2;

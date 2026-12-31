@@ -5,7 +5,7 @@ use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 use crate::{
     SectorDevice, BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum,
     data::SYMLINK_BUFFER,
-    directory::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER},
+    directory::{BlockDirectory, DATA_BUFFER, FREE_BUFFER, INDEX_BUFFER, LEAF_BUFFER, NODE_BUFFER, SINGLE_BUFFER},
     log::{self, BufferAction, ReplayDisposition}, write_durably,
 };
 
@@ -339,6 +339,8 @@ fn stage_transactions(
     let mut attr_blocks = BTreeMap::<u64, Vec<u64>>::new();
     let mut attr_objects = BTreeSet::new();
     let mut file_blocks = BTreeMap::<u64, BTreeSet<u64>>::new();
+    // Directories and attributes have the same kind of node.
+    let mut nodes = Vec::new();
     let mut restartable = BTreeSet::new();
     let mut updated_inodes = BTreeSet::new();
     let mut unmap_validation = (reverse_map_replay == ReverseMapReplay::ValidateUnmaps)
@@ -366,16 +368,19 @@ fn stage_transactions(
                     }
                     let old = staged.read_at(offset, buffer.bytes).ok_or(Error::Io)?;
                     let bytes = log::prepare_buffer_update(superblock, item, &old, transaction.lsn)?;
-                    if matches!(buffer.action, BufferAction::Update { buffer_type: 15 | 16, .. }) {
+                    if matches!(buffer.action, BufferAction::Update { buffer_type: 16, .. }) {
                         if transactions.len() != 1 || !attr_objects.insert((offset, buffer.bytes)) {
                             return Err(Error::Unsupported);
                         }
                         attr_blocks.entry(be64(&bytes, 48)?).or_default().push(offset);
                     }
+                    if matches!(buffer.action, BufferAction::Update { buffer_type: NODE_BUFFER, .. }) {
+                        nodes.push((be64(&bytes, 48)?, offset, buffer.bytes));
+                    }
                     let owner_at = match buffer.action {
                         BufferAction::Update { buffer_type: SYMLINK_BUFFER, .. } => Some(32),
-                        BufferAction::Update { buffer_type: SINGLE_BUFFER | DATA_BUFFER, .. } => Some(40),
-                        BufferAction::Update { buffer_type: INDEX_BUFFER, .. } => Some(48),
+                        BufferAction::Update { buffer_type: SINGLE_BUFFER | DATA_BUFFER | FREE_BUFFER, .. } => Some(40),
+                        BufferAction::Update { buffer_type: INDEX_BUFFER | LEAF_BUFFER, .. } => Some(48),
                         _ => None,
                     };
                     if let Some(owner_at) = owner_at { file_blocks.entry(be64(&bytes, owner_at)?).or_default().insert(offset); }
@@ -435,17 +440,22 @@ fn stage_transactions(
         let inode = superblock.read_inode(&staged, owner)?;
         if !superblock.btree_contains(&staged, &inode, fsb)? { return Err(Error::Unsupported); }
     }
+    for (owner, offset, bytes) in nodes {
+        let inode = superblock.read_inode(&staged, owner)?;
+        if maps_block(superblock, &superblock.extents(&staged, &inode)?, offset)? {
+            file_blocks.entry(owner).or_default().insert(offset);
+        } else {
+            if transactions.len() != 1 || !attr_objects.insert((offset, bytes)) { return Err(Error::Unsupported); }
+            attr_blocks.entry(owner).or_default().push(offset);
+        }
+    }
     for (owner, offsets) in file_blocks {
         let inode = superblock.read_inode(&staged, owner)?;
         let extents = superblock.extents(&staged, &inode)?;
         if inode.mode & 0xf000 == 0xa000 { superblock.read_link(&staged, &inode)?; }
         else { BlockDirectory::read(superblock, &staged, &inode, &extents)?; }
         for offset in offsets {
-            let has_block = |extent: &Extent| {
-                let start = superblock.fsb_offset(extent.physical)?;
-                Ok((start..start + u64::from(extent.blocks) * u64::from(superblock.block_size)).contains(&offset))
-            };
-            if !extents.iter().map(has_block).collect::<Result<Vec<_>, Error>>()?.contains(&true) { return Err(Error::Unsupported); }
+            if !maps_block(superblock, &extents, offset)? { return Err(Error::Unsupported); }
         }
     }
     for (owner, offsets) in attr_blocks {
@@ -470,6 +480,15 @@ fn stage_transactions(
     objects.insert((0, usize::from(superblock.sector_size)));
     superblock.read_root(&staged)?;
     Ok(PreparedReplay { writes: staged.writes, objects, restartable, ..PreparedReplay::default() })
+}
+
+/// Whether one of these extents has the block at this place on the device.
+fn maps_block(superblock: &Superblock, extents: &[Extent], offset: u64) -> Result<bool, Error> {
+    for extent in extents {
+        let start = superblock.fsb_offset(extent.physical)?;
+        if (start..start + u64::from(extent.blocks) * u64::from(superblock.block_size)).contains(&offset) { return Ok(true); }
+    }
+    Ok(false)
 }
 
 fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'_, R>) -> Result<(), Error> {

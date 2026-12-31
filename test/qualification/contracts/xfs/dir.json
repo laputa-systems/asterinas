@@ -4,11 +4,11 @@
       "id": "xfs.dir-create",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-create-r2",
+      "contract_revision": "xfs-dir-create-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-create-r2",
+        "revision": "xfs-dir-create-r3",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -34,8 +34,8 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Create twelve files in the root directory and one in a directory that gives its group to new files, write to each, and fsync it. Then create 300 empty files in the second directory. Require the mode that the umask leaves, one link, new times of the directory, EEXIST from an exclusive open of an existing file, and a listing with each file once.",
-      "deadline_seconds": 180,
+      "procedure": "Create twelve files in the root directory and one in a directory that gives its group to new files, write to each, and fsync it. Then create 600 empty files in the second directory. Require the mode that the umask leaves, one link, new times of the directory, EEXIST from an exclusive open of an existing file, and a listing with each file once.",
+      "deadline_seconds": 600,
       "budget_bytes": 131072,
       "iterations": 1,
       "seed": 0,
@@ -220,11 +220,11 @@
       "id": "xfs.dir-create-linux-readback",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-create-linux-readback-r2",
+      "contract_revision": "xfs-dir-create-linux-readback-r3",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-create-linux-readback-r2",
+        "revision": "xfs-dir-create-linux-readback-r3",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -1582,11 +1582,11 @@
       "id": "xfs.dir-remove",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-remove-r1",
+      "contract_revision": "xfs-dir-remove-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-remove-r1",
+        "revision": "xfs-dir-remove-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -1612,8 +1612,8 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "In a new directory, create a file, a directory, a symbolic link of each form and a FIFO. Require ENOTEMPTY for the removal of the directory, EISDIR and ENOTDIR for the wrong call, and ENOENT for a missing name. Remove everything while the file and the inner directory are open. The file stays readable and writable, the directory gets no new files, and both keep their inodes until they are closed. Then remove the 40 and the 250 files of two directories while listing them, and the first directory. Require the exact number of inodes in use and the link count of the root. Then unmount.",
-      "deadline_seconds": 180,
+      "procedure": "In a new directory, create a file, a directory, a symbolic link of each form and a FIFO. Require ENOTEMPTY for the removal of the directory, EISDIR and ENOTDIR for the wrong call, and ENOENT for a missing name. Remove everything while the file and the inner directory are open. The file stays readable and writable, the directory gets no new files, and both keep their inodes until they are closed. Then remove the 40 and the 250 files of two directories while listing them, the first directory, and 100 of the 1,600 files of a third one. Require the exact number of inodes in use and the link count of the root. Then unmount.",
+      "deadline_seconds": 600,
       "budget_bytes": 131072,
       "iterations": 1,
       "seed": 0,
@@ -1842,11 +1842,11 @@
       "id": "xfs.dir-remove-linux-readback",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-remove-linux-readback-r1",
+      "contract_revision": "xfs-dir-remove-linux-readback-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-remove-linux-readback-r1",
+        "revision": "xfs-dir-remove-linux-readback-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",

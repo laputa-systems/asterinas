@@ -88,8 +88,7 @@ impl Journal {
     /// # Errors
     /// Returns `Exists` if the directory has the name, `Missing` if the directory itself was removed, `NoSpace` if the volume
     /// has no room for more inodes, `Refused` for unsupported volumes and
-    /// directories, for a directory whose index does not fit in one block, and
-    /// for a symbolic link that is empty or does not fit in one block,
+    /// directories, and for a symbolic link that is empty or does not fit in one block,
     /// `DataFailed` if writing new inodes failed before the transaction,
     /// `ShutDown` after an earlier failure, and `Interrupted` when the
     /// transaction's publication fails.

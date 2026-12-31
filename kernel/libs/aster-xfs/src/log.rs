@@ -2,7 +2,7 @@
 
 use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
-use crate::{Error, be32, be64, data::{SYMLINK_BUFFER, SYMLINK_MAGIC}, directory::{DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER}};
+use crate::{Error, be32, be64, data::{SYMLINK_BUFFER, SYMLINK_MAGIC}, directory::{DATA_BUFFER, FREE_BUFFER, INDEX_BUFFER, LEAF_BUFFER, NODE_BUFFER, SINGLE_BUFFER}};
 
 pub(crate) const MAGIC: u32 = 0xfeed_babe;
 const BASIC_BLOCK: usize = 512;
@@ -416,7 +416,7 @@ pub(crate) fn set_next_unlinked(inode: &mut [u8], next: u32) {
 impl BufferItem<'_> {
     /// Whether the item holds the complete image of a block of a B-tree, a directory or a symbolic link.
     pub(crate) fn is_full_block(&self) -> bool {
-        let BufferAction::Update { inode_buffer: false, buffer_type: 4 | SYMLINK_BUFFER | SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER, chunks } = &self.action else { return false };
+        let BufferAction::Update { inode_buffer: false, buffer_type: 4 | SYMLINK_BUFFER..=NODE_BUFFER, chunks } = &self.action else { return false };
         chunks.len() == 1 && chunks[0].data.len() == self.bytes
     }
 }
@@ -441,7 +441,7 @@ fn is_short_btree(magic: u32) -> bool {
     matches!(magic, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643)
 }
 
-/// Returns a block of a directory or symbolic link that the log holds completely, or the block on the device if that is newer.
+/// Returns a block of a directory or symbolic link, or a node of attributes, that the log holds completely, or the block on the device if that is newer.
 fn replay_file_block(
     superblock: &crate::Superblock, kind: u8, block: u64, logged: &[u8], old: &[u8], lsn: u64,
 ) -> Result<Vec<u8>, Error> {
@@ -452,7 +452,10 @@ fn replay_file_block(
         SYMLINK_BUFFER => (be32(logged, 0)? == SYMLINK_MAGIC, 12, 48, 16, 40),
         SINGLE_BUFFER => (be32(logged, 0)? == 0x58444233, 4, 16, 24, 8),
         DATA_BUFFER => (be32(logged, 0)? == 0x58444433, 4, 16, 24, 8),
-        _ => (crate::be16(logged, 8)? == 0x3df1, 12, 24, 32, 16),
+        FREE_BUFFER => (be32(logged, 0)? == 0x58444633, 4, 16, 24, 8),
+        INDEX_BUFFER => (crate::be16(logged, 8)? == 0x3df1, 12, 24, 32, 16),
+        LEAF_BUFFER => (crate::be16(logged, 8)? == 0x3dff, 12, 24, 32, 16),
+        _ => (crate::be16(logged, 8)? == 0x3ebe, 12, 24, 32, 16),
     };
     if !is_kind || be64(logged, block_at)? != block || logged[uuid_at..uuid_at + 16] != superblock.uuid { return Err(Error::Corrupt); }
     if let Some(old_lsn) = block_lsn(superblock, block, old).filter(|old_lsn| !matches!(*old_lsn, 0 | u64::MAX)) {
@@ -470,8 +473,8 @@ fn replay_file_block(
 /// Prepares a checksummed allocation-group, B-tree, attribute, directory or symbolic-link buffer update.
 ///
 /// Existing partial buffers require valid identity and checksum. A complete
-/// attribute image can replace a torn home buffer, and a complete image of a
-/// short B-tree, a directory or a symbolic link can replace anything except a
+/// attribute leaf can replace a torn home buffer, and a complete image of a
+/// short B-tree, a directory, a symbolic link or a node of attributes can replace anything except a
 /// newer block; the caller must authenticate the log, and validate the owner of
 /// attribute, directory and symbolic-link images after staging. A zero-filled new B-map
 /// buffer also requires owner-tree reachability and structure validation.
@@ -499,13 +502,13 @@ pub fn prepare_buffer_update(
     let agno = start / ag_bytes;
     if agno >= u64::from(superblock.ag_count) || (end - 1) / ag_bytes != agno { return Err(Error::Corrupt); }
     let mut output = old.to_vec();
-    if matches!(buffer_type, 15 | 16) {
+    if buffer_type == 16 {
         if buffer.bytes != 4096 || buffer.bytes != superblock.block_size as usize
             || start % u64::from(superblock.block_size) != 0 || chunks.len() != 1 || chunks[0].offset != 0 || chunks[0].data.len() != buffer.bytes {
             return Err(Error::Unsupported);
         }
         output.copy_from_slice(chunks[0].data);
-        let magic = if buffer_type == 15 { 0x3ebe } else { 0x3bee };
+        let magic = 0x3bee;
         let owner = be64(&output, 48)?;
         if crate::be16(&output, 8)? != magic || be64(&output, 16)? != buffer.block
             || output.get(32..48) != Some(superblock.uuid.as_slice()) || owner == 0 {
@@ -531,7 +534,7 @@ pub fn prepare_buffer_update(
         output[12..16].copy_from_slice(&crc.to_le_bytes());
         return Ok(output);
     }
-    if matches!(buffer_type, SYMLINK_BUFFER | SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER) {
+    if matches!(buffer_type, SYMLINK_BUFFER..=NODE_BUFFER) {
         if !replaced { return Err(Error::Unsupported); }
         return replay_file_block(superblock, buffer_type, buffer.block, chunks[0].data, old, lsn);
     }

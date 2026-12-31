@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use super::{*, creations::{checked, file, listing, root, shape}, writes::{pattern, write}};
+use super::{*, creations::{checked, file, index_blocks, listing, root, shape}, writes::{pattern, write}};
 
 pub(super) fn name(directory: u64, name: &[u8], inode: u64) -> NameChange<'_> { NameChange { directory, name, inode, time: CTIME } }
 
@@ -193,18 +193,20 @@ fn frees_every_kind_of_file() {
 fn a_directory_shrinks_back_into_its_inode() {
     // Linux made one of the directories, which has its entries in another order.
     let mut was_one_block = false;
-    for (fixture, count) in [("clean", 200), ("dirs", 0)] {
-        for from_end in [false, true] {
+    for (fixture, made, count) in [("clean", None, 200), ("dirs", Some("leaf"), 0), ("dirs", Some("node"), 0)] {
+        let is_large = made == Some("node");
+        for from_end in if is_large { &[false][..] } else { &[false, true] } {
             let mut device = Device::with_fixture(fixture, Sectors::new());
             device.keeps_cuts = false;
             let mut journal = Journal::open(&device).unwrap();
             let root = root(&device);
-            let directory = if count == 0 { device.named("leaf") }
+            let directory = if let Some(made) = made { device.named(made) }
                 else { journal.create(&mut device, NewFile { kind: NewKind::Directory, ..file(root, b"new") }).unwrap() };
             for index in 0..count { journal.create(&mut device, file(directory, alloc::format!("{index:03}{}", "n".repeat(index * 7 % 60)).as_bytes())).unwrap(); }
             let mut left = listing(&device, directory).split_off(2);
-            if from_end { left.reverse(); }
+            if *from_end { left.reverse(); }
             let mut shapes = vec![shape(&device, directory)];
+            let mut index_size = 0;
             assert!(shapes[0].1 > 2);
             let blocks = device.free_blocks() + shapes[0].1;
             while let Some((old, number)) = left.pop() {
@@ -214,15 +216,16 @@ fn a_directory_shrinks_back_into_its_inode() {
                 journal.remove(&mut device, name(directory, &old, number)).unwrap();
                 device.keeps_cuts = false;
                 let after = listing(&device, directory);
-                assert_eq!(after.len(), left.len() + 2);
-                assert!(left.iter().all(|entry| after.contains(entry)));
+                assert!(before.iter().filter(|entry| entry.1 != number).eq(&after));
                 let shape = shape(&device, directory);
                 assert_eq!(device.free_blocks() + shape.1, blocks);
                 if shapes.last() == Some(&shape) { continue; }
                 shapes.push(shape);
                 checked(&device);
+                let old_index_size = core::mem::replace(&mut index_size, index_blocks(&device, directory));
+                if is_large && index_size == old_index_size { continue; }
                 for cut in 0..device.cuts.len() - 1 {
-                    for (state, mut crashed) in device.sampled(cut).enumerate() {
+                    for (state, mut crashed) in device.sampled(cut).enumerate().step_by(if is_large { 8 } else { 1 }) {
                         crashed.recover();
                         let found = listing(&crashed, directory);
                         assert!(found == before || found == after, "{shape:?}, cut {cut}, state {state}");

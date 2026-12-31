@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use crate::{Inode, directory::{BlockDirectory, ShortDirectory}, space::take_inode};
+use crate::{Inode, directory::{BlockDirectory, ShortDirectory}, journal::extent_tree::ExtentTree, space::take_inode};
 
 pub(super) fn file(directory: u64, name: &[u8]) -> NewFile<'_> {
     NewFile { directory, name, kind: NewKind::Regular, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME }
@@ -301,57 +301,62 @@ pub(super) fn shape(device: &Device, directory: u64) -> (u8, u64) {
     let inode = superblock.read_inode(device, directory).unwrap();
     let extents = superblock.extents(device, &inode).unwrap();
     if inode.format != 1 { BlockDirectory::read(&superblock, device, &inode, &extents).unwrap(); }
-    let blocks = extents.iter().map(|extent| u64::from(extent.blocks)).sum();
-    assert_eq!(inode.blocks, blocks);
+    let attributes = if inode.attr_format == 1 { 0 } else { u64::from(inode.attr_nextents) };
+    let blocks = inode.blocks - attributes;
+    let tree = if inode.format == 3 { ExtentTree::read(&superblock, device, &inode).unwrap().1.blocks().count() } else { 0 };
+    assert_eq!(blocks, extents.iter().map(|extent| u64::from(extent.blocks)).sum::<u64>() + tree as u64);
     (inode.format, blocks)
 }
 
+/// Returns the number of blocks that a directory uses for its index.
+pub(super) fn index_blocks(device: &Device, directory: u64) -> usize {
+    let superblock = device.superblock();
+    let extents = superblock.extents(device, &superblock.read_inode(device, directory).unwrap()).unwrap();
+    extents.iter().filter(|extent| extent.logical >= 1 << 23).map(|extent| extent.blocks as usize).sum()
+}
+
 #[test]
-fn a_directory_grows_from_its_inode_to_blocks_with_an_index() {
+fn a_directory_grows_from_its_inode_to_blocks_with_a_tree() {
     let mut device = Device::clean();
     let root = root(&device);
     let mut journal = Journal::open(&device).unwrap();
     let mut expected = listing(&device, root);
     expected.sort();
     let mut shapes = vec![shape(&device, root)];
-    let refused = (0..).find_map(|index| {
+    let mut index_sizes = vec![0];
+    for index in 0..1300 {
         let name = alloc::format!("{index:03}{}", "n".repeat(index * 7 % 60));
-        let before = (listing(&device, root), device.free_blocks());
+        let before = listing(&device, root);
         device.cuts = vec![device.durable.clone()];
-        let writes = device.writes;
-        let number = match journal.create(&mut device, file(root, name.as_bytes())) {
-            Ok(number) => number,
-            Err(error) => {
-                assert_eq!(((listing(&device, root), device.free_blocks()), device.writes), (before, writes));
-                return Some(error);
-            }
-        };
+        let number = journal.create(&mut device, file(root, name.as_bytes())).unwrap();
         assert!(expected.iter().all(|(_, inode)| *inode != number));
         expected.push((name.into_bytes(), number));
         let shape = shape(&device, root);
-        if shapes.last() == Some(&shape) { return None; }
+        if shapes.last() == Some(&shape) { continue; }
         shapes.push(shape);
         checked(&device);
+        let index_size = index_blocks(&device, root);
+        if shapes.len() > 4 && index_sizes.last() == Some(&index_size) { continue; }
+        index_sizes.push(index_size);
         let new = listing(&device, root);
         for cut in 0..device.cuts.len() - 1 {
             for (state, mut crashed) in device.sampled(cut).enumerate() {
                 crashed.recover();
                 let found = listing(&crashed, root);
-                assert!(found == before.0 || found == new, "{shape:?}, cut {cut}, state {state}");
+                assert!(found == before || found == new, "{shape:?}, cut {cut}, state {state}");
                 self::shape(&crashed, root);
                 checked(&crashed);
             }
         }
-        None
-    });
-    // The index has no room for one more entry beside the summaries of the six data blocks.
-    assert_eq!((refused, expected.len()), (Some(JournalError::Refused(Error::Unsupported)), 502));
+    }
     let mut found = listing(&device, root);
     expected.sort();
     found.sort();
     assert_eq!(found, expected);
     assert_eq!(shapes[..3], [(1, 0), (2, 1), (2, 2)]);
     assert!(shapes.is_sorted());
+    // One block, a tree of a leaf and the free index, and a tree with nodes.
+    assert_eq!(index_sizes, [0, 0, 1, 1, 2, 4, 5, 6]);
     assert_eq!(journal.create(&mut device, file(root, b"000")), Err(JournalError::Exists));
 }
 
@@ -359,13 +364,9 @@ fn a_directory_grows_from_its_inode_to_blocks_with_an_index() {
 fn adds_entries_to_directories_that_linux_made() {
     let mut device = Device::with_fixture("dirs", Sectors::new());
     let mut journal = Journal::open(&device).unwrap();
-    for (name, grown) in [("shortform", (1, 0)), ("block", (2, 1)), ("leaf", (2, 7)), ("node", (0, 0))] {
+    for (name, grown) in [("shortform", (1, 0)), ("block", (2, 1)), ("leaf", (2, 7)), ("node", (3, 86))] {
         let directory = device.named(name);
         let mut expected = listing(&device, directory);
-        if name == "node" {
-            assert_eq!(journal.create(&mut device, file(directory, b"new")), Err(JournalError::Refused(Error::Unsupported)));
-            continue;
-        }
         for new in ["new", "another"] {
             let number = journal.create(&mut device, file(directory, new.as_bytes())).unwrap();
             expected.push((new.as_bytes().to_vec(), number));

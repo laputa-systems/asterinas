@@ -3735,8 +3735,8 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
 #define XFS_DIR_NESTED_FILES 1
 #define XFS_DIR_GID 4321
 #define XFS_DIR_CHILD_PATH ADAPTER_MOUNT_POINT "/nested/child"
-/* Empty files in "nested", which need several directory blocks and more inodes than the fixture has. */
-#define XFS_DIR_MANY_FILES 300
+/* Empty files in "nested", whose names need more than one index block and which need more inodes than the fixture has. */
+#define XFS_DIR_MANY_FILES 600
 /* The inode of the root has no room for a name of this length. */
 #define XFS_DIR_CUT_NAME_LENGTH 200
 
@@ -4054,24 +4054,27 @@ static bool xfs_dir_inodes_in_use(unsigned long inodes) {
     return false;
 }
 
-/* The inodes in use in the fixture with four large directories, and the files in two of these. */
+/* The inodes in use in the fixture with four directories, the files in three of these, and those that the case leaves in the last. */
 #define XFS_DIR_REMOVE_INODES 1902
 #define XFS_DIR_REMOVE_BLOCK_FILES 40
 #define XFS_DIR_REMOVE_LEAF_FILES 250
+#define XFS_DIR_REMOVE_NODE_FILES 1600
+#define XFS_DIR_REMOVE_NODE_LEFT 1500
 #define XFS_DIR_REMOVE_BLOCK_PATH ADAPTER_MOUNT_POINT "/block"
 #define XFS_DIR_REMOVE_LEAF_PATH ADAPTER_MOUNT_POINT "/leaf"
+#define XFS_DIR_REMOVE_NODE_PATH ADAPTER_MOUNT_POINT "/node"
 #define XFS_DIR_REMOVE_PATH ADAPTER_MOUNT_POINT "/removal"
 #define XFS_DIR_REMOVE_SPACER_BYTES 5000
 /* The inodes in use after the removal of the only file of the cut case. */
 #define XFS_DIR_CUT_INODES 7
 
-/* Removes the files of a directory while it lists them. */
+/* Removes the first files of a directory while it lists them. */
 static bool remove_xfs_dir_files(const char *path, int files) {
     DIR *directory = opendir(path);
     if (directory == NULL) return false;
     bool removed = true;
     int count = 0;
-    for (struct dirent *entry; removed && (entry = readdir(directory)) != NULL;) {
+    for (struct dirent *entry; removed && count < files && (entry = readdir(directory)) != NULL;) {
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
         removed = unlinkat(dirfd(directory), entry->d_name, 0) == 0;
         count++;
@@ -4098,8 +4101,10 @@ static bool xfs_dir_open_file_works(int fd, const char *contents) {
 
 static bool xfs_dir_removals_match(void) {
     return xfs_dir_is_absent(XFS_DIR_REMOVE_PATH) && xfs_dir_is_absent(XFS_DIR_REMOVE_BLOCK_PATH)
-        && xfs_dir_lists(XFS_DIR_REMOVE_LEAF_PATH, 0) && xfs_dir_lists(ADAPTER_MOUNT_POINT "/shortform", 2)
-        && xfs_dir_inodes_in_use(XFS_DIR_REMOVE_INODES - XFS_DIR_REMOVE_BLOCK_FILES - 1 - XFS_DIR_REMOVE_LEAF_FILES);
+        && xfs_dir_lists(XFS_DIR_REMOVE_LEAF_PATH, 0) && xfs_dir_lists(XFS_DIR_REMOVE_NODE_PATH, XFS_DIR_REMOVE_NODE_LEFT)
+        && xfs_dir_lists(ADAPTER_MOUNT_POINT "/shortform", 2)
+        && xfs_dir_inodes_in_use(XFS_DIR_REMOVE_INODES - XFS_DIR_REMOVE_BLOCK_FILES - 1 - XFS_DIR_REMOVE_LEAF_FILES
+                                 - (XFS_DIR_REMOVE_NODE_FILES - XFS_DIR_REMOVE_NODE_LEFT));
 }
 
 static void run_xfs_dir_remove_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -4132,7 +4137,8 @@ static void run_xfs_dir_remove_case(const char *run_id, const char *nonce, const
     if (open_file >= 0) close(open_file);
     if (open_directory >= 0) close(open_directory);
     bool emptied = remove_xfs_dir_files(XFS_DIR_REMOVE_BLOCK_PATH, XFS_DIR_REMOVE_BLOCK_FILES) && rmdir(XFS_DIR_REMOVE_BLOCK_PATH) == 0
-        && remove_xfs_dir_files(XFS_DIR_REMOVE_LEAF_PATH, XFS_DIR_REMOVE_LEAF_FILES);
+        && remove_xfs_dir_files(XFS_DIR_REMOVE_LEAF_PATH, XFS_DIR_REMOVE_LEAF_FILES)
+        && remove_xfs_dir_files(XFS_DIR_REMOVE_NODE_PATH, XFS_DIR_REMOVE_NODE_FILES - XFS_DIR_REMOVE_NODE_LEFT);
     bool links = stat(ADAPTER_MOUNT_POINT, &after) == 0 && after.st_nlink == before.st_nlink - 1;
     bool matches = xfs_dir_removals_match();
     sync();

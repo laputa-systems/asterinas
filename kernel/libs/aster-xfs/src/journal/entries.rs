@@ -2,7 +2,7 @@
 
 //! Changes of the entries of a directory.
 
-use alloc::vec::Vec;
+use alloc::{collections::BTreeSet, vec::Vec};
 
 use super::{
     AttributeChange, INODE_LOCAL, InodeUpdate, Journal, JournalError, LOCAL_FORMAT, extent_tree::{ExtentTree, Fork},
@@ -28,8 +28,6 @@ pub(super) struct NewEntry<'a> {
 pub(super) struct Directory {
     pub(super) file: OpenFile,
     entries: Entries,
-    /// Whether the directory on disk has an index of its own.
-    had_index: bool,
 }
 
 enum Entries {
@@ -52,9 +50,8 @@ impl Journal {
             let entries = BlockDirectory::read(superblock, device, &node, &extents)?;
             (extents, tree, Entries::Blocks(entries))
         };
-        let had_index = matches!(&entries, Entries::Blocks(entries) if entries.has_index());
         let file = OpenFile { home, node, raw: old.clone(), old, extents, tree, has_new_extents: false, fork: None };
-        Ok(Directory { file, entries, had_index })
+        Ok(Directory { file, entries })
     }
 
     /// Returns the new inode of a stored directory whose entries changed at this time.
@@ -85,7 +82,7 @@ impl Directory {
     /// Adds an entry. The entries move from the inode to blocks once they do not fit there.
     ///
     /// # Errors
-    /// Returns `Unsupported` if the directory would need an index of several blocks, and `Corrupt` for an invalid name.
+    /// Returns `Corrupt` for an invalid name.
     pub(super) fn insert(&mut self, superblock: &Superblock, new: NewEntry<'_>) -> Result<(), Error> {
         let NewEntry { name, inode, file_type } = new;
         if let Entries::Short(short) = &self.entries {
@@ -132,11 +129,13 @@ impl Directory {
             self.entries = Entries::Blocks(BlockDirectory::from_short(superblock, self.file.node.number, short.clone())?);
         }
         let blocks = match &self.entries { Entries::Blocks(blocks) if image.is_none() => Some(blocks), _ => None };
-        let kept: Vec<u64> = blocks.into_iter().flat_map(|blocks| blocks.file_blocks()).collect();
+        let kept: BTreeSet<u64> = blocks.into_iter().flat_map(|blocks| blocks.file_blocks()).collect();
         let file = &mut self.file;
+        let mut new = BTreeSet::new();
         for &logical in &kept {
             let Some(hole) = first_hole(&file.extents, logical, logical + 1) else { continue };
             file.fill_hole(space, &hole, NewBlocks::Written)?.ok_or(JournalError::NoSpace)?;
+            new.insert(logical);
         }
         let old: Vec<u64> = file.extents.iter().flat_map(|extent| extent.logical..extent.logical + u64::from(extent.blocks)).collect();
         for logical in old {
@@ -151,9 +150,9 @@ impl Directory {
             return Ok(Vec::new());
         };
         file.raw[56..64].copy_from_slice(&blocks.size().to_be_bytes());
-        let mut buffers = blocks.buffers(superblock, self.had_index, |logical| {
+        let mut buffers = blocks.buffers(superblock, |logical| {
             let (_, block) = first_mapped(&file.extents, &(logical..logical + 1)).ok_or(Error::Corrupt)?;
-            superblock.fsb_offset(block.physical)
+            Ok((superblock.fsb_offset(block.physical)?, new.contains(&logical)))
         })?;
         buffers.extend(file.tree.buffers(superblock)?);
         Ok(buffers)
