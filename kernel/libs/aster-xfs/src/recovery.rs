@@ -442,7 +442,8 @@ fn stage_transactions(
     }
     for (owner, offset, bytes) in nodes {
         let inode = superblock.read_inode(&staged, owner)?;
-        if maps_block(superblock, &superblock.extents(&staged, &inode)?, offset)? {
+        // Of all files, only directories have such nodes in their data.
+        if inode.mode & 0xf000 == 0x4000 && maps_block(superblock, &superblock.extents(&staged, &inode)?, offset)? {
             file_blocks.entry(owner).or_default().insert(offset);
         } else {
             if transactions.len() != 1 || !attr_objects.insert((offset, bytes)) { return Err(Error::Unsupported); }
@@ -767,6 +768,29 @@ mod tests {
         let mut staged = Staged::new(&superblock, &image);
         assert_eq!(staged.stage(offset, &[1; 512]), Err(Error::Corrupt));
         assert!(staged.writes.is_empty());
+    }
+
+    #[test]
+    fn replays_the_attribute_nodes_of_a_fifo() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/qualification/inputs/xfs/attr-cut.xfs");
+        let image = Image(Mutex::new(File::open(path).unwrap()));
+        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
+        let log = read_log(&superblock, &image, superblock.fsb_offset(superblock.log_start).unwrap()).unwrap();
+        let mut transactions = log::transactions(&log, &superblock.filesystem_uuid).unwrap();
+        let owner = transactions[0].items.iter().find_map(|item| match log::decode_buffer_item(item).ok()?.action {
+            BufferAction::Update { buffer_type: 15, .. } => be64(&item.regions[1], 48).ok(),
+            _ => None,
+        }).unwrap();
+        let inode = transactions[0].items.iter_mut()
+            .find(|item| item.regions[0][..2] == 0x123b_u16.to_le_bytes() && item.regions[0][16..24] == owner.to_le_bytes()).unwrap();
+        let fields = u32::from_le_bytes(inode.regions[0][4..8].try_into().unwrap());
+        assert_eq!(fields & 0xe, 0, "the item has no data fork to remove");
+        inode.regions[0][4..8].copy_from_slice(&(fields | 0x10).to_le_bytes());
+        let core = &mut inode.regions[1];
+        core[2..4].copy_from_slice(&0x11a4_u16.to_le_bytes());
+        core[5] = 0;
+        for unused in [24..32, 56..64] { core[unused].fill(0); }
+        assert!(stage_transactions(&superblock, &image, ReverseMapReplay::Refuse, &transactions).is_ok());
     }
 
     #[test]
