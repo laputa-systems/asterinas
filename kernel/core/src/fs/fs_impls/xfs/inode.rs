@@ -651,7 +651,7 @@ mod tests {
     }
 
     #[ktest]
-    fn xfs_refused_chown_preserves_set_id_and_ctime() {
+    fn xfs_failed_chown_preserves_set_id_and_ctime() {
         let uuid = [1; 16];
         let mut superblock = [0u8; 512];
         superblock[..4].copy_from_slice(&aster_xfs::MAGIC.to_be_bytes());
