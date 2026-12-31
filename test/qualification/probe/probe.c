@@ -124,6 +124,11 @@
 #define XFS_DIR_NODES_READBACK_CASE_ID "xfs.dir-nodes-linux-readback"
 #define XFS_DIR_NODES_CUT_CASE_ID "xfs.dir-nodes-cut"
 #define XFS_DIR_NODES_COMMITTED_CASE_ID "xfs.dir-nodes-committed"
+#define XFS_DIR_REMOVE_CASE_ID "xfs.dir-remove"
+#define XFS_DIR_REMOVE_READBACK_CASE_ID "xfs.dir-remove-linux-readback"
+#define XFS_DIR_REMOVE_CUT_CASE_ID "xfs.dir-remove-cut"
+#define XFS_DIR_REMOVE_COMMITTED_CASE_ID "xfs.dir-remove-committed"
+#define XFS_RECOVER_UNLINKED_CASE_ID "xfs.recover-unlinked"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
 #define XFS_JOURNAL_UNMOUNT_TORN_CASE_ID "xfs.journal-chmod-unmount-torn"
@@ -697,7 +702,9 @@ static bool is_xfs_dir_writer_case(void) {
     return strcmp(active_case_id, XFS_DIR_CREATE_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_DIR_CREATE_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_DIR_NODES_CASE_ID) == 0 ||
-           strcmp(active_case_id, XFS_DIR_NODES_CUT_CASE_ID) == 0;
+           strcmp(active_case_id, XFS_DIR_NODES_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_DIR_REMOVE_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_DIR_REMOVE_CUT_CASE_ID) == 0;
 }
 
 static bool is_xfs_journal_torn_first_case(void) {
@@ -4030,6 +4037,144 @@ static void run_xfs_dir_nodes_cut_case(const char *run_id, const char *nonce, co
     }
 }
 
+/* Waits until the volume has this many inodes in use, as Linux frees deleted files in the background. */
+static bool xfs_dir_inodes_in_use(unsigned long inodes) {
+    for (int attempt = 0; attempt < 100; attempt++) {
+        struct statfs status;
+        if (statfs(ADAPTER_MOUNT_POINT, &status) != 0) return false;
+        if (status.f_files - status.f_ffree == inodes) return true;
+        usleep(100000);
+    }
+    return false;
+}
+
+/* The inodes in use in the fixture with four large directories, and the files in two of these. */
+#define XFS_DIR_REMOVE_INODES 1902
+#define XFS_DIR_REMOVE_BLOCK_FILES 40
+#define XFS_DIR_REMOVE_LEAF_FILES 250
+#define XFS_DIR_REMOVE_BLOCK_PATH ADAPTER_MOUNT_POINT "/block"
+#define XFS_DIR_REMOVE_LEAF_PATH ADAPTER_MOUNT_POINT "/leaf"
+#define XFS_DIR_REMOVE_PATH ADAPTER_MOUNT_POINT "/removal"
+#define XFS_DIR_REMOVE_SPACER_BYTES 5000
+/* The inodes in use after the removal of the only file of the cut case. */
+#define XFS_DIR_CUT_INODES 7
+
+/* Removes the files of a directory while it lists them. */
+static bool remove_xfs_dir_files(const char *path, int files) {
+    DIR *directory = opendir(path);
+    if (directory == NULL) return false;
+    bool removed = true;
+    int count = 0;
+    for (struct dirent *entry; removed && (entry = readdir(directory)) != NULL;) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        removed = unlinkat(dirfd(directory), entry->d_name, 0) == 0;
+        count++;
+    }
+    closedir(directory);
+    return removed && count == files;
+}
+
+static bool xfs_dir_is_absent(const char *path) {
+    struct stat status;
+    return lstat(path, &status) != 0 && errno == ENOENT;
+}
+
+/* Writes and reads a file that no longer has a name. */
+static bool xfs_dir_open_file_works(int fd, const char *contents) {
+    char found[64];
+    struct stat status;
+    size_t length = strlen(contents);
+    return fstat(fd, &status) == 0 && status.st_nlink == 0 && status.st_size == (off_t)length
+        && pwrite(fd, contents, length, XFS_DIR_REMOVE_SPACER_BYTES) == (ssize_t)length && fsync(fd) == 0
+        && pread(fd, found, length, 0) == (ssize_t)length && memcmp(found, contents, length) == 0
+        && pread(fd, found, sizeof(found), XFS_DIR_REMOVE_SPACER_BYTES) == (ssize_t)length && memcmp(found, contents, length) == 0;
+}
+
+static bool xfs_dir_removals_match(void) {
+    return xfs_dir_is_absent(XFS_DIR_REMOVE_PATH) && xfs_dir_is_absent(XFS_DIR_REMOVE_BLOCK_PATH)
+        && xfs_dir_lists(XFS_DIR_REMOVE_LEAF_PATH, 0) && xfs_dir_lists(ADAPTER_MOUNT_POINT "/shortform", 2)
+        && xfs_dir_inodes_in_use(XFS_DIR_REMOVE_INODES - XFS_DIR_REMOVE_BLOCK_FILES - 1 - XFS_DIR_REMOVE_LEAF_FILES);
+}
+
+static void run_xfs_dir_remove_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const char *file = XFS_DIR_REMOVE_PATH "/file";
+    const char *inner = XFS_DIR_REMOVE_PATH "/inner";
+    struct stat before, after;
+    bool created = stat(ADAPTER_MOUNT_POINT, &before) == 0 && mkdir(XFS_DIR_REMOVE_PATH, 0700) == 0 && mkdir(inner, 0700) == 0
+        && create_xfs_dir_file(file) && symlink("file", XFS_DIR_REMOVE_PATH "/short") == 0
+        && symlink(xfs_dir_target(XFS_DIR_CUT_TARGET_LENGTH), XFS_DIR_REMOVE_PATH "/long") == 0
+        && mkfifo(XFS_DIR_REMOVE_PATH "/fifo", 0600) == 0;
+    long full = rmdir(XFS_DIR_REMOVE_PATH) == 0 ? 0 : errno;
+    long directory = unlink(inner) == 0 ? 0 : errno;
+    long other = rmdir(file) == 0 ? 0 : errno;
+    long missing = unlink(XFS_DIR_REMOVE_PATH "/missing") == 0 ? 0 : errno;
+
+    int open_file = open(file, O_RDWR | O_CLOEXEC);
+    int open_directory = open(inner, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool removed = open_file >= 0 && open_directory >= 0 && unlink(file) == 0 && unlink(XFS_DIR_REMOVE_PATH "/short") == 0
+        && unlink(XFS_DIR_REMOVE_PATH "/long") == 0 && unlink(XFS_DIR_REMOVE_PATH "/fifo") == 0 && rmdir(inner) == 0
+        && rmdir(XFS_DIR_REMOVE_PATH) == 0;
+    bool usable = removed && xfs_dir_open_file_works(open_file, file);
+    long late = openat(open_directory, "late", O_RDWR | O_CREAT | O_CLOEXEC, 0600) >= 0 ? 0 : errno;
+    /* The two open files keep their inodes. */
+    bool kept = xfs_dir_inodes_in_use(XFS_DIR_REMOVE_INODES + 2);
+    if (open_file >= 0) close(open_file);
+    if (open_directory >= 0) close(open_directory);
+    bool emptied = remove_xfs_dir_files(XFS_DIR_REMOVE_BLOCK_PATH, XFS_DIR_REMOVE_BLOCK_FILES) && rmdir(XFS_DIR_REMOVE_BLOCK_PATH) == 0
+        && remove_xfs_dir_files(XFS_DIR_REMOVE_LEAF_PATH, XFS_DIR_REMOVE_LEAF_FILES);
+    bool links = stat(ADAPTER_MOUNT_POINT, &after) == 0 && after.st_nlink == before.st_nlink - 1;
+    bool matches = xfs_dir_removals_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "create", "ok", created, created);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "full-directory", "errno", full, full == ENOTEMPTY);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "unlink-directory", "errno", directory, directory == EISDIR);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "rmdir-file", "errno", other, other == ENOTDIR);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "missing-name", "errno", missing, missing == ENOENT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "remove", "ok", removed, removed);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "open-file", "ok", usable, usable);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "removed-directory", "errno", late, late == ENOENT);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "open-inodes", "ok", kept, kept);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "empty-directories", "ok", emptied, emptied);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "root-links", "ok", links, links);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               created && full == ENOTEMPTY && directory == EISDIR && other == ENOTDIR && missing == ENOENT && removed && usable
+                   && late == ENOENT && kept && emptied && links && matches && unmounted == 0,
+               SETUP_SUBTESTS + 13, SETUP_ASSERTIONS + 13);
+}
+
+/* Returns whether the file of the cut case and its inode are gone, and nothing else. */
+static bool xfs_dir_cut_file_is_gone(void) {
+    return xfs_dir_is_absent(XFS_JOURNAL_MARKER_PATH) && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES - 1)
+        && xfs_dir_inodes_in_use(XFS_DIR_CUT_INODES);
+}
+
+static void run_xfs_dir_remove_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool removed = unlink(XFS_JOURNAL_MARKER_PATH) == 0;
+    sync();
+    bool matches = xfs_dir_cut_file_is_gone();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "remove", "ok", removed, removed);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, removed && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (removed && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -4041,11 +4186,19 @@ static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const
         matches = xfs_dir_files_match() && xfs_dir_listings_match();
     } else if (strcmp(active_case_id, XFS_DIR_NODES_READBACK_CASE_ID) == 0) {
         matches = xfs_dir_directories_match() && xfs_dir_links_match() && xfs_dir_special_nodes_match();
+    } else if (strcmp(active_case_id, XFS_DIR_REMOVE_READBACK_CASE_ID) == 0) {
+        matches = xfs_dir_removals_match();
+    } else if (strcmp(active_case_id, XFS_RECOVER_UNLINKED_CASE_ID) == 0) {
+        matches = xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES) && xfs_dir_inodes_in_use(XFS_DIR_CUT_INODES + 1);
+    } else if (strncmp(active_case_id, XFS_DIR_REMOVE_CASE_ID "-", sizeof(XFS_DIR_REMOVE_CASE_ID)) == 0) {
+        bool committed = strcmp(active_case_id, XFS_DIR_REMOVE_COMMITTED_CASE_ID) == 0;
+        matches = xfs_dir_cut_file_is_gone()
+            || (!committed && xfs_marker_matches(build_xfs_cut_model(false)) && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES)
+                && xfs_dir_inodes_in_use(XFS_DIR_CUT_INODES + 1));
     } else {
-        struct stat status;
         bool nodes = strncmp(active_case_id, XFS_DIR_NODES_CASE_ID "-", sizeof(XFS_DIR_NODES_CASE_ID)) == 0;
         bool committed = strcmp(active_case_id, nodes ? XFS_DIR_NODES_COMMITTED_CASE_ID : XFS_DIR_CREATE_COMMITTED_CASE_ID) == 0;
-        bool absent = lstat(xfs_dir_cut_path(), &status) != 0 && errno == ENOENT;
+        bool absent = xfs_dir_is_absent(xfs_dir_cut_path());
         matches = (nodes ? xfs_dir_cut_link_exists() : xfs_dir_cut_file_exists()) || (!committed && absent && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES));
     }
     sync();
@@ -4146,8 +4299,7 @@ static void run_xfs_policy_case(const char *run_id, const char *nonce, const cha
     bool serial_ok = setup.disk_found && strcmp(setup.serial, ADAPTER_SERIAL) == 0;
     bool clean = strcmp(active_case_id, "xfs.clean") == 0;
     int expected_errno = strcmp(active_case_id, "xfs.read-write") == 0 ? EROFS :
-                         (strcmp(active_case_id, "xfs.unknown-incompat") == 0 ||
-                          strcmp(active_case_id, "xfs.refuse-unlinked") == 0) ? EINVAL :
+                         strcmp(active_case_id, "xfs.unknown-incompat") == 0 ? EINVAL :
                          strcmp(active_case_id, "xfs.bad-agf") == 0 ? EIO : EUCLEAN;
     bool mount_ok = clean ? setup.mounted : !setup.mounted && setup.mount_errno == expected_errno;
     struct stat st;
@@ -5701,7 +5853,11 @@ int main(int argc, char **argv) {
         run_xfs_dir_nodes_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_DIR_NODES_CUT_CASE_ID) == 0) {
         run_xfs_dir_nodes_cut_case(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strncmp(active_case_id, "xfs.dir-", 8) == 0) {
+    } else if (strcmp(active_case_id, XFS_DIR_REMOVE_CASE_ID) == 0) {
+        run_xfs_dir_remove_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_DIR_REMOVE_CUT_CASE_ID) == 0) {
+        run_xfs_dir_remove_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, "xfs.dir-", 8) == 0 || strcmp(active_case_id, XFS_RECOVER_UNLINKED_CASE_ID) == 0) {
         run_xfs_dir_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_xfs_journal_writer_case()) {
         run_xfs_journal_chmod_case(run_id, nonce, manifest_hash, payload_hash, control);

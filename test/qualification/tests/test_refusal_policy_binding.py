@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,7 +50,7 @@ class RefusalPolicyBindingTests(unittest.TestCase):
         with self.assertRaises(LockError):
             _require_lock_shape(policy)
 
-    def test_both_drivers_reject_a_stale_copied_policy_before_boot(self):
+    def test_driver_rejects_a_stale_copied_policy_before_boot(self):
         root_source = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -79,18 +78,13 @@ class RefusalPolicyBindingTests(unittest.TestCase):
                       "input_hashes": {path.name: sha256_bytes(path.read_bytes()) for path in inputs.iterdir()},
                       "backend_identity": {"qemu_resolved_path": str(qemu), "qemu_sha256": sha256_bytes(b"unused")}}
             (bundle / "report.json").write_text(json.dumps(report))
-            unlinked = repo / "test/qualification/replay-xfs-unlinked-refusal.py"
-            shutil.copyfile(root_source / "replay-xfs-unlinked-refusal.py", unlinked)
-            env = os.environ | {"PYTHONPATH": str(root_source)}
-            for argv in (
-                [str(unlinked), str(bundle), str(repo / "target/qualification/unlinked-output")],
-                [str(root_source / "check-xfs-read-write-refusal.py"), str(repo), str(bundle),
+            result = subprocess.run(
+                [sys.executable, str(root_source / "check-xfs-read-write-refusal.py"), str(repo), str(bundle),
                  str(root_source.parents[1] / "target/qualification/stale-policy-test")],
-            ):
-                result = subprocess.run([sys.executable, *argv], env=env, capture_output=True, text=True, timeout=15)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("current checkout policy", result.stderr)
-            self.assertFalse((repo / "target/qualification/unlinked-output").exists())
+                env=os.environ | {"PYTHONPATH": str(root_source)}, capture_output=True, text=True, timeout=15,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("current checkout policy", result.stderr)
 
     def test_paired_report_must_pass_every_locked_case(self):
         selection = {"manifest_hash": "manifest", "payload_hash": "payload",

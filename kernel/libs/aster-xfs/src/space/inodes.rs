@@ -49,10 +49,10 @@ type AnyChunk = ChunkRecord<0x4941_4233>;
 type FreeChunk = ChunkRecord<0x4649_4233>;
 
 /// The inodes of a group, with changes that are not on disk.
-struct GroupInodes<'a, D> {
-    agno: u32,
+pub(super) struct GroupInodes<'a, D> {
+    pub(super) agno: u32,
     agi_offset: u64,
-    agi: Vec<u8>,
+    pub(super) agi: Vec<u8>,
     all: Tree<'a, AnyChunk, D>,
     free: Tree<'a, FreeChunk, D>,
 }
@@ -159,6 +159,21 @@ impl<'a, D: BlockReader> GroupInodes<'a, D> {
         Ok(())
     }
 
+    /// Records an inode of the group as free.
+    fn release(&mut self, inode: u32, space: &mut Space<'a, D>) -> Result<(), Error> {
+        let ChunkRecord(old) = self.all.at_most([u64::from(inode), 0, 0])?.ok_or(Error::Corrupt)?;
+        let bit = 1u64.checked_shl(inode - old.first).ok_or(Error::Corrupt)?;
+        // Inodes that do not exist also have their bit set.
+        if old.free & bit != 0 { return Err(Error::Corrupt); }
+        let new = Chunk { free_count: old.free_count + 1, free: old.free | bit, ..old };
+        let mut blocks = InodeTreeBlocks { space, agno: self.agno, unused: Vec::new() };
+        self.all.replace(ChunkRecord(old), ChunkRecord(new), &mut blocks)?;
+        if old.free_count == 0 { self.free.insert(ChunkRecord(new), &mut blocks)?; }
+        else { self.free.replace(ChunkRecord(old), ChunkRecord(new), &mut blocks)?; }
+        blocks.free_unused()?;
+        add(&mut self.agi, FREE_COUNT, 1)
+    }
+
     /// Returns the changed metadata.
     fn into_buffers(mut self, superblock: &Superblock) -> Result<Vec<LoggedBuffer>, Error> {
         let trees = [(self.all.root(), self.all.levels(), self.all.growth()), (self.free.root(), self.free.levels(), self.free.growth())];
@@ -210,8 +225,47 @@ pub(crate) fn take_inode<D: BlockReader>(
 fn taken<D: BlockReader>(
     superblock: &Superblock, group: GroupInodes<'_, D>, inode: u32, chunk: Option<(u64, Vec<u8>)>,
 ) -> Result<TakenInode, Error> {
-    let number = u64::from(group.agno) << superblock.ag_block_log << superblock.inodes_per_block_log | u64::from(inode);
+    let number = superblock.inode_number(group.agno, inode);
     Ok(TakenInode { number, buffers: group.into_buffers(superblock)?, chunk })
+}
+
+/// Puts an inode without links on the list of its group.
+///
+/// Returns the changed metadata and the inode that follows it there.
+///
+/// # Errors
+/// Returns errors for invalid metadata and failed reads.
+pub(crate) fn delete_inode<D: BlockReader>(space: &Space<'_, D>, number: u64) -> Result<(Vec<LoggedBuffer>, u32), Error> {
+    let (agno, inode) = space.superblock.group_inode(number)?;
+    let mut group = GroupInodes::read(space, agno)?;
+    let next = group.add_deleted(inode)?;
+    Ok((group.into_buffers(space.superblock)?, next))
+}
+
+/// Records a deleted inode as free and takes it off the list of its group, where `next` follows it.
+///
+/// Returns the changed metadata and the inode before it in the list. Chunks
+/// without used inodes stay, as if Linux had mounted the volume with `ikeep`.
+///
+/// # Errors
+/// Returns `Unsupported` if a B-tree cannot get a block to grow, and other
+/// errors for invalid metadata or failed reads.
+pub(crate) fn free_inode<D: BlockReader>(space: &mut Space<'_, D>, number: u64, next: u32) -> Result<(Vec<LoggedBuffer>, Option<u64>), Error> {
+    let superblock = space.superblock;
+    let (agno, inode) = superblock.group_inode(number)?;
+    let mut group = GroupInodes::read(space, agno)?;
+    let previous = group.remove_deleted(superblock, space.reader, inode, next)?;
+    group.release(inode, space)?;
+    Ok((group.into_buffers(superblock)?, previous.map(|previous| superblock.inode_number(agno, previous))))
+}
+
+/// Checks, without writing, that [`free_inode`] can record an inode as free.
+///
+/// # Errors
+/// Returns the errors of [`free_inode`].
+pub(crate) fn check_free_inode<D: BlockReader>(space: &mut Space<'_, D>, number: u64) -> Result<(), Error> {
+    let (agno, inode) = space.superblock.group_inode(number)?;
+    GroupInodes::read(space, agno)?.release(inode, space)
 }
 
 /// Returns the contents of a chunk that no file uses yet.

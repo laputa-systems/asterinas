@@ -343,14 +343,14 @@
       "replay": "python3 test/qualification/run.py run --profile xfs-recovery --candidate asterinas"
     },
     {
-      "id": "xfs.refuse-unlinked",
+      "id": "xfs.recover-unlinked",
       "area": "xfs",
-      "item": "XF-04",
-      "contract_revision": "xfs-unlinked-refusal-r2",
+      "item": "XF-05",
+      "contract_revision": "xfs-unlinked-recovery-r1",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-unlinked-refusal-r2",
+        "revision": "xfs-unlinked-recovery-r1",
         "upstream": "asterinas-qualification-xfs-recovery"
       },
       "membership": "required",
@@ -376,7 +376,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "D5 candidate-only divergence: Linux reclaims an open unlinked inode during replay; Asterinas returns EINVAL before writing until XF-08 owns unlinked recovery.",
+      "procedure": "Mount a Linux volume whose log ends while a program has a file open that has no name any more. Require the other files, and that the inode of the deleted file is free. Then unmount.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -405,6 +405,28 @@
           ]
         },
         {
+          "id": "setup-filesystem",
+          "assertions": [
+            {
+              "id": "filesystem",
+              "type": "text",
+              "expected": "xfs",
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "setup-mount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
           "id": "setup-privilege",
           "assertions": [
             {
@@ -416,12 +438,23 @@
           ]
         },
         {
-          "id": "mount",
+          "id": "content",
           "assertions": [
             {
-              "id": "errno",
+              "id": "ok",
               "type": "integer",
-              "expected": 22,
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
+          "id": "unmount",
+          "assertions": [
+            {
+              "id": "result",
+              "type": "integer",
+              "expected": 0,
               "mode": "exact"
             }
           ]
@@ -432,19 +465,20 @@
         "disk_image": "xfs-unlinked.xfs",
         "disk_serial": "qual-lc06-adapter",
         "disk_size_bytes": 335544320,
-        "expect_writes": false,
+        "expect_writes": true,
         "filesystem": "xfs",
         "mount_point": "/mnt/qualification"
       },
       "validators": [
-        "reference-contract"
+        "reference-contract",
+        "xfsprogs-repair"
       ],
       "comparison": {
         "mode": "exact",
         "ignored_fields": []
       },
       "artifacts": [],
-      "replay": "python3 test/qualification/replay-xfs-unlinked-refusal.py BUNDLE OUTPUT"
+      "replay": "python3 test/qualification/run.py run --profile xfs-recovery --candidate asterinas"
     },
     {
       "id": "xfs.recover-rmap-unmaps",

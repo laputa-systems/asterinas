@@ -17,11 +17,13 @@ use crate::{BlockReader, Error, Extent, Superblock, be32, recovery::Mapping};
 mod btree;
 mod inodes;
 mod shared;
+mod unlinked;
 
 use btree::{BlockSource, Tree};
 use shared::SharedExtent;
 pub(crate) use btree::{GroupGeometry, Key, Record};
-pub(crate) use inodes::{CHUNK_INODES, TakenInode, take_inode};
+pub(crate) use inodes::{CHUNK_INODES, TakenInode, check_free_inode, delete_inode, free_inode, take_inode};
+pub(crate) use unlinked::NO_INODE;
 
 /// The superblock copy, AGF, AGI and AGFL at the start of each group.
 const AG_HEADER_SECTORS: u32 = 4;

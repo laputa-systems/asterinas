@@ -22,11 +22,14 @@ use crate::{
 mod create;
 mod entries;
 mod extent_tree;
+mod remove;
 mod write;
 
 use extent_tree::Fork;
 #[doc(inline)]
 pub use create::{NewFile, NewKind};
+#[doc(inline)]
+pub use remove::RemovedName;
 #[doc(inline)]
 pub use write::{FileRange, FileResize, FileWrite};
 
@@ -74,6 +77,10 @@ pub enum JournalError {
     NoSpace,
     /// The directory already has an entry with this name.
     Exists,
+    /// The directory has no entry with this name for this inode.
+    Missing,
+    /// The directory to remove still has entries.
+    NotEmpty,
     /// Writing file data failed. The filesystem's metadata did not change.
     DataFailed,
     /// A write or flush failed and the journal shut down.
@@ -90,6 +97,8 @@ impl core::fmt::Display for JournalError {
             Self::ShutDown => f.write_str("journal shut down after a publication failure"),
             Self::NoSpace => f.write_str("no free blocks or inodes"),
             Self::Exists => f.write_str("the directory already has this name"),
+            Self::Missing => f.write_str("the directory does not have this name"),
+            Self::NotEmpty => f.write_str("the directory is not empty"),
             Self::DataFailed => f.write_str("writing file data failed"),
             Self::Interrupted { committed: true } => {
                 f.write_str("journal publication failed after commit")
@@ -109,7 +118,7 @@ impl core::error::Error for JournalError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Refused(error) => Some(error),
-            Self::ShutDown | Self::NoSpace | Self::Exists | Self::DataFailed | Self::Interrupted { .. } => None,
+            Self::ShutDown | Self::NoSpace | Self::Exists | Self::Missing | Self::NotEmpty | Self::DataFailed | Self::Interrupted { .. } => None,
         }
     }
 }
@@ -131,7 +140,7 @@ pub struct Journal {
     superblock: Superblock,
     clusters: InodeClusters,
     bigtime: bool,
-    /// Whether the volume has the features that the creation of inodes needs, and no others that concern it.
+    /// Whether the volume has the features that the creation and removal of inodes need, and no others that concern it.
     creates_inodes: bool,
     /// Whether each file records its names and their directories.
     has_parent_pointers: bool,
@@ -173,6 +182,8 @@ struct InodeUpdate<'a> {
     core: [u8; 176],
     /// The forks that change, with the data fork first.
     forks: Vec<&'a Fork>,
+    /// The inode that follows this one in a list of deleted files, if that changes.
+    next_deleted: Option<u32>,
 }
 
 impl<'a> InodeUpdate<'a> {
@@ -219,7 +230,7 @@ impl Journal {
         Ok(journal)
     }
 
-    fn describe(device: &impl SectorDevice) -> Result<Self, Error> {
+    pub(crate) fn describe(device: &impl BlockReader) -> Result<Self, Error> {
         let sector = device.read_at(0, SECTOR).ok_or(Error::Io)?;
         let superblock = Superblock::decode(&sector, MountMode::ReadWrite)?;
         let realtime_extent_blocks = be32(&sector, 80)?;
@@ -277,7 +288,7 @@ impl Journal {
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         if old.len() != inode_size { return Err(Error::Io); }
         let core = self.log_dinode(&old, inode, change)?;
-        self.prepare_transaction(device, head, &[], &[InodeUpdate { number: inode, home, old: &old, core, forks: Vec::new() }])
+        self.prepare_transaction(device, head, &[], &[InodeUpdate { number: inode, home, old: &old, core, forks: Vec::new(), next_deleted: None }])
     }
 
     /// Returns the time closest to `time` that an inode can store.
@@ -304,6 +315,11 @@ impl Journal {
             }));
             items.push(LogItem { regions });
         }
+        // Replay changes the lists after the inodes.
+        for inode in inodes {
+            let Some(next) = inode.next_deleted else { continue };
+            items.push(log::next_unlinked_item(&self.clusters.format(&self.superblock, inode)?, inode.old, next)?);
+        }
         let transaction = u32::try_from(head.block).map_err(|_| Error::Corrupt)?.wrapping_add(1);
         let mut header = [0; 16];
         header[0..4].copy_from_slice(&TRANSACTION_MAGIC.to_le_bytes());
@@ -322,10 +338,11 @@ impl Journal {
         let (buffer_items, inode_items) = items.split_at(buffers.len());
         let mut publication = Publication { records, unused: Vec::new(), bodies: Vec::new(), headers: Vec::new() };
         for (item, inode) in inode_items.iter().zip(inodes) {
-            let image = log::prepare_inode_update(&self.superblock, item, inode.old, lsn)?;
+            let mut image = log::prepare_inode_update(&self.superblock, item, inode.old, lsn)?;
             if image.get(2..4) != Some(&[inode.core[3], inode.core[2]]) || be64(&image, 112)? != lsn {
                 return Err(Error::Corrupt);
             }
+            if let Some(next) = inode.next_deleted { log::set_next_unlinked(&mut image, next); }
             // Replay rebuilds an inode only from an intact old one.
             let sectors = changed_sectors(device, inode.home, &image)?;
             if sectors.len() != 1 { return Err(Error::Unsupported); }

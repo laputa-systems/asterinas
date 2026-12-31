@@ -71,6 +71,15 @@ impl ShortDirectory {
         name == b"." || name == b".." || self.entries.iter().any(|entry| entry.name == name)
     }
 
+    pub(crate) fn is_empty(&self) -> bool { self.entries.is_empty() }
+
+    /// Removes the entry with this name and inode, and returns whether there was one.
+    pub(crate) fn remove(&mut self, name: &[u8], inode: u64) -> bool {
+        let old = self.entries.len();
+        self.entries.retain(|entry| entry.name != name || entry.inode != inode);
+        self.entries.len() < old
+    }
+
     /// Adds an entry at the position that Linux gives it.
     ///
     /// The entries must also fit in one directory block, so that a later

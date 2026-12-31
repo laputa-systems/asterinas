@@ -76,7 +76,7 @@ impl NewKind<'_> {
 }
 
 /// Marks an attribute that records a name of the file and the directory that has it.
-const PARENT_ATTRIBUTE: u8 = 8;
+pub(super) const PARENT_ATTRIBUTE: u8 = 8;
 
 /// Returns an attribute fork that holds one parent pointer.
 fn parent_pointer(name: &[u8], directory: u64, generation: u32) -> Result<Vec<u8>, Error> {
@@ -98,7 +98,7 @@ impl Journal {
     /// same transaction adds 64.
     ///
     /// # Errors
-    /// Returns `Exists` if the directory has the name, `NoSpace` if the volume
+    /// Returns `Exists` if the directory has the name, `Missing` if the directory itself was removed, `NoSpace` if the volume
     /// has no room for more inodes, `Refused` for unsupported volumes and
     /// directories, for a directory whose index does not fit in one block, and
     /// for a symbolic link that is empty or does not fit in one block,
@@ -122,9 +122,9 @@ impl Journal {
         let superblock = &self.superblock;
         let inode_size = usize::from(superblock.inode_size);
         if !self.creates_inodes || permissions & !0o7777 != 0 { return Err(Error::Unsupported.into()); }
-        let node = superblock.read_inode(device, directory)?;
-        let home = superblock.inode_offset(directory)?;
-        let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
+        let (node, home, old) = self.read_file(device, directory)?;
+        // A removed directory stays empty.
+        if node.links == 0 { return Err(JournalError::Missing); }
         // The flags of a directory can ask for a behavior that its new files inherit.
         if node.mode & 0xf000 != 0x4000 || be16(&old, 90)? != 0
             || be64(&old, 120)? & !(BIGTIME | LARGE_EXTENT_COUNTS) != 0 {
@@ -149,7 +149,7 @@ impl Journal {
             parent.raw[16..20].copy_from_slice(&links.to_be_bytes());
         }
         let core = self.log_dinode(&parent.raw, directory, AttributeChange { mtime: Some(time), ctime: Some(time), ..Default::default() })?;
-        let parent = InodeUpdate { number: directory, home: parent.home, old: &parent.old, core, forks: parent.fork.iter().collect() };
+        let parent = InodeUpdate { number: directory, home: parent.home, old: &parent.old, core, forks: parent.fork.iter().collect(), next_deleted: None };
 
         let home = superblock.inode_offset(number)?;
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
@@ -179,7 +179,7 @@ impl Journal {
         buffers.extend(space_buffers);
         let mut core = self.log_dinode(&raw, number, times)?;
         core[144..152].copy_from_slice(&log_timestamp(time, self.bigtime)?);
-        let child = InodeUpdate { number, home, old: &old, core, forks: [&fork].into_iter().chain(&attributes).collect() };
+        let child = InodeUpdate { number, home, old: &old, core, forks: [&fork].into_iter().chain(&attributes).collect(), next_deleted: None };
         let free_blocks = superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         let publication = self.prepare_transaction(&device, head, &buffers, &[child, parent])?;
         Ok((number, PreparedWrite { free_blocks, data: chunk.into_iter().collect(), publication }))

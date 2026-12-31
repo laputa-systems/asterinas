@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile, NewKind},
+    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile, NewKind, RemovedName},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -157,6 +157,31 @@ impl Xfs {
         Ok(number)
     }
 
+    /// Durably removes a name of a file from a directory.
+    ///
+    /// Updates the attributes of both and the directory's entries.
+    pub(super) fn remove_name(&self, directory: &XfsInode, name: &[u8], child: &XfsInode) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let reader = self.reader();
+        let removal = RemovedName { directory: directory.ino(), name, inode: child.ino(), time: journal.storable_time(now()) };
+        journal.remove(&mut RecoveryDevice::new(&reader, &self.access), removal).map_err(journal_error)?;
+        let (raw, ()) = self.read_committed(&mut journal, child, |_| Ok(()))?;
+        child.apply_committed_removal(&raw);
+        let (raw, entries) = self.read_committed(&mut journal, directory, |raw| self.superblock.read_dir(&reader, raw))?;
+        directory.apply_committed_entries(&raw, entries);
+        Ok(())
+    }
+
+    /// Durably frees a file that has no links and that nothing uses any more.
+    pub(super) fn reclaim_file(&self, inode: u64) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let reader = self.reader();
+        // Others can use the journal between the transactions of a large file.
+        while journal.lock().reclaim(&mut RecoveryDevice::new(&reader, &self.access), inode).map_err(journal_error)? {}
+        Ok(())
+    }
+
     /// Gives the file the state that a transaction committed.
     fn adopt(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
         let (raw, mapping) = self.read_committed(journal, inode, |raw| self.superblock.file_mapping(&self.reader(), raw))?;
@@ -242,17 +267,19 @@ fn validate_allocation_groups(superblock: &Superblock, reader: &DeviceReader) ->
     Ok(())
 }
 
+/// Replays the log and frees the files that were deleted but still open at a crash.
 fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Result<Superblock> {
     let superblock = read_superblock(reader)?;
-    let replay = match prepare_replay(&superblock, reader) {
-        Ok(replay) => replay,
-        Err(aster_xfs::Error::Unsupported) => {
-            recover_rmap_unmaps(&mut RecoveryDevice::new(reader, access)).map_err(format_error)?;
-            return read_superblock(reader);
-        }
+    let mut device = RecoveryDevice::new(reader, access);
+    match prepare_replay(&superblock, reader) {
+        Ok(replay) => replay.publish(&mut device).map_err(format_error)?,
+        Err(aster_xfs::Error::Unsupported) => { recover_rmap_unmaps(&mut device).map_err(format_error)?; }
         Err(error) => return Err(format_error(error)),
-    };
-    replay.publish(&mut RecoveryDevice::new(reader, access)).map_err(format_error)?;
+    }
+    let superblock = read_superblock(reader)?;
+    if superblock.deleted_inodes(reader).map_err(format_error)?.is_empty() { return Ok(superblock); }
+    let mut journal = Journal::open(&device).map_err(writer_error)?;
+    journal.reclaim_deleted(&mut device).and_then(|()| journal.close(&mut device)).map_err(journal_error)?;
     read_superblock(reader)
 }
 
@@ -299,6 +326,8 @@ fn journal_error(error: JournalError) -> Error {
         JournalError::Refused(error) => writer_error(error),
         JournalError::NoSpace => errno!(ENOSPC, "xfs has no blocks to spare"),
         JournalError::Exists => errno!(EEXIST, "the xfs directory already has this name"),
+        JournalError::Missing => errno!(ENOENT, "the xfs directory does not have this name"),
+        JournalError::NotEmpty => errno!(ENOTEMPTY, "the xfs directory is not empty"),
         JournalError::DataFailed => errno!(EIO, "failed to write xfs file data"),
         JournalError::ShutDown | JournalError::Interrupted { .. } => {
             errno!(EIO, "xfs shut down after a failed metadata write")

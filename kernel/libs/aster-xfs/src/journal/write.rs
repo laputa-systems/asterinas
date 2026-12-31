@@ -15,11 +15,11 @@ use crate::{
     space::{Request, Space, SpaceUpdate},
 };
 
-const REALTIME: u16 = 1;
+pub(super) const REALTIME: u16 = 1;
 /// Tells Linux to keep blocks after the end of the file.
 const PREALLOCATED: u16 = 2;
-const IMMUTABLE: u16 = 8;
-const APPEND_ONLY: u16 = 0x10;
+pub(super) const IMMUTABLE: u16 = 8;
+pub(super) const APPEND_ONLY: u16 = 0x10;
 const EXTENT_SIZE_HINT: u16 = 0x800;
 const SHARED_EXTENTS: u64 = 2;
 const COW_EXTENT_SIZE_HINT: u64 = 4;
@@ -339,21 +339,26 @@ impl Journal {
             let end = resize.size.div_ceil(u64::from(self.superblock.block_size));
             let file = self.open_file(device, resize.inode, resize.permissions, resize.time)?;
             if resize.size > file.node.size { return Ok(()); }
-            let mut space = Space::new(&self.superblock, device);
-            let mut removed = file.extents.iter().filter_map(|extent| part_after(extent, end)).peekable();
-            if removed.peek().is_none() { return Ok(()); }
-            for extent in removed {
-                let mut rest = Some(extent);
-                while let Some(part) = rest {
-                    let (run, _) = space.first_run(&part)?;
-                    space.free(resize.inode, &run)?;
-                    rest = part_after(&part, run.logical + u64::from(run.blocks));
-                }
-            }
-            for block in file.tree.blocks() { space.free_tree_block(resize.inode, block)?; }
-            Ok(())
+            self.free_all_after(&mut Space::new(&self.superblock, device), &file, end)
         };
         check().map_err(JournalError::Refused)
+    }
+
+    /// Frees all blocks of a file after the first `end`, and those of its tree if there are any.
+    pub(super) fn free_all_after(&self, space: &mut Space<'_, impl BlockReader>, file: &OpenFile, end: u64) -> Result<(), Error> {
+        let inode = file.node.number;
+        let mut removed = file.extents.iter().filter_map(|extent| part_after(extent, end)).peekable();
+        if removed.peek().is_none() { return Ok(()); }
+        for extent in removed {
+            let mut rest = Some(extent);
+            while let Some(part) = rest {
+                let (run, _) = space.first_run(&part)?;
+                space.free(inode, &run)?;
+                rest = part_after(&part, run.logical + u64::from(run.blocks));
+            }
+        }
+        for block in file.tree.blocks() { space.free_tree_block(inode, block)?; }
+        Ok(())
     }
 
     /// Returns `None` if no allocation group can spare a block to replace a shared one.
@@ -374,12 +379,7 @@ impl Journal {
                 let Some(cleared) = file.clear(&self.superblock, &mut space, stale)? else { return Ok(None) };
                 data.push(cleared);
             }
-        } else if let Some(removed) = file.extents.last().and_then(|last| part_after(last, end)) {
-            let removed = file.last_run(&mut space, &removed)?;
-            file.remove(file.extents.len() - 1, &removed);
-            space.free(inode, &removed)?;
-            file.change_blocks(-i64::from(removed.blocks))?;
-        }
+        } else { file.free_last(&mut space, end)?; }
         if !file.store_extents(&mut space)? { return Ok(None); }
         file.raw[56..64].copy_from_slice(&size.to_be_bytes());
         let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
@@ -397,7 +397,7 @@ impl Journal {
         let core = self.log_dinode(&file.raw, inode, AttributeChange {
             permissions: Some(permissions), mtime: Some(time), ctime: Some(time), ..Default::default()
         })?;
-        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, forks: file.fork.iter().collect() };
+        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, forks: file.fork.iter().collect(), next_deleted: None };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, &[update])? })
     }
@@ -416,12 +416,17 @@ impl Journal {
         Ok(())
     }
 
+    /// Returns an inode with its place on the device and its contents there.
+    pub(super) fn read_file(&self, device: &impl BlockReader, inode: u64) -> Result<(Inode, u64, Vec<u8>), Error> {
+        let home = self.superblock.inode_offset(inode)?;
+        let node = self.superblock.read_inode(device, inode)?;
+        Ok((node, home, device.read_at(home, usize::from(self.superblock.inode_size)).ok_or(Error::Io)?))
+    }
+
     /// Reads a file and refuses those that a write or a resize cannot handle.
     fn open_file(&self, device: &impl BlockReader, inode: u64, permissions: u16, time: Timestamp) -> Result<OpenFile, Error> {
         let superblock = &self.superblock;
-        let home = superblock.inode_offset(inode)?;
-        let node = superblock.read_inode(device, inode)?;
-        let old = device.read_at(home, usize::from(superblock.inode_size)).ok_or(Error::Io)?;
+        let (node, home, old) = self.read_file(device, inode)?;
         // Moving extents back into an inode of several sectors changes more than one of them, which a transaction refuses.
         if node.format == BTREE_FORMAT && old.len() != SECTOR { return Err(Error::Unsupported); }
         if node.mode & 0xf000 != 0x8000 || !matches!(node.format, EXTENTS_FORMAT | BTREE_FORMAT)
@@ -535,6 +540,26 @@ impl OpenFile {
     /// Returns the first blocks of an extent that have the same number of owners, and whether other files share them.
     fn first_run(&self, space: &mut Space<'_, impl BlockReader>, extent: &Extent) -> Result<(Extent, bool), Error> {
         if self.shares_blocks()? { space.first_run(extent) } else { Ok((*extent, false)) }
+    }
+
+    /// Frees the last blocks of the file that have the same number of owners, except its first `end` blocks.
+    pub(super) fn free_last(&mut self, space: &mut Space<'_, impl BlockReader>, end: u64) -> Result<(), Error> {
+        let Some(removed) = self.extents.last().and_then(|last| part_after(last, end)) else { return Ok(()) };
+        let removed = self.last_run(space, &removed)?;
+        self.remove(self.extents.len() - 1, &removed);
+        self.free_removed(space, &removed)
+    }
+
+    /// Frees one block of the file.
+    pub(super) fn free_block(&mut self, space: &mut Space<'_, impl BlockReader>, logical: u64) -> Result<(), Error> {
+        let (index, block) = first_mapped(&self.extents, &(logical..logical + 1)).ok_or(Error::Corrupt)?;
+        self.remove(index, &block);
+        self.free_removed(space, &block)
+    }
+
+    fn free_removed(&mut self, space: &mut Space<'_, impl BlockReader>, removed: &Extent) -> Result<(), Error> {
+        space.free(self.node.number, removed)?;
+        self.change_blocks(-i64::from(removed.blocks))
     }
 
     /// Returns the last blocks of an extent that have the same number of owners.

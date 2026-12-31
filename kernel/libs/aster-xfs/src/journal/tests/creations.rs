@@ -3,14 +3,14 @@
 use super::*;
 use crate::{Inode, directory::{BlockDirectory, ShortDirectory}, space::take_inode};
 
-fn file(directory: u64, name: &[u8]) -> NewFile<'_> {
+pub(super) fn file(directory: u64, name: &[u8]) -> NewFile<'_> {
     NewFile { directory, name, kind: NewKind::Regular, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME }
 }
 
-fn root(device: &Device) -> u64 { device.superblock().read_root(device).unwrap().number }
+pub(super) fn root(device: &Device) -> u64 { device.superblock().read_root(device).unwrap().number }
 
 /// Returns the names and inodes of a directory.
-fn listing(device: &Device, directory: u64) -> Vec<(Vec<u8>, u64)> {
+pub(super) fn listing(device: &Device, directory: u64) -> Vec<(Vec<u8>, u64)> {
     let superblock = device.superblock();
     let inode = superblock.read_inode(device, directory).unwrap();
     superblock.read_dir(device, &inode).unwrap().into_iter().map(|entry| (entry.name, entry.inode)).collect()
@@ -134,7 +134,7 @@ fn full_volume() -> Device {
 }
 
 /// Checks all groups and returns the volume's inodes and the free ones.
-fn checked(device: &Device) -> (u64, u64) {
+pub(super) fn checked(device: &Device) -> (u64, u64) {
     (0..device.superblock().ag_count).fold((0, 0), |(all, free), agno| {
         device.check_group(agno);
         let (group, group_free, _) = device.check_inodes(agno);
@@ -296,7 +296,7 @@ fn widens_the_entries_for_a_large_inode_number() {
 }
 
 /// Returns the format of a directory and the number of its blocks, after a check of them.
-fn shape(device: &Device, directory: u64) -> (u8, u64) {
+pub(super) fn shape(device: &Device, directory: u64) -> (u8, u64) {
     let superblock = device.superblock();
     let inode = superblock.read_inode(device, directory).unwrap();
     let extents = superblock.extents(device, &inode).unwrap();
@@ -379,7 +379,7 @@ fn adds_entries_to_directories_that_linux_made() {
 }
 
 /// Files of each kind: name, kind, type bits of the mode, size, blocks and links.
-const KINDS: [(&[u8], NewKind<'_>, u16, usize, u64, u32); 9] = [
+pub(super) const KINDS: [(&[u8], NewKind<'_>, u16, usize, u64, u32); 9] = [
     (b"directory", NewKind::Directory, 0x4000, 6, 0, 2),
     (b"short link", NewKind::Symlink(b"../target"), 0xa000, 9, 0, 1),
     (b"filling link", NewKind::Symlink(&[b'f'; 192]), 0xa000, 192, 0, 1),

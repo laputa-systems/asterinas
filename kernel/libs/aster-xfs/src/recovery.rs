@@ -4,7 +4,7 @@ use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{
     SectorDevice, BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum,
-    data::SYMLINK_BUFFER,
+    data::SYMLINK_BUFFER, journal::Journal,
     directory::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER},
     log::{self, BufferAction, ReplayDisposition}, write_durably,
 };
@@ -233,12 +233,13 @@ impl<'a, R: BlockReader> Staged<'a, R> {
 /// Prepares recovery home writes from an exclusively held, unchanged device.
 ///
 /// The plan does not write or clear the log. It supports allocation-group and
-/// B-tree buffers, inode initialization, and inode updates without owner changes.
+/// B-tree buffers, inode initialization, inode updates without owner changes,
+/// and the lists of deleted files.
 /// Replayed B-map buffers must be reachable from the owner's data fork. Complete
 /// attribute blocks require a single transaction and a validated owner tree.
 /// Completed extent frees are supported. Reverse-map intents are refused
-/// pending validation of the replayed mappings. Inode-buffer items and plans
-/// over 128 MiB are unsupported. Callers must keep the device quiescent while
+/// pending validation of the replayed mappings. Plans over 128 MiB are
+/// unsupported. Callers must keep the device quiescent while
 /// using the plan.
 ///
 /// # Errors
@@ -353,8 +354,11 @@ fn stage_transactions(
             match kind {
                 0x123c => {
                     let buffer = log::decode_buffer_item(item)?;
-                    if !matches!(buffer.action, BufferAction::Update { inode_buffer: false, .. }) {
-                        return Err(Error::Unsupported);
+                    match buffer.action {
+                        BufferAction::Update { inode_buffer: false, .. } => {}
+                        // Inodes come first.
+                        BufferAction::Update { inode_buffer: true, .. } => continue,
+                        BufferAction::Cancel => return Err(Error::Unsupported),
                     }
                     let offset = buffer.block.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
                     if objects.insert((offset, buffer.bytes)) && buffer.is_full_block() {
@@ -410,6 +414,14 @@ fn stage_transactions(
             let old = staged.read_at(offset, usize::from(superblock.inode_size)).ok_or(Error::Io)?;
             let bytes = log::prepare_inode_update(superblock, item, &old, transaction.lsn)?;
             staged.stage(offset, &bytes)?;
+        }
+        for (item, disposition) in transaction.items.iter().zip(&row) {
+            if *disposition != ReplayDisposition::Apply || item.regions[0][..2] != 0x123cu16.to_le_bytes()
+                || !matches!(log::decode_buffer_item(item)?.action, BufferAction::Update { inode_buffer: true, .. }) { continue; }
+            for (offset, bytes) in log::prepare_next_unlinked(superblock, &staged, item)? {
+                objects.insert((offset, bytes.len()));
+                staged.stage(offset, &bytes)?;
+            }
         }
         for proof in completed_unmaps {
             proof.verify(superblock, &staged, transaction.lsn)?;
@@ -506,7 +518,8 @@ fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'
 /// validate unrelated metadata or make any changes.
 ///
 /// # Errors
-/// Returns `Unsupported` for unlinked inodes or CoW staging records, and an
+/// Returns `Unsupported` for CoW staging records and for deleted files that
+/// [`Journal::reclaim_deleted`](crate::Journal::reclaim_deleted) could not free, and an
 /// error for unreadable or invalid allocation-group and refcount metadata.
 pub fn validate_recovery_state(superblock: &Superblock, reader: &impl BlockReader) -> Result<(), Error> {
     let sector = u64::from(superblock.sector_size);
@@ -522,12 +535,12 @@ pub fn validate_recovery_state(superblock: &Superblock, reader: &impl BlockReade
         if u64::from(be32(&agf, 12)?) != ag_blocks || u64::from(be32(&agi, 12)?) != ag_blocks {
             return Err(Error::Corrupt);
         }
-        for offset in (40..296).step_by(4) {
-            if be32(&agi, offset)? != u32::MAX { return Err(Error::Unsupported); }
-        }
         if superblock.reflink { validate_refcount_tree(superblock, reader, agno, ag_blocks, &agf)?; }
     }
-    Ok(())
+    let deleted = superblock.deleted_inodes(reader)?;
+    if deleted.is_empty() { return Ok(()); }
+    let journal = Journal::describe(reader)?;
+    deleted.into_iter().try_for_each(|inode| journal.check_reclaim(reader, inode))
 }
 
 fn validate_refcount_tree(
@@ -1093,34 +1106,6 @@ mod tests {
             linux.read_exact(&mut expected).unwrap();
             assert_eq!(actual, expected, "inode at offset {offset}");
         }
-    }
-
-    #[test]
-    #[ignore = "requires a Linux-produced dirty open-unlinked XFS image"]
-    fn refuses_linux_open_unlinked_recovery() {
-        let image = Image(Mutex::new(File::open(std::env::var("XFS_UNLINKED_FIXTURE").unwrap()).unwrap()));
-        let superblock = Superblock::decode(&image.read_at(0, 512).unwrap(), crate::MountMode::ReadOnly).unwrap();
-        let log_offset = superblock.fsb_offset(superblock.log_start).unwrap();
-        let log_size = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
-        let raw = image.read_at(log_offset, log_size as usize).unwrap();
-        let transactions = log::transactions(&raw, &superblock.filesystem_uuid).unwrap();
-        let mut staged = Staged::new(&superblock, &image);
-        let mut agi_updates = 0;
-        for tx in &transactions {
-            for item in &tx.items {
-                if item.regions[0][..2] != 0x123cu16.to_le_bytes() { continue; }
-                let buffer = log::decode_buffer_item(item).unwrap();
-                if !matches!(buffer.action, BufferAction::Update { buffer_type: 7, .. }) { continue; }
-                let offset = buffer.block * SECTOR_SIZE as u64;
-                let old = staged.read_at(offset, buffer.bytes).unwrap();
-                let update = log::prepare_buffer_update(&superblock, item, &old, tx.lsn).unwrap();
-                staged.stage(offset, &update).unwrap();
-                agi_updates += 1;
-            }
-        }
-        assert!(agi_updates > 0);
-        assert_eq!(validate_recovery_state(&superblock, &staged), Err(Error::Unsupported));
-        assert!(matches!(prepare_replay(&superblock, &image), Err(Error::Unsupported)));
     }
 
     #[test]

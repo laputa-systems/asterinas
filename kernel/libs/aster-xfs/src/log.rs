@@ -6,6 +6,9 @@ use crate::{Error, be32, be64, data::{SYMLINK_BUFFER, SYMLINK_MAGIC}, directory:
 
 pub(crate) const MAGIC: u32 = 0xfeed_babe;
 const BASIC_BLOCK: usize = 512;
+const INODE_BUFFER: u8 = 8;
+/// Where an inode names its successor in a list of deleted files.
+pub(crate) const NEXT_UNLINKED: usize = 96;
 const CYCLE_DATA_BLOCKS: usize = 64;
 const OPERATION_HEADER: usize = 12;
 const MAX_RECORD_BYTES: usize = 256 * 1024;
@@ -350,6 +353,66 @@ pub(crate) fn full_buffer_item(offset: u64, kind: u8, image: &[u8]) -> Result<Lo
     Ok(LogItem { regions: vec![format, image.to_vec()] })
 }
 
+/// Encodes a log item that changes which inode follows another one in a list of deleted files.
+///
+/// `format` is that of the inode's own log item, and `old` is the inode on disk.
+pub(crate) fn next_unlinked_item(format: &[u8; 56], old: &[u8], next: u32) -> Result<LogItem, Error> {
+    let [blocks, offset] = [48, 52].map(|at| u32::from_le_bytes([format[at], format[at + 1], format[at + 2], format[at + 3]]) as usize);
+    let mut chunk = old.get(..128).ok_or(Error::Corrupt)?.to_vec();
+    chunk[NEXT_UNLINKED..NEXT_UNLINKED + 4].copy_from_slice(&next.to_be_bytes());
+    let mut map = vec![0u32; (blocks * BASIC_BLOCK / 128).div_ceil(32)];
+    *map.get_mut(offset / 128 / 32).ok_or(Error::Corrupt)? |= 1 << (offset / 128 % 32);
+    let mut buffer = vec![0; 20];
+    buffer[0..2].copy_from_slice(&0x123cu16.to_le_bytes());
+    buffer[2..4].copy_from_slice(&2u16.to_le_bytes());
+    buffer[4..6].copy_from_slice(&(u16::from(INODE_BUFFER) << 11 | 1).to_le_bytes());
+    buffer[6..8].copy_from_slice(&u16::try_from(blocks).map_err(|_| Error::Unsupported)?.to_le_bytes());
+    buffer[8..16].copy_from_slice(&format[40..48]);
+    buffer[16..20].copy_from_slice(&(map.len() as u32).to_le_bytes());
+    buffer.extend(map.into_iter().flat_map(u32::to_le_bytes));
+    Ok(LogItem { regions: vec![buffer, chunk] })
+}
+
+/// Returns the inodes of a logged inode buffer whose successor in a list of deleted files changes.
+///
+/// Each comes with its offset on the device and its new contents. Such an
+/// item has no LSN of its own, so replay always applies it, after the inode
+/// items of its transaction.
+///
+/// # Errors
+/// Returns an error for malformed metadata, other kinds of buffers or failed reads.
+pub(crate) fn prepare_next_unlinked(
+    superblock: &crate::Superblock, reader: &impl crate::BlockReader, item: &LogItem,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let BufferItem { block, bytes, action } = decode_buffer_item(item)?;
+    let BufferAction::Update { inode_buffer: true, buffer_type: INODE_BUFFER, chunks } = action else { return Err(Error::Unsupported) };
+    let size = usize::from(superblock.inode_size);
+    let start = block.checked_mul(BASIC_BLOCK as u64).ok_or(Error::Corrupt)?;
+    let mut inodes = Vec::new();
+    for first in (0..bytes).step_by(size) {
+        let field = first + NEXT_UNLINKED;
+        let Some(chunk) = chunks.iter().find(|chunk| (chunk.offset..chunk.offset + chunk.data.len()).contains(&field)) else { continue };
+        let next = be32(chunk.data, field - chunk.offset)?;
+        let offset = start + first as u64;
+        let mut inode = reader.read_at(offset, size).ok_or(Error::Io)?;
+        if next == 0 || crate::be16(&inode, 0)? != 0x494e || inode.get(160..176) != Some(superblock.uuid.as_slice())
+            || superblock.inode_offset(be64(&inode, 152)?)? != offset {
+            return Err(Error::Corrupt);
+        }
+        crate::checksum(&inode, 100)?;
+        set_next_unlinked(&mut inode, next);
+        inodes.push((offset, inode));
+    }
+    Ok(inodes)
+}
+
+pub(crate) fn set_next_unlinked(inode: &mut [u8], next: u32) {
+    inode[NEXT_UNLINKED..NEXT_UNLINKED + 4].copy_from_slice(&next.to_be_bytes());
+    inode[100..104].fill(0);
+    let crc = crate::crc32c(0, inode);
+    inode[100..104].copy_from_slice(&crc.to_le_bytes());
+}
+
 impl BufferItem<'_> {
     /// Whether the item holds the complete image of a block of a B-tree, a directory or a symbolic link.
     pub(crate) fn is_full_block(&self) -> bool {
@@ -630,7 +693,7 @@ pub fn decode_inode_item(item: &LogItem, inode_size: usize) -> Result<InodeItem<
 /// Prepares a v3 inode update without writing to the filesystem.
 ///
 /// # Errors
-/// Returns an error for malformed metadata, owner updates, or unlinked inodes.
+/// Returns an error for malformed metadata or owner updates.
 pub fn prepare_inode_update(
     superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
 ) -> Result<Vec<u8>, Error> {
@@ -732,7 +795,12 @@ pub fn prepare_inode_update(
             (offset == self.offset && len == self.bytes.len()).then(|| self.bytes.to_vec())
         }
     }
-    if be32(&output, 16)? == 0 { return Err(Error::Unsupported); }
+    if crate::be16(&output, 2)? == 0 {
+        // The inode is free from now on, so it must not own anything.
+        let is_empty = output[82] == 0 && output[5] == 2 && output[83] == 2 && [16, 64, 68, 76].iter().all(|at| be32(&output, *at) == Ok(0))
+            && be64(&output, 24)? == 0;
+        return if is_empty { Ok(output) } else { Err(Error::Unsupported) };
+    }
     superblock.read_inode(&InodeReader { offset: expected, bytes: &output }, inode.inode)?;
     Ok(output)
 }
@@ -1583,7 +1651,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unlinked_buckets_after_replay() {
+    fn rejects_an_inode_in_the_wrong_list_of_deleted_files() {
         let sb = clean_superblock();
         let mut reader = guard_fixture();
         assert_eq!(validate_recovery_state(&sb, &reader), Ok(()));
@@ -1594,7 +1662,7 @@ mod tests {
         let crc = crate::crc32c(0, &agi);
         agi[312..316].copy_from_slice(&crc.to_le_bytes());
         reader.patches.insert(offset, agi);
-        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Unsupported));
+        assert_eq!(validate_recovery_state(&sb, &reader), Err(Error::Corrupt));
     }
 
     #[test]
@@ -1754,10 +1822,14 @@ mod tests {
         assert_eq!(prepare_inode_update(&sb, &item, &result, (1u64 << 32) | 6).unwrap(), result);
         let invalid_lsn = (1u64 << 32) | u64::from(sb.log_blocks * (sb.block_size / 512));
         assert_eq!(prepare_inode_update(&sb, &item, &old, invalid_lsn), Err(Error::Corrupt));
-        let mut unlinked_core = item.regions[1].clone();
-        unlinked_core[16..20].fill(0);
-        let unlinked = LogItem { regions: vec![item.regions[0].clone(), unlinked_core] };
-        assert_eq!(prepare_inode_update(&sb, &unlinked, &old, (1u64 << 32) | 8), Err(Error::Unsupported));
+        let mut core = item.regions[1].clone();
+        core[16..20].fill(0);
+        let deleted = LogItem { regions: vec![item.regions[0].clone(), core.clone()] };
+        assert_eq!(be32(&prepare_inode_update(&sb, &deleted, &old, (1u64 << 32) | 8).unwrap(), 16), Ok(0));
+        core[2..4].fill(0);
+        let free = LogItem { regions: vec![item.regions[0].clone(), core] };
+        // The inode still has its size and attributes.
+        assert_eq!(prepare_inode_update(&sb, &free, &old, (1u64 << 32) | 8), Err(Error::Unsupported));
         let mut corrupt = result;
         corrupt[8] ^= 1;
         assert_eq!(prepare_inode_update(&sb, &item, &corrupt, (1u64 << 32) | 8), Err(Error::Corrupt));

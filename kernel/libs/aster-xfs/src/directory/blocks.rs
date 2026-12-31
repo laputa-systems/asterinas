@@ -130,6 +130,41 @@ impl BlockDirectory {
         Ok(())
     }
 
+    /// Removes the entry with this name and inode, and returns whether there was one.
+    ///
+    /// A block without entries is no longer part of the directory, and the
+    /// index moves back into the only block that is left if it fits there.
+    pub(crate) fn remove(&mut self, name: &[u8], inode: u64) -> bool {
+        let is_removed = |entry: &DirEntry| entry.name == name && entry.inode == inode;
+        let found = self.blocks.iter().find_map(|(number, block)| Some((*number, block.entries.iter().position(is_removed)?)));
+        let Some((number, index)) = found else { return false };
+        if let Some(block) = self.blocks.get_mut(&number) {
+            block.entries.remove(index);
+            block.is_changed = true;
+            if block.entries.is_empty() { self.blocks.remove(&number); }
+        }
+        let index_start = (self.block_bytes - BLOCK_TAIL).checked_sub(self.entries().count() * INDEX_ENTRY);
+        if self.has_index && self.block_count() == 1
+            && let Some(end) = index_start
+            && let Some(block) = self.blocks.get_mut(&0)
+            && block.entries.last().is_some_and(|last| (last.offset * 8 + entry_bytes(&last.name)) as usize <= end) {
+            self.has_index = false;
+            block.is_changed = true;
+        }
+        true
+    }
+
+    /// Returns the entries as an inode holds them if they are all in the first block.
+    ///
+    /// # Errors
+    /// Returns `Corrupt` if the directory has no entry for its parent.
+    pub(crate) fn to_short(&self) -> Result<Option<ShortDirectory>, Error> {
+        if self.has_index { return Ok(None); }
+        let parent = self.entries().find(|entry| entry.name == b"..").ok_or(Error::Corrupt)?.inode;
+        let entries = self.entries().filter(|entry| entry.name != b"." && entry.name != b"..").cloned().collect();
+        Ok(Some(ShortDirectory { parent, entries }))
+    }
+
     /// Returns the size of the directory in bytes, without the index.
     pub(crate) fn size(&self) -> u64 { (self.block_count() * self.block_bytes) as u64 }
 

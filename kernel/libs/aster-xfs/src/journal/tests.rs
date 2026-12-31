@@ -18,6 +18,7 @@ mod creations;
 mod extent_trees;
 mod preallocations;
 mod punches;
+mod removals;
 mod resizes;
 mod shared;
 mod trees;
@@ -510,7 +511,7 @@ fn refuses_unsupported_log_geometry_and_invalid_updates() {
     assert_eq!(journal.set_attributes(&mut device, 0, chmod(0o640)), Err(JournalError::Refused(Error::Corrupt)));
     let unallocated = 191;
     assert_eq!(device.inode_bytes(unallocated)[..2], [0x49, 0x4e]);
-    assert_eq!(journal.set_attributes(&mut device, unallocated, chmod(0o640)), Err(JournalError::Refused(Error::Unsupported)));
+    assert_eq!(journal.set_attributes(&mut device, unallocated, chmod(0o640)), Err(JournalError::Refused(Error::Corrupt)));
     assert_eq!((device.writes, journal.is_shut_down()), (0, false));
 }
 

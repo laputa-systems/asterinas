@@ -115,6 +115,9 @@ impl XfsInode {
         *self.attributes.lock() = Attributes::new(raw);
     }
 
+    /// Adopts the file's state after a committed removal of one of its names.
+    pub(super) fn apply_committed_removal(&self, raw: &aster_xfs::Inode) { *self.attributes.lock() = Attributes::new(raw); }
+
     pub(super) fn permissions(&self) -> u16 { self.attributes.lock().mode & 0o7777 }
 
     /// Writes one chunk to the disk and then to the page cache.
@@ -169,6 +172,8 @@ impl XfsInode {
             return Ok(inode);
         }
         let raw = fs.format().read_inode(&fs.reader(), number).map_err(|_| errno!(EIO))?;
+        // A name of a deleted file is a corruption.
+        if raw.links == 0 { return Err(errno!(EIO)); }
         let mut file = None;
         if InodeType::from_raw_mode(raw.mode).ok() == Some(InodeType::File) {
             let size = usize::try_from(raw.size).map_err(|_| errno!(EOVERFLOW))?;
@@ -184,6 +189,16 @@ impl XfsInode {
         let inode = Arc::new(inode);
         inodes.insert(number, Arc::downgrade(&inode));
         Ok(inode)
+    }
+
+    fn remove_child(&self, child: &Dentry, removes_directory: bool) -> Result<()> {
+        let inode = child.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        match (inode.type_() == InodeType::Dir, removes_directory) {
+            (true, false) => return Err(errno!(EISDIR)),
+            (false, true) => return Err(errno!(ENOTDIR)),
+            _ => {}
+        }
+        self.filesystem()?.remove_name(self, &child.name_bytes(), inode)
     }
 
     fn create_kind(&self, name: &[u8], type_: InodeType, kind: NewKind, mode: InodeMode) -> Result<Arc<dyn Inode>> {
@@ -319,6 +334,10 @@ impl Attributes {
 impl Drop for XfsInode {
     fn drop(&mut self) {
         let Some(fs) = self.fs.upgrade() else { return };
+        if self.attributes.lock().links == 0 {
+            // The next mount can free the file instead.
+            if let Err(error) = fs.reclaim_file(self.raw.number) { warn!("xfs: cannot free deleted inode {}: {:?}", self.raw.number, error); }
+        }
         let mut inodes = fs.inodes().lock();
         if inodes.get(&self.raw.number).is_some_and(|entry| entry.strong_count() == 0) {
             inodes.remove(&self.raw.number);
@@ -468,8 +487,6 @@ impl Inode for XfsInode {
     }
     fn link(&self, _dentry: &Dentry, _old: &Dentry, _name: &str) -> Result<()> { Err(errno!(EROFS)) }
     fn link_bytes(&self, _dentry: &Dentry, _old: &Dentry, _name: &[u8]) -> Result<()> { Err(errno!(EROFS)) }
-    fn unlink(&self, _dentry: &Dentry) -> Result<()> { Err(errno!(EROFS)) }
-    fn rmdir(&self, _dentry: &Dentry) -> Result<()> { Err(errno!(EROFS)) }
     fn rename(&self, _old: &Dentry, _dir: &Dentry, _name: &str, _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
     fn rename_bytes(&self, _old: &Dentry, _dir: &Dentry, _name: &[u8], _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
     fn access_acl(&self) -> Result<Option<PosixAcl>> { posix_acl::read_stored_acl(self) }
@@ -564,6 +581,8 @@ impl Inode for XfsInode {
         let child = entries.iter().find(|entry| entry.name == name).ok_or_else(|| errno!(ENOENT))?;
         Self::load(&fs, child.inode)
     }
+    fn unlink(&self, child: &Dentry) -> Result<()> { self.remove_child(child, false) }
+    fn rmdir(&self, child: &Dentry) -> Result<()> { self.remove_child(child, true) }
     fn read_link(&self) -> Result<SymbolicLink> {
         if self.type_() != InodeType::SymLink { return Err(errno!(EINVAL)); }
         let fs = self.filesystem()?;

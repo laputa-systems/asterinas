@@ -337,11 +337,13 @@ impl Superblock {
     /// Returns an error on an I/O failure or invalid inode.
     pub fn read_root(&self, reader: &impl BlockReader) -> Result<Inode, Error> {
         let root = self.read_inode(reader, self.root_inode)?;
-        if root.mode & 0xf000 != 0x4000 { return Err(Error::Corrupt); }
+        if root.mode & 0xf000 != 0x4000 || root.links == 0 { return Err(Error::Corrupt); }
         Ok(root)
     }
 
     /// Reads and validates an inode by its filesystem inode number.
+    ///
+    /// The inode can be one without links, whose file was deleted while a program had it open.
     ///
     /// # Errors
     ///
@@ -355,7 +357,7 @@ impl Superblock {
         let mode = be16(&raw, 2)?;
         let links = be32(&raw, 16)?;
         if !matches!(mode & 0xf000, 0x1000 | 0x2000 | 0x4000 | 0x6000 | 0x8000 | 0xa000 | 0xc000)
-            || links == 0 || be64(&raw, 64)? > self.data_blocks { return Err(Error::Corrupt); }
+            || be64(&raw, 64)? > self.data_blocks { return Err(Error::Corrupt); }
         let flags2 = be64(&raw, 120)?;
         let bigtime = flags2 & 8 != 0;
         let nextents = if flags2 & 16 != 0 { be64(&raw, 24)? } else { u64::from(be32(&raw, 76)?) };
