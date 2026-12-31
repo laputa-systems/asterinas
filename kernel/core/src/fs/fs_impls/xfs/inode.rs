@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use aster_xfs::journal::AttributeChange;
-use device_id::{DeviceId, MajorId, MinorId};
+use aster_xfs::journal::{AttributeChange, NewKind};
+use device_id::{DeviceId, MajorId, MinorId, decode_device_numbers};
 use io_util::batch::IoBatch;
 use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
 
@@ -36,6 +36,7 @@ struct Attributes {
     mode: u16,
     uid: u32,
     gid: u32,
+    links: u32,
     size: u64,
     blocks: u64,
     atime: FileTime,
@@ -185,6 +186,32 @@ impl XfsInode {
         Ok(inode)
     }
 
+    fn create_kind(&self, name: &[u8], type_: InodeType, kind: NewKind, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
+        let fs = self.filesystem()?;
+        // The file could not get the access that the directory asks for, as attributes cannot be added yet.
+        // A symbolic link never gets an access list.
+        if type_ != InodeType::SymLink && fs.is_writable() && posix_acl::read_default_acl(self)?.is_some() {
+            return Err(errno!(EOPNOTSUPP, "xfs cannot inherit access lists"));
+        }
+        let (uid, gid) = current_fs_ids();
+        let inherits_group = self.mode()?.has_set_gid();
+        let gid = if inherits_group { self.group()? } else { gid };
+        let mut mode = strip_unprivileged_setgid(type_, mode, gid);
+        if inherits_group && type_ == InodeType::Dir { mode |= InodeMode::S_ISGID; }
+        let number = fs.create_file(self, name, kind, mode.bits() & 0o7777, uid.into(), gid.into())?;
+        Self::load(&fs, number)
+    }
+
+    /// Encodes a device number as XFS stores it, with the minor number in the low 18 bits.
+    ///
+    /// Major numbers have 9 bits, as in Linux, although the format has room for 14.
+    fn raw_device(id: u64) -> Result<u32> {
+        let (major, minor) = decode_device_numbers(id);
+        if major >= 1 << 9 || minor >= 1 << 18 { return Err(errno!(EINVAL, "xfs cannot store the device number")); }
+        Ok(major << 18 | minor)
+    }
+
     fn filesystem(&self) -> Result<Arc<Xfs>> {
         self.fs.upgrade().ok_or_else(|| errno!(EIO, "xfs filesystem is gone"))
     }
@@ -283,7 +310,7 @@ impl XfsInode {
 impl Attributes {
     fn new(raw: &aster_xfs::Inode) -> Self {
         Self {
-            mode: raw.mode, uid: raw.uid, gid: raw.gid, size: raw.size, blocks: raw.blocks,
+            mode: raw.mode, uid: raw.uid, gid: raw.gid, links: raw.links, size: raw.size, blocks: raw.blocks,
             atime: XfsInode::file_time(raw.atime), mtime: XfsInode::file_time(raw.mtime), ctime: XfsInode::file_time(raw.ctime),
         }
     }
@@ -410,24 +437,35 @@ impl Inode for XfsInode {
         self.create_bytes(dentry, name.as_bytes(), type_, mode)
     }
     fn create_bytes(&self, _dentry: &Dentry, name: &[u8], type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
-        if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
-        if type_ != InodeType::File { return Err(errno!(EROFS)); }
-        let fs = self.filesystem()?;
-        // The file could not get the access that the directory asks for, as attributes cannot be added yet.
-        if fs.is_writable() && posix_acl::read_default_acl(self)?.is_some() {
-            return Err(errno!(EOPNOTSUPP, "xfs cannot inherit access lists"));
-        }
-        let (uid, gid) = current_fs_ids();
-        let gid = if self.mode()?.has_set_gid() { self.group()? } else { gid };
-        let mode = strip_unprivileged_setgid(type_, mode, gid);
-        let number = fs.create_file(self, name, mode.bits() & 0o7777, uid.into(), gid.into())?;
-        Self::load(&fs, number)
+        let kind = match type_ {
+            InodeType::File => NewKind::Regular,
+            InodeType::Dir => NewKind::Directory,
+            InodeType::Socket => NewKind::Socket,
+            InodeType::NamedPipe => NewKind::Fifo,
+            _ => return Err(errno!(EINVAL, "the file needs a target or a device number")),
+        };
+        self.create_kind(name, type_, kind, mode)
     }
-    fn create_symlink(&self, _dentry: &Dentry, _name: &str, _target: &str, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn create_symlink_bytes(&self, _dentry: &Dentry, _name: &[u8], _target: &[u8], _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn create_symlink(&self, dentry: &Dentry, name: &str, target: &str, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        self.create_symlink_bytes(dentry, name.as_bytes(), target.as_bytes(), mode)
+    }
+    fn create_symlink_bytes(&self, _dentry: &Dentry, name: &[u8], target: &[u8], mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        // Linux reads a target of the maximum length but does not create one.
+        if target.len() >= aster_xfs::MAX_SYMLINK_BYTES { return Err(errno!(ENAMETOOLONG, "the target does not fit in an xfs symbolic link")); }
+        self.create_kind(name, InodeType::SymLink, NewKind::Symlink(target), mode)
+    }
     fn create_tmpfile(&self, _dentry: &Dentry, _mode: InodeMode, _linkability: HardLinkability) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn mknod(&self, _dentry: &Dentry, _name: &str, _mode: InodeMode, _type: MknodType) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn mknod_bytes(&self, _dentry: &Dentry, _name: &[u8], _mode: InodeMode, _type: MknodType) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn mknod(&self, dentry: &Dentry, name: &str, mode: InodeMode, type_: MknodType) -> Result<Arc<dyn Inode>> {
+        self.mknod_bytes(dentry, name.as_bytes(), mode, type_)
+    }
+    fn mknod_bytes(&self, _dentry: &Dentry, name: &[u8], mode: InodeMode, type_: MknodType) -> Result<Arc<dyn Inode>> {
+        let (type_, kind) = match type_ {
+            MknodType::NamedPipe => (InodeType::NamedPipe, NewKind::Fifo),
+            MknodType::CharDevice(id) => (InodeType::CharDevice, NewKind::CharDevice(Self::raw_device(id)?)),
+            MknodType::BlockDevice(id) => (InodeType::BlockDevice, NewKind::BlockDevice(Self::raw_device(id)?)),
+        };
+        self.create_kind(name, type_, kind, mode)
+    }
     fn link(&self, _dentry: &Dentry, _old: &Dentry, _name: &str) -> Result<()> { Err(errno!(EROFS)) }
     fn link_bytes(&self, _dentry: &Dentry, _old: &Dentry, _name: &[u8]) -> Result<()> { Err(errno!(EROFS)) }
     fn unlink(&self, _dentry: &Dentry) -> Result<()> { Err(errno!(EROFS)) }
@@ -448,7 +486,7 @@ impl Inode for XfsInode {
             ino: self.raw.number, size: usize::try_from(attributes.size).unwrap_or(usize::MAX), optimal_block_size: fs.block_size(),
             nr_sectors_allocated: attributes.blocks.saturating_mul((fs.block_size() / 512) as u64) as usize,
             last_access_at: attributes.atime, last_modify_at: attributes.mtime, last_meta_change_at: attributes.ctime,
-            type_: self.type_(), mode: InodeMode::from_bits_truncate(attributes.mode), nr_hard_links: self.raw.links as usize,
+            type_: self.type_(), mode: InodeMode::from_bits_truncate(attributes.mode), nr_hard_links: attributes.links as usize,
             uid: Uid::new(attributes.uid), gid: Gid::new(attributes.gid), container_dev_id: fs.device().id(),
             self_dev_id: if self.type_().is_device() {
                 let major = MajorId::try_from((self.raw.rdev >> 18) as u16).map_err(|_| errno!(EIO))?;

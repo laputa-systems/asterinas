@@ -7,6 +7,11 @@
     "xfs.dir-create-linux-readback",
     "xfs.dir-create-cut",
     "xfs.dir-create-uncommitted",
-    "xfs.dir-create-committed"
+    "xfs.dir-create-committed",
+    "xfs.dir-nodes",
+    "xfs.dir-nodes-linux-readback",
+    "xfs.dir-nodes-cut",
+    "xfs.dir-nodes-uncommitted",
+    "xfs.dir-nodes-committed"
   ]
 }

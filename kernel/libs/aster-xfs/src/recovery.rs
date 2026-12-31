@@ -4,6 +4,7 @@ use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{
     SectorDevice, BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum,
+    data::SYMLINK_BUFFER,
     directory::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER},
     log::{self, BufferAction, ReplayDisposition}, write_durably,
 };
@@ -71,7 +72,7 @@ impl PreparedReplay {
 
     /// Returns changed sectors when each object can be recovered after an interrupted write.
     ///
-    /// Attribute, B-tree and directory blocks whose first logged image is complete can be
+    /// Attribute, B-tree, directory and symbolic-link blocks whose first logged image is complete can be
     /// rebuilt after a torn home write. Other objects may change at most one sector.
     /// The reader must still refer to the unchanged device used to prepare this plan.
     ///
@@ -336,7 +337,7 @@ fn stage_transactions(
     let mut updated_bmap_blocks = BTreeSet::new();
     let mut attr_blocks = BTreeMap::<u64, Vec<u64>>::new();
     let mut attr_objects = BTreeSet::new();
-    let mut directory_blocks = BTreeMap::<u64, BTreeSet<u64>>::new();
+    let mut file_blocks = BTreeMap::<u64, BTreeSet<u64>>::new();
     let mut restartable = BTreeSet::new();
     let mut updated_inodes = BTreeSet::new();
     let mut unmap_validation = (reverse_map_replay == ReverseMapReplay::ValidateUnmaps)
@@ -368,11 +369,12 @@ fn stage_transactions(
                         attr_blocks.entry(be64(&bytes, 48)?).or_default().push(offset);
                     }
                     let owner_at = match buffer.action {
+                        BufferAction::Update { buffer_type: SYMLINK_BUFFER, .. } => Some(32),
                         BufferAction::Update { buffer_type: SINGLE_BUFFER | DATA_BUFFER, .. } => Some(40),
                         BufferAction::Update { buffer_type: INDEX_BUFFER, .. } => Some(48),
                         _ => None,
                     };
-                    if let Some(owner_at) = owner_at { directory_blocks.entry(be64(&bytes, owner_at)?).or_default().insert(offset); }
+                    if let Some(owner_at) = owner_at { file_blocks.entry(be64(&bytes, owner_at)?).or_default().insert(offset); }
                     if be32(&bytes, 0)? == 0x424d4133 {
                         let block = offset / u64::from(superblock.block_size);
                         let agno = block / u64::from(superblock.ag_blocks);
@@ -421,10 +423,11 @@ fn stage_transactions(
         let inode = superblock.read_inode(&staged, owner)?;
         if !superblock.btree_contains(&staged, &inode, fsb)? { return Err(Error::Unsupported); }
     }
-    for (owner, offsets) in directory_blocks {
+    for (owner, offsets) in file_blocks {
         let inode = superblock.read_inode(&staged, owner)?;
         let extents = superblock.extents(&staged, &inode)?;
-        BlockDirectory::read(superblock, &staged, &inode, &extents)?;
+        if inode.mode & 0xf000 == 0xa000 { superblock.read_link(&staged, &inode)?; }
+        else { BlockDirectory::read(superblock, &staged, &inode, &extents)?; }
         for offset in offsets {
             let has_block = |extent: &Extent| {
                 let start = superblock.fsb_offset(extent.physical)?;

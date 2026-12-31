@@ -2,7 +2,7 @@
 
 use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
-use crate::{Error, be32, be64, directory::{DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER}};
+use crate::{Error, be32, be64, data::{SYMLINK_BUFFER, SYMLINK_MAGIC}, directory::{DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER}};
 
 pub(crate) const MAGIC: u32 = 0xfeed_babe;
 const BASIC_BLOCK: usize = 512;
@@ -351,18 +351,19 @@ pub(crate) fn full_buffer_item(offset: u64, kind: u8, image: &[u8]) -> Result<Lo
 }
 
 impl BufferItem<'_> {
-    /// Whether the item holds the complete image of a B-tree or directory block.
+    /// Whether the item holds the complete image of a block of a B-tree, a directory or a symbolic link.
     pub(crate) fn is_full_block(&self) -> bool {
-        let BufferAction::Update { inode_buffer: false, buffer_type: 4 | SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER, chunks } = &self.action else { return false };
+        let BufferAction::Update { inode_buffer: false, buffer_type: 4 | SYMLINK_BUFFER | SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER, chunks } = &self.action else { return false };
         chunks.len() == 1 && chunks[0].data.len() == self.bytes
     }
 }
 
-/// Returns the LSN of a block if it holds an intact block of a B-tree, a directory or attributes.
+/// Returns the LSN of a block if it holds an intact block of a B-tree, a directory, a symbolic link or attributes.
 fn block_lsn(superblock: &crate::Superblock, block: u64, bytes: &[u8]) -> Option<u64> {
     let (crc_at, lsn_at, uuid_at, block_at) = match be32(bytes, 0).ok()? {
         0x424d4133 => (64, 32, 40, 24),
         magic if is_short_btree(magic) => (52, 24, 32, 16),
+        SYMLINK_MAGIC => (12, 48, 16, 40),
         0x58444233 | 0x58444433 | 0x58444633 => (4, 16, 24, 8),
         _ if matches!(crate::be16(bytes, 8), Ok(0x3df1 | 0x3dff | 0x3ebe | 0x3bee)) => (12, 24, 32, 16),
         _ => return None,
@@ -377,14 +378,15 @@ fn is_short_btree(magic: u32) -> bool {
     matches!(magic, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643)
 }
 
-/// Returns a directory block that the log holds completely, or the block on the device if that is newer.
-fn replay_directory_block(
+/// Returns a block of a directory or symbolic link that the log holds completely, or the block on the device if that is newer.
+fn replay_file_block(
     superblock: &crate::Superblock, kind: u8, block: u64, logged: &[u8], old: &[u8], lsn: u64,
 ) -> Result<Vec<u8>, Error> {
     if logged.len() != superblock.block_size as usize || !(block * BASIC_BLOCK as u64).is_multiple_of(logged.len() as u64) {
         return Err(Error::Unsupported);
     }
     let (is_kind, crc_at, lsn_at, uuid_at, block_at) = match kind {
+        SYMLINK_BUFFER => (be32(logged, 0)? == SYMLINK_MAGIC, 12, 48, 16, 40),
         SINGLE_BUFFER => (be32(logged, 0)? == 0x58444233, 4, 16, 24, 8),
         DATA_BUFFER => (be32(logged, 0)? == 0x58444433, 4, 16, 24, 8),
         _ => (crate::be16(logged, 8)? == 0x3df1, 12, 24, 32, 16),
@@ -402,13 +404,13 @@ fn replay_directory_block(
     Ok(image)
 }
 
-/// Prepares a checksummed allocation-group, B-tree, attribute or directory buffer update.
+/// Prepares a checksummed allocation-group, B-tree, attribute, directory or symbolic-link buffer update.
 ///
 /// Existing partial buffers require valid identity and checksum. A complete
 /// attribute image can replace a torn home buffer, and a complete image of a
-/// short B-tree or directory block can replace anything except a newer block;
-/// the caller must authenticate the log, and validate the owner of attribute
-/// and directory images after staging. A zero-filled new B-map
+/// short B-tree, a directory or a symbolic link can replace anything except a
+/// newer block; the caller must authenticate the log, and validate the owner of
+/// attribute, directory and symbolic-link images after staging. A zero-filled new B-map
 /// buffer also requires owner-tree reachability and structure validation.
 /// Equal-LSN updates are reapplied in log order.
 ///
@@ -466,9 +468,9 @@ pub fn prepare_buffer_update(
         output[12..16].copy_from_slice(&crc.to_le_bytes());
         return Ok(output);
     }
-    if matches!(buffer_type, SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER) {
+    if matches!(buffer_type, SYMLINK_BUFFER | SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER) {
         if !replaced { return Err(Error::Unsupported); }
-        return replay_directory_block(superblock, buffer_type, buffer.block, chunks[0].data, old, lsn);
+        return replay_file_block(superblock, buffer_type, buffer.block, chunks[0].data, old, lsn);
     }
     for chunk in chunks { output[chunk.offset..chunk.offset + chunk.data.len()].copy_from_slice(chunk.data); }
     let newly_initialized = old.iter().all(|byte| *byte == 0);

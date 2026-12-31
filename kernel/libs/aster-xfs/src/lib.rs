@@ -23,7 +23,7 @@ pub mod log;
 pub mod recovery;
 mod space;
 mod xattr;
-pub use data::{Extent, FileMapping};
+pub use data::{Extent, FileMapping, MAX_SYMLINK_BYTES};
 pub use directory::DirEntry;
 pub use xattr::{posix_acl, Xattr};
 

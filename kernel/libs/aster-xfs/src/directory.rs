@@ -8,7 +8,6 @@ mod blocks;
 
 pub(crate) use blocks::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER};
 
-pub(crate) const REGULAR_FILE: u8 = 1;
 const DIRECTORY: u8 = 2;
 /// Where the entries of a directory itself, of its parent and of its first file are in its first block.
 const SELF_OFFSET: u64 = 64;
@@ -40,6 +39,8 @@ pub(crate) struct ShortDirectory {
 }
 
 impl ShortDirectory {
+    pub(crate) fn empty(parent: u64) -> Self { Self { parent, entries: Vec::new() } }
+
     /// # Errors
     /// Returns `Corrupt` for invalid entries.
     pub(crate) fn read(inode: &Inode) -> Result<Self, Error> {

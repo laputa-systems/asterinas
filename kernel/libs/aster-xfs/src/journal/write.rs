@@ -397,7 +397,7 @@ impl Journal {
         let core = self.log_dinode(&file.raw, inode, AttributeChange {
             permissions: Some(permissions), mtime: Some(time), ctime: Some(time), ..Default::default()
         })?;
-        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, fork: file.fork.as_ref() };
+        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, forks: file.fork.iter().collect() };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, &[update])? })
     }
@@ -552,9 +552,7 @@ impl OpenFile {
         let Some(fork) = self.tree.update(&self.extents, space)? else { return Ok(false) };
         self.change_blocks(self.tree.blocks().count() as i64 - old)?;
         self.raw[5] = fork.format;
-        let count = self.extents.len() as u64;
-        if be64(&self.raw, 120)? & LARGE_EXTENT_COUNTS != 0 { self.raw[24..32].copy_from_slice(&count.to_be_bytes()); }
-        else { self.raw[76..80].copy_from_slice(&(count as u32).to_be_bytes()); }
+        store_extent_count(&mut self.raw, self.extents.len() as u64)?;
         self.fork = Some(fork);
         Ok(true)
     }
@@ -583,6 +581,13 @@ impl OpenFile {
         self.raw[64..72].copy_from_slice(&blocks.to_be_bytes());
         Ok(())
     }
+}
+
+/// Changes the number of extents that an inode records.
+pub(super) fn store_extent_count(raw: &mut [u8], count: u64) -> Result<(), Error> {
+    if be64(raw, 120)? & LARGE_EXTENT_COUNTS != 0 { raw[24..32].copy_from_slice(&count.to_be_bytes()); }
+    else { raw[76..80].copy_from_slice(&(count as u32).to_be_bytes()); }
+    Ok(())
 }
 
 /// Returns the part of an extent that lies after the first `end` blocks of its file.

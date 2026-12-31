@@ -35,6 +35,7 @@
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
+#include <sys/un.h>
 #include <sys/xattr.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
@@ -119,6 +120,10 @@
 #define XFS_DIR_CREATE_CUT_CASE_ID "xfs.dir-create-cut"
 #define XFS_DIR_CREATE_UNCOMMITTED_CASE_ID "xfs.dir-create-uncommitted"
 #define XFS_DIR_CREATE_COMMITTED_CASE_ID "xfs.dir-create-committed"
+#define XFS_DIR_NODES_CASE_ID "xfs.dir-nodes"
+#define XFS_DIR_NODES_READBACK_CASE_ID "xfs.dir-nodes-linux-readback"
+#define XFS_DIR_NODES_CUT_CASE_ID "xfs.dir-nodes-cut"
+#define XFS_DIR_NODES_COMMITTED_CASE_ID "xfs.dir-nodes-committed"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
 #define XFS_JOURNAL_UNMOUNT_TORN_CASE_ID "xfs.journal-chmod-unmount-torn"
@@ -690,7 +695,9 @@ static bool is_xfs_alloc_writer_case(void) {
 
 static bool is_xfs_dir_writer_case(void) {
     return strcmp(active_case_id, XFS_DIR_CREATE_CASE_ID) == 0 ||
-           strcmp(active_case_id, XFS_DIR_CREATE_CUT_CASE_ID) == 0;
+           strcmp(active_case_id, XFS_DIR_CREATE_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_DIR_NODES_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_DIR_NODES_CUT_CASE_ID) == 0;
 }
 
 static bool is_xfs_journal_torn_first_case(void) {
@@ -2398,7 +2405,7 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         return;
     }
 
-    long directory = mkdir(ADAPTER_MOUNT_POINT "/new", 0700) == 0 ? 0 : errno;
+    long renamed = rename(XFS_JOURNAL_MARKER_PATH, ADAPTER_MOUNT_POINT "/new") == 0 ? 0 : errno;
     int readable = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
     long shared_write = -1;
     if (readable >= 0) {
@@ -2410,11 +2417,11 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         close(readable);
     }
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
-    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "mkdir", "errno", directory, directory == EROFS);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "rename", "errno", renamed, renamed == EROFS);
     emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "shared-writable-mmap", "errno", shared_write, shared_write == EACCES);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
-               directory == EROFS && shared_write == EACCES && unmounted == 0,
+               renamed == EROFS && shared_write == EACCES && unmounted == 0,
                SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
 }
 
@@ -3772,7 +3779,7 @@ static bool xfs_dir_files_match(void) {
     return matches;
 }
 
-/* Returns whether a directory lists this many files, each with the inode that a lookup finds. */
+/* Returns whether a directory lists this many files, each with the inode and type that a lookup finds. */
 static bool xfs_dir_lists(const char *path, int files) {
     DIR *directory = opendir(path);
     if (directory == NULL) return false;
@@ -3781,7 +3788,8 @@ static bool xfs_dir_lists(const char *path, int files) {
     for (struct dirent *entry; matches && (entry = readdir(directory)) != NULL;) {
         struct stat status;
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
-        matches = fstatat(dirfd(directory), entry->d_name, &status, AT_SYMLINK_NOFOLLOW) == 0 && status.st_ino == entry->d_ino;
+        matches = fstatat(dirfd(directory), entry->d_name, &status, AT_SYMLINK_NOFOLLOW) == 0 && status.st_ino == entry->d_ino
+            && IFTODT(status.st_mode) == entry->d_type;
         count++;
     }
     closedir(directory);
@@ -3864,6 +3872,164 @@ static void run_xfs_dir_create_cut_case(const char *run_id, const char *nonce, c
     }
 }
 
+#define XFS_DIR_NODES_PATH ADAPTER_MOUNT_POINT "/nodes"
+#define XFS_DIR_INNER_FILE_PATH XFS_DIR_NODES_PATH "/inner/file"
+/* A target of this length does not fit in the inode next to the parent pointer. */
+#define XFS_DIR_BLOCK_TARGET_LENGTH 200
+/* The longest target that XFS creates. */
+#define XFS_DIR_LONGEST_TARGET_LENGTH 1023
+#define XFS_DIR_CUT_TARGET_LENGTH 1000
+
+static const char *xfs_dir_target(size_t length) {
+    static char target[XFS_DIR_LONGEST_TARGET_LENGTH + 2];
+    for (size_t index = 0; index < length; index++) target[index] = (char)('a' + index % 26);
+    target[length] = '\0';
+    return target;
+}
+
+static const struct xfs_dir_node {
+    const char *name;
+    mode_t mode;
+    dev_t device;
+} xfs_dir_special_nodes[] = {
+    {"fifo", S_IFIFO | 0640, 0},
+    {"socket", S_IFSOCK | 0640, 0},
+    {"character", S_IFCHR | 0640, makedev(5, 300)},
+    {"block", S_IFBLK | 0640, makedev(259, 70000)},
+    {"largest", S_IFBLK | 0640, makedev(511, (1 << 18) - 1)},
+};
+#define XFS_DIR_SPECIAL_NODES (sizeof(xfs_dir_special_nodes) / sizeof(xfs_dir_special_nodes[0]))
+/* The special nodes, "bound", "inner" and three symbolic links. */
+#define XFS_DIR_NODES (XFS_DIR_SPECIAL_NODES + 5)
+
+static bool create_xfs_dir_special_nodes(void) {
+    char path[64];
+    for (size_t index = 0; index < XFS_DIR_SPECIAL_NODES; index++) {
+        const struct xfs_dir_node *node = &xfs_dir_special_nodes[index];
+        snprintf(path, sizeof(path), XFS_DIR_NODES_PATH "/%s", node->name);
+        if (mknod(path, (node->mode & S_IFMT) | 0666, node->device) != 0) return false;
+    }
+    struct sockaddr_un address = {.sun_family = AF_UNIX, .sun_path = XFS_DIR_NODES_PATH "/bound"};
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return false;
+    bool bound = bind(fd, (struct sockaddr *)&address, sizeof(address)) == 0;
+    close(fd);
+    return bound;
+}
+
+static bool xfs_dir_node_matches(const char *name, mode_t mode, nlink_t links, dev_t device) {
+    char path[64];
+    struct stat status;
+    snprintf(path, sizeof(path), XFS_DIR_NODES_PATH "/%s", name);
+    return lstat(path, &status) == 0 && status.st_mode == mode && status.st_nlink == links && status.st_uid == 0
+        && status.st_gid == XFS_DIR_GID && status.st_rdev == device;
+}
+
+static bool xfs_dir_special_nodes_match(void) {
+    bool matches = xfs_dir_node_matches("bound", S_IFSOCK | 0750, 1, 0);
+    for (size_t index = 0; matches && index < XFS_DIR_SPECIAL_NODES; index++) {
+        const struct xfs_dir_node *node = &xfs_dir_special_nodes[index];
+        matches = xfs_dir_node_matches(node->name, node->mode, 1, node->device);
+    }
+    return matches;
+}
+
+static bool xfs_dir_link_matches(const char *path, const char *target) {
+    char contents[XFS_DIR_LONGEST_TARGET_LENGTH + 2];
+    struct stat status;
+    ssize_t length = (ssize_t)strlen(target);
+    return lstat(path, &status) == 0 && status.st_mode == (S_IFLNK | 0777) && status.st_nlink == 1 && status.st_size == length
+        && readlink(path, contents, sizeof(contents)) == length && memcmp(contents, target, (size_t)length) == 0;
+}
+
+static bool xfs_dir_links_match(void) {
+    char contents[64];
+    size_t length = strlen(XFS_DIR_INNER_FILE_PATH);
+    int fd = open(XFS_DIR_NODES_PATH "/short", O_RDONLY | O_CLOEXEC);
+    bool followed = fd >= 0 && read(fd, contents, sizeof(contents)) == (ssize_t)length
+        && memcmp(contents, XFS_DIR_INNER_FILE_PATH, length) == 0;
+    if (fd >= 0) close(fd);
+    return followed && xfs_dir_link_matches(XFS_DIR_NODES_PATH "/short", "inner/file")
+        && xfs_dir_link_matches(XFS_DIR_NODES_PATH "/block-target", xfs_dir_target(XFS_DIR_BLOCK_TARGET_LENGTH))
+        && xfs_dir_link_matches(XFS_DIR_NODES_PATH "/longest-target", xfs_dir_target(XFS_DIR_LONGEST_TARGET_LENGTH));
+}
+
+/* Requires the new directories with their entries, and one link of the root for each directory in it. */
+static bool xfs_dir_directories_match(void) {
+    struct stat root;
+    return stat(ADAPTER_MOUNT_POINT, &root) == 0 && root.st_nlink == 2 + 2
+        && xfs_dir_node_matches("", S_IFDIR | S_ISGID | 0750, 3, 0) && xfs_dir_node_matches("inner", S_IFDIR | S_ISGID | 0750, 2, 0)
+        && xfs_dir_file_matches(XFS_DIR_INNER_FILE_PATH, XFS_DIR_GID)
+        && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES + 1) && xfs_dir_lists(XFS_DIR_NODES_PATH, XFS_DIR_NODES)
+        && xfs_dir_lists(XFS_DIR_NODES_PATH "/inner", 1);
+}
+
+static void run_xfs_dir_nodes_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    mode_t old_umask = umask(027);
+    bool directories = mkdir(XFS_DIR_NODES_PATH, 0777) == 0 && chown(XFS_DIR_NODES_PATH, 0, XFS_DIR_GID) == 0
+        && chmod(XFS_DIR_NODES_PATH, 02750) == 0 && mkdir(XFS_DIR_NODES_PATH "/inner", 0777) == 0
+        && create_xfs_dir_file(XFS_DIR_INNER_FILE_PATH);
+    bool links = symlink("inner/file", XFS_DIR_NODES_PATH "/short") == 0
+        && symlink(xfs_dir_target(XFS_DIR_BLOCK_TARGET_LENGTH), XFS_DIR_NODES_PATH "/block-target") == 0
+        && symlink(xfs_dir_target(XFS_DIR_LONGEST_TARGET_LENGTH), XFS_DIR_NODES_PATH "/longest-target") == 0;
+    bool nodes = create_xfs_dir_special_nodes();
+    umask(old_umask);
+    long existing = mkdir(XFS_DIR_NODES_PATH "/fifo", 0777) == 0 ? 0 : errno;
+    long target = symlink(xfs_dir_target(XFS_DIR_LONGEST_TARGET_LENGTH + 1), XFS_DIR_NODES_PATH "/refused") == 0 ? 0 : errno;
+    long major_number = mknod(XFS_DIR_NODES_PATH "/refused", S_IFCHR | 0666, makedev(512, 0)) == 0 ? 0 : errno;
+    long minor_number = mknod(XFS_DIR_NODES_PATH "/refused", S_IFCHR | 0666, makedev(1, 1 << 18)) == 0 ? 0 : errno;
+    bool directories_match = xfs_dir_directories_match();
+    bool links_match = xfs_dir_links_match();
+    bool nodes_match = xfs_dir_special_nodes_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "create-directories", "ok", directories, directories);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "create-links", "ok", links, links);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "create-nodes", "ok", nodes, nodes);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "existing-name", "errno", existing, existing == EEXIST);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "long-target", "errno", target, target == ENAMETOOLONG);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "large-major", "errno", major_number, major_number == EINVAL);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "large-minor", "errno", minor_number, minor_number == EINVAL);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "directories", "ok", directories_match, directories_match);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "links", "ok", links_match, links_match);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "nodes", "ok", nodes_match, nodes_match);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               directories && links && nodes && existing == EEXIST && target == ENAMETOOLONG && major_number == EINVAL
+                   && minor_number == EINVAL && directories_match && links_match && nodes_match && unmounted == 0,
+               SETUP_SUBTESTS + 11, SETUP_ASSERTIONS + 11);
+}
+
+/* Returns whether the root has the symbolic link of the cut case, and nothing else that is new. */
+static bool xfs_dir_cut_link_exists(void) {
+    return xfs_dir_link_matches(xfs_dir_cut_path(), xfs_dir_target(XFS_DIR_CUT_TARGET_LENGTH))
+        && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES + 1);
+}
+
+static void run_xfs_dir_nodes_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool created = symlink(xfs_dir_target(XFS_DIR_CUT_TARGET_LENGTH), xfs_dir_cut_path()) == 0;
+    sync();
+    bool matches = xfs_dir_cut_link_exists();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "create", "ok", created, created);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, created && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (created && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -3873,11 +4039,14 @@ static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const
     bool matches;
     if (strcmp(active_case_id, XFS_DIR_CREATE_READBACK_CASE_ID) == 0) {
         matches = xfs_dir_files_match() && xfs_dir_listings_match();
+    } else if (strcmp(active_case_id, XFS_DIR_NODES_READBACK_CASE_ID) == 0) {
+        matches = xfs_dir_directories_match() && xfs_dir_links_match() && xfs_dir_special_nodes_match();
     } else {
         struct stat status;
-        bool committed = strcmp(active_case_id, XFS_DIR_CREATE_COMMITTED_CASE_ID) == 0;
+        bool nodes = strncmp(active_case_id, XFS_DIR_NODES_CASE_ID "-", sizeof(XFS_DIR_NODES_CASE_ID)) == 0;
+        bool committed = strcmp(active_case_id, nodes ? XFS_DIR_NODES_COMMITTED_CASE_ID : XFS_DIR_CREATE_COMMITTED_CASE_ID) == 0;
         bool absent = lstat(xfs_dir_cut_path(), &status) != 0 && errno == ENOENT;
-        matches = xfs_dir_cut_file_exists() || (!committed && absent && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES));
+        matches = (nodes ? xfs_dir_cut_link_exists() : xfs_dir_cut_file_exists()) || (!committed && absent && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES));
     }
     sync();
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
@@ -5528,6 +5697,10 @@ int main(int argc, char **argv) {
         run_xfs_dir_create_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_DIR_CREATE_CUT_CASE_ID) == 0) {
         run_xfs_dir_create_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_DIR_NODES_CASE_ID) == 0) {
+        run_xfs_dir_nodes_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_DIR_NODES_CUT_CASE_ID) == 0) {
+        run_xfs_dir_nodes_cut_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.dir-", 8) == 0) {
         run_xfs_dir_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_xfs_journal_writer_case()) {

@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile},
+    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile, NewKind},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -143,14 +143,14 @@ impl Xfs {
         journal.lock().check_resize(&self.reader(), file_resize(inode, size)).map_err(journal_error)
     }
 
-    /// Durably creates an empty regular file in a directory and returns its inode number.
+    /// Durably creates a file in a directory and returns its inode number.
     ///
     /// Updates the directory's attributes and entries.
-    pub(super) fn create_file(&self, directory: &XfsInode, name: &[u8], permissions: u16, uid: u32, gid: u32) -> Result<u64> {
+    pub(super) fn create_file(&self, directory: &XfsInode, name: &[u8], kind: NewKind, permissions: u16, uid: u32, gid: u32) -> Result<u64> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
         let mut journal = journal.lock();
         let reader = self.reader();
-        let file = NewFile { directory: directory.ino(), name, permissions, uid, gid, time: journal.storable_time(now()) };
+        let file = NewFile { directory: directory.ino(), name, kind, permissions, uid, gid, time: journal.storable_time(now()) };
         let number = journal.create(&mut RecoveryDevice::new(&reader, &self.access), file).map_err(journal_error)?;
         let (raw, entries) = self.read_committed(&mut journal, directory, |raw| self.superblock.read_dir(&reader, raw))?;
         directory.apply_committed_entries(&raw, entries);

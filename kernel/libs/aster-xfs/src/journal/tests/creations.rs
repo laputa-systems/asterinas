@@ -4,7 +4,7 @@ use super::*;
 use crate::{Inode, directory::{BlockDirectory, ShortDirectory}, space::take_inode};
 
 fn file(directory: u64, name: &[u8]) -> NewFile<'_> {
-    NewFile { directory, name, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME }
+    NewFile { directory, name, kind: NewKind::Regular, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME }
 }
 
 fn root(device: &Device) -> u64 { device.superblock().read_root(device).unwrap().number }
@@ -375,5 +375,80 @@ fn adds_entries_to_directories_that_linux_made() {
         found.sort();
         assert!(found == expected, "{name}");
         assert_eq!(shape(&device, directory), grown, "{name}");
+    }
+}
+
+/// Files of each kind: name, kind, type bits of the mode, size, blocks and links.
+const KINDS: [(&[u8], NewKind<'_>, u16, usize, u64, u32); 9] = [
+    (b"directory", NewKind::Directory, 0x4000, 6, 0, 2),
+    (b"short link", NewKind::Symlink(b"../target"), 0xa000, 9, 0, 1),
+    (b"filling link", NewKind::Symlink(&[b'f'; 192]), 0xa000, 192, 0, 1),
+    (b"long link", NewKind::Symlink(&[b'l'; 193]), 0xa000, 193, 1, 1),
+    (b"longest link", NewKind::Symlink(&[b'm'; 1024]), 0xa000, 1024, 1, 1),
+    (b"fifo", NewKind::Fifo, 0x1000, 0, 0, 1),
+    (b"socket", NewKind::Socket, 0xc000, 0, 0, 1),
+    (b"character", NewKind::CharDevice(5 << 18 | 1), 0x2000, 0, 0, 1),
+    (b"block", NewKind::BlockDevice(259 << 18 | 0x3_ffff), 0x6000, 0, 0, 1),
+];
+
+#[test]
+fn creates_every_kind_of_file() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let superblock = device.superblock();
+    let links = superblock.read_inode(&device, root).unwrap().links;
+    let before = listing(&device, root).len();
+    let mut journal = Journal::open(&device).unwrap();
+    for (name, kind, mode, size, blocks, links) in KINDS {
+        let number = journal.create(&mut device, NewFile { kind, ..file(root, name) }).unwrap();
+        let inode = superblock.read_inode(&device, number).unwrap();
+        assert_eq!((inode.mode, inode.size, inode.blocks, inode.links), (mode | 0o4751, size as u64, blocks, links));
+        // Tools check that a device number has 8 bytes, whatever else has room.
+        assert_eq!(device.inode_bytes(number)[82], if inode.format == 0 { 1 } else { 24 });
+        match kind {
+            NewKind::Directory => assert_eq!(listing(&device, number), [(b".".to_vec(), number), (b"..".to_vec(), root)]),
+            NewKind::Symlink(target) => assert_eq!(superblock.read_link(&device, &inode).unwrap(), target),
+            NewKind::CharDevice(device) | NewKind::BlockDevice(device) => assert_eq!(inode.rdev, device),
+            _ => {}
+        }
+    }
+    let inode = superblock.read_inode(&device, root).unwrap();
+    assert_eq!(inode.links, links + 1);
+    let types: Vec<_> = superblock.read_dir(&device, &inode).unwrap()[before..].iter().map(|entry| entry.file_type).collect();
+    assert_eq!(types, [2, 7, 7, 7, 7, 5, 6, 3, 4]);
+    checked(&device);
+    for target in [&[][..], &[b'x'; 1025]] {
+        let request = NewFile { kind: NewKind::Symlink(target), ..file(root, b"refused") };
+        assert_eq!(journal.create(&mut device, request), Err(JournalError::Refused(Error::Unsupported)));
+    }
+    // A new directory can hold files of its own.
+    let directory = device.named("directory");
+    let child = journal.create(&mut device, file(directory, b"child")).unwrap();
+    assert_eq!(listing(&device, directory)[2], (b"child".to_vec(), child));
+}
+
+#[test]
+fn every_crash_state_has_the_whole_file_or_nothing_of_it() {
+    for (name, kind, _, size, ..) in KINDS {
+        let mut device = Device::clean();
+        let root = root(&device);
+        let old = listing(&device, root);
+        let old_links = device.superblock().read_inode(&device, root).unwrap().links;
+        Journal::open(&device).unwrap().create(&mut device, NewFile { kind, ..file(root, name) }).unwrap();
+        let new = listing(&device, root);
+        let links = device.superblock().read_inode(&device, root).unwrap().links;
+        for cut in 0..device.cuts.len() - 1 {
+            for (state, mut crashed) in device.sampled(cut).enumerate() {
+                crashed.recover();
+                checked(&crashed);
+                let superblock = crashed.superblock();
+                let (found, root) = (listing(&crashed, root), superblock.read_inode(&crashed, root).unwrap());
+                if found == old { assert_eq!(root.links, old_links); continue; }
+                assert_eq!((&found, root.links), (&new, links), "{kind:?}, cut {cut}, state {state}");
+                let inode = superblock.read_inode(&crashed, new.last().unwrap().1).unwrap();
+                assert_eq!(inode.size, size as u64);
+                if let NewKind::Symlink(target) = kind { assert_eq!(superblock.read_link(&crashed, &inode).unwrap(), target); }
+            }
+        }
     }
 }

@@ -26,7 +26,7 @@ mod write;
 
 use extent_tree::Fork;
 #[doc(inline)]
-pub use create::NewFile;
+pub use create::{NewFile, NewKind};
 #[doc(inline)]
 pub use write::{FileRange, FileResize, FileWrite};
 
@@ -37,6 +37,7 @@ const INODE_LOCAL: u32 = 2;
 const INODE_LOCAL_ATTRIBUTES: u32 = 0x40;
 const INODE_EXTENTS: u32 = 4;
 const INODE_BTREE: u32 = 8;
+const INODE_DEVICE: u32 = 0x10;
 /// The format of a fork that the inode holds.
 const LOCAL_FORMAT: u8 = 1;
 const TRANSACTION_CLIENT: u8 = 0x69;
@@ -163,15 +164,20 @@ struct Publication {
     headers: Vec<(u64, [u8; SECTOR])>,
 }
 
-/// The new contents of an inode's core and data fork.
+/// The new contents of an inode's core and forks.
 struct InodeUpdate<'a> {
     number: u64,
     home: u64,
     /// The inode on disk.
     old: &'a [u8],
     core: [u8; 176],
-    /// The one fork that changes, if any.
-    fork: Option<&'a Fork>,
+    /// The forks that change, with the data fork first.
+    forks: Vec<&'a Fork>,
+}
+
+impl<'a> InodeUpdate<'a> {
+    /// Returns the forks to log. Linux logs no data fork for a file without extents.
+    fn logged_forks(&self) -> impl Iterator<Item = &'a Fork> { self.forks.iter().copied().filter(|fork| !fork.image.is_empty()) }
 }
 
 impl Journal {
@@ -271,7 +277,7 @@ impl Journal {
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         if old.len() != inode_size { return Err(Error::Io); }
         let core = self.log_dinode(&old, inode, change)?;
-        self.prepare_transaction(device, head, &[], &[InodeUpdate { number: inode, home, old: &old, core, fork: None }])
+        self.prepare_transaction(device, head, &[], &[InodeUpdate { number: inode, home, old: &old, core, forks: Vec::new() }])
     }
 
     /// Returns the time closest to `time` that an inode can store.
@@ -290,11 +296,8 @@ impl Journal {
         let mut items = Vec::new();
         for buffer in buffers { items.push(log::full_buffer_item(buffer.offset, buffer.kind, &buffer.image)?); }
         for inode in inodes {
-            // Linux logs no data fork for a file without extents.
-            let fork = inode.fork.filter(|fork| !fork.image.is_empty());
-            let format = self.clusters.format(&self.superblock, inode.number, inode.home, fork)?;
-            let mut regions = vec![format.to_vec(), inode.core.to_vec()];
-            regions.extend(fork.map(|fork| {
+            let mut regions = vec![self.clusters.format(&self.superblock, inode)?.to_vec(), inode.core.to_vec()];
+            regions.extend(inode.logged_forks().filter(|fork| fork.field != INODE_DEVICE).map(|fork| {
                 let mut region = fork.image.clone();
                 region.resize(region.len().next_multiple_of(4), 0);
                 region
@@ -487,7 +490,8 @@ impl InodeClusters {
         Ok(Self { blocks, alignment_mask: cluster_alignment - 1 })
     }
 
-    fn format(&self, superblock: &Superblock, inode: u64, home: u64, fork: Option<&Fork>) -> Result<[u8; 56], Error> {
+    fn format(&self, superblock: &Superblock, update: &InodeUpdate<'_>) -> Result<[u8; 56], Error> {
+        let InodeUpdate { number: inode, home, .. } = *update;
         let shift = u32::from(superblock.inodes_per_block_log);
         let block = inode >> shift;
         let agno = block >> superblock.ag_block_log;
@@ -507,12 +511,17 @@ impl InodeClusters {
         let length = u32::try_from(self.blocks * sectors_per_block).map_err(|_| Error::Unsupported)?;
         let mut format = [0; 56];
         format[0..2].copy_from_slice(&INODE_ITEM.to_le_bytes());
-        let (regions, fields) = fork.map_or((2u16, INODE_CORE), |fork| (3, INODE_CORE | fork.field));
+        let (mut regions, mut fields) = (2u16, INODE_CORE);
+        for fork in update.logged_forks() {
+            fields |= fork.field;
+            // The format itself holds a device number.
+            if fork.field == INODE_DEVICE { format[24..28].copy_from_slice(&fork.image); continue; }
+            regions += 1;
+            let at = if fork.field == INODE_LOCAL_ATTRIBUTES { 8 } else { 10 };
+            format[at..at + 2].copy_from_slice(&u16::try_from(fork.image.len()).map_err(|_| Error::Unsupported)?.to_le_bytes());
+        }
         format[2..4].copy_from_slice(&regions.to_le_bytes());
         format[4..8].copy_from_slice(&fields.to_le_bytes());
-        let fork_bytes = u16::try_from(fork.map_or(0, |fork| fork.image.len())).map_err(|_| Error::Unsupported)?;
-        let at = if fields & INODE_LOCAL_ATTRIBUTES != 0 { 8 } else { 10 };
-        format[at..at + 2].copy_from_slice(&fork_bytes.to_le_bytes());
         format[16..24].copy_from_slice(&inode.to_le_bytes());
         format[40..48].copy_from_slice(&daddr.to_le_bytes());
         format[48..52].copy_from_slice(&length.to_le_bytes());
