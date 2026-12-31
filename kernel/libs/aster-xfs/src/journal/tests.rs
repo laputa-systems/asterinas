@@ -17,6 +17,7 @@ mod extent_trees;
 mod preallocations;
 mod punches;
 mod resizes;
+mod shared;
 mod trees;
 mod writes;
 
@@ -31,8 +32,9 @@ enum Fault {
     Flush(usize),
 }
 
-/// The clean fixture behind a volatile write cache that records each durable state.
+/// A fixture behind a volatile write cache that records each durable state.
 struct Device {
+    fixture: &'static str,
     image: Mutex<File>,
     durable: Sectors,
     cache: Sectors,
@@ -47,10 +49,13 @@ struct Device {
 impl Device {
     fn clean() -> Self { Self::with(Sectors::new()) }
 
-    fn with(durable: Sectors) -> Self {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/qualification/inputs/xfs/clean.xfs");
+    fn with(durable: Sectors) -> Self { Self::with_fixture("clean", durable) }
+
+    fn with_fixture(fixture: &'static str, durable: Sectors) -> Self {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/qualification/inputs/xfs").join(fixture).with_extension("xfs");
         let image = File::open(path).expect("build XFS fixtures before testing");
         Self {
+            fixture,
             image: Mutex::new(image), durable: durable.clone(), cache: Sectors::new(),
             fault: Fault::None, writes: 0, flushes: 0, cuts: vec![durable], keeps_cuts: true,
         }
@@ -72,7 +77,7 @@ impl Device {
         device
     }
 
-    fn crash(&self, cut: usize) -> Self { Self::with(self.cuts[cut].clone()) }
+    fn crash(&self, cut: usize) -> Self { Self::with_fixture(self.fixture, self.cuts[cut].clone()) }
 
     fn superblock(&self) -> Superblock {
         Superblock::decode(&self.read_at(0, SECTOR).unwrap(), MountMode::ReadOnly).unwrap()
@@ -83,10 +88,13 @@ impl Device {
         read_log(&superblock, self, superblock.fsb_offset(superblock.log_start).unwrap()).unwrap()
     }
 
-    fn marker(&self) -> u64 {
+    fn marker(&self) -> u64 { self.named("marker") }
+
+    /// Returns the inode of a file in the root directory.
+    fn named(&self, name: &str) -> u64 {
         let superblock = self.superblock();
         let root = superblock.read_root(self).unwrap();
-        superblock.read_dir(self, &root).unwrap().into_iter().find(|entry| entry.name == b"marker").unwrap().inode
+        superblock.read_dir(self, &root).unwrap().into_iter().find(|entry| entry.name == name.as_bytes()).unwrap().inode
     }
 
     fn inode_bytes(&self, inode: u64) -> Vec<u8> {
@@ -128,13 +136,13 @@ struct Allocation {
 fn allocate(superblock: &Superblock, device: &Device, agno: u32, request: &Request) -> Result<Option<Allocation>, Error> {
     let mut space = Space::new(superblock, device);
     let Some(extent) = space.allocate_in(agno, request)? else { return Ok(None) };
-    Ok(Some(Allocation { extent, buffers: space.into_buffers()? }))
+    Ok(Some(Allocation { extent, buffers: space.into_update()?.buffers }))
 }
 
 fn free_extent(superblock: &Superblock, device: &Device, inode: u64, extent: &Extent) -> Result<Vec<LoggedBuffer>, Error> {
     let mut space = Space::new(superblock, device);
     space.free(inode, extent)?;
-    space.into_buffers()
+    Ok(space.into_update()?.buffers)
 }
 
 impl BlockReader for Device {

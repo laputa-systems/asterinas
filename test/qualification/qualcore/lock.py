@@ -529,6 +529,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     dirty_xfs = repo / xfs.FIXTURE_DIR / "dirty-cut.xfs"
     xfs_dirty.ensure(repo / xfs.FIXTURE_DIR / "clean.xfs", dirty_xfs)
     xfs_dirty.ensure_unlinked(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "unlinked.xfs")
+    xfs_dirty.ensure_shared(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "shared.xfs")
     xfs_dirty.ensure_attr(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "attr-cut.xfs")
     xfs_dirty.ensure_efi(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "efi-cut.xfs")
     xfs_dirty.ensure_rui_home_cut(
@@ -578,6 +579,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
                 "xfs-efi-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "efi-cut.xfs"), "sha256": xfs_dirty.EFI_IMAGE_SHA256},
                 "xfs-rui-home-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "rui-home-cut.xfs"), "sha256": xfs_dirty.RUI_HOME_CUT_IMAGE_SHA256},
                 "xfs-unlinked.xfs": {"path": str(xfs.FIXTURE_DIR / "unlinked.xfs"), "sha256": xfs_dirty.UNLINKED_IMAGE_SHA256},
+                "xfs-shared.xfs": {"path": str(xfs.FIXTURE_DIR / "shared.xfs"), "sha256": xfs_dirty.SHARED_IMAGE_SHA256},
             },
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
@@ -942,6 +944,18 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
             except (OSError, ValueError) as error:
                 failures.append(f"failed to reconstruct XFS open-unlinked image: {error}")
         _check_file_hash(repo, unlinked["path"], unlinked["sha256"], "XFS open-unlinked image", failures, checked)
+    shared = adapter["xfs_images"].get("xfs-shared.xfs")
+    if not isinstance(shared, dict) or shared.get("sha256") != xfs_dirty.SHARED_IMAGE_SHA256:
+        failures.append("missing or changed XFS shared-extent image lock")
+    else:
+        shared_path = repo / shared["path"]
+        clean_path = repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not shared_path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_shared(clean_path, shared_path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS shared-extent image: {error}")
+        _check_file_hash(repo, shared["path"], shared["sha256"], "XFS shared-extent image", failures, checked)
     efi = adapter["xfs_images"].get("xfs-efi-cut.xfs")
     if not isinstance(efi, dict) or efi.get("sha256") != xfs_dirty.EFI_IMAGE_SHA256:
         failures.append("missing or changed XFS extent-free image lock")

@@ -10,9 +10,9 @@ use super::{
     extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree, Fork},
 };
 use crate::{
-    BlockReader, Error, Extent, Inode, SectorDevice, Timestamp, be16, be64,
+    BlockReader, Error, Extent, Inode, SectorDevice, Superblock, Timestamp, be16, be64,
     log::LogHead,
-    space::{Request, Space},
+    space::{Request, Space, SpaceUpdate},
 };
 
 const REALTIME: u16 = 1;
@@ -71,6 +71,10 @@ struct OpenFile {
     raw: Vec<u8>,
     extents: Vec<Extent>,
     tree: ExtentTree,
+    /// Whether `extents` differs from the list on disk.
+    has_new_extents: bool,
+    /// The new data fork, once the new extents are stored.
+    fork: Option<Fork>,
 }
 
 struct PreparedWrite {
@@ -83,6 +87,27 @@ struct PreparedWrite {
 
 /// Whether file data goes to new blocks before they become part of the file.
 enum NewBlocks { Written, Unwritten }
+
+/// What the blocks that receive file data hold before a write.
+enum OldContents {
+    /// The file's current contents.
+    Current,
+    /// Nothing of the file, whose current contents are in other blocks.
+    Elsewhere(u64),
+    /// Nothing of the file, which has no contents there.
+    Missing,
+}
+
+/// Bytes in a written block that must become zeroes.
+struct StaleBytes {
+    block: Extent,
+    /// Whether the block has other owners on the disk.
+    is_shared: bool,
+    /// The whole block.
+    contents: Vec<u8>,
+    /// Where the bytes are in the block.
+    range: Range<usize>,
+}
 
 /// Blocks that no extent of a file maps.
 struct Hole {
@@ -134,37 +159,45 @@ impl Journal {
 
         if exposes_old_blocks(&file.extents, size.div_ceil(block_size), block) { return Err(Error::Unsupported); }
 
-        let mut index = file.extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= block);
-        // The mapped blocks from the start of the write on.
-        let mapped = file.extents.get(index).filter(|extent| extent.logical <= block).and_then(|extent| part_after(extent, block));
-        let is_new = mapped.is_none_or(|run| run.unwritten);
-        let run = match mapped {
-            Some(run) if !run.unwritten => run,
-            Some(run) => {
-                let run = Extent { blocks: u64::from(run.blocks).min(wanted_blocks) as u32, unwritten: false, ..run };
+        // The mapped blocks from the start of the write on, as far as they are alike.
+        let mapped = match first_mapped(&file.extents, &(block..u64::MAX)).filter(|(_, run)| run.logical == block) {
+            Some((_, run)) => Some(file.first_run(&mut space, &run)?),
+            None => None,
+        };
+        let mut sectors = Vec::new();
+        // The bytes after the old end become readable.
+        if block * block_size > size && let Some(stale) = file.stale_bytes(superblock, device, &mut space, &(size..size.next_multiple_of(block_size)))? {
+            // One transaction replaces shared blocks in one place only. Just an interrupted truncate leaves blocks for a second one.
+            if stale.is_shared && mapped.is_some_and(|(_, is_shared)| is_shared) { return Err(Error::Unsupported); }
+            let Some(cleared) = file.clear(superblock, &mut space, stale)? else { return Ok(None) };
+            sectors.push(cleared);
+        }
+        let shortened = |run: Extent| Extent { blocks: u64::from(run.blocks).min(wanted_blocks) as u32, ..run };
+        let (run, old) = match mapped {
+            Some((run, true)) => {
+                let old = if run.unwritten { OldContents::Missing } else { OldContents::Elsewhere(run.physical) };
+                let Some(run) = file.unshare(&mut space, &shortened(run))? else { return Ok(None) };
+                (run, old)
+            }
+            Some((run, false)) if !run.unwritten => (run, OldContents::Current),
+            Some((run, false)) => {
+                let run = Extent { unwritten: false, ..shortened(run) };
                 space.mark_written(inode, &run)?;
-                index = remove_blocks(&mut file.extents, index, &run);
-                insert_extent(&mut file.extents, index, run);
-                run
+                file.replace(&run);
+                (run, OldContents::Missing)
             }
             None => {
-                let next = file.extents.get(index).map_or(u64::MAX, |next| next.logical);
-                let hole = Hole { index, logical: block, blocks: wanted_blocks.min(next - block) };
+                let hole = first_hole(&file.extents, block, block + wanted_blocks).ok_or(Error::Corrupt)?;
                 let Some(run) = file.fill_hole(&mut space, &hole, NewBlocks::Written)? else { return Ok(None) };
-                run
+                (run, OldContents::Missing)
             }
         };
         let length = wanted.min(u64::from(run.blocks) * block_size - within);
         let end = offset + length;
-        let sectors = self.file_sectors(device, &file.extents, size, run.physical, is_new, offset, &data[..length as usize])?;
-        let fork = if is_new {
-            let Some(fork) = file.store_extents(&mut space)? else { return Ok(None) };
-            Some(fork)
-        } else {
-            None
-        };
+        sectors.push(self.file_sectors(device, size, run.physical, &old, offset, &data[..length as usize])?);
+        if !file.store_extents(&mut space)? { return Ok(None); }
         file.raw[56..64].copy_from_slice(&size.max(end).to_be_bytes());
-        let prepared = self.prepare_file(device, head, &file, space, fork.as_ref(), permissions, time)?;
+        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
         Ok(Some((length as usize, PreparedWrite { data: sectors, ..prepared })))
     }
 
@@ -200,13 +233,10 @@ impl Journal {
         let end = offset.checked_add(length).filter(|end| *end <= i64::MAX as u64).ok_or(Error::Unsupported)?.div_ceil(block_size);
         let flags = be16(&file.raw, 90)? | PREALLOCATED;
         file.raw[90..92].copy_from_slice(&flags.to_be_bytes());
-        let mut fork = None;
-        if let Some(hole) = first_hole(&file.extents, first, end) {
-            if file.fill_hole(&mut space, &hole, NewBlocks::Unwritten)?.is_none() { return Ok(None); }
-            fork = file.store_extents(&mut space)?;
-            if fork.is_none() { return Ok(None); }
-        }
-        let prepared = self.prepare_file(device, head, &file, space, fork.as_ref(), permissions, time)?;
+        if let Some(hole) = first_hole(&file.extents, first, end)
+            && file.fill_hole(&mut space, &hole, NewBlocks::Unwritten)?.is_none() { return Ok(None); }
+        if !file.store_extents(&mut space)? { return Ok(None); }
+        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
         Ok(Some((prepared, first_hole(&file.extents, first, end).is_some())))
     }
 
@@ -214,15 +244,17 @@ impl Journal {
     ///
     /// The size stays the same. A call frees at most one extent, the first,
     /// and returns whether others are left, so callers must repeat the call
-    /// until it returns `false`. The last call also clears the bytes in blocks
-    /// that the range covers only partly. A crash can leave any of their
-    /// sectors old or zero.
+    /// until it returns `false`. The bytes in blocks that the range covers only
+    /// partly are cleared after that: a shared block is replaced in a call of its
+    /// own, and the last call clears the others in place. A crash can leave any
+    /// of their sectors old or zero.
     ///
     /// # Errors
-    /// Returns `NoSpace` if the extent list needs a block that no group can
-    /// spare, `DataFailed` if clearing the bytes failed, `Refused` for
-    /// unsupported files and layouts, `ShutDown` after an earlier failure, and
-    /// `Interrupted` when the transaction's publication fails.
+    /// Returns `NoSpace` if the extent list or bytes in a shared block need a
+    /// new block that no group can spare, `DataFailed` if clearing the bytes
+    /// failed, `Refused` for unsupported files and layouts, `ShutDown` after an
+    /// earlier failure, and `Interrupted` when the transaction's publication
+    /// fails.
     pub fn punch(&mut self, device: &mut impl SectorDevice, range: FileRange) -> Result<bool, JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
         let prepared = self.prepare_punch(device, head, range).map_err(JournalError::Refused)?;
@@ -231,33 +263,42 @@ impl Journal {
         Ok(more)
     }
 
-    /// Returns `None` if no allocation group can spare a block for the extent list.
+    /// Returns `None` if no allocation group can spare a block for the extent list or to replace a shared one.
     fn prepare_punch(
         &self, device: &impl BlockReader, head: LogHead, range: FileRange,
     ) -> Result<Option<(PreparedWrite, bool)>, Error> {
         let FileRange { inode, offset, length, permissions, time } = range;
+        let superblock = &self.superblock;
         let mut file = self.open_file(device, inode, permissions, time)?;
-        let mut space = Space::new(&self.superblock, device);
-        let block_size = u64::from(self.superblock.block_size);
+        let mut space = Space::new(superblock, device);
+        let block_size = u64::from(superblock.block_size);
         let end = offset.checked_add(length).filter(|end| *end <= i64::MAX as u64).ok_or(Error::Unsupported)?;
         let whole = offset.div_ceil(block_size)..end / block_size;
-        let mut fork = None;
-        if let Some((index, removed)) = first_mapped(&file.extents, &whole) {
-            remove_blocks(&mut file.extents, index, &removed);
-            file.change_blocks(-i64::from(removed.blocks))?;
-            // The list can need a new block. It must not get one that the file uses until the commit.
-            fork = file.store_extents(&mut space)?;
-            if fork.is_none() { return Ok(None); }
-            space.free(inode, &removed)?;
-        }
-        let more = first_mapped(&file.extents, &whole).is_some();
+        let first_end = offset.next_multiple_of(block_size).min(end);
+        let last_start = first_end.max(end - end % block_size);
+        let mut edges = Vec::new();
+        for bytes in [offset..first_end, last_start..end] { edges.extend(file.stale_bytes(superblock, device, &mut space, &bytes)?); }
         let mut data = Vec::new();
-        if !more {
-            let first_end = offset.next_multiple_of(block_size).min(end);
-            let last_start = first_end.max(end - end % block_size);
-            for bytes in [offset..first_end, last_start..end] { data.extend(self.cleared_bytes(device, &file.extents, bytes)?); }
+        // A file can map a block twice. At most one owner of a block goes in each transaction, so that no block that is
+        // shared until the commit changes in place.
+        let mut removed = None;
+        if let Some((index, mapped)) = first_mapped(&file.extents, &whole) {
+            let (run, is_shared) = file.first_run(&mut space, &mapped)?;
+            file.remove(index, &run);
+            file.change_blocks(-i64::from(run.blocks))?;
+            if is_shared { space.free(inode, &run)?; } else { removed = Some(run); }
+        } else if let Some(index) = edges.iter().position(|edge| edge.is_shared) {
+            let Some(cleared) = file.clear(superblock, &mut space, edges.remove(index))? else { return Ok(None) };
+            data.push(cleared);
         }
-        let prepared = self.prepare_file(device, head, &file, space, fork.as_ref(), permissions, time)?;
+        let more = first_mapped(&file.extents, &whole).is_some() || edges.iter().any(|edge| edge.is_shared);
+        if !more {
+            for edge in edges { data.extend(file.clear(superblock, &mut space, edge)?); }
+        }
+        if !file.store_extents(&mut space)? { return Ok(None); }
+        // New blocks must not be those that the file uses until the commit, so this comes last.
+        if let Some(removed) = removed { space.free(inode, &removed)?; }
+        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
         Ok(Some((PreparedWrite { data, ..prepared }, more)))
     }
 
@@ -271,13 +312,15 @@ impl Journal {
     /// preallocated.
     ///
     /// # Errors
-    /// Returns `DataFailed` if clearing the bytes after the old end failed,
+    /// Returns `NoSpace` if the file shares its last block and no group can
+    /// spare one, `DataFailed` if clearing the bytes after the old end failed,
     /// `Refused` for unsupported files and layouts, `ShutDown` after an
     /// earlier failure, and `Interrupted` when the transaction's publication
     /// fails.
     pub fn resize(&mut self, device: &mut impl SectorDevice, resize: FileResize) -> Result<bool, JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
-        let (prepared, more) = self.prepare_resize(device, head, resize).map_err(JournalError::Refused)?;
+        let prepared = self.prepare_resize(device, head, resize).map_err(JournalError::Refused)?;
+        let (prepared, more) = prepared.ok_or(JournalError::NoSpace)?;
         self.commit(device, prepared)?;
         Ok(more)
     }
@@ -287,27 +330,36 @@ impl Journal {
     /// Without this check, [`Journal::resize`] can be refused after it already changed the size.
     ///
     /// # Errors
-    /// Returns `Refused` for unsupported files and layouts, and `ShutDown` after an earlier failure.
+    /// Returns `NoSpace` if the file shares its last block and no group can spare one, `Refused` for unsupported files
+    /// and layouts, and `ShutDown` after an earlier failure.
     pub fn check_resize(&self, device: &impl BlockReader, resize: FileResize) -> Result<(), JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
+        if self.prepare_resize(device, head, resize).map_err(JournalError::Refused)?.is_none() { return Err(JournalError::NoSpace); }
         let check = || {
-            self.prepare_resize(device, head, resize)?;
             let end = resize.size.div_ceil(u64::from(self.superblock.block_size));
             let file = self.open_file(device, resize.inode, resize.permissions, resize.time)?;
             if resize.size > file.node.size { return Ok(()); }
             let mut space = Space::new(&self.superblock, device);
             let mut removed = file.extents.iter().filter_map(|extent| part_after(extent, end)).peekable();
             if removed.peek().is_none() { return Ok(()); }
-            for extent in removed { space.free(resize.inode, &extent)?; }
+            for extent in removed {
+                let mut rest = Some(extent);
+                while let Some(part) = rest {
+                    let (run, _) = space.first_run(&part)?;
+                    space.free(resize.inode, &run)?;
+                    rest = part_after(&part, run.logical + u64::from(run.blocks));
+                }
+            }
             for block in file.tree.blocks() { space.free_tree_block(resize.inode, block)?; }
             Ok(())
         };
         check().map_err(JournalError::Refused)
     }
 
+    /// Returns `None` if no allocation group can spare a block to replace a shared one.
     fn prepare_resize(
         &self, device: &impl BlockReader, head: LogHead, resize: FileResize,
-    ) -> Result<(PreparedWrite, bool), Error> {
+    ) -> Result<Option<(PreparedWrite, bool)>, Error> {
         let FileResize { inode, size, permissions, time } = resize;
         if size > i64::MAX as u64 { return Err(Error::Unsupported); }
         let mut file = self.open_file(device, inode, permissions, time)?;
@@ -316,35 +368,35 @@ impl Journal {
         let block_size = u64::from(self.superblock.block_size);
         let end = size.div_ceil(block_size);
         let mut data = Vec::new();
-        let mut fork = None;
         if size > old_size {
             if exposes_old_blocks(&file.extents, old_size.div_ceil(block_size), end) { return Err(Error::Unsupported); }
-            data.extend(self.cleared_bytes(device, &file.extents, old_size..old_size.next_multiple_of(block_size))?);
-        } else if let Some(last) = file.extents.last_mut() && let Some(removed) = part_after(last, end) {
-            last.blocks -= removed.blocks;
-            if last.blocks == 0 { file.extents.pop(); }
+            if let Some(stale) = file.stale_bytes(&self.superblock, device, &mut space, &(old_size..old_size.next_multiple_of(block_size)))? {
+                let Some(cleared) = file.clear(&self.superblock, &mut space, stale)? else { return Ok(None) };
+                data.push(cleared);
+            }
+        } else if let Some(removed) = file.extents.last().and_then(|last| part_after(last, end)) {
+            let removed = file.last_run(&mut space, &removed)?;
+            file.remove(file.extents.len() - 1, &removed);
             space.free(inode, &removed)?;
             file.change_blocks(-i64::from(removed.blocks))?;
-            // A shorter list needs no new blocks.
-            fork = Some(file.store_extents(&mut space)?.ok_or(Error::Corrupt)?);
         }
+        if !file.store_extents(&mut space)? { return Ok(None); }
         file.raw[56..64].copy_from_slice(&size.to_be_bytes());
-        let prepared = self.prepare_file(device, head, &file, space, fork.as_ref(), permissions, time)?;
+        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
         let more = size <= old_size && file.extents.last().is_some_and(|last| part_after(last, end).is_some());
-        Ok((PreparedWrite { data, ..prepared }, more))
+        Ok(Some((PreparedWrite { data, ..prepared }, more)))
     }
 
     /// Prepares the transaction that stores a changed file and the space that it uses.
-    #[expect(clippy::too_many_arguments, reason = "the callers pass the state of the update they plan")]
     fn prepare_file<D: BlockReader>(
-        &self, device: &D, head: LogHead, file: &OpenFile, space: Space<'_, D>, fork: Option<&Fork>, permissions: u16, time: Timestamp,
+        &self, device: &D, head: LogHead, file: &OpenFile, space: Space<'_, D>, permissions: u16, time: Timestamp,
     ) -> Result<PreparedWrite, Error> {
-        let mut buffers = space.into_buffers()?;
+        let SpaceUpdate { mut buffers, freed_blocks } = space.into_update()?;
         buffers.extend(file.tree.buffers(&self.superblock)?);
         let inode = file.node.number;
         let core = self.log_dinode(&file.raw, inode, file.node.mode & 0xf000 | permissions, time, time)?;
-        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, fork };
-        let free_blocks = (self.superblock.free_blocks + be64(&file.old, 64)?).checked_sub(be64(&file.raw, 64)?).ok_or(Error::Corrupt)?;
+        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, fork: file.fork.as_ref() };
+        let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, update)? })
     }
 
@@ -372,88 +424,155 @@ impl Journal {
         if node.format == BTREE_FORMAT && old.len() != SECTOR { return Err(Error::Unsupported); }
         if node.mode & 0xf000 != 0x8000 || !matches!(node.format, EXTENTS_FORMAT | BTREE_FORMAT)
             || be16(&old, 90)? & (REALTIME | IMMUTABLE | APPEND_ONLY | EXTENT_SIZE_HINT) != 0
-            || be64(&old, 120)? & (SHARED_EXTENTS | COW_EXTENT_SIZE_HINT) != 0
+            || be64(&old, 120)? & COW_EXTENT_SIZE_HINT != 0
             || permissions & !0o7777 != 0 || time.nanoseconds >= 1_000_000_000 {
             return Err(Error::Unsupported);
         }
         let (extents, tree) = ExtentTree::read(superblock, device, &node)?;
-        Ok(OpenFile { home, node, raw: old.clone(), old, extents, tree })
+        Ok(OpenFile { home, node, raw: old.clone(), old, extents, tree, has_new_extents: false, fork: None })
     }
 
     /// Builds the data sectors of a write, with zeroes where the file has none.
     ///
     /// Blocks can hold leftover bytes after the end of the file. A write
     /// that grows the file clears those that become readable.
-    #[expect(clippy::too_many_arguments, reason = "one caller passes the state of the write it plans")]
     fn file_sectors(
-        &self, device: &impl BlockReader, extents: &[Extent], size: u64, physical: u64, new_blocks: bool, offset: u64, data: &[u8],
-    ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+        &self, device: &impl BlockReader, size: u64, physical: u64, old: &OldContents, offset: u64, data: &[u8],
+    ) -> Result<(u64, Vec<u8>), Error> {
         let block_size = u64::from(self.superblock.block_size);
         let end = offset + data.len() as u64;
         let block_start = offset - offset % block_size;
-        let device_start = self.superblock.fsb_offset(physical)?;
-        let mut sectors = Vec::new();
+        let blocks_end = end.next_multiple_of(block_size);
         let first_stale = size.max(block_start);
-        if new_blocks {
-            let blocks = (end - block_start).div_ceil(block_size);
-            let mut bytes = vec![0; (blocks * block_size) as usize];
-            bytes[(offset - block_start) as usize..][..data.len()].copy_from_slice(data);
-            sectors.push((device_start, bytes));
-        } else {
-            let sector = SECTOR as u64;
-            let start = offset.min(first_stale) / sector * sector;
-            let stop = end.next_multiple_of(if end > size { block_size } else { sector });
-            let position = device_start + (start - block_start);
-            let mut bytes = device.read_at(position, (stop - start) as usize).ok_or(Error::Io)?;
-            if first_stale < stop { bytes[(first_stale.max(start) - start) as usize..].fill(0); }
-            bytes[(offset - start) as usize..][..data.len()].copy_from_slice(data);
-            sectors.push((position, bytes));
+        let (start, stop) = match old {
+            OldContents::Current => {
+                let sector = SECTOR as u64;
+                (offset.min(first_stale) / sector * sector, if end > size { blocks_end } else { end.next_multiple_of(sector) })
+            }
+            OldContents::Elsewhere(_) | OldContents::Missing => (block_start, blocks_end),
+        };
+        let source = match old {
+            OldContents::Current => Some(physical),
+            OldContents::Elsewhere(source) => Some(*source),
+            OldContents::Missing => None,
+        };
+        let mut bytes = vec![0; (stop - start) as usize];
+        if let Some(source) = source {
+            let source = self.superblock.fsb_offset(source)? + (start - block_start);
+            // Only the ends can keep old contents.
+            for kept in [start..offset.next_multiple_of(SECTOR as u64), end / SECTOR as u64 * SECTOR as u64..stop] {
+                if kept.is_empty() { continue; }
+                let part = (kept.start - start) as usize..(kept.end - start) as usize;
+                bytes[part.clone()].copy_from_slice(&device.read_at(source + part.start as u64, part.len()).ok_or(Error::Io)?);
+            }
         }
-        if block_start > size { sectors.extend(self.cleared_bytes(device, extents, size..size.next_multiple_of(block_size))?); }
-        Ok(sectors)
-    }
-
-    /// Returns the sectors of a range within one block with zeroes in the range, or `None` if it already reads as zeroes.
-    fn cleared_bytes(
-        &self, device: &impl BlockReader, extents: &[Extent], range: Range<u64>,
-    ) -> Result<Option<(u64, Vec<u8>)>, Error> {
-        if range.is_empty() { return Ok(None); }
-        let block_size = u64::from(self.superblock.block_size);
-        let block = range.start / block_size;
-        let Some((_, mapped)) = first_mapped(extents, &(block..block + 1)).filter(|(_, mapped)| !mapped.unwritten) else { return Ok(None) };
-        let sector = SECTOR as u64;
-        let start = range.start / sector * sector;
-        let position = self.superblock.fsb_offset(mapped.physical)? + start % block_size;
-        let mut bytes = device.read_at(position, (range.end.next_multiple_of(sector) - start) as usize).ok_or(Error::Io)?;
-        bytes[(range.start - start) as usize..(range.end - start) as usize].fill(0);
-        Ok(Some((position, bytes)))
+        if first_stale < stop { bytes[(first_stale.max(start) - start) as usize..].fill(0); }
+        bytes[(offset - start) as usize..][..data.len()].copy_from_slice(data);
+        Ok((self.superblock.fsb_offset(physical)? + (start - block_start), bytes))
     }
 }
 
 impl OpenFile {
     /// Allocates blocks for the start of a hole, or returns `None` if no group can spare one.
     fn fill_hole(&mut self, space: &mut Space<'_, impl BlockReader>, hole: &Hole, kind: NewBlocks) -> Result<Option<Extent>, Error> {
-        let goal = hole.index.checked_sub(1).map(|index| self.extents[index])
-            .filter(|extent| extent.logical + u64::from(extent.blocks) == hole.logical)
-            .map(|extent| extent.physical + u64::from(extent.blocks));
         let blocks = hole.blocks.min(u64::from(MAX_EXTENT_BLOCKS)) as u32;
-        let request = Request { inode: self.node.number, logical: hole.logical, blocks, unwritten: matches!(kind, NewBlocks::Unwritten), goal };
-        let Some(extent) = space.allocate(&request)? else { return Ok(None) };
-        insert_extent(&mut self.extents, hole.index, extent);
+        let Some(extent) = space.allocate(&self.request(hole.logical, blocks, kind))? else { return Ok(None) };
+        self.insert(hole.index, extent);
         self.change_blocks(i64::from(extent.blocks))?;
         Ok(Some(extent))
     }
 
-    /// Stores the extents in the inode and its tree, and returns the new data fork or `None` if the volume is full.
-    fn store_extents(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<Option<Fork>, Error> {
+    /// Asks for blocks that continue those before `logical`.
+    fn request(&self, logical: u64, blocks: u32, kind: NewBlocks) -> Request {
+        let unwritten = matches!(kind, NewBlocks::Unwritten);
+        let before = first_mapped(&self.extents, &(logical.saturating_sub(1)..logical));
+        Request { inode: self.node.number, logical, blocks, unwritten, goal: before.map(|(_, before)| before.physical + 1) }
+    }
+
+    /// Replaces shared blocks with new ones, or returns `None` if no group can spare one.
+    ///
+    /// The new blocks can be fewer. The caller must fill them before the commit.
+    fn unshare(&mut self, space: &mut Space<'_, impl BlockReader>, shared: &Extent) -> Result<Option<Extent>, Error> {
+        let Some(new) = space.allocate(&self.request(shared.logical, shared.blocks, NewBlocks::Written))? else { return Ok(None) };
+        let old = Extent { blocks: new.blocks, ..*shared };
+        space.free(self.node.number, &old)?;
+        self.replace(&new);
+        Ok(Some(new))
+    }
+
+    /// Finds bytes in a range within one block that do not read as zeroes.
+    fn stale_bytes(
+        &self, superblock: &Superblock, device: &impl BlockReader, space: &mut Space<'_, impl BlockReader>, range: &Range<u64>,
+    ) -> Result<Option<StaleBytes>, Error> {
+        let block_size = u64::from(superblock.block_size);
+        let logical = range.start / block_size;
+        let mapped = first_mapped(&self.extents, &(logical..logical + 1)).filter(|(_, block)| !block.unwritten && !range.is_empty());
+        let Some((_, block)) = mapped else { return Ok(None) };
+        let contents = device.read_at(superblock.fsb_offset(block.physical)?, block_size as usize).ok_or(Error::Io)?;
+        let within = |offset: u64| (offset - logical * block_size) as usize;
+        let range = within(range.start)..within(range.end);
+        if contents[range.clone()].iter().all(|byte| *byte == 0) { return Ok(None); }
+        Ok(Some(StaleBytes { block, contents, range, is_shared: self.first_run(space, &block)?.1 }))
+    }
+
+    /// Returns the sectors to write to clear bytes, or `None` if they need a new block and no group can spare one.
+    fn clear(
+        &mut self, superblock: &Superblock, space: &mut Space<'_, impl BlockReader>, stale: StaleBytes,
+    ) -> Result<Option<(u64, Vec<u8>)>, Error> {
+        let StaleBytes { block, is_shared, mut contents, range } = stale;
+        contents[range.clone()].fill(0);
+        if is_shared {
+            let Some(new) = self.unshare(space, &block)? else { return Ok(None) };
+            return Ok(Some((superblock.fsb_offset(new.physical)?, contents)));
+        }
+        let start = range.start / SECTOR * SECTOR;
+        let sectors = contents[start..range.end.next_multiple_of(SECTOR)].to_vec();
+        Ok(Some((superblock.fsb_offset(block.physical)? + start as u64, sectors)))
+    }
+
+    /// Returns the first blocks of an extent that have the same number of owners, and whether other files share them.
+    fn first_run(&self, space: &mut Space<'_, impl BlockReader>, extent: &Extent) -> Result<(Extent, bool), Error> {
+        if self.shares_blocks()? { space.first_run(extent) } else { Ok((*extent, false)) }
+    }
+
+    /// Returns the last blocks of an extent that have the same number of owners.
+    fn last_run(&self, space: &mut Space<'_, impl BlockReader>, extent: &Extent) -> Result<Extent, Error> {
+        if self.shares_blocks()? { space.last_run(extent) } else { Ok(*extent) }
+    }
+
+    /// Whether other files can share blocks of this one. Linux marks every such file.
+    fn shares_blocks(&self) -> Result<bool, Error> { Ok(be64(&self.raw, 120)? & SHARED_EXTENTS != 0) }
+
+    /// Stores changed extents in the inode and its tree. Returns `false` if the tree cannot grow because the volume is full.
+    fn store_extents(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<bool, Error> {
+        if !self.has_new_extents { return Ok(true); }
         let old = self.tree.blocks().count() as i64;
-        let Some(fork) = self.tree.update(&self.extents, space)? else { return Ok(None) };
+        let Some(fork) = self.tree.update(&self.extents, space)? else { return Ok(false) };
         self.change_blocks(self.tree.blocks().count() as i64 - old)?;
         self.raw[5] = fork.format;
         let count = self.extents.len() as u64;
         if be64(&self.raw, 120)? & LARGE_EXTENT_COUNTS != 0 { self.raw[24..32].copy_from_slice(&count.to_be_bytes()); }
         else { self.raw[76..80].copy_from_slice(&(count as u32).to_be_bytes()); }
-        Ok(Some(fork))
+        self.fork = Some(fork);
+        Ok(true)
+    }
+
+    /// Removes blocks from the extent that maps them and returns their position in the list.
+    fn remove(&mut self, index: usize, removed: &Extent) -> usize {
+        self.has_new_extents = true;
+        remove_blocks(&mut self.extents, index, removed)
+    }
+
+    fn insert(&mut self, index: usize, extent: Extent) {
+        self.has_new_extents = true;
+        insert_extent(&mut self.extents, index, extent);
+    }
+
+    /// Maps blocks of one extent in a new way.
+    fn replace(&mut self, new: &Extent) {
+        let index = self.extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= new.logical);
+        let index = self.remove(index, new);
+        self.insert(index, *new);
     }
 
     /// Changes the number of blocks that the file uses, with those of its tree.

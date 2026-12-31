@@ -3,18 +3,22 @@
 //! Allocation and freeing of blocks.
 //!
 //! Each allocation group records its own space. Two B-trees hold the group's free space, by block and by size. A third, if
-//! the volume has it, holds the owner of each used block. They take new blocks
-//! from the group's free list (AGFL) and return unused ones to it. Each
-//! changed block is returned as a complete image, so that a transaction can
-//! log it whole.
+//! the volume has it, holds the owners of each used block. They take new blocks
+//! from the group's free list (AGFL) and return unused ones to it. A fourth,
+//! also optional, counts the owners of blocks that files share. It uses
+//! ordinary free blocks. Each changed block is returned as a complete image, so
+//! that a transaction can log it whole.
 
 use alloc::{collections::{BTreeMap, VecDeque, btree_map::Entry}, vec::Vec};
+use core::{mem, ops::Range};
 
 use crate::{BlockReader, Error, Extent, Superblock, be32, recovery::Mapping};
 
 mod btree;
+mod shared;
 
-use btree::Tree;
+use btree::{BlockSource, Tree};
+use shared::SharedExtent;
 pub(crate) use btree::{GroupGeometry, Key, Record};
 
 /// The superblock copy, AGF, AGI and AGFL at the start of each group.
@@ -22,8 +26,6 @@ const AG_HEADER_SECTORS: u32 = 4;
 pub(crate) const BTREE_BUFFER: u8 = 4;
 pub(crate) const AGF_BUFFER: u8 = 5;
 pub(crate) const AGFL_BUFFER: u8 = 6;
-/// Where the AGF names the root of the reference-count B-tree.
-const REFCOUNT_ROOT: usize = 88;
 /// Where the AGI names the roots of the inode B-trees.
 const INODE_ROOTS: [usize; 2] = [20, 328];
 const AGFL_ENTRIES: usize = 36;
@@ -35,6 +37,13 @@ pub(crate) struct LoggedBuffer {
     pub(crate) image: Vec<u8>,
     /// Whether the block was unused, so that its old contents mean nothing.
     pub(crate) replaces_unused: bool,
+}
+
+/// The new metadata of a volume's space.
+pub(crate) struct SpaceUpdate {
+    pub(crate) buffers: Vec<LoggedBuffer>,
+    /// How many more blocks are free than before.
+    pub(crate) freed_blocks: i64,
 }
 
 /// File blocks to allocate.
@@ -93,6 +102,12 @@ struct Group<'a, D> {
     by_block: Tree<'a, ByBlock, D>,
     by_size: Tree<'a, BySize, D>,
     mappings: Option<Tree<'a, Mapping, D>>,
+    /// The blocks that have several owners.
+    shared: Option<Tree<'a, SharedExtent, D>>,
+    /// Blocks that the tree of shared blocks started to use in this transaction.
+    added_to_shared: Vec<u32>,
+    /// Blocks that it stopped using, which are not free yet.
+    removed_from_shared: Vec<u32>,
     list: BlockList,
     /// The log and the roots of the group's other trees.
     fixed: Vec<(u64, u64)>,
@@ -137,16 +152,54 @@ impl<'a, D: BlockReader> Space<'a, D> {
         })
     }
 
-    /// Records an extent of a file's data as free.
+    /// Takes an extent of data away from a file. Its blocks become free unless other files share them.
     ///
     /// # Errors
-    /// Returns `Unsupported` if another owner has the blocks or if the group's
-    /// free list is too short for a B-tree to grow, `Corrupt` for blocks that
-    /// cannot belong to a file, and other errors for invalid metadata or failed
-    /// reads.
+    /// Returns `Unsupported` if the blocks do not have the same number of
+    /// owners, if another owner has blocks that are not recorded as shared or
+    /// if a B-tree cannot get a block to grow, `Corrupt` for blocks that cannot
+    /// belong to a file, and other errors for invalid metadata or failed reads.
     pub(crate) fn free(&mut self, inode: u64, extent: &Extent) -> Result<(), Error> {
         let (group, start) = self.group_of(extent.physical)?;
-        group.free(FreeExtent { start, blocks: extent.blocks }, Mapping::file_blocks(inode, u64::from(start), extent))
+        let mapping = Mapping::file_blocks(inode, u64::from(start), extent);
+        let extent = FreeExtent { start, blocks: extent.blocks };
+        let (is_shared, run) = group.run(start)?;
+        if run.end < u64::from(extent.end().min(group.geometry.blocks)) { return Err(Error::Unsupported); }
+        if is_shared { group.remove_owner(extent, mapping) } else { group.free(extent, mapping) }
+    }
+
+    /// Returns the first blocks of an extent that have the same number of owners, and whether files share them.
+    ///
+    /// # Errors
+    /// Returns errors for invalid metadata and failed reads.
+    pub(crate) fn first_run(&mut self, extent: &Extent) -> Result<(Extent, bool), Error> {
+        let (is_shared, run) = self.run(extent.physical)?;
+        Ok((Extent { blocks: u64::from(extent.blocks).min(run.end - extent.physical) as u32, ..*extent }, is_shared))
+    }
+
+    /// Returns the last blocks of an extent that have the same number of owners.
+    ///
+    /// # Errors
+    /// Returns errors for invalid metadata and failed reads.
+    pub(crate) fn last_run(&mut self, extent: &Extent) -> Result<Extent, Error> {
+        let (_, run) = self.run(extent.physical + u64::from(extent.blocks) - 1)?;
+        let skipped = run.start.saturating_sub(extent.physical);
+        Ok(Extent {
+            logical: extent.logical + skipped, physical: extent.physical + skipped, blocks: extent.blocks - skipped as u32, ..*extent
+        })
+    }
+
+    /// Returns whether files share a block, and the blocks around it that have the same number of owners.
+    fn run(&mut self, block: u64) -> Result<(bool, Range<u64>), Error> {
+        let agno = u32::try_from(block >> self.superblock.ag_block_log).map_err(|_| Error::Corrupt)?;
+        // A group that this only reads must not become part of the transaction.
+        let mut unchanged;
+        let group = match self.groups.get_mut(&agno) {
+            Some(group) => group,
+            None => { unchanged = Group::read(self.superblock, self.reader, agno)?; &mut unchanged }
+        };
+        let (is_shared, run) = group.run((block - group.first) as u32)?;
+        Ok((is_shared, group.first + run.start..group.first + run.end))
     }
 
     /// Records a block of the B-tree of a file's extents as free.
@@ -175,10 +228,10 @@ impl<'a, D: BlockReader> Space<'a, D> {
     ///
     /// # Errors
     /// Returns `Corrupt` if blocks have two uses.
-    pub(crate) fn into_buffers(self) -> Result<Vec<LoggedBuffer>, Error> {
-        let mut buffers = Vec::new();
-        for group in self.groups.into_values() { buffers.extend(group.into_buffers()?); }
-        Ok(buffers)
+    pub(crate) fn into_update(self) -> Result<SpaceUpdate, Error> {
+        let mut update = SpaceUpdate { buffers: Vec::new(), freed_blocks: 0 };
+        for group in self.groups.into_values() { group.finish(&mut update)?; }
+        Ok(update)
     }
 
     /// Allocates in the group of the block `near` or else in another one.
@@ -242,8 +295,8 @@ impl<'a, D: BlockReader> Group<'a, D> {
             let log = superblock.log_start - first;
             fixed.push((log, log + u64::from(superblock.log_blocks)));
         }
-        for (header, root) in [(&agf, REFCOUNT_ROOT), (&agi, INODE_ROOTS[0]), (&agi, INODE_ROOTS[1])] {
-            let root = u64::from(be32(header, root)?);
+        for root in INODE_ROOTS {
+            let root = u64::from(be32(&agi, root)?);
             // A tree that the volume does not have has block 0 as its root.
             if root != 0 { fixed.push((root, root + 1)); }
         }
@@ -252,6 +305,8 @@ impl<'a, D: BlockReader> Group<'a, D> {
             by_block: Tree::new(geometry, reader, be32(&agf, 16)?, be32(&agf, 28)?)?,
             by_size: Tree::new(geometry, reader, be32(&agf, 20)?, be32(&agf, 32)?)?,
             mappings: if superblock.rmapbt { Some(Tree::new(geometry, reader, be32(&agf, 24)?, be32(&agf, 36)?)?) } else { None },
+            shared: if superblock.reflink { Some(Tree::new(geometry, reader, be32(&agf, 88)?, be32(&agf, 92)?)?) } else { None },
+            added_to_shared: Vec::new(), removed_from_shared: Vec::new(),
             list: BlockList::read(&agf, &agfl)?, agf, agfl, fixed, allocated: Vec::new(), freed: Vec::new(),
         };
         if group.longest()? != be32(&group.agf, 56)? { return Err(Error::Corrupt); }
@@ -291,6 +346,31 @@ impl<'a, D: BlockReader> Group<'a, D> {
         self.adjust_list()?;
         self.add_free(extent)?;
         self.freed.push(extent);
+        self.unmap(mapping)?;
+        let Some(tree) = &mut self.mappings else { return Ok(()) };
+        let other = tree.overlapping(u64::from(extent.start), u64::from(extent.end()), |_| true)?;
+        if other.is_some() { Err(Error::Unsupported) } else { Ok(()) }
+    }
+
+    /// Returns whether files share a block, and the blocks around it that have the same number of owners.
+    fn run(&mut self, block: u32) -> Result<(bool, Range<u64>), Error> {
+        let whole = 0..u64::from(self.geometry.blocks);
+        let Some(tree) = &mut self.shared else { return Ok((false, whole)) };
+        let before = tree.at_most([u64::from(block), 0, 0])?;
+        if let Some(extent) = before.filter(|extent| extent.end() > block) {
+            return Ok((true, u64::from(extent.start)..u64::from(extent.end())));
+        }
+        let next = tree.at_least([u64::from(block), 0, 0])?;
+        Ok((false, before.map_or(whole.start, |extent| u64::from(extent.end()))..next.map_or(whole.end, |next| u64::from(next.start))))
+    }
+
+    /// Takes one owner away from blocks that have the same number of owners, and at least two.
+    fn remove_owner(&mut self, extent: FreeExtent, mapping: Mapping) -> Result<(), Error> {
+        let mut tree = self.shared.take().ok_or(Error::Corrupt)?;
+        let result = tree.remove_owner(extent, self);
+        self.shared = Some(tree);
+        result?;
+        self.adjust_list()?;
         self.unmap(mapping)
     }
 
@@ -365,30 +445,27 @@ impl<'a, D: BlockReader> Group<'a, D> {
     /// Records the owner of blocks that were free.
     fn map(&mut self, mut mapping: Mapping) -> Result<(), Error> {
         let Some(tree) = &mut self.mappings else { return Ok(()) };
-        let left = tree.at_most([mapping.start(), u64::MAX, u64::MAX])?;
-        let right = tree.at_least([mapping.start(), 0, 0])?;
-        if left.is_some_and(|left| left.end() > mapping.start()) || right.is_some_and(|right| right.start() < mapping.end()) {
-            return Err(Error::Corrupt);
-        }
-        let right = right.and_then(|right| Some((right, mapping.join(&right)?)));
-        if let Some((_, joined)) = right { mapping = joined; }
-        let left = left.and_then(|left| Some((left, left.join(&mapping)?)));
+        let (start, end) = (mapping.start(), mapping.end());
+        if tree.overlapping(start, end, |_| true)?.is_some() { return Err(Error::Corrupt); }
+        // Neighbors can overlap others, as files share blocks.
+        let left = tree.overlapping(start.saturating_sub(1), start, |left| left.join(&mapping).is_some())?;
+        let right = tree.overlapping(end, end + 1, |right| mapping.join(right).is_some())?;
+        if let Some(joined) = right.and_then(|right| mapping.join(&right)) { mapping = joined; }
+        if let Some(joined) = left.and_then(|left| left.join(&mapping)) { mapping = joined; }
         match (left, right) {
-            (Some((left, joined)), right) => {
-                if let Some((right, _)) = right { tree.remove(right, &mut self.list)?; }
-                tree.replace(left, joined, &mut self.list)
+            (Some(left), right) => {
+                if let Some(right) = right { tree.remove(right, &mut self.list)?; }
+                tree.replace(left, mapping, &mut self.list)
             }
-            (None, Some((right, joined))) => tree.replace(right, joined, &mut self.list),
+            (None, Some(right)) => tree.replace(right, mapping, &mut self.list),
             (None, None) => tree.insert(mapping, &mut self.list),
         }
     }
 
-    /// Removes the record of blocks' owner.
+    /// Removes one owner from the record of blocks.
     fn unmap(&mut self, removed: Mapping) -> Result<(), Error> {
         let Some(tree) = &mut self.mappings else { return Ok(()) };
-        let record = tree.at_most([removed.start(), u64::MAX, u64::MAX])?.ok_or(Error::Unsupported)?;
-        let next = tree.at_least([removed.start() + 1, 0, 0])?;
-        if next.is_some_and(|next| next.start() < removed.end()) { return Err(Error::Unsupported); }
+        let record = tree.overlapping(removed.start(), removed.start() + 1, |record| record.includes(&removed))?.ok_or(Error::Unsupported)?;
         match record.without(&removed)? {
             [None, None] => tree.remove(record, &mut self.list),
             [Some(rest), None] | [None, Some(rest)] => tree.replace(record, rest, &mut self.list),
@@ -405,7 +482,7 @@ impl<'a, D: BlockReader> Group<'a, D> {
     /// that those blocks are free.
     fn check_uses(&mut self) -> Result<(), Error> {
         // The contents of these blocks change before the transaction commits.
-        let used = self.list.used.iter().map(|&start| FreeExtent { start, blocks: 1 });
+        let used = self.list.used.iter().chain(&self.added_to_shared).map(|&start| FreeExtent { start, blocks: 1 });
         for new in used.chain(self.allocated.iter().copied()) {
             if self.freed.iter().any(|freed| new.start < freed.end() && freed.start < new.end()) { return Err(Error::Unsupported); }
         }
@@ -416,7 +493,7 @@ impl<'a, D: BlockReader> Group<'a, D> {
             return Err(Error::Corrupt);
         }
         let trees = self.by_block.known_blocks().chain(self.by_size.known_blocks())
-            .chain(self.mappings.iter().flat_map(Tree::known_blocks));
+            .chain(self.mappings.iter().flat_map(Tree::known_blocks)).chain(self.shared.iter().flat_map(Tree::known_blocks));
         let mut uses: Vec<_> = trees.chain(self.list.blocks.iter().copied()).chain(self.list.returned.iter().copied())
             .map(|block| (u64::from(block), u64::from(block) + 1))
             .chain(free.iter().chain(&self.allocated).map(|extent| (u64::from(extent.start), u64::from(extent.end()))))
@@ -431,8 +508,11 @@ impl<'a, D: BlockReader> Group<'a, D> {
         Ok(())
     }
 
-    /// Returns the new AGF, free list and tree blocks.
-    fn into_buffers(mut self) -> Result<Vec<LoggedBuffer>, Error> {
+    /// Adds the new AGF, free list and tree blocks to an update.
+    fn finish(mut self, update: &mut SpaceUpdate) -> Result<(), Error> {
+        for block in mem::take(&mut self.removed_from_shared) {
+            self.free(FreeExtent { start: block, blocks: 1 }, Mapping::reference_tree_block(block))?;
+        }
         self.check_uses()?;
         let longest = self.longest()?;
         let mut trees = Vec::from([
@@ -444,17 +524,25 @@ impl<'a, D: BlockReader> Group<'a, D> {
             growth += tree.growth();
             add(&mut self.agf, 80, tree.growth())?;
         }
-        // Linux counts the blocks of these trees other than the roots that each volume starts with.
+        if let Some(tree) = &self.shared {
+            trees.push((88, 92, tree.root(), tree.levels()));
+            add(&mut self.agf, 84, tree.growth())?;
+        }
+        // Linux counts the blocks of the first three trees other than the roots that each volume starts with.
         add(&mut self.agf, 60, growth)?;
         for (root_at, levels_at, root, levels) in trees {
             self.agf[root_at..root_at + 4].copy_from_slice(&root.to_be_bytes());
             self.agf[levels_at..levels_at + 4].copy_from_slice(&levels.to_be_bytes());
         }
+        // Linux takes the free list and the counted tree blocks for free space.
+        let list_growth = (self.list.blocks.len() + self.list.returned.len()) as i64 - i64::from(be32(&self.agf, 48)?);
+        update.freed_blocks += i64::from(self.free_blocks) - i64::from(be32(&self.agf, 52)?) + list_growth + growth;
         self.agf[52..56].copy_from_slice(&self.free_blocks.to_be_bytes());
         self.agf[56..60].copy_from_slice(&longest.to_be_bytes());
         let mut agfl = self.agfl.clone();
         self.list.write(&mut self.agf, &mut agfl)?;
-        let mut buffers = Vec::from([LoggedBuffer { offset: self.agf_offset, kind: AGF_BUFFER, image: self.agf, replaces_unused: false }]);
+        let buffers = &mut update.buffers;
+        buffers.push(LoggedBuffer { offset: self.agf_offset, kind: AGF_BUFFER, image: self.agf, replaces_unused: false });
         if agfl != self.agfl {
             let offset = self.agf_offset + 2 * agfl.len() as u64;
             buffers.push(LoggedBuffer { offset, kind: AGFL_BUFFER, image: agfl, replaces_unused: false });
@@ -462,8 +550,23 @@ impl<'a, D: BlockReader> Group<'a, D> {
         buffers.extend(self.by_block.into_buffers()?);
         buffers.extend(self.by_size.into_buffers()?);
         if let Some(tree) = self.mappings { buffers.extend(tree.into_buffers()?); }
-        Ok(buffers)
+        if let Some(tree) = self.shared { buffers.extend(tree.into_buffers()?); }
+        Ok(())
     }
+}
+
+/// Gives ordinary blocks to the tree of shared blocks.
+impl<D: BlockReader> BlockSource for Group<'_, D> {
+    fn take(&mut self) -> Result<u32, Error> {
+        // This tree can have the reserved blocks, as its growth can be needed to free others.
+        let block = self.allocate(None, 1, 0)?.ok_or(Error::Unsupported)?.start;
+        self.allocated.pop();
+        self.added_to_shared.push(block);
+        self.map(Mapping::reference_tree_block(block))?;
+        Ok(block)
+    }
+
+    fn give_back(&mut self, block: u32) { self.removed_from_shared.push(block); }
 }
 
 impl BlockList {
@@ -477,20 +580,11 @@ impl BlockList {
         Ok(Self { blocks, returned: Vec::new(), used: Vec::new(), first, capacity })
     }
 
-    /// Takes a block for a tree.
-    fn take(&mut self) -> Result<u32, Error> {
-        let block = self.pop()?;
-        self.used.push(block);
-        Ok(block)
-    }
-
     fn pop(&mut self) -> Result<u32, Error> {
         let block = self.blocks.pop_front().ok_or(Error::Unsupported)?;
         self.first = (self.first + 1) % self.capacity;
         Ok(block)
     }
-
-    fn give_back(&mut self, block: u32) { self.returned.push(block); }
 
     /// Stores the list. Unused entries keep their old value.
     fn write(&self, agf: &mut [u8], agfl: &mut [u8]) -> Result<(), Error> {
@@ -505,6 +599,16 @@ impl BlockList {
         }
         Ok(())
     }
+}
+
+impl BlockSource for BlockList {
+    fn take(&mut self) -> Result<u32, Error> {
+        let block = self.pop()?;
+        self.used.push(block);
+        Ok(block)
+    }
+
+    fn give_back(&mut self, block: u32) { self.returned.push(block); }
 }
 
 impl FreeExtent {

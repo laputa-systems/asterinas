@@ -144,6 +144,11 @@
 #define XFS_ALLOC_EXTENTS_CUT_CASE_ID "xfs.alloc-extents-cut"
 #define XFS_ALLOC_EXTENTS_UNCOMMITTED_CASE_ID "xfs.alloc-extents-uncommitted"
 #define XFS_ALLOC_EXTENTS_COMMITTED_CASE_ID "xfs.alloc-extents-committed"
+#define XFS_ALLOC_SHARED_CASE_ID "xfs.alloc-shared"
+#define XFS_ALLOC_SHARED_READBACK_CASE_ID "xfs.alloc-shared-linux-readback"
+#define XFS_ALLOC_SHARED_CUT_CASE_ID "xfs.alloc-shared-cut"
+#define XFS_ALLOC_SHARED_UNCOMMITTED_CASE_ID "xfs.alloc-shared-uncommitted"
+#define XFS_ALLOC_SHARED_COMMITTED_CASE_ID "xfs.alloc-shared-committed"
 #define XFS_ALLOC_TREES_CASE_ID "xfs.alloc-trees"
 #define XFS_ALLOC_TREES_READBACK_CASE_ID "xfs.alloc-trees-linux-readback"
 #define XFS_ALLOC_TREES_CUT_CASE_ID "xfs.alloc-trees-cut"
@@ -671,6 +676,8 @@ static bool is_xfs_alloc_writer_case(void) {
            strcmp(active_case_id, XFS_ALLOC_PUNCH_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_EXTENTS_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_EXTENTS_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_SHARED_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_ALLOC_SHARED_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0;
 }
@@ -3407,6 +3414,171 @@ static void run_xfs_alloc_trees_cut_case(const char *run_id, const char *nonce, 
     }
 }
 
+/* Linux made these files: `clone` shares all blocks of `source`, and `part` shares blocks 16 to 47. */
+enum { XFS_SHARED_SOURCE, XFS_SHARED_CLONE, XFS_SHARED_PART, XFS_SHARED_FILES };
+#define XFS_SHARED_BLOCK 4096
+#define XFS_SHARED_SIZE (64 * XFS_SHARED_BLOCK)
+#define XFS_SHARED_SOURCE_SIZE (XFS_SHARED_SIZE - 1000)
+/* Every other block of `many-clone` is a shared extent, which takes a tree of several leaves to count owners. */
+#define XFS_SHARED_MANY_BLOCKS 1600
+
+struct xfs_shared_file {
+    const char *path;
+    size_t size;
+    unsigned char contents[XFS_SHARED_SIZE + 3 * XFS_SHARED_BLOCK];
+};
+
+static struct xfs_shared_file xfs_shared_files[XFS_SHARED_FILES] = {
+    {.path = ADAPTER_MOUNT_POINT "/source"}, {.path = ADAPTER_MOUNT_POINT "/clone"}, {.path = ADAPTER_MOUNT_POINT "/part"},
+};
+
+static unsigned char xfs_shared_source_byte(size_t offset) {
+    return (unsigned char)(1 + offset / 512 % 251);
+}
+
+static void build_xfs_shared_files(void) {
+    for (int file = 0; file < XFS_SHARED_FILES; file++) {
+        struct xfs_shared_file *shared = &xfs_shared_files[file];
+        memset(shared->contents, 0, sizeof(shared->contents));
+        shared->size = file == XFS_SHARED_PART ? XFS_SHARED_SIZE : XFS_SHARED_SOURCE_SIZE;
+        for (size_t i = 0; i < shared->size; i++) {
+            bool own = file == XFS_SHARED_PART && (i < 16 * XFS_SHARED_BLOCK || i >= 48 * XFS_SHARED_BLOCK);
+            shared->contents[i] = own ? 0xee : xfs_shared_source_byte(i);
+        }
+    }
+}
+
+static bool xfs_shared_files_match(void) {
+    for (int file = 0; file < XFS_SHARED_FILES; file++) {
+        const struct xfs_shared_file *shared = &xfs_shared_files[file];
+        struct stat status;
+        int fd = open(shared->path, O_RDONLY | O_CLOEXEC);
+        bool matches = fd >= 0 && fstat(fd, &status) == 0 && status.st_size == (off_t)shared->size
+            && pread(fd, xfs_actual, shared->size, 0) == (ssize_t)shared->size
+            && memcmp(xfs_actual, shared->contents, shared->size) == 0;
+        if (fd >= 0) close(fd);
+        if (!matches) {
+            diagnostic("%s differs", shared->path);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Each function below changes the expected contents, and with `on_disk` the file too. */
+static bool write_xfs_shared_file(bool on_disk, int file, size_t offset, size_t length) {
+    struct xfs_shared_file *shared = &xfs_shared_files[file];
+    for (size_t i = offset; i < offset + length; i++) shared->contents[i] = (unsigned char)(i * 31 % 251 + 1);
+    if (shared->size < offset + length) shared->size = offset + length;
+    if (!on_disk) return true;
+    int fd = open(shared->path, O_WRONLY | O_CLOEXEC);
+    bool written = fd >= 0 && pwrite(fd, shared->contents + offset, length, (off_t)offset) == (ssize_t)length && fsync(fd) == 0;
+    if (!written) diagnostic("writing %s at %zu: %s", shared->path, offset, strerror(errno));
+    if (fd >= 0) close(fd);
+    return written;
+}
+
+static bool resize_xfs_shared_file(bool on_disk, int file, size_t size) {
+    struct xfs_shared_file *shared = &xfs_shared_files[file];
+    if (size < shared->size) memset(shared->contents + size, 0, shared->size - size);
+    shared->size = size;
+    return !on_disk || truncate(shared->path, (off_t)size) == 0;
+}
+
+static bool clear_xfs_shared_file(bool on_disk, int file, int mode, size_t offset, size_t length) {
+    struct xfs_shared_file *shared = &xfs_shared_files[file];
+    memset(shared->contents + offset, 0, length);
+    if (!on_disk) return true;
+    int fd = open(shared->path, O_WRONLY | O_CLOEXEC);
+    bool cleared = fd >= 0 && fallocate(fd, mode | FALLOC_FL_KEEP_SIZE, (off_t)offset, (off_t)length) == 0 && fsync(fd) == 0;
+    if (!cleared) diagnostic("clearing %s at %zu: %s", shared->path, offset, strerror(errno));
+    if (fd >= 0) close(fd);
+    return cleared;
+}
+
+static bool change_xfs_shared_files(bool on_disk) {
+    return write_xfs_shared_file(on_disk, XFS_SHARED_CLONE, 10 * XFS_SHARED_BLOCK + 700, 30)
+        && write_xfs_shared_file(on_disk, XFS_SHARED_CLONE, 15 * XFS_SHARED_BLOCK + 1, 2 * XFS_SHARED_BLOCK)
+        && write_xfs_shared_file(on_disk, XFS_SHARED_PART, 46 * XFS_SHARED_BLOCK, 4 * XFS_SHARED_BLOCK)
+        && write_xfs_shared_file(on_disk, XFS_SHARED_SOURCE, XFS_SHARED_SOURCE_SIZE + 10, 3000)
+        && clear_xfs_shared_file(on_disk, XFS_SHARED_SOURCE, FALLOC_FL_PUNCH_HOLE, 30 * XFS_SHARED_BLOCK + 50, 5 * XFS_SHARED_BLOCK)
+        && clear_xfs_shared_file(on_disk, XFS_SHARED_PART, FALLOC_FL_ZERO_RANGE, 40 * XFS_SHARED_BLOCK + 9, 2 * XFS_SHARED_BLOCK)
+        && resize_xfs_shared_file(on_disk, XFS_SHARED_CLONE, 20 * XFS_SHARED_BLOCK + 100)
+        && resize_xfs_shared_file(on_disk, XFS_SHARED_CLONE, 24 * XFS_SHARED_BLOCK);
+}
+
+/* One transaction changes the block with two owners at the start, and a second one the two blocks with three owners. */
+static bool change_xfs_shared_cut_file(bool on_disk, bool whole) {
+    return write_xfs_shared_file(on_disk, XFS_SHARED_CLONE, 15 * XFS_SHARED_BLOCK + 1, whole ? 2 * XFS_SHARED_BLOCK : XFS_SHARED_BLOCK - 1);
+}
+
+static bool xfs_many_shared_blocks_match(void) {
+    int fd = open(ADAPTER_MOUNT_POINT "/many", O_RDONLY | O_CLOEXEC);
+    bool matches = fd >= 0;
+    for (size_t offset = 0; matches && offset < XFS_SHARED_MANY_BLOCKS * XFS_SHARED_BLOCK; offset += XFS_SHARED_BLOCK) {
+        matches = pread(fd, xfs_actual, XFS_SHARED_BLOCK, (off_t)offset) == XFS_SHARED_BLOCK;
+        for (size_t i = 0; matches && i < XFS_SHARED_BLOCK; i++) matches = xfs_actual[i] == xfs_shared_source_byte(offset + i);
+    }
+    if (fd >= 0) close(fd);
+    return matches;
+}
+
+/* A change of one owner's blocks must not reach the other owners, neither on the disk nor in mapped pages. */
+static void run_xfs_alloc_shared_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const size_t mapped_bytes = 20 * XFS_SHARED_BLOCK;
+    const unsigned char *mappings[XFS_SHARED_FILES];
+    bool mapped = true;
+    build_xfs_shared_files();
+    for (int file = 0; file < XFS_SHARED_FILES; file++) {
+        int fd = open(xfs_shared_files[file].path, O_RDONLY | O_CLOEXEC);
+        mappings[file] = mmap(NULL, mapped_bytes, PROT_READ, MAP_SHARED, fd, 0);
+        mapped = mapped && mappings[file] != MAP_FAILED && memcmp(mappings[file], xfs_shared_files[file].contents, mapped_bytes) == 0;
+        if (fd >= 0) close(fd);
+    }
+    bool original = xfs_shared_files_match() && xfs_many_shared_blocks_match();
+    bool changed = original && change_xfs_shared_files(true);
+    for (int file = 0; mapped && file < XFS_SHARED_FILES; file++) {
+        mapped = memcmp(mappings[file], xfs_shared_files[file].contents, mapped_bytes) == 0;
+        munmap((void *)mappings[file], mapped_bytes);
+    }
+    bool released = changed && truncate(ADAPTER_MOUNT_POINT "/many-clone", 0) == 0 && xfs_many_shared_blocks_match();
+    bool matches = xfs_shared_files_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "original", "ok", original, original);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "change", "ok", changed, changed);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mapped-read", "ok", mapped, mapped);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "release", "ok", released, released);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               original && changed && mapped && released && matches && unmounted == 0, SETUP_SUBTESTS + 6, SETUP_ASSERTIONS + 6);
+}
+
+static void run_xfs_alloc_shared_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    build_xfs_shared_files();
+    bool written = change_xfs_shared_cut_file(true, true);
+    bool matches = xfs_shared_files_match();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "write", "ok", written, written);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, written && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (written && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -3443,6 +3615,15 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
         bool committed = strcmp(active_case_id, XFS_ALLOC_EXTENTS_COMMITTED_CASE_ID) == 0;
         matches = xfs_marker_matches(build_xfs_extents_model(XFS_EXTENTS_CUT_BLOCKS, XFS_EXTENTS_CUT_BLOCKS - 2))
             || (!committed && xfs_marker_matches(build_xfs_extents_model(XFS_EXTENTS_CUT_BLOCKS, XFS_EXTENTS_CUT_BLOCKS - 4)));
+    } else if (strcmp(active_case_id, XFS_ALLOC_SHARED_READBACK_CASE_ID) == 0) {
+        build_xfs_shared_files();
+        matches = change_xfs_shared_files(false) && xfs_shared_files_match() && xfs_many_shared_blocks_match();
+    } else if (strcmp(active_case_id, XFS_ALLOC_SHARED_COMMITTED_CASE_ID) == 0 ||
+               strcmp(active_case_id, XFS_ALLOC_SHARED_UNCOMMITTED_CASE_ID) == 0) {
+        bool committed = strcmp(active_case_id, XFS_ALLOC_SHARED_COMMITTED_CASE_ID) == 0;
+        build_xfs_shared_files();
+        change_xfs_shared_cut_file(false, false);
+        matches = (!committed && xfs_shared_files_match()) || (change_xfs_shared_cut_file(false, true) && xfs_shared_files_match());
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_READBACK_CASE_ID) == 0) {
         matches = xfs_tree_files_match();
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_COMMITTED_CASE_ID) == 0 ||
@@ -5088,6 +5269,10 @@ int main(int argc, char **argv) {
         run_xfs_alloc_extents_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_EXTENTS_CUT_CASE_ID) == 0) {
         run_xfs_alloc_extents_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_SHARED_CASE_ID) == 0) {
+        run_xfs_alloc_shared_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_ALLOC_SHARED_CUT_CASE_ID) == 0) {
+        run_xfs_alloc_shared_cut_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0) {
         run_xfs_alloc_trees_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0) {

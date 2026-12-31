@@ -8,7 +8,7 @@ use super::{
 const BLOCK: u64 = 4096;
 
 /// Returns the number of transactions.
-fn punch(journal: &mut Journal, device: &mut Device, inode: u64, offset: u64, length: u64) -> usize {
+pub(super) fn punch(journal: &mut Journal, device: &mut Device, inode: u64, offset: u64, length: u64) -> usize {
     let mut calls = 1;
     while journal.punch(device, range(inode, offset, length)).unwrap() { calls += 1; }
     calls
@@ -159,7 +159,7 @@ fn a_new_tree_block_never_replaces_the_punched_data() {
         device.fill_group(agno, inode + 1, u64::from(agno) << 30);
         let mut space = Space::new(&superblock, &device);
         while space.allocate_tree_block(inode + 1).unwrap().is_some() {}
-        let mut buffers = space.into_buffers().unwrap();
+        let mut buffers = space.into_update().unwrap().buffers;
         buffers.retain(|buffer| buffer.kind != crate::space::AGFL_BUFFER);
         for buffer in buffers {
             let checksum = if buffer.kind == crate::space::AGF_BUFFER { 216 } else { 52 };

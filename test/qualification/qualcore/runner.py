@@ -299,6 +299,14 @@ def copy_run_inputs(
                 names.add("dirs")
             if {"xfs.alloc-trees-cut", "xfs.alloc-trees-uncommitted", "xfs.alloc-trees-committed"}.intersection(snapshot.case_ids):
                 names.add("fragmented")
+            if {
+                "xfs.alloc-shared",
+                "xfs.alloc-shared-linux-readback",
+                "xfs.alloc-shared-cut",
+                "xfs.alloc-shared-uncommitted",
+                "xfs.alloc-shared-committed",
+            }.intersection(snapshot.case_ids):
+                names.add("shared")
             for name in names:
                 sources[f"xfs-{name}.xfs"] = repo / "target/qualification/inputs/xfs" / f"{name}.xfs"
     copied: dict[str, Path] = {}
