@@ -172,3 +172,18 @@ def ensure_rui_home_cut(efi: Path, output: Path) -> None:
         materialize_rui_home_cut(efi, output)
     if xfs.sha256(output) != RUI_HOME_CUT_IMAGE_SHA256:
         raise ValueError("cached XFS RUI home-cut image hash mismatch")
+
+
+def ensure_all(directory: Path) -> None:
+    """Create every image derived from `clean.xfs` in the fixture directory."""
+    clean = directory / "clean.xfs"
+    ensure(clean, directory / "dirty-cut.xfs")
+    ensure_unlinked(clean, directory / "unlinked.xfs")
+    ensure_shared(clean, directory / "shared.xfs")
+    ensure_attr(clean, directory / "attr-cut.xfs")
+    ensure_efi(clean, directory / "efi-cut.xfs")
+    ensure_rui_home_cut(directory / "efi-cut.xfs", directory / "rui-home-cut.xfs")
+
+
+if __name__ == "__main__":
+    ensure_all(xfs.FIXTURE_DIR)

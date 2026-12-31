@@ -526,16 +526,7 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     expected_xfs = read_json_file(repo / xfs.MANIFEST_PATH)
     if generated_xfs != expected_xfs:
         raise LockError("XFS fixture manifest drift")
-    dirty_xfs = repo / xfs.FIXTURE_DIR / "dirty-cut.xfs"
-    xfs_dirty.ensure(repo / xfs.FIXTURE_DIR / "clean.xfs", dirty_xfs)
-    xfs_dirty.ensure_unlinked(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "unlinked.xfs")
-    xfs_dirty.ensure_shared(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "shared.xfs")
-    xfs_dirty.ensure_attr(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "attr-cut.xfs")
-    xfs_dirty.ensure_efi(repo / xfs.FIXTURE_DIR / "clean.xfs", repo / xfs.FIXTURE_DIR / "efi-cut.xfs")
-    xfs_dirty.ensure_rui_home_cut(
-        repo / xfs.FIXTURE_DIR / "efi-cut.xfs",
-        repo / xfs.FIXTURE_DIR / "rui-home-cut.xfs",
-    )
+    xfs_dirty.ensure_all(repo / xfs.FIXTURE_DIR)
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"
