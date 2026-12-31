@@ -323,7 +323,12 @@ fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Resu
     }
     let superblock = read_superblock(reader)?;
     if superblock.deleted_inodes(reader).map_err(format_error)?.is_empty() { return Ok(superblock); }
-    let mut journal = Journal::open(&device).map_err(writer_error)?;
+    let mut journal = match Journal::open(&device) {
+        Ok(journal) => journal,
+        // A read-only mount does not need the space of these files.
+        Err(aster_xfs::Error::Unsupported) => return Ok(superblock),
+        Err(error) => return Err(format_error(error)),
+    };
     journal.reclaim_deleted(&mut device).and_then(|()| journal.close(&mut device)).map_err(journal_error)?;
     read_superblock(reader)
 }
