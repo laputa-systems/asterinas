@@ -504,10 +504,10 @@ impl Inode for XfsInode {
         let old_size = self.size();
         let result = fs.clone_file(source, self);
         // A failed call can have replaced a part of the contents.
-        if cache.size() > 0 { cache.invalidate_range(0..cache.size())?; }
+        let refreshed = if cache.size() > 0 { cache.invalidate_range(0..cache.size()) } else { Ok(()) };
         let size = self.size();
-        if size > old_size { cache.resize(size, old_size.next_multiple_of(PAGE_SIZE).min(size))?; }
-        result
+        let grown = if size > old_size { cache.resize(size, old_size.next_multiple_of(PAGE_SIZE).min(size)) } else { Ok(()) };
+        result.and(refreshed).and(grown)
     }
     fn create(&self, dentry: &Dentry, name: &str, type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
         self.create_bytes(dentry, name.as_bytes(), type_, mode)
