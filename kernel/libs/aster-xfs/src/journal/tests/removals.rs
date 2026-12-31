@@ -242,6 +242,33 @@ fn a_directory_shrinks_back_into_its_inode() {
 }
 
 #[test]
+fn a_deleted_file_that_cannot_be_freed_does_not_stop_recovery() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let mut journal = Journal::open(&device).unwrap();
+    let number = journal.create(&mut device, file(root, b"old")).unwrap();
+    journal.remove(&mut device, name(root, b"old", number)).unwrap();
+    journal.close(&mut device).unwrap();
+    let inode_size = usize::from(device.superblock().inode_size);
+    device.patch(device.superblock().inode_offset(number).unwrap(), inode_size, 100, |inode| {
+        // One block of attributes outside the inode.
+        inode[64..72].copy_from_slice(&1u64.to_be_bytes());
+        inode[76..80].copy_from_slice(&1u32.to_be_bytes());
+        inode[83] = 2;
+        let fork = 176 + usize::from(inode[82]) * 8;
+        inode[fork..].fill(0);
+        inode[fork + 8..fork + 16].copy_from_slice(&(20u64 << 21 | 1).to_be_bytes());
+    });
+    let mut journal = Journal::open(&device).unwrap();
+    journal.reclaim_deleted(&mut device).unwrap();
+    assert_eq!(deleted(&device), [number]);
+    journal.create(&mut device, file(root, b"new")).unwrap();
+    let new = listing(&device, root);
+    device.recover();
+    assert_eq!((listing(&device, root), deleted(&device)), (new, vec![number]));
+}
+
+#[test]
 fn refuses_what_it_cannot_remove_without_writes() {
     let mut device = Device::clean();
     let root = root(&device);

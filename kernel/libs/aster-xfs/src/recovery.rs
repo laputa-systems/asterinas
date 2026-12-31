@@ -4,7 +4,7 @@ use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{
     SectorDevice, BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum,
-    data::SYMLINK_BUFFER, journal::Journal,
+    data::SYMLINK_BUFFER,
     directory::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER},
     log::{self, BufferAction, ReplayDisposition}, write_durably,
 };
@@ -518,9 +518,8 @@ fn stage_counters<R: BlockReader>(superblock: &Superblock, staged: &mut Staged<'
 /// validate unrelated metadata or make any changes.
 ///
 /// # Errors
-/// Returns `Unsupported` for CoW staging records and for deleted files that
-/// [`Journal::reclaim_deleted`](crate::Journal::reclaim_deleted) could not free, and an
-/// error for unreadable or invalid allocation-group and refcount metadata.
+/// Returns `Unsupported` for CoW staging records, and an error for unreadable
+/// or invalid allocation-group and refcount metadata and lists of deleted files.
 pub fn validate_recovery_state(superblock: &Superblock, reader: &impl BlockReader) -> Result<(), Error> {
     let sector = u64::from(superblock.sector_size);
     let size = usize::from(superblock.sector_size);
@@ -537,10 +536,7 @@ pub fn validate_recovery_state(superblock: &Superblock, reader: &impl BlockReade
         }
         if superblock.reflink { validate_refcount_tree(superblock, reader, agno, ag_blocks, &agf)?; }
     }
-    let deleted = superblock.deleted_inodes(reader)?;
-    if deleted.is_empty() { return Ok(()); }
-    let journal = Journal::describe(reader)?;
-    deleted.into_iter().try_for_each(|inode| journal.check_reclaim(reader, inode))
+    superblock.deleted_inodes(reader).map(drop)
 }
 
 fn validate_refcount_tree(
