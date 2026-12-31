@@ -277,4 +277,7 @@ def check(repo: Path) -> tuple[bool, list[str]]:
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--container"]:
+    from fixtures import xfs_dirty
+
     build_container(Path.cwd())
+    xfs_dirty.ensure_all(FIXTURE_DIR)

@@ -56,9 +56,6 @@ jobs:
       - name: build the xfs qualification fixture
         env: *fixture-env
         run: python3 test/qualification/fixtures/xfs.py --container > /dev/null
-      - name: derive the xfs images left by recorded Linux writes
-        env: *fixture-env
-        run: python3 test/qualification/fixtures/xfs_dirty.py
       - name: keep the e2fsprogs build for the next run
         if: steps.fixture-tools.outputs.cache-hit != 'true'
         run: nix --extra-experimental-features nix-command copy --to 'file:///tmp/fixture-tools?compression=none' --file test/qualification/adapter/e2fsprogs.nix

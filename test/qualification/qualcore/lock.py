@@ -526,7 +526,6 @@ def generate_lock(repo: Path) -> dict[str, Any]:
     expected_xfs = read_json_file(repo / xfs.MANIFEST_PATH)
     if generated_xfs != expected_xfs:
         raise LockError("XFS fixture manifest drift")
-    xfs_dirty.ensure_all(repo / xfs.FIXTURE_DIR)
     build_asterinas(repo)
     adapter_disk = repo / CACHE_DIR / "adapter-disk.ext2"
     adapter_wrong_disk = repo / CACHE_DIR / "adapter-wrong-disk.ext2"

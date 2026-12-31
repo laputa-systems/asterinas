@@ -154,6 +154,7 @@ def materialize_rui_home_cut(efi: Path, output: Path) -> None:
                 destination.seek(sector * 512)
                 destination.write(data)
             destination.flush()
+            os.fchmod(destination.fileno(), 0o644)
             os.fsync(destination.fileno())
         if xfs.sha256(temporary) != RUI_HOME_CUT_IMAGE_SHA256:
             raise ValueError("reconstructed XFS RUI home-cut image hash mismatch")
@@ -183,7 +184,3 @@ def ensure_all(directory: Path) -> None:
     ensure_attr(clean, directory / "attr-cut.xfs")
     ensure_efi(clean, directory / "efi-cut.xfs")
     ensure_rui_home_cut(directory / "efi-cut.xfs", directory / "rui-home-cut.xfs")
-
-
-if __name__ == "__main__":
-    ensure_all(xfs.FIXTURE_DIR)
