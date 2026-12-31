@@ -143,7 +143,7 @@ struct Group<'a, D> {
     /// Blocks that got an owner in this transaction, other than those of the free list.
     allocated: Vec<FreeExtent>,
     /// Blocks that lost their owner in this transaction. Their contents must
-    /// stay intact until it commits.
+    /// stay intact until it commits, so they become free space at its end.
     freed: Vec<FreeExtent>,
 }
 
@@ -402,7 +402,7 @@ impl<'a, D: BlockReader> Group<'a, D> {
 
     fn free(&mut self, extent: FreeExtent, mapping: Mapping) -> Result<(), Error> {
         self.adjust_list()?;
-        self.add_free(extent)?;
+        self.free_neighbors(extent)?;
         self.freed.push(extent);
         self.unmap(mapping)?;
         let Some(tree) = &mut self.mappings else { return Ok(()) };
@@ -481,17 +481,22 @@ impl<'a, D: BlockReader> Group<'a, D> {
         self.by_size.insert(BySize(second), &mut self.list)
     }
 
-    /// Adds blocks to the free space and joins them with free neighbors.
-    fn add_free(&mut self, extent: FreeExtent) -> Result<(), Error> {
+    /// Returns the free extents right before and after one that is not free.
+    fn free_neighbors(&mut self, extent: FreeExtent) -> Result<[Option<FreeExtent>; 2], Error> {
         let FreeExtent { start, blocks } = extent;
         let end = start.checked_add(blocks).filter(|end| *end <= self.geometry.blocks).ok_or(Error::Corrupt)?;
         if blocks == 0 || start < self.geometry.headers { return Err(Error::Corrupt); }
         let left = self.by_block.at_most([u64::from(start), 0, 0])?.map(|ByBlock(left)| left);
         let right = self.by_block.at_least([u64::from(start), 0, 0])?.map(|ByBlock(right)| right);
         if left.is_some_and(|left| left.end() > start) || right.is_some_and(|right| right.start < end) { return Err(Error::Corrupt); }
+        Ok([left.filter(|left| left.end() == start), right.filter(|right| right.start == end)])
+    }
+
+    /// Adds blocks to the free space and joins them with free neighbors.
+    fn add_free(&mut self, extent: FreeExtent) -> Result<(), Error> {
+        let FreeExtent { start, blocks } = extent;
+        let [left, right] = self.free_neighbors(extent)?;
         self.free_blocks = self.free_blocks.checked_add(blocks).filter(|free| *free <= self.geometry.blocks).ok_or(Error::Corrupt)?;
-        let left = left.filter(|left| left.end() == start);
-        let right = right.filter(|right| right.start == end);
         for neighbor in [left, right].into_iter().flatten() { self.by_size.remove(BySize(neighbor), &mut self.list)?; }
         let joined = FreeExtent {
             start: left.map_or(start, |left| left.start),
@@ -575,6 +580,10 @@ impl<'a, D: BlockReader> Group<'a, D> {
     fn finish(mut self, update: &mut SpaceUpdate) -> Result<(), Error> {
         for block in mem::take(&mut self.removed_from_shared) {
             self.free(FreeExtent { start: block, blocks: 1 }, Mapping::reference_tree_block(block))?;
+        }
+        for index in 0..self.freed.len() {
+            self.adjust_list()?;
+            self.add_free(self.freed[index])?;
         }
         self.check_uses()?;
         let longest = self.longest()?;

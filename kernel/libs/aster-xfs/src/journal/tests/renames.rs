@@ -100,6 +100,28 @@ fn a_rename_can_move_the_entries_to_and_from_a_block() {
 }
 
 #[test]
+fn a_directory_can_give_up_its_block_while_another_needs_one() {
+    let mut device = Device::clean();
+    device.keeps_cuts = false;
+    let root = root(&device);
+    let mut journal = Journal::open(&device).unwrap();
+    let [from, to] = [&b"from"[..], b"to"].map(|name| journal.create(&mut device, directory(root, name)).unwrap());
+    let name = |index: u8| [b'a' + index; 20];
+    let mut count = 0;
+    let mut moved = 0;
+    while shape(&device, from).1 == 0 {
+        moved = journal.create(&mut device, file(from, &name(count))).unwrap();
+        count += 1;
+    }
+    for index in 1..count { journal.create(&mut device, file(to, &name(index - 1))).unwrap(); }
+    assert_eq!((shape(&device, from), shape(&device, to)), ((2, 1), (1, 0)));
+    let last = name(count - 1);
+    journal.rename(&mut device, rename((from, &last), (to, &last), moved, None)).unwrap();
+    assert_eq!((shape(&device, from), shape(&device, to)), ((1, 0), (2, 1)));
+    checked(&device);
+}
+
+#[test]
 fn moves_a_directory_with_blocks() {
     for count in [20, 200] {
         let mut device = Device::clean();
