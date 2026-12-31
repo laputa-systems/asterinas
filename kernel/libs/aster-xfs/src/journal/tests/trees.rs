@@ -11,6 +11,7 @@ const GROUP_OWNER: u64 = u64::MAX - 4;
 const INODE_TREE_OWNER: u64 = u64::MAX - 5;
 const INODE_OWNER: u64 = u64::MAX - 6;
 const SHARED_TREE_OWNER: u64 = u64::MAX - 7;
+pub(super) const UNFINISHED_COPY_OWNER: u64 = u64::MAX - 8;
 const NO_BLOCK: u32 = u32::MAX;
 
 /// A tree as it is on disk: its leaf records, its blocks and the entries of its smallest block.
@@ -164,7 +165,8 @@ impl Device {
         }
         let shared = self.walk(agno, &SHARED, field(88), field(92));
         let recorded: Vec<_> = shared.records.iter().map(|record| (extent(record).0, extent(record).1, be32(record, 8).unwrap())).collect();
-        assert_eq!(recorded, counted);
+        let copies = all.iter().filter(|extent| extent.2 == UNFINISHED_COPY_OWNER).map(|&(start, blocks, ..)| (1 << 31 | start, blocks, 1));
+        assert_eq!(recorded, counted.into_iter().chain(copies).collect::<Vec<_>>());
         for pair in all.windows(2) { assert!(pair[0].2 != pair[1].2 || pair[0].2 >> 63 == 0 && pair[0].2 != 0, "{pair:?}"); }
 
         let count = field(48) as usize;

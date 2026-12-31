@@ -11,7 +11,7 @@ use alloc::{collections::BTreeMap, vec, vec::Vec};
 use core::ops::Range;
 
 use super::{DIRECTORY, DirEntry, PARENT_OFFSET, SELF_OFFSET, ShortDirectory, entry, entry_bytes, tree::{Tree, TreeBlock, is_live}};
-use crate::{BlockReader, Error, Extent, Inode, Superblock, be16, be32, be64, checksum, space::LoggedBuffer};
+use crate::{BlockReader, Error, Extent, Inode, Superblock, be16, be32, be64, checksum, log::BlockLayout, space::LoggedBuffer};
 
 /// Where the index and the free index start in a directory.
 const INDEX_OFFSET: u64 = 1 << 35;
@@ -95,6 +95,8 @@ impl BlockDirectory {
     pub(crate) fn read(superblock: &Superblock, reader: &impl BlockReader, inode: &Inode, extents: &[Extent]) -> Result<Self, Error> {
         let block_bytes = block_bytes(superblock)?;
         let first_index = INDEX_OFFSET / block_bytes as u64;
+        // This also refuses extents that share blocks.
+        let entries = superblock.read_dir(reader, inode)?;
         let mut blocks = BTreeMap::new();
         let mut index = BTreeMap::new();
         for extent in extents {
@@ -104,11 +106,13 @@ impl BlockDirectory {
                     blocks.insert(logical, DataBlock { start, entries: Vec::new(), is_changed: false });
                 } else {
                     let offset = superblock.fsb_offset(physical)?;
-                    index.insert(logical, (offset, reader.read_at(offset, block_bytes).ok_or(Error::Io)?));
+                    let image = reader.read_at(offset, block_bytes).ok_or(Error::Io)?;
+                    if BlockLayout::of(&image).is_none() { return Err(Error::Corrupt); }
+                    index.insert(logical, (offset, image));
                 }
             }
         }
-        for entry in superblock.read_dir(reader, inode)? {
+        for entry in entries {
             let block = blocks.get_mut(&(entry.offset * 8 / block_bytes as u64)).ok_or(Error::Corrupt)?;
             block.entries.push(entry);
         }

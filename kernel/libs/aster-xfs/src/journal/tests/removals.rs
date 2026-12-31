@@ -17,13 +17,25 @@ pub(super) type Use = (Vec<(Vec<u8>, u64)>, (u64, u64), u64);
 
 pub(super) fn in_use(device: &Device) -> Use { (listing(device, root(device)), checked(device), device.free_blocks()) }
 
+/// Reports deleted files or blocks of unfinished copies, which Linux only frees when it recovers a log.
+pub(super) fn has_leftovers(device: &Device) -> bool {
+    !deleted(device).is_empty() || !device.superblock().unfinished_copies(device).unwrap().is_empty()
+}
+
 /// Recovers a device as a mount does, and checks it.
 pub(super) fn mount(device: &mut Device) -> Use {
-    device.recover();
-    let mut journal = Journal::open(device).unwrap();
-    journal.reclaim_deleted(device).unwrap();
-    assert_eq!(deleted(device), []);
-    journal.close(device).unwrap();
+    let replay = prepare_replay(&device.superblock(), device).unwrap();
+    replay.write_homes(device).unwrap();
+    if has_leftovers(device) {
+        let mut journal = Journal::resume(device).unwrap();
+        journal.reclaim_deleted(device).unwrap();
+        journal.free_unfinished_copies(device).unwrap();
+        journal.close(device).unwrap();
+        assert!(!has_leftovers(device));
+    } else {
+        replay.close_log(device).unwrap();
+    }
+    Journal::open(device).unwrap();
     let superblock = device.superblock();
     let found = in_use(device);
     assert_eq!((superblock.inode_count, superblock.free_inodes, superblock.free_blocks), (found.1.0, found.1.1, found.2));

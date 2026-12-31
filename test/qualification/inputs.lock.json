@@ -65,6 +65,10 @@
         "path": "target/qualification/inputs/xfs/sparse.xfs",
         "sha256": "b64f0d23b9cac3e142a548cdd472131355628f5016b7203e6dd226a4a1b91988"
       },
+      "xfs-staging.xfs": {
+        "path": "target/qualification/inputs/xfs/staging.xfs",
+        "sha256": "3c0bca1009bdbe2b88bf7c80f3c7ff47e3494adb5e92013195b80acdbaea3d2c"
+      },
       "xfs-unknown-incompat.xfs": {
         "path": "target/qualification/inputs/xfs/unknown-incompat.xfs",
         "sha256": "0f67ed1458df84ec0e2aa4c0811c2b69086ce530d3e66d2141a0b2cfcb804da7"
@@ -72,6 +76,10 @@
       "xfs-unlinked.xfs": {
         "path": "target/qualification/inputs/xfs/unlinked.xfs",
         "sha256": "2887ffc8e967dce7ee616410a02832bfea428c87a992486d76a48735cd8630c0"
+      },
+      "xfs-workload.xfs": {
+        "path": "target/qualification/inputs/xfs/workload.xfs",
+        "sha256": "852919a275f07b76efd079cc3507c5a58a9f9754859e1afbc34912eb26e0d35d"
       },
       "xfs-xattrs.xfs": {
         "path": "target/qualification/inputs/xfs/xattrs.xfs",
@@ -87,14 +95,14 @@
     "flake_lock_path": "flake.lock",
     "flake_lock_sha256": "8886d322a872184c6beb804737ebc9afe459ad86b04eb010a4759d36181836ff",
     "kernel_path": "target/qualification/inputs/cache/asterinas-kernel",
-    "kernel_sha256": "22d064b39030779c59dec4d9325aa8667dae2f1e03a45ccfa523340d22db0bdb",
+    "kernel_sha256": "87795e6ead66e7ab284927e881c7dcf244cc805b72d99f08cae32db6b929df00",
     "nixpkgs_path": "distro/nixpkgs.nix",
     "nixpkgs_sha256": "5495d26b918393138cc85070aefff381818b1579ca57bf2de20109628e8bdfe0",
     "rust_toolchain_path": "rust-toolchain.toml",
     "rust_toolchain_sha256": "f311fb0b701d859ab6f7ee10843b6dd807aa4636eaa129f0d1113a2cd103df90",
-    "source_tree_sha256": "8746a536ba09fa2a79454dd49b7e2dffd9ee5eab87ef4b451aa34107def15b2a",
+    "source_tree_sha256": "72f3684ffb89da1d19c9dac42b8f4bfee422a2aae13c9c08d8e9e56f9afe99a6",
     "xfs_rw_kernel_path": "target/qualification/inputs/cache/asterinas-kernel-xfs-rw",
-    "xfs_rw_kernel_sha256": "2280acabfe6c46bd3f5a843847c4028478347b7751a786780220032a4cf45077"
+    "xfs_rw_kernel_sha256": "d22f27ca6a97b7efde9c5515ab5aac11442b69d159a151ffee67cf3931692918"
   },
   "dev_container": {
     "digest": "sha256:f8757428742e04bbe6aa947763bbc114851bd5e602818ac13794284d8daf2f0d",
@@ -125,14 +133,14 @@
       "test/qualification/qualcore/inspection_container.py": "8b5cbc533e86f073d0e7474f1ed19fdec2c38a0490e0288fa81bad7c19fd0c3e",
       "test/qualification/qualcore/kirk.py": "10807e01348ce93ac8786b6d59a6ef4455930c3821eb2619ac39897aa4519249",
       "test/qualification/qualcore/linux_cgroup.py": "bb791fd052a855921a44698d8302edeb2a1ae6c23f8f6fb79110feb77d6ff54a",
-      "test/qualification/qualcore/lock.py": "a783e790a8570043826bf668230f75267fbd37e27c6b7fff88377017eb82d607",
+      "test/qualification/qualcore/lock.py": "17b6c52dbebfa6e669b484b90c19cf0c156ed780cccf36d8db2cdd03d67254d0",
       "test/qualification/qualcore/manifest.py": "a572a7c3810006a9646e0c7e427815cee74fd15f9528981aaaccfd06d4c33c0c",
       "test/qualification/qualcore/persistence.py": "3dd602862c298333266cd835ebbe3e4da499cd26a857ca3dbea783727783e8d3",
       "test/qualification/qualcore/proctree.py": "991897b7ec70d989bda9930e402fcec96cb6bed5d26e3397c12c16f25b4a4823",
       "test/qualification/qualcore/qemu.py": "5ca3c105b8685a7bedda8e60898eb85c2fdb96e781eb0bb21065be990d791e5b",
       "test/qualification/qualcore/qmp_pause.py": "e5814781c6379e625101253a4381f911df7a84614dee660b50a164f4b699e23c",
       "test/qualification/qualcore/results.py": "09d0eed452b7a47d16f8f598b366d10383c423ec7a9b59f0b34d4cc0a68b5b1a",
-      "test/qualification/qualcore/runner.py": "c80850db5e05dd3186d31fead9778b923e11f943f1663e06f76b67240516efd0",
+      "test/qualification/qualcore/runner.py": "667fccea8aaf56f376a6330dfe154961c8d6fe325b6c560da1b63e13c99e2a46",
       "test/qualification/qualcore/selftest.py": "c32d1b3d1448c808989fdad1009c3778cf48fc9870e9629ec2565cd354a39723",
       "test/qualification/qualcore/supervisor.py": "1914b257e7c42ca67320c5e432b27a1f5d8bfb615dbda5c1ad1970479a59db51",
       "test/qualification/qualcore/tap.py": "42ac95e45adedd28f93eabcf39f74764d908b93e4b35afaec3e2012266dd34d6",
@@ -165,11 +173,11 @@
   "lock_revision": "lc07-r1",
   "probe": {
     "apps_initramfs_path": "target/qualification/inputs/cache/c0-apps.cpio",
-    "apps_initramfs_sha256": "424a7a91e356edc236910c1c1bd24537c2d07241c7bc92efb3b593c435b5e8bf",
+    "apps_initramfs_sha256": "1be3fb520fa091f80ab2294b3078a9a6de3f0e356261970f5c49a560d1444c07",
     "binary_path": "target/qualification/inputs/cache/probe",
-    "binary_sha256": "21afe0ef16b09e1bd257430bb28307546896d108b29e700b65b0843bd4d2fc89",
+    "binary_sha256": "89e41939ee632a5a24d6153834dd79570ff24946000604fef17f4a6b92082800",
     "initramfs_path": "target/qualification/inputs/cache/initramfs.cpio",
-    "initramfs_sha256": "a341d6de539e0190644bdc53da62c649cf9af8e5c329d7c4794d49c6b529b5a8",
+    "initramfs_sha256": "af97141008683bf038ea574769d05ab93acffdeefeb2f9bb48fa667d2f3b986e",
     "input_path": "test/qualification/probe/input.txt",
     "input_payload_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
     "modules": {
@@ -212,7 +220,7 @@
     "nix_path": "test/qualification/probe/default.nix",
     "nix_sha256": "99a8a0e28734b983eccb3df61a53397e4e791e9f120b46b245cf33b68e82c053",
     "source_path": "test/qualification/probe/probe.c",
-    "source_sha256": "e55662ca5b9f3d66fc425e5c7fcf630a35f4b7fe5270d8423a806116c90df940"
+    "source_sha256": "86feadbf758ea2b2b7a06d3abe8337371c1dcadf08eda236b4ffa0daf0a928ac"
   },
   "python": {
     "minimum_version": "3.11"
@@ -2628,6 +2636,49 @@
       "normalization_rules": [],
       "payload_hash": "96907ff1ebb5fe745097a4921bf78e81886a3170a9ba4b3ee980819b4e0308ce"
     },
+    "xfs-orphan": {
+      "case_ids": [
+        "xfs.recover-unlinked",
+        "xfs.recover-copies",
+        "xfs.recover-copies-cuts"
+      ],
+      "cases": [
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-unlinked-recovery-r1",
+          "deadline_seconds": 180.0,
+          "id": "xfs.recover-unlinked",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-copies-recovery-r1",
+          "deadline_seconds": 600.0,
+          "id": "xfs.recover-copies",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-copies-recovery-cuts-r1",
+          "deadline_seconds": 600.0,
+          "id": "xfs.recover-copies-cuts",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        }
+      ],
+      "excluded": [],
+      "manifest_hash": "d12c7e871eaf4f94ba7ae7de532ea7db628bd52b4fa893473137ab8e865dbf4d",
+      "normalization_rules": [],
+      "payload_hash": "207f5fa5cc28045486d90e70ce4d72df1b506238cca3aa5dd73c771be754582f"
+    },
     "xfs-policy": {
       "case_ids": [
         "xfs.clean",
@@ -2788,11 +2839,13 @@
         "xfs.recover-marker",
         "xfs.recover-attributes",
         "xfs.recover-unlinked",
+        "xfs.recover-workload",
         "xfs.recover-rmap-unmaps",
         "xfs.recover-rui-first-home-sector",
         "xfs.recover-marker-cuts",
         "xfs.recover-attributes-cuts",
-        "xfs.recover-rmap-unmaps-cuts"
+        "xfs.recover-rmap-unmaps-cuts",
+        "xfs.recover-workload-cuts"
       ],
       "cases": [
         {
@@ -2820,6 +2873,16 @@
           "contract_revision": "xfs-unlinked-recovery-r1",
           "deadline_seconds": 180.0,
           "id": "xfs.recover-unlinked",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-workload-recovery-r1",
+          "deadline_seconds": 600.0,
+          "id": "xfs.recover-workload",
           "validators": [
             "reference-contract",
             "xfsprogs-repair"
@@ -2874,12 +2937,22 @@
             "reference-contract",
             "xfsprogs-repair"
           ]
+        },
+        {
+          "artifacts": [],
+          "contract_revision": "xfs-workload-recovery-cuts-r1",
+          "deadline_seconds": 600.0,
+          "id": "xfs.recover-workload-cuts",
+          "validators": [
+            "reference-contract",
+            "xfsprogs-repair"
+          ]
         }
       ],
       "excluded": [],
-      "manifest_hash": "4402970e83e4d1a4bbabebdd78ff8b91890895ed9f69713ca3bafd6747fe13f7",
+      "manifest_hash": "56cb9cb45c0cc939f15f43b1e6c2dd198c4a3644b4deb705499eaae27b31bd52",
       "normalization_rules": [],
-      "payload_hash": "32dd5f809dd36fdf32e6767b08c3426bf23b850c8280d69fff6465b283d93f95"
+      "payload_hash": "a744e76a0cf3ca057a1ac23ff82d0a4a4fcc6866a8090d69de2d936c510570ab"
     },
     "xfs-reflink": {
       "case_ids": [

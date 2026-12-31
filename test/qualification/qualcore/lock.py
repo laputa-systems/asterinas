@@ -45,6 +45,7 @@ LOCKED_PROFILES = (
     "xfs-alloc",
     "xfs-dir",
     "xfs-ops",
+    "xfs-orphan",
     "xfs-reflink",
     "xfs-torn-first-record",
     "corpus-smoke",
@@ -571,6 +572,9 @@ def generate_lock(repo: Path) -> dict[str, Any]:
                 "xfs-rui-home-cut.xfs": {"path": str(xfs.FIXTURE_DIR / "rui-home-cut.xfs"), "sha256": xfs_dirty.RUI_HOME_CUT_IMAGE_SHA256},
                 "xfs-unlinked.xfs": {"path": str(xfs.FIXTURE_DIR / "unlinked.xfs"), "sha256": xfs_dirty.UNLINKED_IMAGE_SHA256},
                 "xfs-shared.xfs": {"path": str(xfs.FIXTURE_DIR / "shared.xfs"), "sha256": xfs_dirty.SHARED_IMAGE_SHA256},
+            } | {
+                f"xfs-{name}.xfs": {"path": str(xfs.FIXTURE_DIR / f"{name}.xfs"), "sha256": recording.image_sha256}
+                for name, recording in xfs_dirty.RECORDINGS.items()
             },
             "disk_size_bytes": 16777216,
             "serial": "qual-lc06-adapter",
@@ -947,6 +951,18 @@ def verify_lock_document(repo: Path, lock: dict[str, Any], build_missing: bool =
             except (OSError, ValueError) as error:
                 failures.append(f"failed to reconstruct XFS shared-extent image: {error}")
         _check_file_hash(repo, shared["path"], shared["sha256"], "XFS shared-extent image", failures, checked)
+    for name, recording in xfs_dirty.RECORDINGS.items():
+        image = adapter["xfs_images"].get(f"xfs-{name}.xfs")
+        if not isinstance(image, dict) or image.get("sha256") != recording.image_sha256:
+            failures.append(f"missing or changed XFS {name} image lock")
+            continue
+        path, clean_path = repo / image["path"], repo / xfs.FIXTURE_DIR / "clean.xfs"
+        if not path.exists() and build_missing and clean_path.is_file():
+            try:
+                xfs_dirty.ensure_recording(name, clean_path, path)
+            except (OSError, ValueError) as error:
+                failures.append(f"failed to reconstruct XFS {name} image: {error}")
+        _check_file_hash(repo, image["path"], image["sha256"], f"XFS {name} image", failures, checked)
     efi = adapter["xfs_images"].get("xfs-efi-cut.xfs")
     if not isinstance(efi, dict) or efi.get("sha256") != xfs_dirty.EFI_IMAGE_SHA256:
         failures.append("missing or changed XFS extent-free image lock")

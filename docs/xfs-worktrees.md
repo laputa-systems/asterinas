@@ -161,7 +161,7 @@ The VZ path therefore needs three changes, with no new device capability:
 - LSN-idempotent replay without the atomic recovery checkpoint. Done.
 - An unmount record written only at unmount, after a flush. Done.
 
-Torn single-sector home writes of objects the log does not fully cover remain a gap even in Linux. Asterinas is stricter than Linux here: an object with a sector torn inside fails its checksum, and the mount is refused unless it is an attribute block or reverse-map leaf that the log holds completely. It also refuses any other object with a mix of old and new sectors. The crash cuts keep subsets of whole unflushed sectors and don't tear inside one.
+Torn single-sector home writes of objects the log does not fully cover remain a gap even in Linux. A crash that keeps whole sectors of an object, some old and some new, is no such gap: the log holds everything that the write changed, so replay repairs the object, and Asterinas does this too since XF-08. The crash cuts keep subsets of whole unflushed sectors and don't tear inside one.
 
 At the ctrs pin, the [guest mount/growth path](https://github.com/joshuarli/ctrs/blob/22c6795271a915c86bd754e3211d822113085fb5/crates/ctrs-init/src/linux/mod.rs)
 mounts ext4 with `noinit_itable`, reads ext4 geometry and uses EXT4_IOC_RESIZE_FS.

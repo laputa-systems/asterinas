@@ -19,11 +19,13 @@ class XfsRecoveryProfileTests(unittest.TestCase):
             "xfs.recover-marker",
             "xfs.recover-attributes",
             "xfs.recover-unlinked",
+            "xfs.recover-workload",
             "xfs.recover-rmap-unmaps",
             "xfs.recover-rui-first-home-sector",
             "xfs.recover-marker-cuts",
             "xfs.recover-attributes-cuts",
             "xfs.recover-rmap-unmaps-cuts",
+            "xfs.recover-workload-cuts",
         ))
         for case in selection.cases:
             self.assertIn("xfsprogs-repair", case.validators)

@@ -295,6 +295,10 @@ def copy_run_inputs(
                 names.add("rui-home-cut")
             if "xfs.recover-unlinked" in snapshot.case_ids:
                 names.add("unlinked")
+            if "xfs.recover-copies" in snapshot.case_ids:
+                names.add("staging")
+            if "xfs.recover-workload" in snapshot.case_ids:
+                names.add("workload")
             if {
                 "xfs.alloc-trees", "xfs.alloc-trees-linux-readback", "xfs.dir-remove", "xfs.dir-remove-linux-readback",
             }.intersection(snapshot.case_ids):

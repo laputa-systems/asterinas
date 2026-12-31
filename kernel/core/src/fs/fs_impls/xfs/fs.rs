@@ -6,7 +6,7 @@ use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::Bio
 use aster_xfs::{
     BlockReader, Extent, FileMapping, Superblock, Timestamp,
     journal::{AttributeChange, FileClone, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename, XattrChange},
-    recovery::{prepare_replay, recover_rmap_unmaps},
+    recovery::prepare_replay,
 };
 
 use super::{device::{DeviceReader, RecoveryDevice}, inode::XfsInode};
@@ -351,11 +351,7 @@ impl Xfs {
 fn open_read_only(device: &Arc<dyn BlockDevice>, reader: &DeviceReader) -> Result<(BlockAccessGuard, Superblock)> {
     let access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Shared)?;
     let superblock = read_superblock(reader)?;
-    let needs_exclusive = match prepare_replay(&superblock, reader) {
-        Ok(replay) => replay.is_needed(),
-        Err(aster_xfs::Error::Unsupported) => true,
-        Err(error) => return Err(format_error(error)),
-    };
+    let needs_exclusive = prepare_replay(&superblock, reader).map_err(format_error)?.is_needed();
     let (access, superblock) = if needs_exclusive {
         drop(access);
         let access = BlockAccessGuard::acquire(device.as_ref(), BlockAccess::Exclusive)?;
@@ -396,24 +392,31 @@ fn validate_allocation_groups(superblock: &Superblock, reader: &DeviceReader) ->
     Ok(())
 }
 
-/// Replays the log and frees the files that were deleted but still open at a crash.
+/// Replays the log and frees the files that were deleted but still open at a crash, and the blocks of unfinished copies.
 fn recover_exclusively(reader: &DeviceReader, access: &BlockAccessGuard) -> Result<Superblock> {
     let superblock = read_superblock(reader)?;
     let mut device = RecoveryDevice::new(reader, access);
-    match prepare_replay(&superblock, reader) {
-        Ok(replay) => replay.publish(&mut device).map_err(format_error)?,
-        Err(aster_xfs::Error::Unsupported) => { recover_rmap_unmaps(&mut device).map_err(format_error)?; }
-        Err(error) => return Err(format_error(error)),
-    }
+    let replay = prepare_replay(&superblock, reader).map_err(format_error)?;
+    replay.write_homes(&mut device).map_err(format_error)?;
     let superblock = read_superblock(reader)?;
-    if superblock.deleted_inodes(reader).map_err(format_error)?.is_empty() { return Ok(superblock); }
-    let mut journal = match Journal::open(&device) {
+    if superblock.deleted_inodes(reader).map_err(format_error)?.is_empty()
+        && superblock.unfinished_copies(reader).map_err(format_error)?.is_empty() {
+        replay.close_log(&mut device).map_err(format_error)?;
+        return Ok(superblock);
+    }
+    let mut journal = match Journal::resume(&mut device) {
         Ok(journal) => journal,
-        // A read-only mount does not need the space of these files.
-        Err(aster_xfs::Error::Unsupported) => return Ok(superblock),
-        Err(error) => return Err(format_error(error)),
+        // The volume is consistent, but these blocks stay in use until `xfs_repair` frees them.
+        Err(JournalError::Refused(aster_xfs::Error::Unsupported)) => {
+            replay.close_log(&mut device).map_err(format_error)?;
+            return Ok(superblock);
+        }
+        Err(error) => return Err(journal_error(error)),
     };
-    journal.reclaim_deleted(&mut device).and_then(|()| journal.close(&mut device)).map_err(journal_error)?;
+    journal.reclaim_deleted(&mut device)
+        .and_then(|()| journal.free_unfinished_copies(&mut device))
+        .and_then(|()| journal.close(&mut device))
+        .map_err(journal_error)?;
     read_superblock(reader)
 }
 

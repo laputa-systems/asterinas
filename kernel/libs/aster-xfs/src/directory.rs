@@ -156,7 +156,7 @@ impl Superblock {
             return Ok(result);
         }
         let dir_size = usize::try_from(u64::from(self.block_size) << self.dir_block_log).map_err(|_| Error::Corrupt)?;
-        let map = self.extents(reader, inode)?;
+        let map = self.metadata_extents(reader, inode)?;
         let mut result = Vec::new();
         let block_size = u64::from(self.block_size);
         let count = inode.size.div_ceil(dir_size as u64);

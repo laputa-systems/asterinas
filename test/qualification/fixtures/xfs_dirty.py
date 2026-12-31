@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from typing import NamedTuple
 
 from fixtures import xfs
 from fixtures.sector_delta import parse_xfdelta
@@ -26,6 +27,21 @@ FRAGMENTED_LOG_SHA256 = "f1be59051a48afc4b553c1a9bd39bfc761024a0bb3ad6c628fd1e37
 FRAGMENTED_IMAGE_SHA256 = "278d931bef08da6f31c46a4949c3bac041c3b054e2966fc3c2bc8c21caeb0f83"
 SHARED_LOG_SHA256 = "933364ac143479dbe9da265ee89e9abe0df57a489262e63056324f94444a3fcf"
 SHARED_IMAGE_SHA256 = "fce09cdf96f38f9618b1b171db1f91f62f2736fdc89efa36e39460fc2b0c0a99"
+
+
+class Recording(NamedTuple):
+    """What Linux wrote to `clean.xfs` before it stopped, in `linux-NAME-writes.log.xz`, and the image that this left."""
+    log_sha256: str
+    image_sha256: str
+    records: int
+
+
+RECORDINGS = {
+    "staging": Recording("c4d8782f768f79695532f18040e54a67b68065ba8278a172ac966f3f3e130463",
+                         "3c0bca1009bdbe2b88bf7c80f3c7ff47e3494adb5e92013195b80acdbaea3d2c", 19),
+    "workload": Recording("67acfe0f2118611c48d86424f1e117d171781c877e5b16e6991286fa90ff62c6",
+                          "852919a275f07b76efd079cc3507c5a58a9f9754859e1afbc34912eb26e0d35d", 353),
+}
 
 
 def validate_clean(clean: Path) -> None:
@@ -132,6 +148,15 @@ def ensure_efi(clean: Path, output: Path) -> None:
         raise ValueError("cached XFS extent-free image hash mismatch")
 
 
+def ensure_recording(name: str, clean: Path, output: Path) -> None:
+    """Create the cached image of a recording, rejecting a modified entry."""
+    recording = RECORDINGS[name]
+    if not output.exists():
+        _materialize(clean, output, f"linux-{name}-writes.log.xz", recording.log_sha256, recording.image_sha256, None, recording.records)
+    if xfs.sha256(output) != recording.image_sha256:
+        raise ValueError(f"cached XFS {name} image hash mismatch")
+
+
 def materialize_rui_home_cut(efi: Path, output: Path) -> None:
     """Apply the pinned RUI home-sector persistence delta to the Linux EFI image."""
     if efi.stat().st_size != xfs.SIZE or xfs.sha256(efi) != EFI_IMAGE_SHA256:
@@ -184,3 +209,5 @@ def ensure_all(directory: Path) -> None:
     ensure_attr(clean, directory / "attr-cut.xfs")
     ensure_efi(clean, directory / "efi-cut.xfs")
     ensure_rui_home_cut(directory / "efi-cut.xfs", directory / "rui-home-cut.xfs")
+    for name in RECORDINGS:
+        ensure_recording(name, clean, directory / f"{name}.xfs")

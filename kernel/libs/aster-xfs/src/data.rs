@@ -134,10 +134,15 @@ impl Superblock {
         self.visit_extents(reader, inode, &mut |_, _| {})
     }
 
-    pub(crate) fn btree_contains(&self, reader: &impl BlockReader, inode: &Inode, fsb: u64) -> Result<bool, Error> {
-        let mut found = false;
-        self.visit_extents(reader, inode, &mut |block, _| found |= block == fsb)?;
-        Ok(found)
+    /// Reads the extents of a directory or of attributes, which never have the same block twice.
+    ///
+    /// Reading all of them then takes no more memory than the volume has blocks.
+    pub(crate) fn metadata_extents(&self, reader: &impl BlockReader, inode: &Inode) -> Result<Vec<Extent>, Error> {
+        let extents = self.extents(reader, inode)?;
+        let mut ranges: Vec<_> = extents.iter().map(|extent| (extent.physical, extent.physical + u64::from(extent.blocks))).collect();
+        ranges.sort_unstable();
+        if ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) { return Err(Error::Corrupt); }
+        Ok(extents)
     }
 
     /// Reads the data fork extent map and passes each block of its B-tree to `visit`, a parent before its children.

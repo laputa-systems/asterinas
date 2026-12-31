@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "name": "xfs-orphan",
+  "inherits": [],
+  "cases": [
+    "xfs.recover-unlinked",
+    "xfs.recover-copies",
+    "xfs.recover-copies-cuts"
+  ],
+  "excludes": []
+}

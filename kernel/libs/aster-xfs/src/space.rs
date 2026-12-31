@@ -23,6 +23,7 @@ use btree::{BlockSource, Tree};
 use shared::SharedExtent;
 pub(crate) use btree::{GroupGeometry, Key, Record};
 pub(crate) use inodes::{CHUNK_INODES, TakenInode, check_free_inode, delete_inode, free_inode, take_inode};
+pub(crate) use shared::UNFINISHED_COPY;
 pub(crate) use unlinked::NO_INODE;
 
 /// The superblock copy, AGF, AGI and AGFL at the start of each group.
@@ -267,6 +268,17 @@ impl<'a, D: BlockReader> Space<'a, D> {
         group.free(FreeExtent { start, blocks: 1 }, Mapping::extent_tree_block(inode, u64::from(start)))
     }
 
+    /// Frees all blocks of one unfinished copy.
+    ///
+    /// # Errors
+    /// Returns `Corrupt` if no copy has exactly these blocks, `Unsupported` if
+    /// they have another owner or if a B-tree cannot get a block to grow, and
+    /// other errors for invalid metadata or failed reads.
+    pub(crate) fn free_unfinished_copy(&mut self, copy: &Extent) -> Result<(), Error> {
+        let (group, start) = self.group_of(copy.physical)?;
+        group.free_unfinished_copy(FreeExtent { start, blocks: copy.blocks })
+    }
+
     /// Records unwritten blocks of a file as written.
     ///
     /// # Errors
@@ -449,6 +461,15 @@ impl<'a, D: BlockReader> Group<'a, D> {
         result?;
         self.adjust_list()?;
         self.unmap(mapping)
+    }
+
+    /// Frees the blocks of an unfinished copy, whose only owner is their record.
+    fn free_unfinished_copy(&mut self, extent: FreeExtent) -> Result<(), Error> {
+        let mut tree = self.shared.take().ok_or(Error::Corrupt)?;
+        let result = tree.remove(SharedExtent::unfinished_copy(extent), self);
+        self.shared = Some(tree);
+        result?;
+        self.free(extent, Mapping::unfinished_copy(extent.start, extent.blocks))
     }
 
     /// Adds an owner to blocks that have the same number of owners, one of which is `old`.

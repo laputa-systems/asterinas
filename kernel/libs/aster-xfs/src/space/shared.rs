@@ -4,22 +4,31 @@
 
 use alloc::vec::Vec;
 
-use super::{BlockSource, FreeExtent, GroupGeometry, Key, Record, Space, Tree};
+use super::{BlockSource, FreeExtent, Group, GroupGeometry, Key, Record, Space, Tree};
 use crate::{BlockReader, Error, Extent, Superblock, be32};
 
 /// Marks blocks that Linux allocated for a copy that is not yet part of a file.
-const UNFINISHED_COPY: u32 = 1 << 31;
+///
+/// Block numbers of a group are smaller, so the records of these blocks follow all others.
+pub(crate) const UNFINISHED_COPY: u32 = 1 << 31;
 
-/// Blocks of a group that have the same number of owners, and at least two.
+/// Blocks of a group that have the same number of owners, and at least two, or those of an unfinished copy.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct SharedExtent {
+    /// Includes the mark of an unfinished copy.
     pub(super) start: u32,
     blocks: u32,
+    /// This is one for an unfinished copy.
     owners: u32,
 }
 
 impl SharedExtent {
     pub(super) fn end(&self) -> u32 { self.start + self.blocks }
+
+    /// Describes the blocks of an unfinished copy.
+    pub(super) fn unfinished_copy(extent: FreeExtent) -> Self {
+        Self { start: extent.start | UNFINISHED_COPY, blocks: extent.blocks, owners: 1 }
+    }
 }
 
 impl Record for SharedExtent {
@@ -29,9 +38,10 @@ impl Record for SharedExtent {
 
     fn decode(bytes: &[u8], group: GroupGeometry<'_>) -> Result<Self, Error> {
         let extent = Self { start: be32(bytes, 0)?, blocks: be32(bytes, 4)?, owners: be32(bytes, 8)? };
-        if extent.start & UNFINISHED_COPY != 0 { return Err(Error::Unsupported); }
-        let ends_inside = extent.start.checked_add(extent.blocks).is_some_and(|end| end <= group.blocks);
-        if extent.blocks == 0 || extent.owners < 2 || extent.start < group.headers || !ends_inside { return Err(Error::Corrupt); }
+        let start = extent.start & !UNFINISHED_COPY;
+        let has_valid_owners = if start == extent.start { extent.owners > 1 } else { extent.owners == 1 };
+        let ends_inside = start.checked_add(extent.blocks).is_some_and(|end| end <= group.blocks);
+        if extent.blocks == 0 || !has_valid_owners || start < group.headers || !ends_inside { return Err(Error::Corrupt); }
         Ok(extent)
     }
 
@@ -50,8 +60,7 @@ impl Superblock {
     /// Splits extents into parts that files share and parts with one owner, and returns the first `limit` parts.
     ///
     /// # Errors
-    /// Returns `Unsupported` if Linux left blocks of an unfinished copy, and
-    /// other errors for invalid metadata and failed reads.
+    /// Returns errors for invalid metadata and failed reads.
     pub fn shared_parts(
         &self, reader: &impl BlockReader, extents: impl IntoIterator<Item = Extent>, limit: usize,
     ) -> Result<Vec<(Extent, bool)>, Error> {
@@ -73,6 +82,26 @@ impl Superblock {
             }
         }
         Ok(parts)
+    }
+
+    /// Returns the blocks that Linux allocated for copies that a crash interrupted, as extents without a file position.
+    ///
+    /// # Errors
+    /// Returns errors for invalid metadata and failed reads.
+    pub fn unfinished_copies(&self, reader: &impl BlockReader) -> Result<Vec<Extent>, Error> {
+        let mut found = Vec::new();
+        if !self.reflink { return Ok(found); }
+        for agno in 0..self.ag_count {
+            let mut group = Group::read(self, reader, agno)?;
+            let Some(tree) = &mut group.shared else { return Err(Error::Corrupt) };
+            let mut next = UNFINISHED_COPY;
+            while let Some(copy) = tree.at_least([u64::from(next), 0, 0])? {
+                let physical = group.first + u64::from(copy.start & !UNFINISHED_COPY);
+                found.push(Extent { logical: 0, physical, blocks: copy.blocks, unwritten: false });
+                next = copy.end();
+            }
+        }
+        Ok(found)
     }
 }
 

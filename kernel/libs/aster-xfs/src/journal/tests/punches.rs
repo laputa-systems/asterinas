@@ -162,7 +162,7 @@ fn a_new_tree_block_never_replaces_the_punched_data() {
         let mut buffers = space.into_update().unwrap().buffers;
         buffers.retain(|buffer| buffer.kind != crate::space::AGFL_BUFFER);
         for buffer in buffers {
-            let checksum = if buffer.kind == crate::space::AGF_BUFFER { 216 } else { 52 };
+            let checksum = if buffer.kind == AGF_BUFFER { 216 } else { 52 };
             device.patch(buffer.offset, buffer.image.len(), checksum, |image| image.copy_from_slice(&buffer.image));
         }
     }

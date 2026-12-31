@@ -6602,7 +6602,8 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, "xfs.recover-attributes") == 0 ||
                strcmp(active_case_id, "xfs.recover-attributes-cuts") == 0) {
         run_xfs_attribute_recovery_case(run_id, nonce, manifest_hash, payload_hash);
-    } else if (strncmp(active_case_id, "xfs.read-", 9) == 0 && strcmp(active_case_id, "xfs.read-write") != 0) {
+    } else if ((strncmp(active_case_id, "xfs.read-", 9) == 0 && strcmp(active_case_id, "xfs.read-write") != 0) ||
+               strncmp(active_case_id, "xfs.recover-copies", 18) == 0 || strncmp(active_case_id, "xfs.recover-workload", 20) == 0) {
         run_xfs_read_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.", 4) == 0) {
         run_xfs_policy_case(run_id, nonce, manifest_hash, payload_hash);

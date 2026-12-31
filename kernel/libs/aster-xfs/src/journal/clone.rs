@@ -9,7 +9,7 @@ use super::{
     AttributeChange, InodeUpdate, Journal, JournalError,
     write::{OpenFile, PreparedWrite, SHARED_EXTENTS, first_mapped},
 };
-use crate::{BlockReader, Error, Extent, SectorDevice, Timestamp, be64, log::LogHead, space::Space};
+use crate::{BlockReader, Error, Extent, SectorDevice, Timestamp, be64, log::LogHead, space::{Space, SpaceUpdate}};
 
 /// How many runs of blocks one transaction replaces, which keeps it small compared with the log.
 const MAX_RUNS: usize = 32;
@@ -87,6 +87,36 @@ impl Journal {
         let copied = if more { (same_end * block_size).min(size) } else { size };
         file.raw[56..64].copy_from_slice(&old_size.max(copied).to_be_bytes());
         Ok(Some((self.prepare_file(device, head, file, space, permissions, time)?, more)))
+    }
+
+    /// Durably frees the blocks that Linux allocated for copies that a crash interrupted. No program may use the volume yet.
+    ///
+    /// Blocks that the journal cannot free stay as they are.
+    ///
+    /// # Errors
+    /// Returns `Refused` for invalid metadata or failed reads, `ShutDown` after
+    /// an earlier failure, and `Interrupted` when a transaction's publication
+    /// fails. Except after a corruption, the next mount can free the rest.
+    pub fn free_unfinished_copies(&mut self, device: &mut impl SectorDevice) -> Result<(), JournalError> {
+        for copy in self.superblock.unfinished_copies(device)? {
+            let head = self.head.ok_or(JournalError::ShutDown)?;
+            match self.prepare_free(device, head, &copy) {
+                Ok(prepared) => self.commit(device, prepared)?,
+                Err(Error::Unsupported) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Prepares the transaction that frees the blocks of one unfinished copy.
+    fn prepare_free(&self, device: &impl BlockReader, head: LogHead, copy: &Extent) -> Result<PreparedWrite, Error> {
+        let mut space = Space::new(&self.superblock, device);
+        space.free_unfinished_copy(copy)?;
+        let SpaceUpdate { buffers, freed_blocks } = space.into_update()?;
+        let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
+        let publication = self.prepare_transaction(device, head, &buffers, &[])?;
+        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication, directories: Vec::new() })
     }
 
     /// Prepares the transaction that tells readers of a file's inode to look for other owners of its blocks.

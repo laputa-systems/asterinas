@@ -15,7 +15,7 @@ use crate::{
     SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64, crc32c, directory::BlockDirectory,
     log::{self, EncodedRecord, LogHead, LogItem, LogOperation, LogState},
     recovery::read_log,
-    space::LoggedBuffer,
+    space::{AGF_BUFFER, LoggedBuffer},
     timestamp, write_durably,
 };
 
@@ -228,22 +228,54 @@ impl Journal {
     /// Returns the errors of [`Journal::admit`], `NeedsRecovery` for a dirty
     /// log or one with torn records after its head, and `Corrupt` for an invalid clean log.
     pub fn open(device: &impl SectorDevice) -> Result<Self, Error> {
+        let (journal, is_clean) = Self::at_head(device)?;
+        if is_clean { Ok(journal) } else { Err(Error::NeedsRecovery) }
+    }
+
+    /// Opens the journal after [`PreparedReplay::write_homes`], to free deleted files and the blocks of unfinished copies.
+    ///
+    /// Linux frees those only when it recovers a log. So this keeps a dirty
+    /// log dirty, with one transaction that changes nothing in place of the
+    /// replayed ones. The device must meet the conditions of [`Journal::open`].
+    ///
+    /// # Errors
+    /// Returns `Refused` with the errors of [`Journal::open`], and `Interrupted` if the transaction fails.
+    ///
+    /// [`PreparedReplay::write_homes`]: crate::recovery::PreparedReplay::write_homes
+    pub fn resume(device: &mut impl SectorDevice) -> Result<Self, JournalError> {
+        let (mut journal, is_clean) = Self::at_head(device).map_err(JournalError::Refused)?;
+        if !is_clean {
+            let publication = journal.prepare_unchanged(device).map_err(JournalError::Refused)?;
+            journal.publish(device, publication)?;
+        }
+        Ok(journal)
+    }
+
+    /// Prepares a transaction that logs the first group's header as it is.
+    fn prepare_unchanged(&self, device: &impl BlockReader) -> Result<Publication, Error> {
+        let head = self.head.ok_or(Error::NeedsRecovery)?;
+        let offset = SECTOR as u64;
+        let image = device.read_at(offset, SECTOR).ok_or(Error::Io)?;
+        self.prepare_transaction(device, head, &[LoggedBuffer { offset, kind: AGF_BUFFER, image, replaces_unused: false }], &[])
+    }
+
+    /// Returns a journal at the head of the log, and whether the log is clean.
+    fn at_head(device: &impl SectorDevice) -> Result<(Self, bool), Error> {
         let mut journal = Self::describe(device)?;
         let superblock = &journal.superblock;
-        let head = match superblock.check_clean_log(device) {
-            Ok(()) => LogHead { block: 2, cycle: 1, previous: 0 },
+        let (head, is_clean) = match superblock.check_clean_log(device) {
+            Ok(()) => (LogHead { block: 2, cycle: 1, previous: 0 }, true),
             Err(Error::NeedsRecovery) => {
                 let log = read_log(superblock, device, journal.log_offset)?;
-                let uuid = &superblock.filesystem_uuid;
-                let LogState::Clean { head } = log::discover(&log, uuid)? else { return Err(Error::NeedsRecovery); };
-                let head = log::head_after(&log, head)?;
+                let state = log::discover(&log, &superblock.filesystem_uuid)?;
+                let head = log::head_after(&log, state.head())?;
                 if !log::stale_sectors(&log, head)?.is_empty() { return Err(Error::NeedsRecovery); }
-                head
+                (head, matches!(state, LogState::Clean { .. }))
             }
             Err(error) => return Err(error),
         };
         journal.head = Some(head);
-        Ok(journal)
+        Ok((journal, is_clean))
     }
 
     pub(crate) fn describe(device: &impl BlockReader) -> Result<Self, Error> {

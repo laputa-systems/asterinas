@@ -96,9 +96,9 @@ pub trait BlockReader {
 /// A crash before that may keep any subset of the written sectors.
 ///
 /// Like Linux, callers assume that each sector then has its old or its new
-/// contents. Virtio does not promise this. An object with a sector that a crash
-/// tears inside fails its checksum, and the mount is refused, unless it is an
-/// attribute block or reverse-map leaf of which the log holds a complete image.
+/// contents. Virtio does not promise this. A superblock or an allocation group
+/// header that a crash tears inside a sector fails its checksum, and the mount
+/// is refused.
 pub trait SectorDevice: BlockReader {
     /// Writes a single sector.
     ///
@@ -194,6 +194,13 @@ pub struct Inode {
 impl Inode {
     /// Returns whether file data is stored inside the inode.
     pub fn is_local(&self) -> bool { self.format == 1 }
+
+    /// Returns an inode whose data fork is this one's attribute fork, unless that is empty or stored inside the inode.
+    fn attribute_fork(&self) -> Option<Self> {
+        (!self.attr_fork.is_empty() && self.attr_format != 1).then(|| Self {
+            format: self.attr_format, nextents: self.attr_nextents, data_fork: self.attr_fork.clone(), ..self.clone()
+        })
+    }
 }
 
 fn be16(data: &[u8], offset: usize) -> Result<u16, Error> {
@@ -541,6 +548,23 @@ mod tests {
         assert_eq!(marker.file_type, 1);
         let inode = sb.read_inode(&image, marker.inode).unwrap();
         assert_eq!(sb.read_file(&image, &inode, 0, 1024).unwrap(), b"xfs-clean\n");
+    }
+
+    #[test]
+    fn refuses_a_directory_that_has_a_block_twice() {
+        let image = fixture("dirs");
+        let sb = Superblock::decode(&image.read_at(0, 512).unwrap(), MountMode::ReadOnly).unwrap();
+        let root = sb.read_root(&image).unwrap();
+        let number = sb.read_dir(&image, &root).unwrap().into_iter().find(|entry| entry.name == b"block").unwrap().inode;
+        let mut directory = sb.read_inode(&image, number).unwrap();
+        sb.read_dir(&image, &directory).unwrap();
+        let first = sb.extents(&image, &directory).unwrap()[0].clone();
+        let [high, low] = Extent { logical: first.logical + 1024, ..first }.encode();
+        directory.data_fork[16..24].copy_from_slice(&high.to_be_bytes());
+        directory.data_fork[24..32].copy_from_slice(&low.to_be_bytes());
+        directory.nextents += 1;
+        assert_eq!(sb.extents(&image, &directory).unwrap().len(), 2);
+        assert_eq!(sb.read_dir(&image, &directory), Err(Error::Corrupt));
     }
 
     #[test]

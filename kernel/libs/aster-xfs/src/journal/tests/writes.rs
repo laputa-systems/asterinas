@@ -84,7 +84,7 @@ impl Device {
         while let Some(allocation) = allocate(&superblock, self, agno, &request).unwrap() {
             request.logical += u64::from(allocation.extent.blocks);
             for buffer in allocation.buffers {
-                let checksum = if buffer.kind == crate::space::AGF_BUFFER { 216 } else { 52 };
+                let checksum = if buffer.kind == AGF_BUFFER { 216 } else { 52 };
                 self.patch(buffer.offset, buffer.image.len(), checksum, |image| image.copy_from_slice(&buffer.image));
             }
         }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use alloc::vec::Vec;
+use alloc::{collections::BTreeSet, vec::Vec};
 
 use crate::{be16, be32, be64, checksum, BlockReader, Error, Extent, Inode, Superblock};
 
@@ -11,6 +11,9 @@ pub struct Xattr {
     pub value: Vec<u8>,
     pub flags: u8,
 }
+
+/// Marks an attribute that Linux is still adding or removing.
+const INCOMPLETE: u8 = 0x80;
 
 fn attr(name: &[u8], value: &[u8], flags: u8) -> Result<Xattr, Error> {
     if name.is_empty() || name.len() > 255 || flags & !0x8f != 0 || (flags & 0x0e).count_ones() > 1
@@ -28,11 +31,12 @@ impl Superblock {
         Ok((offset, bytes))
     }
 
-    fn attr_remote(&self, reader: &impl BlockReader, inode: &Inode, map: &[Extent], first: u64, length: usize) -> Result<Vec<u8>, Error> {
+    fn attr_remote(&self, reader: &impl BlockReader, inode: &Inode, map: &[Extent], first: u64, length: usize, seen: &mut BTreeSet<u64>) -> Result<Vec<u8>, Error> {
         if length > 65536 { return Err(Error::Corrupt); }
         let mut result = Vec::new();
         let mut logical = first;
         while result.len() < length {
+            if !seen.insert(logical) { return Err(Error::Corrupt); }
             let (offset, data) = self.attr_block(reader, map, logical)?;
             if be32(&data, 0)? != 0x5841524d || be32(&data, 4)? as usize != result.len()
                 || data.get(16..32) != Some(self.uuid.as_slice()) || be64(&data, 32)? != inode.number
@@ -47,9 +51,8 @@ impl Superblock {
     }
 
     #[expect(clippy::too_many_arguments, reason = "the recursion threads its traversal state through each call")]
-    fn attr_tree(&self, reader: &impl BlockReader, inode: &Inode, map: &[Extent], logical: u64, depth: usize, seen: &mut Vec<u64>, result: &mut Vec<Xattr>) -> Result<(), Error> {
-        if depth > 5 || seen.len() as u64 >= inode.blocks || seen.contains(&logical) { return Err(Error::Corrupt); }
-        seen.push(logical);
+    fn attr_tree(&self, reader: &impl BlockReader, inode: &Inode, map: &[Extent], logical: u64, depth: usize, seen: &mut BTreeSet<u64>, result: &mut Vec<Xattr>) -> Result<(), Error> {
+        if depth > 5 || seen.len() as u64 >= inode.blocks || !seen.insert(logical) { return Err(Error::Corrupt); }
         let (offset, data) = self.attr_block(reader, map, logical)?;
         if be64(&data, 16)? != offset / 512 || data.get(32..48) != Some(self.uuid.as_slice()) || be64(&data, 48)? != inode.number { return Err(Error::Corrupt); }
         checksum(&data, 12)?;
@@ -71,6 +74,8 @@ impl Superblock {
             let at = usize::from(be16(&data, entry + 4)?);
             let flags = *data.get(entry + 6).ok_or(Error::Corrupt)?;
             if at < 80 + count * 8 { return Err(Error::Corrupt); }
+            // A crash interrupted the change of this attribute, so its value can be missing.
+            if flags & INCOMPLETE != 0 { continue; }
             if flags & 1 != 0 {
                 let value_len = usize::from(be16(&data, at)?);
                 let name_len = usize::from(*data.get(at + 2).ok_or(Error::Corrupt)?);
@@ -82,32 +87,9 @@ impl Superblock {
                 let value_len = usize::try_from(be32(&data, at + 4)?).map_err(|_| Error::Corrupt)?;
                 let name_len = usize::from(*data.get(at + 8).ok_or(Error::Corrupt)?);
                 let name = data.get(at + 9..at + 9 + name_len).ok_or(Error::Corrupt)?;
-                let value = self.attr_remote(reader, inode, map, block, value_len)?;
+                let value = self.attr_remote(reader, inode, map, block, value_len, seen)?;
                 result.push(attr(name, &value, flags)?);
             }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn validate_replayed_attr_blocks(
-        &self, reader: &impl BlockReader, inode: &Inode, required: &[u64],
-    ) -> Result<(), Error> {
-        if inode.attr_fork.is_empty() || inode.attr_format == 1 { return Err(Error::Corrupt); }
-        let mut fork = inode.clone();
-        fork.format = inode.attr_format;
-        fork.nextents = inode.attr_nextents;
-        fork.data_fork = inode.attr_fork.clone();
-        let map = self.extents(reader, &fork)?;
-        let mut seen = Vec::new();
-        let mut attrs = Vec::new();
-        self.attr_tree(reader, inode, &map, 0, 0, &mut seen, &mut attrs)?;
-        if attrs.iter().any(|attr| attr.flags & 0x80 != 0) { return Err(Error::Unsupported); }
-        for &offset in required {
-            let mut found = false;
-            for &logical in &seen {
-                if self.attr_block(reader, &map, logical)?.0 == offset { found = true; break; }
-            }
-            if !found { return Err(Error::Corrupt); }
         }
         Ok(())
     }
@@ -138,12 +120,9 @@ impl Superblock {
             }
             if pos != total { return Err(Error::Corrupt); }
         } else {
-            let mut fork = inode.clone();
-            fork.format = inode.attr_format;
-            fork.nextents = inode.attr_nextents;
-            fork.data_fork = data.clone();
-            let map = self.extents(reader, &fork)?;
-            self.attr_tree(reader, inode, &map, 0, 0, &mut Vec::new(), &mut result)?;
+            let fork = inode.attribute_fork().ok_or(Error::Corrupt)?;
+            let map = self.metadata_extents(reader, &fork)?;
+            self.attr_tree(reader, inode, &map, 0, 0, &mut BTreeSet::new(), &mut result)?;
         }
         Ok(result)
     }

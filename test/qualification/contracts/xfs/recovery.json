@@ -1284,6 +1284,792 @@
       },
       "artifacts": [],
       "replay": "python3 test/qualification/run.py run --profile xfs-recovery --candidate asterinas"
+    },
+    {
+      "id": "xfs.recover-copies",
+      "area": "xfs",
+      "item": "XF-08",
+      "contract_revision": "xfs-copies-recovery-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-copies-recovery-r1",
+        "upstream": "asterinas-qualification-xfs-recovery"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount a Linux volume that stopped with blocks allocated for unfinished copies of shared blocks, and with a deleted file open. Hash file data, directory entries, stat fields, symlinks, xattrs and sparse ranges, which must be the same on both kernels. xfs_repair must find no block without an owner.",
+      "deadline_seconds": 600,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-staging.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes": true,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-orphan --candidate asterinas"
+    },
+    {
+      "id": "xfs.recover-copies-cuts",
+      "area": "xfs",
+      "item": "XF-08",
+      "contract_revision": "xfs-copies-recovery-cuts-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-copies-recovery-cuts-r1",
+        "upstream": "asterinas-qualification-xfs-recovery"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Cut power while Asterinas recovers the image of xfs.recover-copies and frees what no file has, also with part of the unflushed sectors written. Both kernels must recover every state to the same contents.",
+      "deadline_seconds": 600,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-staging.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes": true,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.recover-copies",
+        "crash_cut_flushes": {
+          "at_most": 9
+        },
+        "torn_sectors": true
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-orphan --candidate asterinas"
+    },
+    {
+      "id": "xfs.recover-workload",
+      "area": "xfs",
+      "item": "XF-04",
+      "contract_revision": "xfs-workload-recovery-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-workload-recovery-r1",
+        "upstream": "asterinas-qualification-xfs-recovery"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Mount a Linux volume that stopped in the middle of many random changes of every kind. Hash file data, directory entries, stat fields, symlinks, xattrs and sparse ranges, which must be the same on both kernels.",
+      "deadline_seconds": 600,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-workload.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes": true,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification"
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-recovery --candidate asterinas"
+    },
+    {
+      "id": "xfs.recover-workload-cuts",
+      "area": "xfs",
+      "item": "XF-04",
+      "contract_revision": "xfs-workload-recovery-cuts-r1",
+      "source": {
+        "license": "MPL-2.0",
+        "patch_hash": "0",
+        "revision": "xfs-workload-recovery-cuts-r1",
+        "upstream": "asterinas-qualification-xfs-recovery"
+      },
+      "membership": "required",
+      "applicability": {
+        "architectures": [
+          "x86_64"
+        ],
+        "backends": [
+          "qemu-tcg"
+        ],
+        "privileges": [
+          "guest-root"
+        ],
+        "required_config": {
+          "CONFIG_BLK_DEV_INITRD": "y",
+          "CONFIG_DEVTMPFS": "y",
+          "CONFIG_DEVTMPFS_MOUNT": "y",
+          "CONFIG_XFS_FS": "y",
+          "CONFIG_MAGIC_SYSRQ": "y",
+          "CONFIG_SERIAL_8250": "y",
+          "CONFIG_SERIAL_8250_CONSOLE": "y",
+          "CONFIG_VIRTIO_BLK": "y",
+          "CONFIG_VIRTIO_PCI": "y"
+        }
+      },
+      "procedure": "Cut power while Asterinas recovers the image of xfs.recover-workload, also with part of the unflushed sectors written. Both kernels must recover every state to the same contents.",
+      "deadline_seconds": 600,
+      "budget_bytes": 131072,
+      "iterations": 1,
+      "seed": 0,
+      "expected_subtests": [
+        {
+          "assertions": [
+            {
+              "expected": "qual-lc06-adapter",
+              "id": "serial",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-disk-identity"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "write back",
+              "id": "mode",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-write-cache"
+        },
+        {
+          "assertions": [
+            {
+              "expected": "xfs",
+              "id": "filesystem",
+              "mode": "exact",
+              "type": "text"
+            }
+          ],
+          "id": "setup-filesystem"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "result",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-mount"
+        },
+        {
+          "assertions": [
+            {
+              "expected": 0,
+              "id": "uid",
+              "mode": "exact",
+              "type": "integer"
+            }
+          ],
+          "id": "setup-privilege"
+        },
+        {
+          "id": "entries",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "metadata",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "xattrs",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        },
+        {
+          "id": "holes",
+          "assertions": [
+            {
+              "id": "digest",
+              "type": "bytes",
+              "expected": {
+                "length": 8
+              },
+              "mode": "invariant"
+            }
+          ]
+        }
+      ],
+      "payload": {
+        "adapter": true,
+        "disk_image": "xfs-workload.xfs",
+        "disk_serial": "qual-lc06-adapter",
+        "disk_size_bytes": 335544320,
+        "expect_writes": true,
+        "filesystem": "xfs",
+        "mount_point": "/mnt/qualification",
+        "crash_cuts_of": "xfs.recover-workload",
+        "crash_cut_flushes": {
+          "at_most": 5
+        },
+        "torn_sectors": true
+      },
+      "validators": [
+        "reference-contract",
+        "xfsprogs-repair"
+      ],
+      "comparison": {
+        "mode": "exact",
+        "ignored_fields": []
+      },
+      "artifacts": [],
+      "replay": "python3 test/qualification/run.py run --profile xfs-recovery --candidate asterinas"
     }
   ]
 }
