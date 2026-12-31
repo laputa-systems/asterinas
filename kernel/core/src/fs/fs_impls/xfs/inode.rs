@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use core::ops::Range;
+
 use aster_xfs::{Xattr, journal::{self, AttributeChange, NewKind, XattrChange}};
 use device_id::{DeviceId, MajorId, MinorId, decode_device_numbers};
 use io_util::batch::IoBatch;
@@ -10,7 +12,7 @@ use crate::{
     fs::{
         file::{AccessMode, InodeMode, InodeType, PerOpenFileOps, StatusFlags, SyncMode},
         utils::{DirentVisitor, current_fs_ids},
-        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags, clear_file_priv}},
+        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, MappedExtent, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags, clear_file_priv}},
     },
     prelude::*,
     process::{Gid, Uid},
@@ -486,6 +488,10 @@ impl Inode for XfsInode {
         if grows { fs.check_resize(self, end as u64)?; }
         if allocates { fs.preallocate_file(self, offset as u64, len as u64)?; }
         if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }
+    }
+    fn mapped_extents(&self, range: Range<u64>, limit: usize) -> Result<Vec<MappedExtent>> {
+        let file = self.file.as_ref().ok_or_else(|| errno!(EOPNOTSUPP))?;
+        self.filesystem()?.mapped_extents(range, limit, || file.backend.mapping.read().clone())
     }
     fn clone_contents(&self, dentry: &Dentry, source: &Arc<dyn Inode>) -> Result<()> {
         let source = source.downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;

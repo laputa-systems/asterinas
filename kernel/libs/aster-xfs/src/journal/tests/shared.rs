@@ -164,6 +164,23 @@ fn counts_of_owners_need_new_blocks_for_a_fragmented_extent() {
 }
 
 #[test]
+fn extents_are_split_where_sharing_starts_and_ends() {
+    let mut volume = Volume::new();
+    let parts = |volume: &Volume, limit| -> Vec<_> {
+        let extents = volume.device.mappings(volume.files[0].0);
+        let parts = volume.device.superblock().shared_parts(&volume.device, extents, limit).unwrap();
+        parts.into_iter().map(|(extent, is_shared)| (extent.logical, extent.blocks, is_shared)).collect()
+    };
+    // Two and three owners are the same here.
+    assert_eq!(parts(&volume, usize::MAX), [(0, 64, true)]);
+    volume.write(1, 10 * BLOCK + 700, &pattern(30));
+    volume.resize(1, 60 * BLOCK);
+    let expected = [(0, 10, true), (10, 1, false), (11, 49, true), (60, 4, false)];
+    assert_eq!(parts(&volume, usize::MAX), expected);
+    for limit in 0..=4 { assert_eq!(parts(&volume, limit), expected[..limit]); }
+}
+
+#[test]
 fn random_changes_of_shared_files_match_a_model() {
     let mut volume = Volume::new();
     let mut state = 0x9e37_79b9_7f4a_7c15;

@@ -7,6 +7,7 @@
     "xfs.reflink-clone-linux-readback",
     "xfs.reflink-clone-cut",
     "xfs.reflink-clone-uncommitted",
-    "xfs.reflink-clone-committed"
+    "xfs.reflink-clone-committed",
+    "xfs.reflink-extents"
   ]
 }

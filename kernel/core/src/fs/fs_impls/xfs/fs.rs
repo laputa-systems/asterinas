@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use core::ops::Range;
+
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
-    BlockReader, Superblock, Timestamp,
+    BlockReader, Extent, FileMapping, Superblock, Timestamp,
     journal::{AttributeChange, FileClone, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename, XattrChange},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
 use super::{device::{DeviceReader, RecoveryDevice}, inode::XfsInode};
 use crate::{
-    fs::{InodeType, utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode, xattr::XattrSetFlags}},
+    fs::{InodeType, utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::{Inode, MappedExtent}, xattr::XattrSetFlags}},
     prelude::*,
     time::FileTime,
 };
@@ -136,6 +138,31 @@ impl Xfs {
             self.adopt(&mut journal, inode)?;
             if !more { return Ok(()); }
         }
+    }
+
+    /// Returns the extents of a file in a range of bytes, and whether other files share them.
+    ///
+    /// Calls `mapping` when no transaction can change the file.
+    pub(super) fn mapped_extents(&self, range: Range<u64>, limit: usize, mapping: impl FnOnce() -> Arc<FileMapping>) -> Result<Vec<MappedExtent>> {
+        self.check_running()?;
+        let _journal = self.journal.as_ref().map(|journal| journal.lock());
+        let mapping = mapping();
+        let block_size = u64::from(self.superblock.block_size());
+        let (start, end) = (range.start / block_size, range.end.div_ceil(block_size));
+        let extents = mapping.extents().iter().filter_map(|extent| {
+            let (first, last) = (extent.logical.max(start), (extent.logical + u64::from(extent.blocks)).min(end));
+            (first < last).then(|| Extent {
+                logical: first, physical: extent.physical + (first - extent.logical), blocks: (last - first) as u32, ..*extent
+            })
+        });
+        let parts = self.superblock.shared_parts(&self.reader(), extents, limit).map_err(writer_error)?;
+        parts.into_iter().map(|(extent, is_shared)| Ok(MappedExtent {
+            offset: extent.logical * block_size,
+            device_offset: self.superblock.fsb_offset(extent.physical).map_err(writer_error)?,
+            length: u64::from(extent.blocks) * block_size,
+            is_unwritten: extent.unwritten,
+            is_shared,
+        })).collect()
     }
 
     /// Returns whether a clone would change the destination, or an error if the files cannot share blocks.

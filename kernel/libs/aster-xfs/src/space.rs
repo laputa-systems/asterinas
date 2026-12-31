@@ -227,6 +227,12 @@ impl<'a, D: BlockReader> Space<'a, D> {
         Ok((Extent { blocks: u64::from(extent.blocks).min(run.end - extent.physical) as u32, ..*extent }, is_shared))
     }
 
+    /// Does the same as [`Space::first_run`] and keeps the metadata of the group, which only suits callers that change nothing.
+    fn known_run(&mut self, extent: &Extent) -> Result<(Extent, bool), Error> {
+        self.group_of(extent.physical)?;
+        self.first_run(extent)
+    }
+
     /// Returns the last blocks of an extent that have the same number of owners.
     ///
     /// # Errors

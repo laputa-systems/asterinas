@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <linux/falloc.h>
+#include <linux/fiemap.h>
 #include <linux/netfilter.h>
 #include <linux/netfilter/nf_tables.h>
 #include <linux/netfilter/nfnetlink.h>
@@ -180,6 +181,7 @@
 #define XFS_REFLINK_CLONE_CUT_CASE_ID "xfs.reflink-clone-cut"
 #define XFS_REFLINK_CLONE_UNCOMMITTED_CASE_ID "xfs.reflink-clone-uncommitted"
 #define XFS_REFLINK_CLONE_COMMITTED_CASE_ID "xfs.reflink-clone-committed"
+#define XFS_REFLINK_EXTENTS_CASE_ID "xfs.reflink-extents"
 #define XFS_ALLOC_TREES_CASE_ID "xfs.alloc-trees"
 #define XFS_ALLOC_TREES_READBACK_CASE_ID "xfs.alloc-trees-linux-readback"
 #define XFS_ALLOC_TREES_CUT_CASE_ID "xfs.alloc-trees-cut"
@@ -732,7 +734,8 @@ static bool is_xfs_ops_writer_case(void) {
 }
 
 static bool is_xfs_reflink_writer_case(void) {
-    return strcmp(active_case_id, XFS_REFLINK_CLONE_CASE_ID) == 0 || strcmp(active_case_id, XFS_REFLINK_CLONE_CUT_CASE_ID) == 0;
+    return strcmp(active_case_id, XFS_REFLINK_CLONE_CASE_ID) == 0 || strcmp(active_case_id, XFS_REFLINK_CLONE_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_REFLINK_EXTENTS_CASE_ID) == 0;
 }
 
 static bool is_xfs_journal_torn_first_case(void) {
@@ -3759,6 +3762,7 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
 
 /* `linux/fs.h` also defines `BLOCK_SIZE`, which cases use as a name. */
 #define FICLONE _IOW(0x94, 9, int)
+#define FS_IOC_FIEMAP _IOWR('f', 11, struct fiemap)
 #define XFS_CLONE_MANY ADAPTER_MOUNT_POINT "/many-again"
 #define XFS_CLONE_HOLES ADAPTER_MOUNT_POINT "/holes"
 #define XFS_CLONE_HOLES_COPY ADAPTER_MOUNT_POINT "/holes-copy"
@@ -3966,6 +3970,123 @@ static void run_xfs_reflink_reader_case(const char *run_id, const char *nonce, c
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash, matches && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
+#define XFS_MAP_CAPACITY 8
+
+struct xfs_extent_map {
+    struct fiemap header;
+    struct fiemap_extent extents[XFS_MAP_CAPACITY];
+};
+
+/* Maps blocks of a file and returns the errno. */
+static int map_xfs_extents(const char *path, uint64_t block, uint64_t blocks, uint32_t flags, uint32_t capacity, struct xfs_extent_map *map) {
+    memset(map, 0, sizeof(*map));
+    map->header.fm_start = block * XFS_SHARED_BLOCK;
+    map->header.fm_length = blocks * XFS_SHARED_BLOCK;
+    map->header.fm_flags = flags;
+    map->header.fm_extent_count = capacity;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    int error = fd >= 0 && ioctl(fd, FS_IOC_FIEMAP, map) == 0 ? 0 : errno;
+    if (fd >= 0) close(fd);
+    return error;
+}
+
+static bool xfs_extent_is(const struct xfs_extent_map *map, uint32_t index, uint64_t block, uint64_t blocks, uint32_t flags) {
+    const struct fiemap_extent *extent = &map->extents[index];
+    bool matches = index < map->header.fm_mapped_extents && extent->fe_logical == block * XFS_SHARED_BLOCK
+        && extent->fe_length == blocks * XFS_SHARED_BLOCK && extent->fe_flags == flags && extent->fe_physical % XFS_SHARED_BLOCK == 0;
+    if (!matches) {
+        diagnostic("extent %u of %u: %llu+%llu flags %#x, expected %llu+%llu flags %#x", index, map->header.fm_mapped_extents,
+                   (unsigned long long)extent->fe_logical, (unsigned long long)extent->fe_length, extent->fe_flags,
+                   (unsigned long long)block * XFS_SHARED_BLOCK, (unsigned long long)blocks * XFS_SHARED_BLOCK, flags);
+    }
+    return matches;
+}
+
+static bool xfs_map_refusals_match(void) {
+    const char *source = xfs_shared_files[XFS_SHARED_SOURCE].path;
+    struct xfs_extent_map map;
+    bool matches = map_xfs_extents(source, 0, 0, 0, 1, &map) == EINVAL
+        && map_xfs_extents(source, UINT64_MAX / XFS_SHARED_BLOCK, 1, 0, 1, &map) == EFBIG
+        && map_xfs_extents(source, 0, 1, 0, UINT32_MAX, &map) == EINVAL
+        && map_xfs_extents(ADAPTER_MOUNT_POINT, 0, 1, 0, 1, &map) == EOPNOTSUPP;
+    /* The kernel returns the flags that it does not know. */
+    return matches && map_xfs_extents(source, 0, 1, FIEMAP_FLAG_SYNC | 0x100, 1, &map) == EBADR && map.header.fm_flags == 0x100;
+}
+
+static bool xfs_clones_have_the_same_blocks(void) {
+    const char *part = xfs_shared_files[XFS_SHARED_PART].path, *source = xfs_shared_files[XFS_SHARED_SOURCE].path;
+    struct xfs_extent_map maps[2];
+    if (clone_xfs_file(part, source, 0) != 0) return false;
+    if (map_xfs_extents(part, 0, 64, FIEMAP_FLAG_SYNC, XFS_MAP_CAPACITY, &maps[0]) != 0
+        || map_xfs_extents(source, 0, 64, FIEMAP_FLAG_SYNC, XFS_MAP_CAPACITY, &maps[1]) != 0) return false;
+    uint32_t count = maps[0].header.fm_mapped_extents;
+    bool matches = count > 0 && count < XFS_MAP_CAPACITY && memcmp(&maps[0], &maps[1], sizeof(maps[0])) == 0;
+    uint64_t end = 0;
+    for (uint32_t i = 0; matches && i < count; i++) {
+        const struct fiemap_extent *extent = &maps[0].extents[i];
+        matches = extent->fe_logical == end && extent->fe_flags == (FIEMAP_EXTENT_SHARED | (i + 1 == count ? FIEMAP_EXTENT_LAST : 0u));
+        end = extent->fe_logical + extent->fe_length;
+    }
+    return matches && end == XFS_SHARED_SIZE;
+}
+
+static bool xfs_write_ends_sharing(void) {
+    struct xfs_extent_map maps[2];
+    if (!write_xfs_shared_file(true, XFS_SHARED_PART, 20 * XFS_SHARED_BLOCK, 1)) return false;
+    bool matches = true;
+    for (int i = 0; i < 2; i++) {
+        const char *path = xfs_shared_files[i == 0 ? XFS_SHARED_PART : XFS_SHARED_SOURCE].path;
+        matches = matches && map_xfs_extents(path, 19, 1, 0, XFS_MAP_CAPACITY, &maps[i]) == 0
+            && xfs_extent_is(&maps[i], 0, 19, 1, FIEMAP_EXTENT_SHARED | FIEMAP_EXTENT_LAST)
+            && map_xfs_extents(path, 20, 1, 0, XFS_MAP_CAPACITY, &maps[i]) == 0
+            /* The fixture's `clone` still has the old block. */
+            && xfs_extent_is(&maps[i], 0, 20, 1, FIEMAP_EXTENT_LAST | (i == 0 ? 0u : FIEMAP_EXTENT_SHARED));
+    }
+    return matches && maps[0].extents[0].fe_physical != maps[1].extents[0].fe_physical;
+}
+
+static bool xfs_map_has_holes_and_unwritten_blocks(void) {
+    int fd = open(XFS_CLONE_HOLES, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+    /* With the final size first, Linux allocates no blocks for later appends. */
+    bool made = fd >= 0 && ftruncate(fd, 9 * XFS_SHARED_BLOCK) == 0 && pwrite(fd, "a", 1, 0) == 1
+        && fallocate(fd, 0, 3 * XFS_SHARED_BLOCK, 2 * XFS_SHARED_BLOCK) == 0
+        && pwrite(fd, "b", 1, 8 * XFS_SHARED_BLOCK) == 1 && fsync(fd) == 0;
+    if (fd >= 0) close(fd);
+    struct xfs_extent_map map;
+    return made && map_xfs_extents(XFS_CLONE_HOLES, 0, UINT64_MAX / XFS_SHARED_BLOCK, 0, XFS_MAP_CAPACITY, &map) == 0
+        && map.header.fm_mapped_extents == 3 && xfs_extent_is(&map, 0, 0, 1, 0)
+        && xfs_extent_is(&map, 1, 3, 2, FIEMAP_EXTENT_UNWRITTEN) && xfs_extent_is(&map, 2, 8, 1, FIEMAP_EXTENT_LAST)
+        /* Only a map with all extents marks the last one. */
+        && map_xfs_extents(XFS_CLONE_HOLES, 0, 9, 0, 2, &map) == 0 && map.header.fm_mapped_extents == 2
+        && xfs_extent_is(&map, 1, 3, 2, FIEMAP_EXTENT_UNWRITTEN)
+        && map_xfs_extents(XFS_CLONE_HOLES, 0, 9, 0, 0, &map) == 0 && map.header.fm_mapped_extents == 3
+        && map_xfs_extents(XFS_CLONE_HOLES, 4, 2, 0, 1, &map) == 0 && map.header.fm_mapped_extents == 1
+        && xfs_extent_is(&map, 0, 4, 1, FIEMAP_EXTENT_UNWRITTEN | FIEMAP_EXTENT_LAST)
+        && map_xfs_extents(XFS_CLONE_HOLES, 5, 3, 0, 1, &map) == 0 && map.header.fm_mapped_extents == 0;
+}
+
+static void run_xfs_reflink_extents_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    build_xfs_shared_files();
+    bool refused = xfs_map_refusals_match();
+    bool shared = xfs_clones_have_the_same_blocks();
+    bool separated = xfs_write_ends_sharing();
+    bool holes = xfs_map_has_holes_and_unwritten_blocks();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "refusals", "ok", refused, refused);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "sharing", "ok", shared, shared);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "isolation", "ok", separated, separated);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "holes", "ok", holes, holes);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, refused && shared && separated && holes && unmounted == 0,
+               SETUP_SUBTESTS + 5, SETUP_ASSERTIONS + 5);
 }
 
 #define XFS_DIR_NEW_FILES 12
@@ -6434,6 +6555,8 @@ int main(int argc, char **argv) {
         run_xfs_reflink_clone_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_REFLINK_CLONE_CUT_CASE_ID) == 0) {
         run_xfs_reflink_clone_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_REFLINK_EXTENTS_CASE_ID) == 0) {
+        run_xfs_reflink_extents_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, XFS_REFLINK_CLONE_CASE_ID "-", sizeof(XFS_REFLINK_CLONE_CASE_ID)) == 0) {
         run_xfs_reflink_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0) {

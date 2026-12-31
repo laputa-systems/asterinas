@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use ostd::mm::VmIo;
+
 use super::SyscallReturn;
 use crate::{
+    context::current_userspace,
     dispatch_ioctl,
     fs::{
         self,
@@ -56,7 +59,7 @@ pub(super) fn sys_ioctl(
 mod ioctl_defs {
     use crate::{
         ioc,
-        util::ioctl::{InData, NoData, PassByVal},
+        util::ioctl::{InData, InOutData, NoData, PassByVal},
     };
 
     // Reference: <https://elixir.bootlin.com/linux/v6.18/source/include/uapi/asm-generic/ioctls.h>
@@ -69,6 +72,9 @@ mod ioctl_defs {
 
     // Reference: <https://elixir.bootlin.com/linux/v6.18/source/include/uapi/linux/fs.h>
     pub(super) type CloneFile         = ioc!(FICLONE,  0x94, 9, InData<i32, PassByVal>);
+
+    // Reference: <https://elixir.bootlin.com/linux/v6.18/source/include/uapi/linux/fiemap.h>
+    pub(super) type MapExtents        = ioc!(FS_IOC_FIEMAP, b'f', 11, InOutData<super::CExtentMap>);
 }
 
 fn handle_fd_ioctl(
@@ -188,6 +194,113 @@ fn handle_file_ioctl(file: &dyn FileLike, raw_ioctl: RawIoctl) -> Option<Result<
             };
             Some(handler())
         }
+        cmd @ MapExtents => {
+            let handler = || {
+                let mut map = cmd.read()?;
+                let result = map_extents(file, &mut map, raw_ioctl.arg() + size_of::<CExtentMap>());
+                // The caller learns from the flags which of them were refused.
+                cmd.write(&map)?;
+                result
+            };
+            Some(handler())
+        }
         _ => None,
     })
+}
+
+/// `struct fiemap` without the array of extents that follows it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod)]
+struct CExtentMap {
+    start: u64,
+    length: u64,
+    flags: u32,
+    nr_mapped: u32,
+    capacity: u32,
+    reserved: u32,
+}
+
+/// `struct fiemap_extent`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod)]
+struct CExtent {
+    offset: u64,
+    device_offset: u64,
+    length: u64,
+    reserved64: [u64; 2],
+    flags: u32,
+    reserved: [u32; 3],
+}
+
+bitflags! {
+    struct ExtentMapFlags: u32 {
+        /// Asks for the extents of data that is not on the device yet.
+        ///
+        /// File systems give data its blocks before they accept it.
+        const SYNC  = 0x1;
+        const CACHE = 0x4;
+    }
+}
+
+bitflags! {
+    struct ExtentFlags: u32 {
+        const LAST      = 0x1;
+        const UNWRITTEN = 0x800;
+        const SHARED    = 0x2000;
+    }
+}
+
+/// Writes the extents of a file to the user space array at `array`, or only counts them if it has no capacity.
+fn map_extents(file: &dyn FileLike, map: &mut CExtentMap, array: Vaddr) -> Result<()> {
+    if file.status_flags().contains(StatusFlags::O_PATH) {
+        return Err(errno!(EBADF, "the file is opened as a path"));
+    }
+    let Some(handle) = file.downcast_ref::<InodeHandle>() else {
+        return Err(errno!(EOPNOTSUPP, "the file has no extents"));
+    };
+    let capacity = map.capacity as usize;
+    if capacity > u32::MAX as usize / size_of::<CExtent>() {
+        return Err(errno!(EINVAL, "the array of extents is too large"));
+    }
+    if map.length == 0 {
+        return Err(errno!(EINVAL, "the range is empty"));
+    }
+    let max_offset = i64::MAX as u64;
+    if map.start >= max_offset {
+        return Err(errno!(EFBIG, "the range starts after the largest file"));
+    }
+    map.nr_mapped = 0;
+    let refused = map.flags & !ExtentMapFlags::all().bits();
+    if refused != 0 {
+        map.flags = refused;
+        return Err(errno!(EBADR, "the flags are not supported"));
+    }
+
+    let inode = handle.path().inode();
+    let end = map.start.saturating_add(map.length).min(max_offset);
+    // One more extent than fits tells whether the array has the last one.
+    let limit = if capacity == 0 { usize::MAX } else { capacity + 1 };
+    let extents = inode.mapped_extents(map.start..end, limit)?;
+    let nr_mapped = if capacity == 0 { extents.len() } else { extents.len().min(capacity) };
+    map.nr_mapped = nr_mapped as u32;
+    if capacity == 0 {
+        return Ok(());
+    }
+
+    for (index, extent) in extents[..nr_mapped].iter().enumerate() {
+        let mut flags = ExtentFlags::empty();
+        flags.set(ExtentFlags::LAST, index + 1 == extents.len());
+        flags.set(ExtentFlags::UNWRITTEN, extent.is_unwritten);
+        flags.set(ExtentFlags::SHARED, extent.is_shared);
+        let entry = CExtent {
+            offset: extent.offset,
+            device_offset: extent.device_offset,
+            length: extent.length,
+            reserved64: [0; 2],
+            flags: flags.bits(),
+            reserved: [0; 3],
+        };
+        current_userspace!().write_val(array + index * size_of::<CExtent>(), &entry)?;
+    }
+    Ok(())
 }
