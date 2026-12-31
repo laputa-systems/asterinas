@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <linux/falloc.h>
+#include <linux/fiemap.h>
 #include <linux/netfilter.h>
 #include <linux/netfilter/nf_tables.h>
 #include <linux/netfilter/nfnetlink.h>
@@ -132,6 +133,12 @@
 #define XFS_DIR_RENAME_READBACK_CASE_ID "xfs.dir-rename-linux-readback"
 #define XFS_DIR_RENAME_CUT_CASE_ID "xfs.dir-rename-cut"
 #define XFS_DIR_RENAME_COMMITTED_CASE_ID "xfs.dir-rename-committed"
+#define XFS_OPS_XATTR_CASE_ID "xfs.ops-xattr"
+#define XFS_OPS_XATTR_CUT_CASE_ID "xfs.ops-xattr-cut"
+#define XFS_OPS_XATTR_UNCOMMITTED_CASE_ID "xfs.ops-xattr-uncommitted"
+#define XFS_OPS_XATTR_COMMITTED_CASE_ID "xfs.ops-xattr-committed"
+#define XFS_OPS_ACL_CASE_ID "xfs.ops-acl"
+#define XFS_OPS_CAPABILITY_CASE_ID "xfs.ops-capability"
 #define XFS_RECOVER_UNLINKED_CASE_ID "xfs.recover-unlinked"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
@@ -169,6 +176,12 @@
 #define XFS_ALLOC_SHARED_CUT_CASE_ID "xfs.alloc-shared-cut"
 #define XFS_ALLOC_SHARED_UNCOMMITTED_CASE_ID "xfs.alloc-shared-uncommitted"
 #define XFS_ALLOC_SHARED_COMMITTED_CASE_ID "xfs.alloc-shared-committed"
+#define XFS_REFLINK_CLONE_CASE_ID "xfs.reflink-clone"
+#define XFS_REFLINK_CLONE_READBACK_CASE_ID "xfs.reflink-clone-linux-readback"
+#define XFS_REFLINK_CLONE_CUT_CASE_ID "xfs.reflink-clone-cut"
+#define XFS_REFLINK_CLONE_UNCOMMITTED_CASE_ID "xfs.reflink-clone-uncommitted"
+#define XFS_REFLINK_CLONE_COMMITTED_CASE_ID "xfs.reflink-clone-committed"
+#define XFS_REFLINK_EXTENTS_CASE_ID "xfs.reflink-extents"
 #define XFS_ALLOC_TREES_CASE_ID "xfs.alloc-trees"
 #define XFS_ALLOC_TREES_READBACK_CASE_ID "xfs.alloc-trees-linux-readback"
 #define XFS_ALLOC_TREES_CUT_CASE_ID "xfs.alloc-trees-cut"
@@ -713,6 +726,18 @@ static bool is_xfs_dir_writer_case(void) {
            strcmp(active_case_id, XFS_DIR_RENAME_CUT_CASE_ID) == 0;
 }
 
+static bool is_xfs_ops_writer_case(void) {
+    return strcmp(active_case_id, XFS_OPS_XATTR_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_OPS_XATTR_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_OPS_ACL_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_OPS_CAPABILITY_CASE_ID) == 0;
+}
+
+static bool is_xfs_reflink_writer_case(void) {
+    return strcmp(active_case_id, XFS_REFLINK_CLONE_CASE_ID) == 0 || strcmp(active_case_id, XFS_REFLINK_CLONE_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_REFLINK_EXTENTS_CASE_ID) == 0;
+}
+
 static bool is_xfs_journal_torn_first_case(void) {
     return strncmp(active_case_id, XFS_JOURNAL_TORN_FIRST_PREFIX, sizeof(XFS_JOURNAL_TORN_FIRST_PREFIX) - 1) == 0;
 }
@@ -736,6 +761,10 @@ static bool is_ext4_ops_case(void) {
 
 static bool is_ext4_ops_readback_case(void) {
     return strncmp(active_case_id, "ext4.ops-readback-", 18) == 0;
+}
+
+static bool is_xfs_ops_readback_case(void) {
+    return strncmp(active_case_id, "xfs.ops-readback-", 17) == 0;
 }
 
 static bool is_ext4_case(void) {
@@ -807,7 +836,7 @@ static void mount_storage_volume(struct storage_setup *setup, int mount_flags) {
 
 static void setup_storage_volume(struct storage_setup *setup) {
     int mount_flags =
-        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0 && !is_xfs_journal_writer_case() && !is_xfs_alloc_writer_case() && !is_xfs_dir_writer_case()) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
+        ((strncmp(active_case_id, "xfs.", 4) == 0 && strcmp(active_case_id, "xfs.bad-agf") != 0 && strcmp(active_case_id, "xfs.read-write") != 0 && !is_xfs_journal_writer_case() && !is_xfs_alloc_writer_case() && !is_xfs_dir_writer_case() && !is_xfs_ops_writer_case() && !is_xfs_reflink_writer_case()) || (is_ext4_case() && (!is_ext4_ops_case() || is_ext4_ops_readback_case()) && !is_ext4_dir_matrix_case() && !is_ext4_alloc_matrix_case() && strcmp(active_case_id, EXT4_WRITE_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ALLOC_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_DIR_CASE_ID) != 0 &&
          strcmp(active_case_id, EXT4_ORPHAN_CASE_ID) != 0 &&
@@ -1504,14 +1533,14 @@ static void run_ext4_dir_matrix_case(const char *run_id, const char *nonce, cons
 
 #undef DIR_CHECK
 
-static void run_ext4_ops_readback_case(const char *run_id, const char *nonce,
+static void run_ops_readback_case(const char *run_id, const char *nonce,
                                        const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
         emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
         return;
     }
-    const char *suffix = active_case_id + strlen("ext4.ops-readback-");
+    const char *suffix = active_case_id + strlen(is_xfs_ops_readback_case() ? "xfs.ops-readback-" : "ext4.ops-readback-");
     bool intact = false;
     if (strcmp(suffix, "acl") == 0) {
         struct acl_entry { uint16_t tag, perm; uint32_t id; };
@@ -1741,8 +1770,8 @@ static void run_ext4_direct_case(const char *run_id, const char *nonce,
     emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 8, SETUP_ASSERTIONS + 8);
 }
 
-static void run_ext4_capability_case(const char *run_id, const char *nonce,
-                                     const char *manifest_hash, const char *payload_hash) {
+static void run_capability_case(const char *run_id, const char *nonce,
+                                const char *manifest_hash, const char *payload_hash) {
     const char *path = ADAPTER_MOUNT_POINT "/lc23-capability";
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -1798,8 +1827,8 @@ static void run_ext4_capability_case(const char *run_id, const char *nonce,
     emit_final(run_id, nonce, manifest_hash, payload_hash, passed, SETUP_SUBTESTS + 9, SETUP_ASSERTIONS + 9);
 }
 
-static void run_ext4_acl_case(const char *run_id, const char *nonce,
-                              const char *manifest_hash, const char *payload_hash) {
+static void run_acl_case(const char *run_id, const char *nonce,
+                         const char *manifest_hash, const char *payload_hash) {
     struct acl_entry { uint16_t tag, perm; uint32_t id; };
     struct acl_value { uint32_t version; struct acl_entry entry[5]; };
     const struct acl_value acl = {2, {{1, 6, UINT32_MAX}, {2, 4, 65534},
@@ -2418,7 +2447,9 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         return;
     }
 
-    long attribute = setxattr(XFS_JOURNAL_MARKER_PATH, "user.new", "value", 5, 0) == 0 ? 0 : errno;
+    int unnamed = open(ADAPTER_MOUNT_POINT, O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+    long unnamed_file = unnamed >= 0 ? 0 : errno;
+    if (unnamed >= 0) close(unnamed);
     int readable = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
     long shared_write = -1;
     if (readable >= 0) {
@@ -2430,11 +2461,11 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         close(readable);
     }
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
-    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "setxattr", "errno", attribute, attribute == EROFS);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "unnamed-file", "errno", unnamed_file, unnamed_file == EROFS);
     emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "shared-writable-mmap", "errno", shared_write, shared_write == EACCES);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
-               attribute == EROFS && shared_write == EACCES && unmounted == 0,
+               unnamed_file == EROFS && shared_write == EACCES && unmounted == 0,
                SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
 }
 
@@ -3598,8 +3629,8 @@ static bool change_xfs_shared_cut_file(bool on_disk, bool whole) {
     return write_xfs_shared_file(on_disk, XFS_SHARED_CLONE, 15 * XFS_SHARED_BLOCK + 1, whole ? 2 * XFS_SHARED_BLOCK : XFS_SHARED_BLOCK - 1);
 }
 
-static bool xfs_many_shared_blocks_match(void) {
-    int fd = open(ADAPTER_MOUNT_POINT "/many", O_RDONLY | O_CLOEXEC);
+static bool xfs_many_blocks_match(const char *path) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
     bool matches = fd >= 0;
     for (size_t offset = 0; matches && offset < XFS_SHARED_MANY_BLOCKS * XFS_SHARED_BLOCK; offset += XFS_SHARED_BLOCK) {
         matches = pread(fd, xfs_actual, XFS_SHARED_BLOCK, (off_t)offset) == XFS_SHARED_BLOCK;
@@ -3626,13 +3657,13 @@ static void run_xfs_alloc_shared_case(const char *run_id, const char *nonce, con
         mapped = mapped && mappings[file] != MAP_FAILED && memcmp(mappings[file], xfs_shared_files[file].contents, mapped_bytes) == 0;
         if (fd >= 0) close(fd);
     }
-    bool original = xfs_shared_files_match() && xfs_many_shared_blocks_match();
+    bool original = xfs_shared_files_match() && xfs_many_blocks_match(ADAPTER_MOUNT_POINT "/many");
     bool changed = original && change_xfs_shared_files(true);
     for (int file = 0; mapped && file < XFS_SHARED_FILES; file++) {
         mapped = memcmp(mappings[file], xfs_shared_files[file].contents, mapped_bytes) == 0;
         munmap((void *)mappings[file], mapped_bytes);
     }
-    bool released = changed && truncate(ADAPTER_MOUNT_POINT "/many-clone", 0) == 0 && xfs_many_shared_blocks_match();
+    bool released = changed && truncate(ADAPTER_MOUNT_POINT "/many-clone", 0) == 0 && xfs_many_blocks_match(ADAPTER_MOUNT_POINT "/many");
     bool matches = xfs_shared_files_match();
     sync();
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
@@ -3703,7 +3734,7 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
             || (!committed && xfs_marker_matches(build_xfs_extents_model(XFS_EXTENTS_CUT_BLOCKS, XFS_EXTENTS_CUT_BLOCKS - 4)));
     } else if (strcmp(active_case_id, XFS_ALLOC_SHARED_READBACK_CASE_ID) == 0) {
         build_xfs_shared_files();
-        matches = change_xfs_shared_files(false) && xfs_shared_files_match() && xfs_many_shared_blocks_match();
+        matches = change_xfs_shared_files(false) && xfs_shared_files_match() && xfs_many_blocks_match(ADAPTER_MOUNT_POINT "/many");
     } else if (strcmp(active_case_id, XFS_ALLOC_SHARED_COMMITTED_CASE_ID) == 0 ||
                strcmp(active_case_id, XFS_ALLOC_SHARED_UNCOMMITTED_CASE_ID) == 0) {
         bool committed = strcmp(active_case_id, XFS_ALLOC_SHARED_COMMITTED_CASE_ID) == 0;
@@ -3727,6 +3758,335 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash, matches && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
+/* `linux/fs.h` also defines `BLOCK_SIZE`, which cases use as a name. */
+#define FICLONE _IOW(0x94, 9, int)
+#define FS_IOC_FIEMAP _IOWR('f', 11, struct fiemap)
+#define XFS_CLONE_MANY ADAPTER_MOUNT_POINT "/many-again"
+#define XFS_CLONE_HOLES ADAPTER_MOUNT_POINT "/holes"
+#define XFS_CLONE_HOLES_COPY ADAPTER_MOUNT_POINT "/holes-copy"
+#define XFS_CLONE_HOLES_SIZE (8 * XFS_SHARED_BLOCK + 100)
+
+static int clone_xfs_file(const char *from, const char *to, int flags) {
+    int source = open(from, O_RDONLY | O_CLOEXEC);
+    int destination = open(to, O_WRONLY | O_CLOEXEC | flags, 0644);
+    int error = source < 0 || destination < 0 || ioctl(destination, FICLONE, source) != 0 || fsync(destination) != 0 ? errno : 0;
+    if (source >= 0) close(source);
+    if (destination >= 0) close(destination);
+    return error;
+}
+
+/* Expects the first `blocks` blocks of `from` in `to`. A clone of the whole file is done on the disk too if `on_disk` is set. */
+static bool clone_xfs_shared_file(bool on_disk, int from, int to, size_t blocks) {
+    const struct xfs_shared_file *source = &xfs_shared_files[from];
+    struct xfs_shared_file *destination = &xfs_shared_files[to];
+    size_t copied = blocks * XFS_SHARED_BLOCK < source->size ? blocks * XFS_SHARED_BLOCK : source->size;
+    memcpy(destination->contents, source->contents, copied);
+    if (destination->size < copied) destination->size = copied;
+    int error = on_disk ? clone_xfs_file(source->path, destination->path, 0) : 0;
+    if (error != 0) diagnostic("cloning %s to %s: %s", source->path, destination->path, strerror(error));
+    return error == 0;
+}
+
+static bool clone_xfs_shared_files(bool on_disk) {
+    return clone_xfs_shared_file(on_disk, XFS_SHARED_PART, XFS_SHARED_SOURCE, SIZE_MAX / XFS_SHARED_BLOCK)
+        && write_xfs_shared_file(on_disk, XFS_SHARED_PART, 5 * XFS_SHARED_BLOCK + 3, 2 * XFS_SHARED_BLOCK)
+        && write_xfs_shared_file(on_disk, XFS_SHARED_SOURCE, 20 * XFS_SHARED_BLOCK, 3 * XFS_SHARED_BLOCK)
+        && clear_xfs_shared_file(on_disk, XFS_SHARED_SOURCE, FALLOC_FL_PUNCH_HOLE, 30 * XFS_SHARED_BLOCK + 50, 5 * XFS_SHARED_BLOCK)
+        && clone_xfs_shared_file(on_disk, XFS_SHARED_SOURCE, XFS_SHARED_CLONE, SIZE_MAX / XFS_SHARED_BLOCK)
+        && write_xfs_shared_file(on_disk, XFS_SHARED_SOURCE, 32 * XFS_SHARED_BLOCK, XFS_SHARED_BLOCK)
+        && resize_xfs_shared_file(on_disk, XFS_SHARED_CLONE, 40 * XFS_SHARED_BLOCK + 100);
+}
+
+/* Clones a file with a hole and unwritten blocks over a file that has data there. */
+static bool clone_xfs_holes(void) {
+    static unsigned char data[3 * XFS_SHARED_BLOCK];
+    memset(data, 'h', sizeof(data));
+    int source = open(XFS_CLONE_HOLES, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+    int destination = open(XFS_CLONE_HOLES_COPY, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+    bool made = source >= 0 && destination >= 0
+        && pwrite(source, data, XFS_SHARED_BLOCK, 0) == XFS_SHARED_BLOCK
+        && fallocate(source, 0, 3 * XFS_SHARED_BLOCK, 2 * XFS_SHARED_BLOCK) == 0
+        && pwrite(source, data, 100, XFS_CLONE_HOLES_SIZE - 100) == 100
+        && fsync(source) == 0
+        && pwrite(destination, data, sizeof(data), 0) == sizeof(data)
+        && pwrite(destination, data, sizeof(data), 3 * XFS_SHARED_BLOCK) == sizeof(data);
+    if (source >= 0) close(source);
+    if (destination >= 0) close(destination);
+    return made && clone_xfs_file(XFS_CLONE_HOLES, XFS_CLONE_HOLES_COPY, 0) == 0;
+}
+
+static bool xfs_holes_copy_matches(void) {
+    int fd = open(XFS_CLONE_HOLES_COPY, O_RDONLY | O_CLOEXEC);
+    struct stat status;
+    bool matches = fd >= 0 && fstat(fd, &status) == 0 && status.st_size == XFS_CLONE_HOLES_SIZE
+        && pread(fd, xfs_actual, XFS_CLONE_HOLES_SIZE, 0) == XFS_CLONE_HOLES_SIZE;
+    for (size_t i = 0; matches && i < XFS_CLONE_HOLES_SIZE; i++) {
+        matches = xfs_actual[i] == (i < XFS_SHARED_BLOCK || i >= XFS_CLONE_HOLES_SIZE - 100 ? 'h' : 0);
+    }
+    if (fd >= 0) close(fd);
+    return matches;
+}
+
+static bool xfs_clone_fails(const char *from, const char *to, int flags, int expected) {
+    int error = clone_xfs_file(from, to, flags);
+    if (error != expected) diagnostic("cloning %s to %s: errno %d, expected %d", from, to, error, expected);
+    return error == expected;
+}
+
+static bool xfs_clone_refusals_match(void) {
+    const char *source = xfs_shared_files[XFS_SHARED_SOURCE].path, *part = xfs_shared_files[XFS_SHARED_PART].path;
+    const char *empty = ADAPTER_MOUNT_POINT "/empty";
+    int fd = open(empty, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+    if (fd < 0) return false;
+    close(fd);
+    fd = open("/clone-elsewhere", O_CREAT | O_WRONLY | O_CLOEXEC, 0644);
+    if (fd < 0) return false;
+    close(fd);
+    bool matches = xfs_clone_fails(empty, part, 0, 0)
+        && xfs_clone_fails(part, part, 0, EINVAL)
+        && xfs_clone_fails(part, source, O_APPEND, EBADF)
+        && xfs_clone_fails(part, "/clone-elsewhere", 0, EXDEV)
+        /* The source ends within a block of the longer destination. */
+        && xfs_clone_fails(source, part, 0, EINVAL);
+    unlink("/clone-elsewhere");
+    struct rlimit original;
+    if (getrlimit(RLIMIT_FSIZE, &original) != 0) return false;
+    void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+    struct rlimit limited = {.rlim_cur = XFS_SHARED_BLOCK, .rlim_max = original.rlim_max};
+    matches = matches && setrlimit(RLIMIT_FSIZE, &limited) == 0 && xfs_clone_fails(part, source, 0, EINVAL);
+    limited.rlim_cur = 0;
+    matches = matches && setrlimit(RLIMIT_FSIZE, &limited) == 0 && xfs_clone_fails(part, source, 0, EFBIG);
+    matches = setrlimit(RLIMIT_FSIZE, &original) == 0 && matches;
+    signal(SIGXFSZ, handler);
+    return matches;
+}
+
+/* A clone clears capabilities and changes the times of the destination only. */
+static bool xfs_clone_attributes_match(void) {
+    const char *source = xfs_shared_files[XFS_SHARED_PART].path, *destination = xfs_shared_files[XFS_SHARED_SOURCE].path;
+    struct vfs_cap_data capability = {.magic_etc = VFS_CAP_REVISION_2 | VFS_CAP_FLAGS_EFFECTIVE, .data = {{.permitted = 1}}};
+    struct stat before[2], after[2];
+    bool cloned = setxattr(destination, "security.capability", &capability, sizeof(capability), 0) == 0
+        && stat(source, &before[0]) == 0 && stat(destination, &before[1]) == 0;
+    usleep(20000);
+    cloned = cloned && clone_xfs_shared_file(true, XFS_SHARED_PART, XFS_SHARED_SOURCE, SIZE_MAX / XFS_SHARED_BLOCK)
+        && stat(source, &after[0]) == 0 && stat(destination, &after[1]) == 0;
+    return cloned && before[0].st_ino != before[1].st_ino && after[1].st_ino == before[1].st_ino
+        && memcmp(&before[0].st_mtim, &after[0].st_mtim, sizeof(struct timespec)) == 0
+        && memcmp(&before[1].st_mtim, &after[1].st_mtim, sizeof(struct timespec)) != 0
+        && memcmp(&before[1].st_ctim, &after[1].st_ctim, sizeof(struct timespec)) != 0
+        && getxattr(destination, "security.capability", &capability, sizeof(capability)) < 0 && errno == ENODATA;
+}
+
+/* Cloned files share blocks, which later changes of one file must not carry over to the others. */
+static void run_xfs_reflink_clone_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const size_t mapped_bytes = 20 * XFS_SHARED_BLOCK;
+    const struct xfs_shared_file *mapped_file = &xfs_shared_files[XFS_SHARED_SOURCE];
+    build_xfs_shared_files();
+    int fd = open(mapped_file->path, O_RDONLY | O_CLOEXEC);
+    const unsigned char *mapping = mmap(NULL, mapped_bytes, PROT_READ, MAP_SHARED, fd, 0);
+    if (fd >= 0) close(fd);
+    bool mapped = mapping != MAP_FAILED && memcmp(mapping, mapped_file->contents, mapped_bytes) == 0;
+    bool refused = xfs_clone_refusals_match() && xfs_shared_files_match();
+    struct statfs before, after;
+    bool shared = statfs(ADAPTER_MOUNT_POINT, &before) == 0
+        && clone_xfs_file(ADAPTER_MOUNT_POINT "/many", XFS_CLONE_MANY, O_CREAT | O_EXCL) == 0
+        && xfs_many_blocks_match(XFS_CLONE_MANY) && statfs(ADAPTER_MOUNT_POINT, &after) == 0
+        /* A copy would take all blocks. The new extent lists need some. */
+        && before.f_bfree - after.f_bfree < XFS_SHARED_MANY_BLOCKS / 10;
+    bool attributes = xfs_clone_attributes_match();
+    bool changed = clone_xfs_shared_files(true);
+    if (mapping != MAP_FAILED) {
+        mapped = mapped && memcmp(mapping, mapped_file->contents, mapped_bytes) == 0;
+        munmap((void *)mapping, mapped_bytes);
+    }
+    bool holes = clone_xfs_holes() && xfs_holes_copy_matches();
+    bool released = unlink(ADAPTER_MOUNT_POINT "/many-clone") == 0 && unlink(ADAPTER_MOUNT_POINT "/many") == 0
+        && xfs_many_blocks_match(XFS_CLONE_MANY);
+    bool matches = xfs_shared_files_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "refusals", "ok", refused, refused);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "sharing", "ok", shared, shared);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "attributes", "ok", attributes, attributes);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "isolation", "ok", changed, changed);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "mapped-read", "ok", mapped, mapped);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "holes", "ok", holes, holes);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "release", "ok", released, released);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash,
+               refused && shared && attributes && changed && mapped && holes && released && matches && unmounted == 0,
+               SETUP_SUBTESTS + 9, SETUP_ASSERTIONS + 9);
+}
+
+static void run_xfs_reflink_clone_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    build_xfs_shared_files();
+    bool cloned = clone_xfs_shared_file(true, XFS_SHARED_PART, XFS_SHARED_SOURCE, SIZE_MAX / XFS_SHARED_BLOCK);
+    bool matches = xfs_shared_files_match();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "clone", "ok", cloned, cloned);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, cloned && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (cloned && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
+static void run_xfs_reflink_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const size_t whole = SIZE_MAX / XFS_SHARED_BLOCK;
+    bool matches;
+    build_xfs_shared_files();
+    if (strcmp(active_case_id, XFS_REFLINK_CLONE_READBACK_CASE_ID) == 0) {
+        clone_xfs_shared_file(false, XFS_SHARED_PART, XFS_SHARED_SOURCE, whole);
+        matches = clone_xfs_shared_files(false) && xfs_shared_files_match() && xfs_many_blocks_match(XFS_CLONE_MANY)
+            && xfs_holes_copy_matches();
+    } else {
+        bool uncommitted = strcmp(active_case_id, XFS_REFLINK_CLONE_UNCOMMITTED_CASE_ID) == 0;
+        matches = uncommitted && xfs_shared_files_match();
+        clone_xfs_shared_file(false, XFS_SHARED_PART, XFS_SHARED_SOURCE, whole);
+        matches = matches || xfs_shared_files_match();
+    }
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, matches && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
+#define XFS_MAP_CAPACITY 8
+
+struct xfs_extent_map {
+    struct fiemap header;
+    struct fiemap_extent extents[XFS_MAP_CAPACITY];
+};
+
+/* Maps blocks of a file and returns the errno. */
+static int map_xfs_extents(const char *path, uint64_t block, uint64_t blocks, uint32_t flags, uint32_t capacity, struct xfs_extent_map *map) {
+    memset(map, 0, sizeof(*map));
+    map->header.fm_start = block * XFS_SHARED_BLOCK;
+    map->header.fm_length = blocks * XFS_SHARED_BLOCK;
+    map->header.fm_flags = flags;
+    map->header.fm_extent_count = capacity;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    int error = fd >= 0 && ioctl(fd, FS_IOC_FIEMAP, map) == 0 ? 0 : errno;
+    if (fd >= 0) close(fd);
+    return error;
+}
+
+static bool xfs_extent_is(const struct xfs_extent_map *map, uint32_t index, uint64_t block, uint64_t blocks, uint32_t flags) {
+    const struct fiemap_extent *extent = &map->extents[index];
+    bool matches = index < map->header.fm_mapped_extents && extent->fe_logical == block * XFS_SHARED_BLOCK
+        && extent->fe_length == blocks * XFS_SHARED_BLOCK && extent->fe_flags == flags && extent->fe_physical % XFS_SHARED_BLOCK == 0;
+    if (!matches) {
+        diagnostic("extent %u of %u: %llu+%llu flags %#x, expected %llu+%llu flags %#x", index, map->header.fm_mapped_extents,
+                   (unsigned long long)extent->fe_logical, (unsigned long long)extent->fe_length, extent->fe_flags,
+                   (unsigned long long)block * XFS_SHARED_BLOCK, (unsigned long long)blocks * XFS_SHARED_BLOCK, flags);
+    }
+    return matches;
+}
+
+static bool xfs_map_refusals_match(void) {
+    const char *source = xfs_shared_files[XFS_SHARED_SOURCE].path;
+    struct xfs_extent_map map;
+    bool matches = map_xfs_extents(source, 0, 0, 0, 1, &map) == EINVAL
+        && map_xfs_extents(source, UINT64_MAX / XFS_SHARED_BLOCK, 1, 0, 1, &map) == EFBIG
+        && map_xfs_extents(source, 0, 1, 0, UINT32_MAX, &map) == EINVAL
+        && map_xfs_extents(ADAPTER_MOUNT_POINT, 0, 1, 0, 1, &map) == EOPNOTSUPP;
+    /* The kernel returns the flags that it does not know. */
+    return matches && map_xfs_extents(source, 0, 1, FIEMAP_FLAG_SYNC | 0x100, 1, &map) == EBADR && map.header.fm_flags == 0x100;
+}
+
+static bool xfs_clones_have_the_same_blocks(void) {
+    const char *part = xfs_shared_files[XFS_SHARED_PART].path, *source = xfs_shared_files[XFS_SHARED_SOURCE].path;
+    struct xfs_extent_map maps[2];
+    if (clone_xfs_file(part, source, 0) != 0) return false;
+    if (map_xfs_extents(part, 0, 64, FIEMAP_FLAG_SYNC, XFS_MAP_CAPACITY, &maps[0]) != 0
+        || map_xfs_extents(source, 0, 64, FIEMAP_FLAG_SYNC, XFS_MAP_CAPACITY, &maps[1]) != 0) return false;
+    uint32_t count = maps[0].header.fm_mapped_extents;
+    bool matches = count > 0 && count < XFS_MAP_CAPACITY && memcmp(&maps[0], &maps[1], sizeof(maps[0])) == 0;
+    uint64_t end = 0;
+    for (uint32_t i = 0; matches && i < count; i++) {
+        const struct fiemap_extent *extent = &maps[0].extents[i];
+        matches = extent->fe_logical == end && extent->fe_flags == (FIEMAP_EXTENT_SHARED | (i + 1 == count ? FIEMAP_EXTENT_LAST : 0u));
+        end = extent->fe_logical + extent->fe_length;
+    }
+    return matches && end == XFS_SHARED_SIZE;
+}
+
+static bool xfs_write_ends_sharing(void) {
+    struct xfs_extent_map maps[2];
+    if (!write_xfs_shared_file(true, XFS_SHARED_PART, 20 * XFS_SHARED_BLOCK, 1)) return false;
+    bool matches = true;
+    for (int i = 0; i < 2; i++) {
+        const char *path = xfs_shared_files[i == 0 ? XFS_SHARED_PART : XFS_SHARED_SOURCE].path;
+        matches = matches && map_xfs_extents(path, 19, 1, 0, XFS_MAP_CAPACITY, &maps[i]) == 0
+            && xfs_extent_is(&maps[i], 0, 19, 1, FIEMAP_EXTENT_SHARED | FIEMAP_EXTENT_LAST)
+            && map_xfs_extents(path, 20, 1, 0, XFS_MAP_CAPACITY, &maps[i]) == 0
+            /* The fixture's `clone` still has the old block. */
+            && xfs_extent_is(&maps[i], 0, 20, 1, FIEMAP_EXTENT_LAST | (i == 0 ? 0u : FIEMAP_EXTENT_SHARED));
+    }
+    return matches && maps[0].extents[0].fe_physical != maps[1].extents[0].fe_physical;
+}
+
+static bool xfs_map_has_holes_and_unwritten_blocks(void) {
+    int fd = open(XFS_CLONE_HOLES, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+    /* With the final size first, Linux allocates no blocks for later appends. */
+    bool made = fd >= 0 && ftruncate(fd, 9 * XFS_SHARED_BLOCK) == 0 && pwrite(fd, "a", 1, 0) == 1
+        && fallocate(fd, 0, 3 * XFS_SHARED_BLOCK, 2 * XFS_SHARED_BLOCK) == 0
+        && pwrite(fd, "b", 1, 8 * XFS_SHARED_BLOCK) == 1 && fsync(fd) == 0;
+    if (fd >= 0) close(fd);
+    struct xfs_extent_map map;
+    return made && map_xfs_extents(XFS_CLONE_HOLES, 0, UINT64_MAX / XFS_SHARED_BLOCK, 0, XFS_MAP_CAPACITY, &map) == 0
+        && map.header.fm_mapped_extents == 3 && xfs_extent_is(&map, 0, 0, 1, 0)
+        && xfs_extent_is(&map, 1, 3, 2, FIEMAP_EXTENT_UNWRITTEN) && xfs_extent_is(&map, 2, 8, 1, FIEMAP_EXTENT_LAST)
+        /* Only a map with all extents marks the last one. */
+        && map_xfs_extents(XFS_CLONE_HOLES, 0, 9, 0, 2, &map) == 0 && map.header.fm_mapped_extents == 2
+        && xfs_extent_is(&map, 1, 3, 2, FIEMAP_EXTENT_UNWRITTEN)
+        && map_xfs_extents(XFS_CLONE_HOLES, 0, 9, 0, 0, &map) == 0 && map.header.fm_mapped_extents == 3
+        && map_xfs_extents(XFS_CLONE_HOLES, 4, 2, 0, 1, &map) == 0 && map.header.fm_mapped_extents == 1
+        && xfs_extent_is(&map, 0, 4, 1, FIEMAP_EXTENT_UNWRITTEN | FIEMAP_EXTENT_LAST)
+        && map_xfs_extents(XFS_CLONE_HOLES, 5, 3, 0, 1, &map) == 0 && map.header.fm_mapped_extents == 0;
+}
+
+static void run_xfs_reflink_extents_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    build_xfs_shared_files();
+    bool refused = xfs_map_refusals_match();
+    bool shared = xfs_clones_have_the_same_blocks();
+    bool separated = xfs_write_ends_sharing();
+    bool holes = xfs_map_has_holes_and_unwritten_blocks();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "refusals", "ok", refused, refused);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "sharing", "ok", shared, shared);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "isolation", "ok", separated, separated);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "holes", "ok", holes, holes);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, refused && shared && separated && holes && unmounted == 0,
+               SETUP_SUBTESTS + 5, SETUP_ASSERTIONS + 5);
 }
 
 #define XFS_DIR_NEW_FILES 12
@@ -4369,6 +4729,189 @@ static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const
         bool committed = strcmp(active_case_id, nodes ? XFS_DIR_NODES_COMMITTED_CASE_ID : XFS_DIR_CREATE_COMMITTED_CASE_ID) == 0;
         bool absent = xfs_dir_is_absent(xfs_dir_cut_path());
         matches = (nodes ? xfs_dir_cut_link_exists() : xfs_dir_cut_file_exists()) || (!committed && absent && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES));
+    }
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, matches && unmounted == 0, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+}
+
+#define XFS_XATTR_FILE ADAPTER_MOUNT_POINT "/attributes"
+#define XFS_XATTR_PROGRAM ADAPTER_MOUNT_POINT "/program"
+#define XFS_XATTR_LINK ADAPTER_MOUNT_POINT "/link"
+#define XFS_XATTR_FIFO ADAPTER_MOUNT_POINT "/fifo"
+#define XFS_XATTR_LONG_VALUE "a value that is much longer than the one before it, so that its attribute needs more room in the inode"
+
+static bool xattr_is(const char *path, const char *name, const char *value) {
+    char found[256];
+    ssize_t length = lgetxattr(path, name, found, sizeof(found));
+    return length == (ssize_t)strlen(value) && memcmp(found, value, (size_t)length) == 0;
+}
+
+static bool xattr_is_absent(const char *path, const char *name) {
+    return lgetxattr(path, name, NULL, 0) < 0 && errno == ENODATA;
+}
+
+/* Returns whether a file has exactly these attributes, in any order. */
+static bool xattr_names_are(const char *path, const char *const *names, size_t count) {
+    char found[512];
+    ssize_t length = llistxattr(path, found, sizeof(found));
+    size_t expected = 0;
+    for (size_t index = 0; index < count; index++) {
+        bool listed = false;
+        for (ssize_t at = 0; at < length; at += (ssize_t)strlen(found + at) + 1) listed = listed || strcmp(found + at, names[index]) == 0;
+        if (!listed) return false;
+        expected += strlen(names[index]) + 1;
+    }
+    return length == (ssize_t)expected;
+}
+
+static bool xfs_xattrs_match(void) {
+    const char *const names[] = {"user.first", "trusted.first", "security.first"};
+    const char *const kept[] = {"user.kept"};
+    struct stat program;
+    return xattr_names_are(XFS_XATTR_FILE, names, 3) && xattr_is(XFS_XATTR_FILE, "user.first", XFS_XATTR_LONG_VALUE)
+        && xattr_is(XFS_XATTR_FILE, "trusted.first", "") && xattr_is(XFS_XATTR_FILE, "security.first", "three")
+        && xfs_dir_file_has(XFS_XATTR_FILE, XFS_XATTR_FILE, 1) && xattr_is(ADAPTER_MOUNT_POINT, "user.root", "root")
+        && xattr_is(XFS_XATTR_LINK, "trusted.link", "link") && xattr_is(XFS_XATTR_FIFO, "trusted.fifo", "fifo")
+        && xattr_names_are(XFS_XATTR_PROGRAM, kept, 1) && xattr_is(XFS_XATTR_PROGRAM, "user.kept", "kept")
+        && stat(XFS_XATTR_PROGRAM, &program) == 0 && program.st_uid == 1234;
+}
+
+/* Files of every kind take the group and the default list of their directory, and keep the set-group-ID bit. */
+static bool xfs_modes_are_inherited(void) {
+    const struct { uint32_t version; struct { uint16_t tag, perm; uint32_t id; } entry[5]; } acl = {2, {
+        {1, 6, UINT32_MAX}, {2, 4, 65534}, {4, 0, UINT32_MAX}, {16, 4, UINT32_MAX}, {32, 0, UINT32_MAX}}};
+    const struct { const char *path; mode_t mode; } made[] = {
+        {ADAPTER_MOUNT_POINT "/group/file", S_IFREG | 02640}, {ADAPTER_MOUNT_POINT "/group/dir", S_IFDIR | 02640},
+        {ADAPTER_MOUNT_POINT "/group/fifo", S_IFIFO | 0640},
+    };
+    if (mkdir(ADAPTER_MOUNT_POINT "/group", 0755) != 0 || chown(ADAPTER_MOUNT_POINT "/group", 0, 1234) != 0
+        || chmod(ADAPTER_MOUNT_POINT "/group", 02755) != 0
+        || setxattr(ADAPTER_MOUNT_POINT "/group", "system.posix_acl_default", &acl, sizeof(acl), 0) != 0) return false;
+    int file = open(made[0].path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 02755);
+    if (file < 0 || close(file) != 0 || mkdir(made[1].path, 0777) != 0 || mkfifo(made[2].path, 0666) != 0) return false;
+    for (size_t index = 0; index < sizeof(made) / sizeof(made[0]); index++) {
+        struct stat found;
+        if (stat(made[index].path, &found) != 0 || found.st_mode != made[index].mode || found.st_gid != 1234
+            || getxattr(made[index].path, "system.posix_acl_access", NULL, 0) != (ssize_t)sizeof(acl)) return false;
+    }
+    return getxattr(made[1].path, "system.posix_acl_default", NULL, 0) == (ssize_t)sizeof(acl);
+}
+
+/* The owner of a file cannot change its security attributes without privilege. */
+static bool xfs_security_xattrs_need_privilege(void) {
+    const char *path = ADAPTER_MOUNT_POINT "/owned";
+    if (!create_xfs_dir_file(path) || setxattr(path, "security.label", "label", 5, 0) != 0 || chown(path, 65534, 65534) != 0) return false;
+    pid_t child = fork();
+    if (child == 0) {
+        if (setgid(65534) != 0 || setuid(65534) != 0) _exit(1);
+        bool user = setxattr(path, "user.mine", "mine", 4, 0) == 0;
+        bool set = setxattr(path, "security.label", "other", 5, 0) < 0 && errno == EPERM;
+        bool removed = removexattr(path, "security.label") < 0 && errno == EPERM;
+        _exit(user && set && removed ? 0 : 1);
+    }
+    int status;
+    return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0
+        && xattr_is(path, "security.label", "label") && xattr_is(path, "user.mine", "mine");
+}
+
+static void run_xfs_ops_xattr_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const struct vfs_cap_data capability = {
+        .magic_etc = VFS_CAP_REVISION_2 | VFS_CAP_FLAGS_EFFECTIVE, .data = {{.permitted = 1, .inheritable = 0}, {0, 0}},
+    };
+    struct stat before, after;
+    bool created = create_xfs_dir_file(XFS_XATTR_FILE) && create_xfs_dir_file(XFS_XATTR_PROGRAM)
+        && symlink("attributes", XFS_XATTR_LINK) == 0 && mkfifo(XFS_XATTR_FIFO, 0600) == 0;
+    bool set = stat(XFS_XATTR_FILE, &before) == 0 && setxattr(XFS_XATTR_FILE, "user.first", "one", 3, 0) == 0
+        && setxattr(XFS_XATTR_FILE, "trusted.first", "", 0, XATTR_CREATE) == 0
+        && setxattr(XFS_XATTR_FILE, "security.first", "three", 5, 0) == 0 && xattr_is(XFS_XATTR_FILE, "user.first", "one")
+        && xattr_is(XFS_XATTR_FILE, "trusted.first", "") && xattr_is(XFS_XATTR_FILE, "security.first", "three");
+    bool times = stat(XFS_XATTR_FILE, &after) == 0 && timespec_after(after.st_ctim, before.st_ctim)
+        && !timespec_after(after.st_mtim, before.st_mtim);
+    bool kinds = setxattr(ADAPTER_MOUNT_POINT, "user.root", "root", 4, 0) == 0
+        && lsetxattr(XFS_XATTR_LINK, "trusted.link", "link", 4, 0) == 0 && setxattr(XFS_XATTR_FIFO, "trusted.fifo", "fifo", 4, 0) == 0;
+    long exists = setxattr(XFS_XATTR_FILE, "user.first", "two", 3, XATTR_CREATE) == 0 ? 0 : errno;
+    long missing = setxattr(XFS_XATTR_FILE, "user.missing", "two", 3, XATTR_REPLACE) == 0 ? 0 : errno;
+    bool replaced = setxattr(XFS_XATTR_FILE, "user.first", XFS_XATTR_LONG_VALUE, strlen(XFS_XATTR_LONG_VALUE), XATTR_REPLACE) == 0;
+    bool removed = setxattr(XFS_XATTR_FILE, "user.second", "two", 3, 0) == 0 && removexattr(XFS_XATTR_FILE, "user.second") == 0
+        && xattr_is_absent(XFS_XATTR_FILE, "user.second");
+    long absent = removexattr(XFS_XATTR_FILE, "user.second") == 0 ? 0 : errno;
+    /* A new owner does not get the capabilities. */
+    bool chown_clears = setxattr(XFS_XATTR_PROGRAM, "security.capability", &capability, sizeof(capability), 0) == 0
+        && setxattr(XFS_XATTR_PROGRAM, "user.kept", "kept", 4, 0) == 0 && chown(XFS_XATTR_PROGRAM, 1234, (gid_t)-1) == 0
+        && xattr_is_absent(XFS_XATTR_PROGRAM, "security.capability");
+    bool inherited = xfs_modes_are_inherited();
+    bool privileged = xfs_security_xattrs_need_privilege();
+    bool matches = xfs_xattrs_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    const struct { const char *name; bool ok; } checks[] = {
+        {"create", created}, {"set", set}, {"times", times}, {"file-kinds", kinds}, {"replace", replaced}, {"remove", removed},
+        {"chown-clears-capability", chown_clears}, {"inherited-modes", inherited}, {"security-privilege", privileged}, {"content", matches},
+    };
+    const struct { const char *name; long found; long expected; } errors[] = {
+        {"create-existing", exists, EEXIST}, {"replace-missing", missing, ENODATA}, {"remove-missing", absent, ENODATA},
+    };
+    bool passed = unmounted == 0;
+    for (size_t index = 0; index < sizeof(checks) / sizeof(checks[0]); index++) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, checks[index].name, "ok", checks[index].ok, checks[index].ok);
+        passed = passed && checks[index].ok;
+    }
+    for (size_t index = 0; index < sizeof(errors) / sizeof(errors[0]); index++) {
+        bool ok = errors[index].found == errors[index].expected;
+        emit_errno_named(run_id, nonce, manifest_hash, payload_hash, errors[index].name, "errno", errors[index].found, ok);
+        passed = passed && ok;
+    }
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    const int subtests = SETUP_SUBTESTS + sizeof(checks) / sizeof(checks[0]) + sizeof(errors) / sizeof(errors[0]) + 1;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, subtests, subtests);
+}
+
+/* The root directory of the volume has no place for attributes before the case. */
+static bool xfs_xattr_cut_matches(void) {
+    return xattr_is(ADAPTER_MOUNT_POINT, "user.root", XFS_XATTR_LONG_VALUE) && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES);
+}
+
+static void run_xfs_ops_xattr_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool set = setxattr(ADAPTER_MOUNT_POINT, "user.root", XFS_XATTR_LONG_VALUE, strlen(XFS_XATTR_LONG_VALUE), 0) == 0;
+    sync();
+    bool matches = xfs_xattr_cut_matches();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "set", "ok", set, set);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, set && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (set && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
+static void run_xfs_ops_xattr_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool matches;
+    if (strcmp(active_case_id, XFS_OPS_XATTR_COMMITTED_CASE_ID) == 0) {
+        matches = xfs_xattr_cut_matches();
+    } else if (strcmp(active_case_id, XFS_OPS_XATTR_UNCOMMITTED_CASE_ID) == 0) {
+        matches = xfs_xattr_cut_matches()
+            || (xattr_names_are(ADAPTER_MOUNT_POINT, NULL, 0) && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES));
+    } else {
+        matches = xfs_xattrs_match();
     }
     sync();
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
@@ -6008,6 +6551,14 @@ int main(int argc, char **argv) {
         run_xfs_alloc_shared_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_SHARED_CUT_CASE_ID) == 0) {
         run_xfs_alloc_shared_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_REFLINK_CLONE_CASE_ID) == 0) {
+        run_xfs_reflink_clone_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_REFLINK_CLONE_CUT_CASE_ID) == 0) {
+        run_xfs_reflink_clone_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_REFLINK_EXTENTS_CASE_ID) == 0) {
+        run_xfs_reflink_extents_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, XFS_REFLINK_CLONE_CASE_ID "-", sizeof(XFS_REFLINK_CLONE_CASE_ID)) == 0) {
+        run_xfs_reflink_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CASE_ID) == 0) {
         run_xfs_alloc_trees_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_ALLOC_TREES_CUT_CASE_ID) == 0) {
@@ -6030,6 +6581,18 @@ int main(int argc, char **argv) {
         run_xfs_dir_rename_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_DIR_RENAME_CUT_CASE_ID) == 0) {
         run_xfs_dir_rename_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_XATTR_CASE_ID) == 0) {
+        run_xfs_ops_xattr_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_XATTR_CUT_CASE_ID) == 0) {
+        run_xfs_ops_xattr_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strncmp(active_case_id, XFS_OPS_XATTR_CASE_ID "-", sizeof(XFS_OPS_XATTR_CASE_ID)) == 0) {
+        run_xfs_ops_xattr_reader_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_ACL_CASE_ID) == 0) {
+        run_acl_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_OPS_CAPABILITY_CASE_ID) == 0) {
+        run_capability_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (is_xfs_ops_readback_case()) {
+        run_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.dir-", 8) == 0 || strcmp(active_case_id, XFS_RECOVER_UNLINKED_CASE_ID) == 0) {
         run_xfs_dir_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_xfs_journal_writer_case()) {
@@ -6066,7 +6629,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, "ext4.readback-dir") == 0 || strcmp(active_case_id, "ext4.readback-xattr") == 0) {
         run_ext4_retained_readback(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_ext4_ops_readback_case()) {
-        run_ext4_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
+        run_ops_readback_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-inode-enospc") == 0 ||
                strcmp(active_case_id, "ext4.ops-xattr-enospc") == 0 ||
                strcmp(active_case_id, "ext4.ops-dir-enospc") == 0) {
@@ -6076,9 +6639,9 @@ int main(int argc, char **argv) {
     } else if (strcmp(active_case_id, "ext4.ops-direct") == 0) {
         run_ext4_direct_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-capability") == 0) {
-        run_ext4_capability_case(run_id, nonce, manifest_hash, payload_hash);
+        run_capability_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-acl") == 0) {
-        run_ext4_acl_case(run_id, nonce, manifest_hash, payload_hash);
+        run_acl_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, "ext4.ops-copy-fault") == 0) {
         run_ext4_copy_fault_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, EXT4_ALLOC_CASE_ID) == 0) {

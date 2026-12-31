@@ -1110,13 +1110,22 @@ impl Path {
             let mut reader = VmReader::from(value.as_slice()).to_fallible();
             inode.set_xattr(&self.dentry, name, &mut reader, XattrSetFlags::CREATE_OR_REPLACE)?;
         }
-        if let Some(access) = acls.access
-            && matches!(type_, InodeType::File | InodeType::Dir)
-        {
-            let _ownership = inode.fs_lock_context_or_init().ownership_lock().lock();
-            inode.update_access_acl(&self.dentry, AccessAclUpdate::set(Some(access), creation.mode))?;
+        let Some(access) = acls.access.filter(|_| type_ != InodeType::SymLink) else {
+            return Ok(());
+        };
+        let _ownership = inode.fs_lock_context_or_init().ownership_lock().lock();
+        // The file system may have given the inode another set-group-ID bit than the request.
+        let update = AccessAclUpdate::set(Some(access), inode.mode()?);
+        match inode.update_access_acl(&self.dentry, update) {
+            // Some file systems store the ACLs of regular files and directories only.
+            Err(error)
+                if !matches!(type_, InodeType::File | InodeType::Dir)
+                    && matches!(error.error(), Errno::EOPNOTSUPP | Errno::EPERM) =>
+            {
+                Ok(())
+            }
+            result => result,
         }
-        Ok(())
     }
 
     /// Creates a `Path` by making an inode of the `type_` with the `mode`.
@@ -1244,7 +1253,7 @@ impl Path {
         let inode = self.inode();
         if name.full_name() == posix_acl::DEFAULT {
             let acl = posix_acl::read_user_acl(value_reader)?;
-            return self.set_default_acl(name, acl, flags, ctx);
+            return self.set_default_acl(name, acl, ctx);
         }
         if name.full_name() == posix_acl::ACCESS {
             let acl = posix_acl::read_user_acl(value_reader)?;
@@ -1260,6 +1269,8 @@ impl Path {
         }
         if name.full_name() == xattr::SECURITY_CAPABILITY_XATTR_NAME {
             capable_modify_file_cap(inode.as_ref(), ctx)?;
+        } else if name.namespace() == XattrNamespace::Security {
+            check_security_xattr_write(ctx)?;
         } else if name.namespace() == XattrNamespace::User {
             self.check_user_xattr_write(ctx)?;
             inode.check_permission(Permission::MAY_WRITE)?;
@@ -1274,7 +1285,6 @@ impl Path {
         &self,
         name: XattrName,
         acl: Option<PosixAcl>,
-        flags: XattrSetFlags,
         ctx: &Context,
     ) -> Result<()> {
         let _mount_writer = self.check_mount_writable()?;
@@ -1297,7 +1307,7 @@ impl Path {
         };
         let value = acl.encode();
         let mut reader = VmReader::from(value.as_slice()).to_fallible();
-        inode.set_xattr(&self.dentry, name, &mut reader, flags)
+        inode.set_xattr(&self.dentry, name, &mut reader, XattrSetFlags::CREATE_OR_REPLACE)
     }
 
     /// Gets an xattr of the file.
@@ -1331,7 +1341,7 @@ impl Path {
 
         let inode = self.inode();
         if name.full_name() == posix_acl::DEFAULT {
-            return self.set_default_acl(name, None, XattrSetFlags::CREATE_OR_REPLACE, ctx);
+            return self.set_default_acl(name, None, ctx);
         }
         if name.full_name() == posix_acl::ACCESS {
             let _mount_writer = self.check_mount_writable()?;
@@ -1341,6 +1351,8 @@ impl Path {
         }
         if name.full_name() == xattr::SECURITY_CAPABILITY_XATTR_NAME {
             capable_modify_file_cap(inode.as_ref(), ctx)?;
+        } else if name.namespace() == XattrNamespace::Security {
+            check_security_xattr_write(ctx)?;
         } else if name.namespace() == XattrNamespace::User {
             self.check_user_xattr_write(ctx)?;
             inode.check_permission(Permission::MAY_WRITE)?;
@@ -1393,6 +1405,17 @@ fn capable_modify_acl(inode: &dyn Inode, ctx: &Context) -> Result<Metadata> {
         ))?;
     }
     Ok(metadata)
+}
+
+/// Checks that the caller can change `security` attributes other than file capabilities.
+///
+/// Reference: Linux `cap_inode_setxattr` in `security/commoncap.c`.
+fn check_security_xattr_write(ctx: &Context) -> Result<()> {
+    lsm_hooks::on_capable(lsm_hooks::CapableContext::new(
+        UserNamespace::get_init_singleton().as_ref(),
+        ctx.posix_thread,
+        CapSet::SYS_ADMIN,
+    ))
 }
 
 fn capable_modify_file_cap(inode: &dyn Inode, ctx: &Context) -> Result<()> {

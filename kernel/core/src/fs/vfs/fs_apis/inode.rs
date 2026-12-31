@@ -3,6 +3,7 @@
 #![expect(unused_variables)]
 
 use alloc::boxed::ThinBox;
+use core::ops::Range;
 
 use device_id::DeviceId;
 use ostd::task::{CurrentTask, Task};
@@ -33,6 +34,18 @@ use crate::{
     time::FileTime,
     vm::page_cache::Vmo,
 };
+
+/// Bytes of a file that are contiguous on its device.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MappedExtent {
+    pub offset: u64,
+    pub device_offset: u64,
+    pub length: u64,
+    /// Whether the blocks read as zeroes because nothing was written to them.
+    pub is_unwritten: bool,
+    /// Whether other files use the same blocks.
+    pub is_shared: bool,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Metadata {
@@ -670,6 +683,23 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
     /// the manipulated range starts at `offset` and continues for `len` bytes.
     fn fallocate(&self, mode: FallocMode, offset: usize, len: usize) -> Result<()> {
         Err(errno!(EOPNOTSUPP))
+    }
+
+    /// Returns the extents with blocks in a range of bytes, in the order of the file and at most `limit`.
+    ///
+    /// The first and the last extent end at the range, rounded to blocks.
+    /// Blocks after the end of the file count too.
+    fn mapped_extents(&self, range: Range<u64>, limit: usize) -> Result<Vec<MappedExtent>> {
+        Err(errno!(EOPNOTSUPP, "the file system does not report extents"))
+    }
+
+    /// Makes this file share the blocks that hold the contents of `source`, up to its end.
+    ///
+    /// `dentry` refers to this file. Both are regular files of the same
+    /// filesystem. An implementation must also clear this file's privileges, and
+    /// must not copy data instead.
+    fn clone_contents(&self, dentry: &Dentry, source: &Arc<dyn Inode>) -> Result<()> {
+        Err(errno!(EOPNOTSUPP, "the file system cannot clone files"))
     }
 
     /// Returns the filesystem containing this inode.

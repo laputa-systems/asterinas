@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use aster_xfs::journal::{AttributeChange, NewKind};
+use core::ops::Range;
+
+use aster_xfs::{Xattr, journal::{self, AttributeChange, NewKind, XattrChange}};
 use device_id::{DeviceId, MajorId, MinorId, decode_device_numbers};
 use io_util::batch::IoBatch;
 use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
@@ -10,7 +12,7 @@ use crate::{
     fs::{
         file::{AccessMode, InodeMode, InodeType, PerOpenFileOps, StatusFlags, SyncMode},
         utils::{DirentVisitor, current_fs_ids},
-        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
+        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, MappedExtent, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags, clear_file_priv}},
     },
     prelude::*,
     process::{Gid, Uid},
@@ -22,11 +24,16 @@ use crate::{
 /// Limits the kernel memory that one write uses to stage user data.
 const MAX_CHUNK_BYTES: usize = 1 << 20;
 
+/// The names of access lists on the disk, as trusted attributes.
+const ACCESS_ACL: &[u8] = b"SGI_ACL_FILE";
+const DEFAULT_ACL: &[u8] = b"SGI_ACL_DEFAULT";
+
 pub(super) struct XfsInode {
     fs: Weak<Xfs>,
     raw: aster_xfs::Inode,
     attributes: SpinLock<Attributes>,
     entries: Mutex<Option<Arc<Vec<aster_xfs::DirEntry>>>>,
+    xattrs: Mutex<Option<Arc<Vec<Xattr>>>>,
     file: Option<FileData>,
     extension: Extension,
 }
@@ -85,7 +92,7 @@ impl PageCacheBackend for XfsPageBackend {
 impl XfsInode {
     pub(super) fn new(fs: Weak<Xfs>, raw: aster_xfs::Inode) -> Self {
         let attributes = SpinLock::new(Attributes::new(&raw));
-        Self { fs, raw, attributes, entries: Mutex::new(None), file: None, extension: Extension::new() }
+        Self { fs, raw, attributes, entries: Mutex::new(None), xattrs: Mutex::new(None), file: None, extension: Extension::new() }
     }
 
     pub(super) fn apply_committed_attributes(&self, change: AttributeChange) {
@@ -117,6 +124,17 @@ impl XfsInode {
 
     /// Adopts the file's state after a committed change of its names.
     pub(super) fn apply_committed_links(&self, raw: &aster_xfs::Inode) { *self.attributes.lock() = Attributes::new(raw); }
+
+    /// Adopts the file's state after a committed change of its extended attributes.
+    pub(super) fn apply_committed_xattrs(&self, raw: &aster_xfs::Inode, xattrs: Vec<Xattr>) {
+        // From here on, `self.raw` no longer has the current extended attributes.
+        *self.xattrs.lock() = Some(Arc::new(xattrs));
+        *self.attributes.lock() = Attributes::new(raw);
+    }
+
+    pub(super) fn has_xattr(&self, fs: &Xfs, namespace: journal::XattrNamespace, name: &[u8]) -> Result<bool> {
+        Ok(self.xattrs(fs)?.iter().any(|xattr| namespace.has(xattr) && xattr.name == name))
+    }
 
     pub(super) fn permissions(&self) -> u16 { self.attributes.lock().mode & 0o7777 }
 
@@ -204,11 +222,6 @@ impl XfsInode {
     fn create_kind(&self, name: &[u8], type_: InodeType, kind: NewKind, mode: InodeMode) -> Result<Arc<dyn Inode>> {
         if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
         let fs = self.filesystem()?;
-        // The file could not get the access that the directory asks for, as attributes cannot be added yet.
-        // A symbolic link never gets an access list.
-        if type_ != InodeType::SymLink && fs.is_writable() && posix_acl::read_default_acl(self)?.is_some() {
-            return Err(errno!(EOPNOTSUPP, "xfs cannot inherit access lists"));
-        }
         let (uid, gid) = current_fs_ids();
         let inherits_group = self.mode()?.has_set_gid();
         let gid = if inherits_group { self.group()? } else { gid };
@@ -236,6 +249,13 @@ impl XfsInode {
         let entries = Arc::new(fs.format().read_dir(&fs.reader(), &self.raw).map_err(|_| errno!(EIO))?);
         let mut cache = self.entries.lock();
         Ok(cache.get_or_insert(entries).clone())
+    }
+
+    fn xattrs(&self, fs: &Xfs) -> Result<Arc<Vec<Xattr>>> {
+        let mut cache = self.xattrs.lock();
+        if let Some(xattrs) = cache.as_ref() { return Ok(xattrs.clone()); }
+        let xattrs = Arc::new(fs.format().xattrs(&fs.reader(), &self.raw).map_err(|_| errno!(EIO))?);
+        Ok(cache.insert(xattrs).clone())
     }
 
     fn file_time(time: aster_xfs::Timestamp) -> FileTime {
@@ -301,24 +321,41 @@ impl XfsInode {
 
     fn attributes(&self, namespace: XattrNamespace) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
         let fs = self.filesystem()?;
-        let attrs = fs.format().xattrs(&fs.reader(), &self.raw).map_err(|_| errno!(EIO))?;
         let mut result = Vec::new();
-        for attr in attrs {
+        for attr in self.xattrs(&fs)?.iter() {
             if attr.flags & 0x88 != 0 || core::str::from_utf8(&attr.name).is_err() { continue; }
             if attr.flags & 2 != 0 {
-                if attr.name == b"SGI_ACL_FILE" || attr.name == b"SGI_ACL_DEFAULT" {
-                    let name = if attr.name == b"SGI_ACL_FILE" { b"system.posix_acl_access".as_slice() } else { b"system.posix_acl_default".as_slice() };
+                if attr.name == ACCESS_ACL || attr.name == DEFAULT_ACL {
+                    let name = if attr.name == ACCESS_ACL { posix_acl::ACCESS } else { posix_acl::DEFAULT };
                     let value = aster_xfs::posix_acl(&attr.value).map_err(|_| errno!(EIO))?;
-                    result.push((name.to_vec(), value));
+                    result.push((name.as_bytes().to_vec(), value));
                 }
                 if namespace == XattrNamespace::User { continue; }
             }
             let prefix = if attr.flags & 2 != 0 { b"trusted.".as_slice() } else if attr.flags & 4 != 0 { b"security.".as_slice() } else { b"user.".as_slice() };
             let mut name = prefix.to_vec();
             name.extend_from_slice(&attr.name);
-            result.push((name, attr.value));
+            result.push((name, attr.value.clone()));
         }
         Ok(result)
+    }
+
+    /// Returns the namespace and the name that the disk has for an extended attribute.
+    fn stored_name<'a>(name: XattrName<'a>) -> Result<(journal::XattrNamespace, &'a [u8])> {
+        let namespace = match name.namespace() {
+            XattrNamespace::System => return match name.full_name() {
+                posix_acl::ACCESS => Ok((journal::XattrNamespace::Trusted, ACCESS_ACL)),
+                posix_acl::DEFAULT => Ok((journal::XattrNamespace::Trusted, DEFAULT_ACL)),
+                _ => Err(errno!(EOPNOTSUPP)),
+            },
+            XattrNamespace::User => journal::XattrNamespace::User,
+            XattrNamespace::Trusted => journal::XattrNamespace::Trusted,
+            XattrNamespace::Security => journal::XattrNamespace::Security,
+        };
+        match name.full_name().split_once('.') {
+            Some((_, name)) if !name.is_empty() => Ok((namespace, name.as_bytes())),
+            _ => Err(errno!(EINVAL, "the attribute has no name")),
+        }
     }
 }
 
@@ -452,6 +489,26 @@ impl Inode for XfsInode {
         if allocates { fs.preallocate_file(self, offset as u64, len as u64)?; }
         if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }
     }
+    fn mapped_extents(&self, range: Range<u64>, limit: usize) -> Result<Vec<MappedExtent>> {
+        let file = self.file.as_ref().ok_or_else(|| errno!(EOPNOTSUPP))?;
+        self.filesystem()?.mapped_extents(range, limit, || file.backend.mapping.read().clone())
+    }
+    fn clone_contents(&self, dentry: &Dentry, source: &Arc<dyn Inode>) -> Result<()> {
+        let source = source.downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        let file = self.file.as_ref().ok_or_else(|| errno!(EINVAL))?;
+        let fs = self.filesystem()?;
+        if !fs.is_writable() { return Err(errno!(EROFS)); }
+        if !fs.check_clone(source, self)? { return Ok(()); }
+        clear_file_priv(dentry)?;
+        let mut cache = file.cache.write();
+        let old_size = self.size();
+        let result = fs.clone_file(source, self);
+        // A failed call can have replaced a part of the contents.
+        let refreshed = if cache.size() > 0 { cache.invalidate_range(0..cache.size()) } else { Ok(()) };
+        let size = self.size();
+        let grown = if size > old_size { cache.resize(size, old_size.next_multiple_of(PAGE_SIZE).min(size)) } else { Ok(()) };
+        result.and(refreshed).and(grown)
+    }
     fn create(&self, dentry: &Dentry, name: &str, type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
         self.create_bytes(dentry, name.as_bytes(), type_, mode)
     }
@@ -513,11 +570,42 @@ impl Inode for XfsInode {
         fs.rename((self, &old.name_bytes()), file, (new_directory, name), replaced)
     }
     fn access_acl(&self) -> Result<Option<PosixAcl>> { posix_acl::read_stored_acl(self) }
-    fn update_access_acl(&self, _dentry: &Dentry, _update: AccessAclUpdate) -> Result<()> { Err(errno!(EROFS)) }
-    fn set_xattr(&self, _dentry: &Dentry, _name: XattrName, _value: &mut VmReader, _flags: XattrSetFlags) -> Result<()> { Err(errno!(EROFS)) }
+    fn update_access_acl(&self, _dentry: &Dentry, update: AccessAclUpdate) -> Result<()> {
+        let fs = self.filesystem()?;
+        let change = AttributeChange { permissions: Some(update.mode().bits() & 0o7777), ..Default::default() };
+        let namespace = journal::XattrNamespace::Trusted;
+        let value = update.value().map(aster_xfs::encode_posix_acl).transpose().map_err(|_| errno!(EINVAL))?;
+        fs.set_xattr(self, change, XattrChange { namespace, name: ACCESS_ACL, value: value.as_deref() }, XattrSetFlags::CREATE_OR_REPLACE)
+    }
+    fn set_xattr(&self, dentry: &Dentry, name: XattrName, value: &mut VmReader, flags: XattrSetFlags) -> Result<()> {
+        let fs = self.filesystem()?;
+        if !fs.is_writable() { return Err(errno!(EROFS)); }
+        if name.full_name() == posix_acl::ACCESS {
+            return self.update_access_acl(dentry, AccessAclUpdate::set(posix_acl::read_user_acl(value)?, self.mode()?));
+        }
+        let is_default_acl = name.full_name() == posix_acl::DEFAULT;
+        let (namespace, name) = Self::stored_name(name)?;
+        let mut bytes = vec![0; value.remain()];
+        value.read_fallible(&mut VmWriter::from(bytes.as_mut_slice()))?;
+        if is_default_acl {
+            bytes = aster_xfs::encode_posix_acl(&bytes).map_err(|_| errno!(EINVAL))?;
+        } else if namespace == journal::XattrNamespace::Trusted && [ACCESS_ACL, DEFAULT_ACL].contains(&name) {
+            // A malformed list would make all attributes of the file unreadable.
+            aster_xfs::posix_acl(&bytes).map_err(|_| errno!(EINVAL))?;
+        }
+        fs.set_xattr(self, AttributeChange::default(), XattrChange { namespace, name, value: Some(&bytes) }, flags)
+    }
     fn remove_xattr(&self, _dentry: &Dentry, name: XattrName) -> Result<()> {
-        let attrs = self.attributes(XattrNamespace::Trusted)?;
-        if attrs.iter().any(|(key, _)| key == name.full_name().as_bytes()) { Err(errno!(EROFS)) } else { Err(errno!(ENODATA)) }
+        let fs = self.filesystem()?;
+        let (namespace, name) = Self::stored_name(name)?;
+        // Every write to a file asks to remove its capabilities, so this must not wait for the journal.
+        if !self.has_xattr(&fs, namespace, name)? { return Err(errno!(ENODATA)); }
+        let xattr = XattrChange { namespace, name, value: None };
+        fs.set_xattr(self, AttributeChange::default(), xattr, XattrSetFlags::REPLACE_ONLY).map_err(|error| match error.error() {
+            // A writer takes `EOPNOTSUPP` to mean that the file has no capabilities.
+            Errno::EOPNOTSUPP => errno!(EROFS, "xfs cannot change attributes outside the inode"),
+            _ => error,
+        })
     }
     fn metadata(&self) -> Result<Metadata> {
         let fs = self.filesystem()?;
@@ -552,15 +640,15 @@ impl Inode for XfsInode {
         gid: Option<Gid>,
         mode: Option<InodeMode>,
     ) -> Result<()> {
-        // A new owner must not keep the capabilities of a program, and attributes cannot be removed yet.
-        if self.type_() != InodeType::Dir
-            && self.attributes(XattrNamespace::Trusted)?.iter().any(|(name, _)| name == b"security.capability") {
-            return Err(errno!(EOPNOTSUPP, "xfs cannot remove file capabilities"));
-        }
-        self.change_attributes(AttributeChange {
+        let fs = self.filesystem()?;
+        let change = AttributeChange {
             permissions: mode.map(|mode| mode.bits() & 0o7777),
             uid: uid.map(u32::from), gid: gid.map(u32::from), ..Default::default()
-        })
+        };
+        // A new owner must not keep the capabilities of a program.
+        let (namespace, name) = (journal::XattrNamespace::Security, b"capability");
+        if self.type_() == InodeType::Dir { return fs.set_attributes(self, change); }
+        fs.set_xattr(self, change, XattrChange { namespace, name, value: None }, XattrSetFlags::CREATE_OR_REPLACE)
     }
     fn set_times(&self, _dentry: &Dentry, atime: Option<FileTime>, mtime: Option<FileTime>, ctime: FileTime) -> Result<()> {
         self.change_attributes(AttributeChange {

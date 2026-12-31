@@ -180,7 +180,10 @@ impl ExtentTree {
                 let entries = nodes[index].entries.split_off(part * length / parts);
                 nodes.insert(index + 1, Node { block, old: None, entries });
             }
-            if length < self.max / 2 && nodes.len() > 1 {
+        }
+        // A block and its neighbour fit into two blocks only once no block has too many entries.
+        for index in (0..nodes.len()).rev() {
+            if nodes[index].entries.len() < self.max / 2 && nodes.len() > 1 {
                 let left = index.saturating_sub(1);
                 let mut right = nodes.remove(left + 1);
                 let entries = &mut nodes[left].entries;

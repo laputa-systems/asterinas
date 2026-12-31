@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "name": "xfs-ops",
+  "inherits": [],
+  "cases": [
+    "xfs.ops-xattr",
+    "xfs.ops-xattr-linux-readback",
+    "xfs.ops-xattr-cut",
+    "xfs.ops-xattr-uncommitted",
+    "xfs.ops-xattr-committed",
+    "xfs.ops-acl",
+    "xfs.ops-readback-acl",
+    "xfs.ops-capability",
+    "xfs.ops-readback-capability"
+  ]
+}

@@ -6,7 +6,7 @@ use alloc::{vec, vec::Vec};
 
 use super::{
     AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, SECTOR,
-    extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree}, parents::ShortAttributes,
+    extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree}, xattrs::ShortAttributes,
     write::{APPEND_ONLY, IMMUTABLE, OpenFile, PreparedWrite, REALTIME},
 };
 use crate::{
@@ -58,7 +58,7 @@ impl Journal {
     }
 
     fn prepare_removal(
-        &self, device: &impl BlockReader, head: LogHead, removal: NameChange<'_>,
+        &mut self, device: &impl BlockReader, head: LogHead, removal: NameChange<'_>,
     ) -> Result<(u32, PreparedWrite), JournalError> {
         let NameChange { directory, name, inode, time } = removal;
         let (node, home, old) = self.read_file(device, directory)?;
@@ -66,7 +66,8 @@ impl Journal {
             || be16(&old, 90)? & (IMMUTABLE | APPEND_ONLY) != 0 {
             return Err(Error::Unsupported.into());
         }
-        let mut parent = self.open_directory(device, node, home, old)?;
+        let known = self.take_known(directory);
+        let mut parent = self.open_directory(device, node, home, old, known)?;
         if !parent.remove(name, inode) { return Err(JournalError::Missing); }
         let mut space = Space::new(&self.superblock, device);
         let LostName { links, was_directory, file, mut buffers } = self.lose_name(device, &space, removal)?;
@@ -75,8 +76,9 @@ impl Journal {
         let SpaceUpdate { buffers: space_buffers, freed_blocks } = space.into_update()?;
         buffers.extend(space_buffers);
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
-        let publication = self.prepare_transaction(device, head, &buffers, &[file, self.update_directory(parent, time)?])?;
-        Ok((links, PreparedWrite { free_blocks, data: Vec::new(), publication }))
+        let (parent, entries) = self.update_directory(parent, time)?;
+        let publication = self.prepare_transaction(device, head, &buffers, &[file, parent])?;
+        Ok((links, PreparedWrite { free_blocks, data: Vec::new(), publication, directories: entries.into_iter().collect() }))
     }
 
     /// Takes a name from a file, which becomes a deleted one if it was the last.
@@ -165,7 +167,7 @@ impl Journal {
         updates.extend(previous);
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         let publication = self.prepare_transaction(device, head, &buffers, &updates)?;
-        Ok((PreparedWrite { free_blocks, data: Vec::new(), publication }, more))
+        Ok((PreparedWrite { free_blocks, data: Vec::new(), publication, directories: Vec::new() }, more))
     }
 
     /// Makes an inode without blocks free.

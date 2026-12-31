@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "name": "xfs-reflink",
+  "inherits": [],
+  "cases": [
+    "xfs.reflink-clone",
+    "xfs.reflink-clone-linux-readback",
+    "xfs.reflink-clone-cut",
+    "xfs.reflink-clone-uncommitted",
+    "xfs.reflink-clone-committed",
+    "xfs.reflink-extents"
+  ]
+}

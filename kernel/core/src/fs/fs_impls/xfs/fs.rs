@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use core::ops::Range;
+
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
-    BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename},
+    BlockReader, Extent, FileMapping, Superblock, Timestamp,
+    journal::{AttributeChange, FileClone, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename, XattrChange},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
 use super::{device::{DeviceReader, RecoveryDevice}, inode::XfsInode};
 use crate::{
-    fs::{InodeType, utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode}},
+    fs::{InodeType, utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::{Inode, MappedExtent}, xattr::XattrSetFlags}},
     prelude::*,
     time::FileTime,
 };
@@ -53,7 +55,10 @@ impl Xfs {
     /// even if writing the inode's home sector fails.
     pub(super) fn set_attributes(&self, inode: &XfsInode, change: AttributeChange) -> Result<()> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
-        let mut journal = journal.lock();
+        self.publish_attributes(&mut journal.lock(), inode, change)
+    }
+
+    fn publish_attributes(&self, journal: &mut Journal, inode: &XfsInode, change: AttributeChange) -> Result<()> {
         let storable = |time| journal.storable_time(time);
         let change = AttributeChange {
             atime: change.atime.map(storable), mtime: change.mtime.map(storable),
@@ -65,6 +70,28 @@ impl Xfs {
             inode.apply_committed_attributes(change);
         }
         result.map_err(journal_error)
+    }
+
+    /// Durably changes an extended attribute, and other attributes, of an inode in one transaction.
+    ///
+    /// The change time becomes the current time. The removal of an attribute
+    /// that the file does not have still changes the other attributes.
+    ///
+    /// # Errors
+    /// Returns `ENODATA` if `flags` need an attribute that the file does
+    /// not have, and `EEXIST` if they need that the file does not have it.
+    pub(super) fn set_xattr(&self, inode: &XfsInode, change: AttributeChange, xattr: XattrChange, flags: XattrSetFlags) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let exists = inode.has_xattr(self, xattr.namespace, xattr.name)?;
+        if exists && flags.contains(XattrSetFlags::CREATE_ONLY) { return Err(errno!(EEXIST)); }
+        if !exists && flags.contains(XattrSetFlags::REPLACE_ONLY) { return Err(errno!(ENODATA)); }
+        if !exists && xattr.value.is_none() { return self.publish_attributes(&mut journal, inode, change); }
+        let change = AttributeChange { ctime: Some(journal.storable_time(now())), ..change };
+        journal.set_xattr(&mut RecoveryDevice::new(&self.reader(), &self.access), inode.ino(), change, xattr).map_err(journal_error)?;
+        let (raw, xattrs) = self.read_committed(&mut journal, inode, |_, raw| self.superblock.xattrs(&self.reader(), raw))?;
+        inode.apply_committed_xattrs(&raw, xattrs);
+        Ok(())
     }
 
     /// Durably writes file data and returns the number of bytes written.
@@ -109,6 +136,63 @@ impl Xfs {
         loop {
             let more = change(&mut journal, &mut RecoveryDevice::new(&reader, &self.access), range).map_err(journal_error)?;
             self.adopt(&mut journal, inode)?;
+            if !more { return Ok(()); }
+        }
+    }
+
+    /// Returns the extents of a file in a range of bytes, and whether other files share them.
+    ///
+    /// Calls `mapping` when no transaction can change the file.
+    pub(super) fn mapped_extents(&self, range: Range<u64>, limit: usize, mapping: impl FnOnce() -> Arc<FileMapping>) -> Result<Vec<MappedExtent>> {
+        self.check_running()?;
+        let _journal = self.journal.as_ref().map(|journal| journal.lock());
+        let mapping = mapping();
+        let block_size = u64::from(self.superblock.block_size());
+        let (start, end) = (range.start / block_size, range.end.div_ceil(block_size));
+        let extents = mapping.extents().iter().filter_map(|extent| {
+            let (first, last) = (extent.logical.max(start), (extent.logical + u64::from(extent.blocks)).min(end));
+            (first < last).then(|| Extent {
+                logical: first, physical: extent.physical + (first - extent.logical), blocks: (last - first) as u32, ..*extent
+            })
+        });
+        let parts = self.superblock.shared_parts(&self.reader(), extents, limit).map_err(writer_error)?;
+        parts.into_iter().map(|(extent, is_shared)| Ok(MappedExtent {
+            offset: extent.logical * block_size,
+            device_offset: self.superblock.fsb_offset(extent.physical).map_err(writer_error)?,
+            length: u64::from(extent.blocks) * block_size,
+            is_unwritten: extent.unwritten,
+            is_shared,
+        })).collect()
+    }
+
+    /// Returns whether a clone would change the destination, or an error if the files cannot share blocks.
+    pub(super) fn check_clone(&self, source: &XfsInode, destination: &XfsInode) -> Result<bool> {
+        if !self.superblock.shares_blocks() { return Err(errno!(EOPNOTSUPP, "the xfs volume has no reflink feature")); }
+        let size = source.size();
+        if size == 0 { return Ok(false); }
+        if source.ino() == destination.ino() { return Err(errno!(EINVAL, "a file cannot share its own blocks")); }
+        if size < destination.size() && !size.is_multiple_of(self.superblock.block_size() as usize) {
+            return Err(errno!(EINVAL, "the source ends within a block of a longer file"));
+        }
+        Ok(true)
+    }
+
+    /// Durably makes a file share the blocks of another one, up to the end of the source.
+    ///
+    /// Updates the destination's attributes and mapping, but not its page cache.
+    /// An error can leave a part of the destination changed.
+    pub(super) fn clone_file(&self, source: &XfsInode, destination: &XfsInode) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        // The sizes can have changed before this lock.
+        if !self.check_clone(source, destination)? { return Ok(()); }
+        let reader = self.reader();
+        let clone = FileClone {
+            source: source.ino(), destination: destination.ino(), permissions: destination.permissions(), time: now(),
+        };
+        loop {
+            let more = journal.clone_file(&mut RecoveryDevice::new(&reader, &self.access), clone).map_err(journal_error)?;
+            self.adopt(&mut journal, destination)?;
             if !more { return Ok(()); }
         }
     }
@@ -209,10 +293,10 @@ impl Xfs {
     /// Gives a file the links, or a directory the entries, that a transaction committed.
     fn adopt_names(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
         if inode.type_() == InodeType::Dir {
-            let (raw, entries) = self.read_committed(journal, inode, |raw| self.superblock.read_dir(&self.reader(), raw))?;
+            let (raw, entries) = self.read_committed(journal, inode, |journal, raw| journal.read_dir(&self.reader(), raw))?;
             inode.apply_committed_entries(&raw, entries);
         } else {
-            let (raw, ()) = self.read_committed(journal, inode, |_| Ok(()))?;
+            let (raw, ()) = self.read_committed(journal, inode, |_, _| Ok(()))?;
             inode.apply_committed_links(&raw);
         }
         Ok(())
@@ -229,7 +313,7 @@ impl Xfs {
 
     /// Gives the file the state that a transaction committed.
     fn adopt(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
-        let (raw, mapping) = self.read_committed(journal, inode, |raw| self.superblock.file_mapping(&self.reader(), raw))?;
+        let (raw, mapping) = self.read_committed(journal, inode, |_, raw| self.superblock.file_mapping(&self.reader(), raw))?;
         inode.apply_committed_change(&raw, mapping);
         Ok(())
     }
@@ -237,10 +321,10 @@ impl Xfs {
     /// Reads an inode and its contents after a transaction changed them.
     fn read_committed<T>(
         &self, journal: &mut Journal, inode: &XfsInode,
-        contents: impl FnOnce(&aster_xfs::Inode) -> core::result::Result<T, aster_xfs::Error>,
+        contents: impl FnOnce(&Journal, &aster_xfs::Inode) -> core::result::Result<T, aster_xfs::Error>,
     ) -> Result<(aster_xfs::Inode, T)> {
         self.superblock.read_inode(&self.reader(), inode.ino())
-            .and_then(|raw| contents(&raw).map(|contents| (raw, contents)))
+            .and_then(|raw| contents(journal, &raw).map(|contents| (raw, contents)))
             .map_err(|error| {
                 // The change is durable, but this mount cannot show it.
                 journal.shut_down();

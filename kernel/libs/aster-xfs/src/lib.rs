@@ -25,7 +25,7 @@ mod space;
 mod xattr;
 pub use data::{Extent, FileMapping, MAX_SYMLINK_BYTES};
 pub use directory::DirEntry;
-pub use xattr::{posix_acl, Xattr};
+pub use xattr::{encode_posix_acl, posix_acl, Xattr};
 
 use alloc::vec::Vec;
 
@@ -298,6 +298,8 @@ impl Superblock {
     pub fn free_blocks(&self) -> u64 { self.free_blocks }
     pub fn inode_count(&self) -> u64 { self.inode_count }
     pub fn free_inodes(&self) -> u64 { self.free_inodes }
+    /// Returns whether files can share blocks.
+    pub fn shares_blocks(&self) -> bool { self.reflink }
 
     /// Returns how many inodes the volume could have, and how many of those no file uses.
     ///

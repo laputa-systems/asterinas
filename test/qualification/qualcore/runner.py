@@ -307,7 +307,7 @@ def copy_run_inputs(
                 "xfs.alloc-shared-cut",
                 "xfs.alloc-shared-uncommitted",
                 "xfs.alloc-shared-committed",
-            }.intersection(snapshot.case_ids):
+            }.intersection(snapshot.case_ids) or any(case_id.startswith("xfs.reflink-") for case_id in snapshot.case_ids):
                 names.add("shared")
             for name in names:
                 sources[f"xfs-{name}.xfs"] = repo / "target/qualification/inputs/xfs" / f"{name}.xfs"

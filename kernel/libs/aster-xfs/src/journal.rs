@@ -12,23 +12,26 @@
 use alloc::{vec, vec::Vec};
 
 use crate::{
-    SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64, crc32c,
+    SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64, crc32c, directory::BlockDirectory,
     log::{self, EncodedRecord, LogHead, LogItem, LogOperation, LogState},
     recovery::read_log,
     space::LoggedBuffer,
     timestamp, write_durably,
 };
 
+mod clone;
 mod create;
 mod entries;
 mod extent_tree;
 mod link;
-mod parents;
 mod remove;
 mod rename;
 mod write;
+mod xattrs;
 
 use extent_tree::Fork;
+#[doc(inline)]
+pub use clone::FileClone;
 #[doc(inline)]
 pub use create::{NewFile, NewKind};
 #[doc(inline)]
@@ -37,6 +40,8 @@ pub use remove::NameChange;
 pub use rename::Rename;
 #[doc(inline)]
 pub use write::{FileRange, FileResize, FileWrite};
+#[doc(inline)]
+pub use xattrs::{XattrChange, XattrNamespace};
 
 const SECTOR: usize = 512;
 const INODE_ITEM: u16 = 0x123b;
@@ -65,6 +70,8 @@ const PARENT_POINTERS_FEATURE: u32 = 0x80;
 const FREE_INODE_TREE_FEATURE: u32 = 1;
 /// The version flag of a volume whose names differ in more than case.
 const IGNORES_CASE: u16 = 0x4000;
+/// The version flag of a volume with extended attributes.
+const HAS_XATTRS: u16 = 0x10;
 const BIGTIME: u64 = 8;
 const LARGE_EXTENT_COUNTS: u64 = 16;
 const NULL_AGINO: u32 = u32::MAX;
@@ -149,6 +156,8 @@ pub struct Journal {
     creates_inodes: bool,
     /// Whether each file records its names and their directories.
     has_parent_pointers: bool,
+    /// Whether a file can have extended attributes.
+    has_xattrs: bool,
     /// The second flags field of new inodes.
     new_flags: u64,
     realtime_extent_blocks: u32,
@@ -157,6 +166,8 @@ pub struct Journal {
     head: Option<LogHead>,
     /// The LSN of the last transaction, unless an unmount record follows it.
     last_transaction: Option<u64>,
+    /// Directories with entries in blocks as they are on disk, with the last changed one first.
+    known_directories: Vec<BlockDirectory>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -257,8 +268,9 @@ impl Journal {
         let creates_inodes = features & needed == needed && be32(&sector, 212)? & FREE_INODE_TREE_FEATURE != 0
             && be16(&sector, 100)? & IGNORES_CASE == 0;
         Ok(Self {
-            superblock, clusters, bigtime, creates_inodes, has_parent_pointers: features & PARENT_POINTERS_FEATURE != 0, new_flags, realtime_extent_blocks, log_offset,
-            log_blocks, head: None, last_transaction: None,
+            superblock, clusters, bigtime, creates_inodes, has_parent_pointers: features & PARENT_POINTERS_FEATURE != 0,
+            has_xattrs: be16(&sector, 100)? & HAS_XATTRS != 0, new_flags, realtime_extent_blocks, log_offset,
+            log_blocks, head: None, last_transaction: None, known_directories: Vec::new(),
         })
     }
 
@@ -465,17 +477,11 @@ impl Journal {
     /// Transactions leave them alone: after a crash, both Asterinas and Linux
     /// recompute them from the allocation groups. A clean mount trusts them.
     fn write_counters(&self, device: &mut impl SectorDevice) -> Result<(), Error> {
-        let mut sector: [u8; SECTOR] = device.read_at(0, SECTOR).ok_or(Error::Io)?.try_into().map_err(|_| Error::Io)?;
-        let mut counts = [0; 24];
-        counts[..8].copy_from_slice(&self.superblock.inode_count.to_be_bytes());
-        counts[8..16].copy_from_slice(&self.superblock.free_inodes.to_be_bytes());
-        counts[16..].copy_from_slice(&self.superblock.free_blocks.to_be_bytes());
-        if sector[128..152] == counts { return Ok(()); }
-        sector[128..152].copy_from_slice(&counts);
-        sector[224..228].fill(0);
-        let crc = crc32c(0, &sector);
-        sector[224..228].copy_from_slice(&crc.to_le_bytes());
-        write_durably(device, &[(0, sector)])
+        change_superblock(device, |sector| {
+            sector[128..136].copy_from_slice(&self.superblock.inode_count.to_be_bytes());
+            sector[136..144].copy_from_slice(&self.superblock.free_inodes.to_be_bytes());
+            sector[144..152].copy_from_slice(&self.superblock.free_blocks.to_be_bytes());
+        })
     }
 
     /// Records a clean unmount, so that the next mount has nothing to replay.
@@ -578,6 +584,18 @@ fn log_timestamp(time: Timestamp, bigtime: bool) -> Result<[u8; 8], Error> {
     bytes[..4].copy_from_slice(&seconds.to_le_bytes());
     bytes[4..].copy_from_slice(&time.nanoseconds.to_le_bytes());
     Ok(bytes)
+}
+
+/// Changes the superblock without a transaction, as one sector is written completely or not at all.
+fn change_superblock(device: &mut impl SectorDevice, change: impl FnOnce(&mut [u8; SECTOR])) -> Result<(), Error> {
+    let old: [u8; SECTOR] = device.read_at(0, SECTOR).ok_or(Error::Io)?.try_into().map_err(|_| Error::Io)?;
+    let mut sector = old;
+    change(&mut sector);
+    if sector == old { return Ok(()); }
+    sector[224..228].fill(0);
+    let crc = crc32c(0, &sector);
+    sector[224..228].copy_from_slice(&crc.to_le_bytes());
+    write_durably(device, &[(0, sector)])
 }
 
 #[cfg(test)]

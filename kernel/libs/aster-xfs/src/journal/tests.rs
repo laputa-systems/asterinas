@@ -14,6 +14,7 @@ use crate::{
 };
 
 mod attributes;
+mod clones;
 mod creations;
 mod extent_trees;
 mod links;
@@ -25,6 +26,7 @@ mod resizes;
 mod shared;
 mod trees;
 mod writes;
+mod xattrs;
 
 type Sectors = BTreeMap<u64, [u8; SECTOR]>;
 

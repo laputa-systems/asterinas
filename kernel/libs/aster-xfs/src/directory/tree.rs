@@ -15,7 +15,7 @@ use crate::Error;
 const MAX_LEVELS: u16 = 6;
 
 /// A block of the tree as it is on disk.
-#[derive(Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub(super) struct TreeBlock {
     /// The distance from the leaves.
     pub(super) level: u16,
@@ -26,6 +26,7 @@ pub(super) struct TreeBlock {
 }
 
 /// The tree in memory, with the changes that are not on disk.
+#[derive(Debug)]
 pub(super) struct Tree {
     /// The number of the root in file blocks.
     root: u64,
@@ -40,6 +41,7 @@ pub(super) struct Tree {
 }
 
 /// A block and the number of its entries, which follow those of the block before it.
+#[derive(Debug)]
 struct Block {
     number: u64,
     count: usize,
@@ -90,6 +92,9 @@ impl Tree {
     pub(super) fn changed_blocks(&self) -> Vec<(u64, TreeBlock)> {
         self.blocks().into_iter().filter(|(number, block)| self.stored.get(number) != Some(block)).collect()
     }
+
+    /// Records that the disk has the blocks as they are now.
+    pub(super) fn mark_stored(&mut self) { self.stored = self.blocks(); }
 
     pub(super) fn insert(&mut self, entry: u64) {
         // A search takes the first leaf whose last hash is not smaller.

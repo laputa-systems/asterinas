@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use super::{*, creations::{KINDS, checked, file, listing, root, shape}, links::parents, removals::{deleted, in_use, links, mount, name, reclaim}};
+use super::{*, creations::{KINDS, checked, file, listing, root, shape}, links::parents, trees::random, removals::{deleted, in_use, links, mount, name, reclaim}};
 
 fn rename<'a>(from: (u64, &'a [u8]), to: (u64, &'a [u8]), inode: u64, replaced: Option<u64>) -> Rename<'a> {
     Rename { directory: from.0, name: from.1, inode, new_directory: to.0, new_name: to.1, replaced, time: CTIME }
@@ -170,4 +170,55 @@ fn refuses_renames_without_writes() {
         assert_eq!(journal.rename(&mut device, request), Err(error), "{request:?}");
     }
     assert_eq!(device.writes, writes);
+}
+
+#[test]
+fn the_directories_in_memory_are_those_on_disk() {
+    let mut device = Device::with_fixture("dirs", Sectors::new());
+    device.keeps_cuts = false;
+    let superblock = device.superblock();
+    let mut journal = Journal::open(&device).unwrap();
+    let root = root(&device);
+    let mut directories = ["node", "leaf", "block", "shortform"].map(|name| device.named(name)).to_vec();
+    for name in [b"first", b"other"] { directories.push(journal.create(&mut device, directory(root, name)).unwrap()); }
+    let mut files: Vec<_> = directories.iter().map(|directory| listing(&device, *directory).split_off(2)).collect();
+    let mut state = 1;
+    let mut most = 0;
+    for step in 0..2000 {
+        let [from, to] = [(); 2].map(|()| random(&mut state) % directories.len());
+        let new = alloc::format!("{step}{}", "n".repeat(random(&mut state) % 40)).into_bytes();
+        // The directories first grow and then lose most of their names.
+        let grows = random(&mut state) % 8 < if step / 500 % 2 == 0 { 5 } else { 1 };
+        if grows || files[from].is_empty() {
+            let inode = journal.create(&mut device, file(directories[from], &new)).unwrap();
+            assert_eq!(journal.create(&mut device, file(directories[to], b".")), Err(JournalError::Exists));
+            files[from].push((new, inode));
+        } else {
+            let index = random(&mut state) % files[from].len();
+            let (old, inode) = files[from].swap_remove(index);
+            if step % 3 == 0 {
+                journal.rename(&mut device, rename((directories[from], &old), (directories[to], &new), inode, None)).unwrap();
+                files[to].push((new, inode));
+            } else {
+                journal.remove(&mut device, name(directories[from], &old, inode)).unwrap();
+                reclaim(&mut journal, &mut device, inode);
+            }
+        }
+        most = most.max(journal.known_directories.len());
+        if step % 4 != 0 { continue; }
+        for known in &journal.known_directories {
+            let inode = superblock.read_inode(&device, known.inode()).unwrap();
+            let read = BlockDirectory::read(&superblock, &device, &inode, &superblock.extents(&device, &inode).unwrap()).unwrap();
+            assert_eq!(alloc::format!("{known:?}"), alloc::format!("{read:?}"), "step {step}");
+            assert!(journal.read_dir(&device, &inode).unwrap() == superblock.read_dir(&device, &inode).unwrap());
+        }
+    }
+    assert_eq!(most, 4);
+    for (directory, mut expected) in directories.into_iter().zip(files) {
+        let mut found = listing(&device, directory).split_off(2);
+        expected.sort();
+        found.sort();
+        assert!(found == expected);
+    }
+    checked(&device);
 }

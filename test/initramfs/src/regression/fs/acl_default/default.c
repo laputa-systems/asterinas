@@ -50,6 +50,9 @@ int main(int argc, char **argv) {
     check(setxattr(root, DEFAULT, &acl, sizeof(acl), 0) == 0, "set default");
     struct acl got;
     check(getxattr(root, DEFAULT, &got, sizeof(got)) == sizeof(got) && !memcmp(&got, &acl, sizeof(got)), "get default");
+    /* Linux ignores the flags of ACLs. */
+    check(setxattr(root, DEFAULT, &acl, sizeof(acl), XATTR_CREATE) == 0, "set default with CREATE");
+    check(removexattr(root, DEFAULT) == 0 && setxattr(root, DEFAULT, &acl, sizeof(acl), XATTR_REPLACE) == 0, "set default with REPLACE");
     if (geteuid() == 0) {
         pid_t pid = fork();
         check(pid >= 0, "fork");

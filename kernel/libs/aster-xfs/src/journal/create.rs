@@ -6,8 +6,8 @@ use alloc::{vec, vec::Vec};
 
 use super::{
     AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, INODE_DEVICE,
-    INODE_EXTENTS, INODE_LOCAL, NULL_AGINO, entries::{Directory, NewEntry}, extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp,
-    parents::ShortAttributes, write::{PreparedWrite, store_extent_count},
+    INODE_EXTENTS, INODE_LOCAL, NULL_AGINO, SECTOR, entries::{Directory, NewEntry}, extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp,
+    xattrs::ShortAttributes, write::{PreparedWrite, store_extent_count},
 };
 use crate::{
     BlockReader, Error, SectorDevice, Timestamp, be16, be32, be64,
@@ -103,14 +103,14 @@ impl Journal {
     }
 
     fn prepare_creation(
-        &self, device: &impl BlockReader, head: LogHead, file: NewFile<'_>,
+        &mut self, device: &impl BlockReader, head: LogHead, file: NewFile<'_>,
     ) -> Result<(u64, PreparedWrite), JournalError> {
         let NewFile { directory, name, kind, permissions, uid, gid, time } = file;
-        let superblock = &self.superblock;
-        let inode_size = usize::from(superblock.inode_size);
         if permissions & !0o7777 != 0 { return Err(Error::Unsupported.into()); }
         let mut parent = self.open_parent(device, directory)?;
         if parent.contains(name) { return Err(JournalError::Exists); }
+        let superblock = &self.superblock;
+        let inode_size = usize::from(superblock.inode_size);
         let can_grow = superblock.max_inodes().checked_sub(superblock.inode_count).is_some_and(|rest| rest >= u64::from(CHUNK_INODES));
         // The blocks can have held other inodes, whose handles must not find the new ones.
         let generation = time.nanoseconds ^ time.seconds as u32;
@@ -124,7 +124,7 @@ impl Journal {
         buffers.extend(parent.store(&mut space)?);
         // A new directory has an entry for its parent.
         if matches!(kind, NewKind::Directory) { parent.add_link()?; }
-        let parent = self.update_directory(parent, time)?;
+        let (parent, entries) = self.update_directory(parent, time)?;
 
         let home = superblock.inode_offset(number)?;
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
@@ -146,7 +146,7 @@ impl Journal {
             let fork = attributes.into_fork();
             // A device number has a fixed room, also in files that are not devices but have the same format.
             let is_device = matches!(kind, NewKind::Fifo | NewKind::Socket | NewKind::CharDevice(_) | NewKind::BlockDevice(_));
-            raw[82] = if is_device { 1 } else { (24).min((inode_size - 176 - fork.image.len()) / 8) as u8 };
+            raw[82] = if is_device { 1 } else { (24).min((SECTOR - 176 - fork.image.len()) / 8) as u8 };
             raw[83] = LOCAL_FORMAT;
             Some(fork)
         } else { None };
@@ -159,7 +159,7 @@ impl Journal {
         let child = InodeUpdate { number, home, old, core, forks: [fork].into_iter().chain(attributes).collect(), next_deleted: None };
         let free_blocks = superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         let publication = self.prepare_transaction(&device, head, &buffers, &[child, parent])?;
-        Ok((number, PreparedWrite { free_blocks, data: chunk.into_iter().collect(), publication }))
+        Ok((number, PreparedWrite { free_blocks, data: chunk.into_iter().collect(), publication, directories: entries.into_iter().collect() }))
     }
 
     /// Opens a directory that gets another entry.
@@ -167,7 +167,7 @@ impl Journal {
     /// # Errors
     /// Returns `Missing` if the directory was removed, and `Refused` for unsupported
     /// volumes and directories, for invalid metadata, and for failed reads.
-    pub(super) fn open_parent(&self, device: &impl BlockReader, directory: u64) -> Result<Directory, JournalError> {
+    pub(super) fn open_parent(&mut self, device: &impl BlockReader, directory: u64) -> Result<Directory, JournalError> {
         if !self.creates_inodes { return Err(Error::Unsupported.into()); }
         let (node, home, old) = self.read_file(device, directory)?;
         // A removed directory stays empty.
@@ -177,7 +177,8 @@ impl Journal {
             || be64(&old, 120)? & !(BIGTIME | LARGE_EXTENT_COUNTS) != 0 {
             return Err(Error::Unsupported.into());
         }
-        Ok(self.open_directory(device, node, home, old)?)
+        let known = self.take_known(directory);
+        Ok(self.open_directory(device, node, home, old, known)?)
     }
 
     /// Gives a new inode its size and links, and returns its data fork with the block of a long symbolic link.

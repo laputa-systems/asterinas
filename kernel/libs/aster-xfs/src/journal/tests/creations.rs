@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use crate::{Inode, directory::{BlockDirectory, ShortDirectory}, journal::extent_tree::ExtentTree, space::take_inode};
+use crate::{Inode, directory::ShortDirectory, journal::extent_tree::ExtentTree, space::take_inode};
 
 pub(super) fn file(directory: u64, name: &[u8]) -> NewFile<'_> {
     NewFile { directory, name, kind: NewKind::Regular, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME }
