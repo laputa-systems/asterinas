@@ -192,8 +192,8 @@ impl Journal {
         let file = self.open_deleted(device, inode)?;
         let mut space = Space::new(&self.superblock, device);
         self.free_all_after(&mut space, &file, 0)?;
-        check_free_inode(&mut space, inode)?;
-        space.into_update().map(drop)
+        // One transaction per extent frees the file, so the changes for all of them need not fit into one.
+        check_free_inode(&mut space, inode)
     }
 
     /// Durably frees all files without links. No program may use one of them.

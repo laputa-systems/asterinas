@@ -245,6 +245,26 @@ fn a_directory_shrinks_back_into_its_inode() {
 }
 
 #[test]
+fn removes_files_with_more_extents_than_one_transaction_can_free() {
+    let mut device = Device::clean();
+    device.keeps_cuts = false;
+    let root = root(&device);
+    let mut journal = Journal::open(&device).unwrap();
+    let names = [&b"first"[..], b"second", b"third"];
+    let files = names.map(|name| journal.create(&mut device, file(root, name)).unwrap());
+    let extents = 500;
+    // The files take turns, so no extent has more than one block.
+    for index in 0..extents {
+        for number in files { write(&mut journal, &mut device, number, index * 8192, b"x"); }
+    }
+    for (file, number) in names.into_iter().zip(files) {
+        assert_eq!(journal.remove(&mut device, name(root, file, number)), Ok(0));
+        assert_eq!(reclaim(&mut journal, &mut device, number) as u64, extents);
+    }
+    checked(&device);
+}
+
+#[test]
 fn a_deleted_file_that_cannot_be_freed_does_not_stop_recovery() {
     let mut device = Device::clean();
     let root = root(&device);
