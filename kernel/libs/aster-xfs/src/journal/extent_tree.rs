@@ -27,7 +27,7 @@ pub(super) const BTREE_FORMAT: u8 = 3;
 /// An extent record of a leaf, or the first file block below another entry and its block.
 type TreeEntry = [u64; 2];
 
-/// The new data fork of an inode.
+/// A new fork of an inode.
 pub(super) struct Fork {
     pub(super) format: u8,
     /// The kind of the log region that holds the fork.

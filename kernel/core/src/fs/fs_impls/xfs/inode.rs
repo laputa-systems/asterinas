@@ -9,8 +9,8 @@ use super::fs::Xfs;
 use crate::{
     fs::{
         file::{AccessMode, InodeMode, InodeType, PerOpenFileOps, StatusFlags, SyncMode},
-        utils::DirentVisitor,
-        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
+        utils::{DirentVisitor, current_fs_ids},
+        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
     },
     prelude::*,
     process::{Gid, Uid},
@@ -104,6 +104,13 @@ impl XfsInode {
         if let Some(file) = &self.file {
             *file.backend.mapping.write() = Arc::new(mapping);
         }
+        *self.attributes.lock() = Attributes::new(raw);
+    }
+
+    /// Adopts the directory's state after a committed change of its entries.
+    pub(super) fn apply_committed_entries(&self, raw: &aster_xfs::Inode, entries: Vec<aster_xfs::DirEntry>) {
+        // From here on, `self.raw` no longer has the current entries.
+        *self.entries.lock() = Some(Arc::new(entries));
         *self.attributes.lock() = Attributes::new(raw);
     }
 
@@ -330,8 +337,9 @@ impl FileOps for XfsInode {
         let fs = self.filesystem()?;
         let entries = self.entries(&fs)?;
         let mut current = offset;
-        for (index, entry) in entries.iter().enumerate() {
-            let next = (index + 1).checked_mul(8).ok_or_else(|| errno!(EOVERFLOW))?;
+        for entry in entries.iter() {
+            // An entry keeps its position when others come and go.
+            let next = usize::try_from(entry.offset + 1).map_err(|_| errno!(EOVERFLOW))?;
             if next <= offset { continue; }
             let kind = match entry.file_type { 1 => InodeType::File, 2 => InodeType::Dir, 3 => InodeType::CharDevice, 4 => InodeType::BlockDevice, 5 => InodeType::NamedPipe, 6 => InodeType::Socket, 7 => InodeType::SymLink, _ => InodeType::Unknown };
             if let Err(error) = visitor.visit_bytes(&entry.name, entry.inode, kind, next) {
@@ -398,8 +406,23 @@ impl Inode for XfsInode {
         if allocates { fs.preallocate_file(self, offset as u64, len as u64)?; }
         if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }
     }
-    fn create(&self, _dentry: &Dentry, _name: &str, _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn create_bytes(&self, _dentry: &Dentry, _name: &[u8], _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn create(&self, dentry: &Dentry, name: &str, type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        self.create_bytes(dentry, name.as_bytes(), type_, mode)
+    }
+    fn create_bytes(&self, _dentry: &Dentry, name: &[u8], type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
+        if type_ != InodeType::File { return Err(errno!(EROFS)); }
+        let fs = self.filesystem()?;
+        // The file could not get the access that the directory asks for, as attributes cannot be added yet.
+        if fs.is_writable() && posix_acl::read_default_acl(self)?.is_some() {
+            return Err(errno!(EOPNOTSUPP, "xfs cannot inherit access lists"));
+        }
+        let (uid, gid) = current_fs_ids();
+        let gid = if self.mode()?.has_set_gid() { self.group()? } else { gid };
+        let mode = strip_unprivileged_setgid(type_, mode, gid);
+        let number = fs.create_file(self, name, mode.bits() & 0o7777, uid.into(), gid.into())?;
+        Self::load(&fs, number)
+    }
     fn create_symlink(&self, _dentry: &Dentry, _name: &str, _target: &str, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
     fn create_symlink_bytes(&self, _dentry: &Dentry, _name: &[u8], _target: &[u8], _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
     fn create_tmpfile(&self, _dentry: &Dentry, _mode: InodeMode, _linkability: HardLinkability) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }

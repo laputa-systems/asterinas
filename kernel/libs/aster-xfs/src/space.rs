@@ -15,11 +15,13 @@ use core::{mem, ops::Range};
 use crate::{BlockReader, Error, Extent, Superblock, be32, recovery::Mapping};
 
 mod btree;
+mod inodes;
 mod shared;
 
 use btree::{BlockSource, Tree};
 use shared::SharedExtent;
 pub(crate) use btree::{GroupGeometry, Key, Record};
+pub(crate) use inodes::{TakenInode, take_free_inode};
 
 /// The superblock copy, AGF, AGI and AGFL at the start of each group.
 const AG_HEADER_SECTORS: u32 = 4;
@@ -88,6 +90,31 @@ struct BlockList {
     /// The position of the first block in the AGFL.
     first: usize,
     capacity: usize,
+}
+
+/// The validated headers of an allocation group.
+struct GroupHeaders<'a> {
+    geometry: GroupGeometry<'a>,
+    /// Where the group starts on the device.
+    offset: u64,
+    agf: Vec<u8>,
+    agi: Vec<u8>,
+    agfl: Vec<u8>,
+}
+
+impl<'a> GroupHeaders<'a> {
+    fn read(superblock: &'a Superblock, reader: &impl BlockReader, agno: u32) -> Result<Self, Error> {
+        let offset = superblock.fsb_offset(u64::from(agno) << superblock.ag_block_log)?;
+        let sector = usize::from(superblock.sector_size);
+        let header = |index: u64| reader.read_at(offset + index * sector as u64, sector).ok_or(Error::Io);
+        let (agf, agi, agfl) = (header(1)?, header(2)?, header(3)?);
+        superblock.validate_ag(agno, &agf, &agi, &agfl)?;
+        let blocks = be32(&agf, 12)?;
+        let expected = (superblock.data_blocks - u64::from(agno) * u64::from(superblock.ag_blocks)).min(u64::from(superblock.ag_blocks));
+        if u64::from(blocks) != expected { return Err(Error::Corrupt); }
+        let headers = (AG_HEADER_SECTORS * u32::from(superblock.sector_size)).div_ceil(superblock.block_size);
+        Ok(Self { geometry: GroupGeometry { superblock, agno, blocks, headers }, offset, agf, agi, agfl })
+    }
 }
 
 /// The space of one allocation group, with changes that are not on disk.
@@ -279,17 +306,8 @@ impl<'a, D: BlockReader> Space<'a, D> {
 
 impl<'a, D: BlockReader> Group<'a, D> {
     fn read(superblock: &'a Superblock, reader: &'a D, agno: u32) -> Result<Self, Error> {
+        let GroupHeaders { geometry, offset, agf, agi, agfl } = GroupHeaders::read(superblock, reader, agno)?;
         let first = u64::from(agno) << superblock.ag_block_log;
-        let ag_offset = superblock.fsb_offset(first)?;
-        let sector = usize::from(superblock.sector_size);
-        let header = |index: u64| reader.read_at(ag_offset + index * sector as u64, sector).ok_or(Error::Io);
-        let (agf, agi, agfl) = (header(1)?, header(2)?, header(3)?);
-        superblock.validate_ag(agno, &agf, &agi, &agfl)?;
-        let blocks = be32(&agf, 12)?;
-        let expected = (superblock.data_blocks - u64::from(agno) * u64::from(superblock.ag_blocks)).min(u64::from(superblock.ag_blocks));
-        if u64::from(blocks) != expected { return Err(Error::Corrupt); }
-        let headers = (AG_HEADER_SECTORS * u32::from(superblock.sector_size)).div_ceil(superblock.block_size);
-        let geometry = GroupGeometry { superblock, agno, blocks, headers };
         let mut fixed = Vec::new();
         if superblock.log_start >> superblock.ag_block_log == u64::from(agno) {
             let log = superblock.log_start - first;
@@ -301,7 +319,7 @@ impl<'a, D: BlockReader> Group<'a, D> {
             if root != 0 { fixed.push((root, root + 1)); }
         }
         let mut group = Self {
-            geometry, first, agf_offset: ag_offset + sector as u64, free_blocks: be32(&agf, 52)?,
+            geometry, first, agf_offset: offset + agf.len() as u64, free_blocks: be32(&agf, 52)?,
             by_block: Tree::new(geometry, reader, be32(&agf, 16)?, be32(&agf, 28)?)?,
             by_size: Tree::new(geometry, reader, be32(&agf, 20)?, be32(&agf, 32)?)?,
             mappings: if superblock.rmapbt { Some(Tree::new(geometry, reader, be32(&agf, 24)?, be32(&agf, 36)?)?) } else { None },

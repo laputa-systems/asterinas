@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError},
+    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -143,20 +143,39 @@ impl Xfs {
         journal.lock().check_resize(&self.reader(), file_resize(inode, size)).map_err(journal_error)
     }
 
-    /// Gives the inode the state that a transaction committed.
-    fn adopt(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
+    /// Durably creates an empty regular file in a directory and returns its inode number.
+    ///
+    /// Updates the directory's attributes and entries.
+    pub(super) fn create_file(&self, directory: &XfsInode, name: &[u8], permissions: u16, uid: u32, gid: u32) -> Result<u64> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
         let reader = self.reader();
-        let committed = self.superblock.read_inode(&reader, inode.ino())
-            .and_then(|raw| Ok((self.superblock.file_mapping(&reader, &raw)?, raw)));
-        match committed {
-            Ok((mapping, raw)) => inode.apply_committed_change(&raw, mapping),
-            Err(error) => {
+        let file = NewFile { directory: directory.ino(), name, permissions, uid, gid, time: journal.storable_time(now()) };
+        let number = journal.create(&mut RecoveryDevice::new(&reader, &self.access), file).map_err(journal_error)?;
+        let (raw, entries) = self.read_committed(&mut journal, directory, |raw| self.superblock.read_dir(&reader, raw))?;
+        directory.apply_committed_entries(&raw, entries);
+        Ok(number)
+    }
+
+    /// Gives the file the state that a transaction committed.
+    fn adopt(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
+        let (raw, mapping) = self.read_committed(journal, inode, |raw| self.superblock.file_mapping(&self.reader(), raw))?;
+        inode.apply_committed_change(&raw, mapping);
+        Ok(())
+    }
+
+    /// Reads an inode and its contents after a transaction changed them.
+    fn read_committed<T>(
+        &self, journal: &mut Journal, inode: &XfsInode,
+        contents: impl FnOnce(&aster_xfs::Inode) -> core::result::Result<T, aster_xfs::Error>,
+    ) -> Result<(aster_xfs::Inode, T)> {
+        self.superblock.read_inode(&self.reader(), inode.ino())
+            .and_then(|raw| contents(&raw).map(|contents| (raw, contents)))
+            .map_err(|error| {
                 // The change is durable, but this mount cannot show it.
                 journal.shut_down();
-                return Err(format_error(error));
-            }
-        }
-        Ok(())
+                format_error(error)
+            })
     }
 
     pub(super) fn is_writable(&self) -> bool { self.journal.is_some() }
@@ -279,6 +298,7 @@ fn journal_error(error: JournalError) -> Error {
     match error {
         JournalError::Refused(error) => writer_error(error),
         JournalError::NoSpace => errno!(ENOSPC, "xfs has no blocks to spare"),
+        JournalError::Exists => errno!(EEXIST, "the xfs directory already has this name"),
         JournalError::DataFailed => errno!(EIO, "failed to write xfs file data"),
         JournalError::ShutDown | JournalError::Interrupted { .. } => {
             errno!(EIO, "xfs shut down after a failed metadata write")
@@ -299,11 +319,17 @@ impl FileSystem for Xfs {
     }
     fn root_inode(&self) -> Arc<dyn Inode> { self.root.clone() }
     fn sb(&self) -> SuperBlock {
-        let free_blocks = self.journal.as_ref().map_or(self.superblock.free_blocks(), |journal| journal.lock().free_blocks());
+        let (free_blocks, free_inodes) = match &self.journal {
+            Some(journal) => {
+                let journal = journal.lock();
+                (journal.free_blocks(), journal.free_inodes())
+            }
+            None => (self.superblock.free_blocks(), self.superblock.free_inodes()),
+        };
         SuperBlock {
             magic: u64::from(aster_xfs::MAGIC), bsize: self.block_size(), blocks: self.superblock.data_blocks() as usize,
             bfree: free_blocks as usize, bavail: free_blocks as usize,
-            files: self.superblock.inode_count() as usize, ffree: self.superblock.free_inodes() as usize,
+            files: self.superblock.inode_count() as usize, ffree: free_inodes as usize,
             fsid: 0, namelen: NAME_MAX, frsize: self.block_size(), flags: 0, container_dev_id: self.device.id(),
         }
     }

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "name": "xfs-dir",
+  "inherits": [],
+  "cases": [
+    "xfs.dir-create",
+    "xfs.dir-create-linux-readback",
+    "xfs.dir-create-cut",
+    "xfs.dir-create-uncommitted",
+    "xfs.dir-create-committed"
+  ]
+}

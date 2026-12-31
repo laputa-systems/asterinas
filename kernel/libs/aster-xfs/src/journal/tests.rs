@@ -14,6 +14,7 @@ use crate::{
 };
 
 mod attributes;
+mod creations;
 mod extent_trees;
 mod preallocations;
 mod punches;
@@ -119,16 +120,16 @@ impl Device {
     }
 
     /// Returns each state that a crash between two cuts can leave behind.
-    fn torn(&self, cut: usize) -> Vec<Self> {
+    fn torn(&self, cut: usize) -> impl Iterator<Item = Self> {
         let written: Vec<_> = self.cuts[cut + 1].iter().filter(|(offset, bytes)| self.cuts[cut].get(offset) != Some(*bytes)).collect();
-        (0..1usize << written.len()).map(|kept| {
+        (0..1usize << written.len()).map(move |kept| {
             let mut device = self.crash(cut);
             for (index, &(&offset, &bytes)) in written.iter().enumerate() {
                 if kept & (1 << index) != 0 { device.durable.insert(offset, bytes); }
             }
             device.cuts = vec![device.durable.clone()];
             device
-        }).collect()
+        })
     }
 }
 
@@ -324,15 +325,15 @@ fn recovers_from_every_torn_state_of_a_mode_change() {
     let old_mode = device.superblock().read_inode(&device, inode).unwrap().mode;
     device.change_mode(inode, 0o600);
     let record = device.torn(0);
-    assert_eq!(record.len(), 4);
+    assert_eq!(record.count(), 4);
     for cut in 0..device.cuts.len() - 1 {
-        for (state, mut crashed) in device.torn(cut).into_iter().enumerate() {
+        for (state, mut crashed) in device.torn(cut).enumerate() {
             let expected = if (cut, state) == (0, 3) || cut > 0 { 0o100600 } else { old_mode };
             assert_eq!(Journal::admit(&crashed), Ok(()));
             crashed.recover();
             assert_eq!(crashed.superblock().read_inode(&crashed, inode).unwrap().mode, expected, "cut {cut}, state {state}");
             for again in 0..crashed.cuts.len() - 1 {
-                for (partial, mut interrupted) in crashed.torn(again).into_iter().enumerate() {
+                for (partial, mut interrupted) in crashed.torn(again).enumerate() {
                     interrupted.recover();
                     assert_eq!(
                         interrupted.superblock().read_inode(&interrupted, inode).unwrap().mode, expected,
@@ -363,7 +364,7 @@ fn repeats_a_replay_whose_writes_were_never_flushed() {
         // The next mount reads the cached sectors, which a crash can still lose.
         device.recover();
         for cut in 0..device.cuts.len() - 1 {
-            for (state, mut crashed) in device.torn(cut).into_iter().enumerate() {
+            for (state, mut crashed) in device.torn(cut).enumerate() {
                 crashed.recover();
                 assert_eq!(
                     crashed.superblock().read_inode(&crashed, inode).unwrap().mode, 0o100600,
@@ -381,7 +382,7 @@ fn never_opens_a_torn_or_corrupt_unmount_record_as_clean() {
     let inode = device.marker();
     let log_offset = device.superblock().fsb_offset(device.superblock().log_start).unwrap();
     device.change_mode(inode, 0o640);
-    let mut states = device.torn(2);
+    let mut states: Vec<_> = device.torn(2).collect();
     let complete = states.pop().unwrap();
     assert_eq!(discover(&complete.log(), &uuid), Ok(LogState::Clean { head: 6 }));
     let mut corrupt = device.crash(3);
@@ -401,7 +402,7 @@ fn replays_only_the_last_of_several_mode_changes() {
     let mut journal = Journal::open(&device).unwrap();
     for permissions in [0o600, 0o640, 0o604] { journal.set_attributes(&mut device, inode, chmod(permissions)).unwrap(); }
     assert_eq!(discover(&device.log(), &uuid), Ok(LogState::NeedsReplay { head: 8, tail: 6 }));
-    for (state, mut crashed) in device.torn(4).into_iter().enumerate() {
+    for (state, mut crashed) in device.torn(4).enumerate() {
         crashed.recover();
         let expected = if state == 3 { 0o100604 } else { 0o100640 };
         assert_eq!(crashed.superblock().read_inode(&crashed, inode).unwrap().mode, expected, "state {state}");
@@ -466,7 +467,7 @@ fn recovers_from_torn_records_at_the_physical_log_end() {
         let inode = device.marker();
         device.change_mode(inode, 0o600);
         for cut in 0..device.cuts.len() - 1 {
-            for (state, mut crashed) in device.torn(cut).into_iter().enumerate() {
+            for (state, mut crashed) in device.torn(cut).enumerate() {
                 let expected = if (cut, state) == (0, 3) || cut > 0 { 0o100600 } else { 0o100644 };
                 crashed.recover();
                 assert_eq!(crashed.superblock().read_inode(&crashed, inode).unwrap().mode, expected, "{start}, cut {cut}, state {state}");

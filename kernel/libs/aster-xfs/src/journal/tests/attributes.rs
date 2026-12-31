@@ -69,7 +69,7 @@ fn recovers_all_attributes_or_none() {
     Journal::open(&device).unwrap().set_attributes(&mut device, inode, everything()).unwrap();
     let new = attributes(&device, inode);
     for cut in 0..device.cuts.len() - 1 {
-        for (state, mut crashed) in device.torn(cut).into_iter().enumerate() {
+        for (state, mut crashed) in device.torn(cut).enumerate() {
             crashed.recover();
             let expected = if cut > 0 || state == 3 { &new } else { &old };
             assert!(attributes(&crashed, inode) == *expected, "cut {cut}, state {state}");

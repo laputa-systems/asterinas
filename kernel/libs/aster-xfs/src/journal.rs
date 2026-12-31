@@ -19,18 +19,25 @@ use crate::{
     timestamp, write_durably,
 };
 
+mod create;
 mod extent_tree;
 mod write;
 
 use extent_tree::Fork;
+#[doc(inline)]
+pub use create::NewFile;
 #[doc(inline)]
 pub use write::{FileRange, FileResize, FileWrite};
 
 const SECTOR: usize = 512;
 const INODE_ITEM: u16 = 0x123b;
 const INODE_CORE: u32 = 1;
+const INODE_LOCAL: u32 = 2;
+const INODE_LOCAL_ATTRIBUTES: u32 = 0x40;
 const INODE_EXTENTS: u32 = 4;
 const INODE_BTREE: u32 = 8;
+/// The format of a fork that the inode holds.
+const LOCAL_FORMAT: u8 = 1;
 const TRANSACTION_CLIENT: u8 = 0x69;
 const START: u8 = 1;
 const COMMIT: u8 = 2;
@@ -40,6 +47,14 @@ const REALTIME_INHERIT: u16 = 0x100;
 const EXTENT_SIZE: u16 = 0x800;
 const EXTENT_SIZE_INHERIT: u16 = 0x1000;
 const COW_EXTENT_SIZE: u64 = 4;
+const FILE_TYPE_FEATURE: u32 = 1;
+const SPARSE_INODES_FEATURE: u32 = 2;
+const BIGTIME_FEATURE: u32 = 8;
+const LARGE_COUNTS_FEATURE: u32 = 0x20;
+const PARENT_POINTERS_FEATURE: u32 = 0x80;
+const FREE_INODE_TREE_FEATURE: u32 = 1;
+/// The version flag of a volume whose names differ in more than case.
+const IGNORES_CASE: u16 = 0x4000;
 const BIGTIME: u64 = 8;
 const LARGE_EXTENT_COUNTS: u64 = 16;
 const NULL_AGINO: u32 = u32::MAX;
@@ -55,6 +70,8 @@ pub enum JournalError {
     ShutDown,
     /// No allocation group has blocks to spare.
     NoSpace,
+    /// The directory already has an entry with this name.
+    Exists,
     /// Writing file data failed. The filesystem's metadata did not change.
     DataFailed,
     /// A write or flush failed and the journal shut down.
@@ -70,6 +87,7 @@ impl core::fmt::Display for JournalError {
             Self::Refused(error) => write!(f, "journal update refused: {error}"),
             Self::ShutDown => f.write_str("journal shut down after a publication failure"),
             Self::NoSpace => f.write_str("no free blocks for file data"),
+            Self::Exists => f.write_str("the directory already has this name"),
             Self::DataFailed => f.write_str("writing file data failed"),
             Self::Interrupted { committed: true } => {
                 f.write_str("journal publication failed after commit")
@@ -85,7 +103,7 @@ impl core::error::Error for JournalError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Refused(error) => Some(error),
-            Self::ShutDown | Self::NoSpace | Self::DataFailed | Self::Interrupted { .. } => None,
+            Self::ShutDown | Self::NoSpace | Self::Exists | Self::DataFailed | Self::Interrupted { .. } => None,
         }
     }
 }
@@ -107,6 +125,12 @@ pub struct Journal {
     superblock: Superblock,
     clusters: InodeClusters,
     bigtime: bool,
+    /// Whether the volume has the features that the creation of inodes needs, and no others that concern it.
+    creates_inodes: bool,
+    /// Whether each file records its names and their directories.
+    has_parent_pointers: bool,
+    /// The second flags field of new inodes.
+    new_flags: u64,
     realtime_extent_blocks: u32,
     log_offset: u64,
     log_blocks: usize,
@@ -141,7 +165,7 @@ struct InodeUpdate<'a> {
     /// The inode on disk.
     old: &'a [u8],
     core: [u8; 176],
-    /// The data fork, if it changes.
+    /// The one fork that changes, if any.
     fork: Option<&'a Fork>,
 }
 
@@ -199,8 +223,14 @@ impl Journal {
         let log_offset = superblock.fsb_offset(superblock.log_start)?;
         let log_bytes = u64::from(superblock.log_blocks) * u64::from(superblock.block_size);
         let log_blocks = usize::try_from(log_bytes / SECTOR as u64).map_err(|_| Error::Unsupported)?;
+        let features = be32(&sector, 216)?;
+        let bigtime = features & BIGTIME_FEATURE != 0;
+        let new_flags = if bigtime { BIGTIME } else { 0 } | if features & LARGE_COUNTS_FEATURE != 0 { LARGE_EXTENT_COUNTS } else { 0 };
+        let needed = FILE_TYPE_FEATURE | SPARSE_INODES_FEATURE;
+        let creates_inodes = features & needed == needed && be32(&sector, 212)? & FREE_INODE_TREE_FEATURE != 0
+            && be16(&sector, 100)? & IGNORES_CASE == 0;
         Ok(Self {
-            superblock, clusters, bigtime: be32(&sector, 216)? & 8 != 0, realtime_extent_blocks, log_offset,
+            superblock, clusters, bigtime, creates_inodes, has_parent_pointers: features & PARENT_POINTERS_FEATURE != 0, new_flags, realtime_extent_blocks, log_offset,
             log_blocks, head: None, last_transaction: None,
         })
     }
@@ -236,7 +266,7 @@ impl Journal {
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         if old.len() != inode_size { return Err(Error::Io); }
         let core = self.log_dinode(&old, inode, change)?;
-        self.prepare_transaction(device, head, &[], InodeUpdate { number: inode, home, old: &old, core, fork: None })
+        self.prepare_transaction(device, head, &[], &[InodeUpdate { number: inode, home, old: &old, core, fork: None }])
     }
 
     /// Returns the time closest to `time` that an inode can store.
@@ -248,18 +278,24 @@ impl Journal {
         time
     }
 
-    /// Prepares one transaction that logs whole buffers and one inode.
+    /// Prepares one transaction that logs whole buffers and inodes.
     fn prepare_transaction(
-        &self, device: &impl BlockReader, head: LogHead, buffers: &[LoggedBuffer], inode: InodeUpdate<'_>,
+        &self, device: &impl BlockReader, head: LogHead, buffers: &[LoggedBuffer], inodes: &[InodeUpdate<'_>],
     ) -> Result<Publication, Error> {
-        // Linux logs no data fork for a file without extents.
-        let fork = inode.fork.filter(|fork| !fork.image.is_empty());
-        let format = self.clusters.format(&self.superblock, inode.number, inode.home, fork)?;
         let mut items = Vec::new();
         for buffer in buffers { items.push(log::full_buffer_item(buffer.offset, buffer.kind, &buffer.image)?); }
-        let mut regions = vec![format.to_vec(), inode.core.to_vec()];
-        regions.extend(fork.map(|fork| fork.image.clone()));
-        items.push(LogItem { regions });
+        for inode in inodes {
+            // Linux logs no data fork for a file without extents.
+            let fork = inode.fork.filter(|fork| !fork.image.is_empty());
+            let format = self.clusters.format(&self.superblock, inode.number, inode.home, fork)?;
+            let mut regions = vec![format.to_vec(), inode.core.to_vec()];
+            regions.extend(fork.map(|fork| {
+                let mut region = fork.image.clone();
+                region.resize(region.len().next_multiple_of(4), 0);
+                region
+            }));
+            items.push(LogItem { regions });
+        }
         let transaction = u32::try_from(head.block).map_err(|_| Error::Corrupt)?.wrapping_add(1);
         let mut header = [0; 16];
         header[0..4].copy_from_slice(&TRANSACTION_MAGIC.to_le_bytes());
@@ -275,15 +311,18 @@ impl Journal {
         let records = log::encode_transaction(self.log_blocks, head, uuid, &operations)?;
         let lsn = head.lsn();
 
-        let (inode_item, buffer_items) = items.split_last().ok_or(Error::Corrupt)?;
-        let image = log::prepare_inode_update(&self.superblock, inode_item, inode.old, lsn)?;
-        if image.get(2..4) != Some(&[inode.core[3], inode.core[2]]) || be64(&image, 112)? != lsn {
-            return Err(Error::Corrupt);
+        let (buffer_items, inode_items) = items.split_at(buffers.len());
+        let mut publication = Publication { records, unused: Vec::new(), bodies: Vec::new(), headers: Vec::new() };
+        for (item, inode) in inode_items.iter().zip(inodes) {
+            let image = log::prepare_inode_update(&self.superblock, item, inode.old, lsn)?;
+            if image.get(2..4) != Some(&[inode.core[3], inode.core[2]]) || be64(&image, 112)? != lsn {
+                return Err(Error::Corrupt);
+            }
+            // Replay rebuilds an inode only from an intact old one.
+            let sectors = changed_sectors(device, inode.home, &image)?;
+            if sectors.len() != 1 { return Err(Error::Unsupported); }
+            publication.headers.extend(sectors);
         }
-        // Replay rebuilds an inode only from an intact old one.
-        let headers = changed_sectors(device, inode.home, &image)?;
-        if headers.len() != 1 { return Err(Error::Unsupported); }
-        let mut publication = Publication { records, unused: Vec::new(), bodies: Vec::new(), headers };
         for (item, buffer) in buffer_items.iter().zip(buffers) {
             let mut old = device.read_at(buffer.offset, buffer.image.len()).ok_or(Error::Io)?;
             if buffer.replaces_unused {
@@ -388,14 +427,20 @@ impl Journal {
     /// Returns the number of free blocks after the last transaction.
     pub fn free_blocks(&self) -> u64 { self.superblock.free_blocks }
 
-    /// Stores the free block count in the superblock.
+    /// Returns the number of free inodes after the last transaction.
+    pub fn free_inodes(&self) -> u64 { self.superblock.free_inodes }
+
+    /// Stores the free block and inode counts in the superblock.
     ///
-    /// Transactions leave it alone: after a crash, both Asterinas and Linux
-    /// recompute it from the allocation groups. A clean mount trusts it.
+    /// Transactions leave them alone: after a crash, both Asterinas and Linux
+    /// recompute them from the allocation groups. A clean mount trusts them.
     fn write_counters(&self, device: &mut impl SectorDevice) -> Result<(), Error> {
         let mut sector: [u8; SECTOR] = device.read_at(0, SECTOR).ok_or(Error::Io)?.try_into().map_err(|_| Error::Io)?;
-        if be64(&sector, 144)? == self.superblock.free_blocks { return Ok(()); }
-        sector[144..152].copy_from_slice(&self.superblock.free_blocks.to_be_bytes());
+        let mut counts = [0; 16];
+        counts[..8].copy_from_slice(&self.superblock.free_inodes.to_be_bytes());
+        counts[8..].copy_from_slice(&self.superblock.free_blocks.to_be_bytes());
+        if sector[136..152] == counts { return Ok(()); }
+        sector[136..152].copy_from_slice(&counts);
         sector[224..228].fill(0);
         let crc = crc32c(0, &sector);
         sector[224..228].copy_from_slice(&crc.to_le_bytes());
@@ -460,7 +505,8 @@ impl InodeClusters {
         format[2..4].copy_from_slice(&regions.to_le_bytes());
         format[4..8].copy_from_slice(&fields.to_le_bytes());
         let fork_bytes = u16::try_from(fork.map_or(0, |fork| fork.image.len())).map_err(|_| Error::Unsupported)?;
-        format[10..12].copy_from_slice(&fork_bytes.to_le_bytes());
+        let at = if fields & INODE_LOCAL_ATTRIBUTES != 0 { 8 } else { 10 };
+        format[at..at + 2].copy_from_slice(&fork_bytes.to_le_bytes());
         format[16..24].copy_from_slice(&inode.to_le_bytes());
         format[40..48].copy_from_slice(&daddr.to_le_bytes());
         format[48..52].copy_from_slice(&length.to_le_bytes());

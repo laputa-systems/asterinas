@@ -399,7 +399,7 @@ impl Journal {
         })?;
         let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, fork: file.fork.as_ref() };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
-        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, update)? })
+        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, &[update])? })
     }
 
     /// Writes the data and then commits the transaction that makes it part of the file.
