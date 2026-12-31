@@ -6,12 +6,14 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
+from typing import BinaryIO
 
 
 _CLONE_UNAVAILABLE = {errno.EXDEV, errno.ENOTSUP, errno.ENOSYS, errno.EOPNOTSUPP}
 _MIN_CLONE_SIZE = 1024 * 1024
 _CLONE_NOOWNERCOPY = 2
 _AT_FDCWD = -2
+_ZEROES = bytes(64 * 1024)
 
 
 def _can_clone(source: Path) -> bool:
@@ -74,9 +76,24 @@ def _clone(source: Path, destination: Path) -> None:
         os.close(source_fd)
 
 
+def copy_sparse(source: BinaryIO, destination: BinaryIO) -> None:
+    """Copies the rest of a stream to the start of a file and leaves holes for zeroes.
+
+    A run copies its disk images several times for each crash state, and nearly
+    all of such an image is zeroes.
+    """
+    while chunk := source.read(len(_ZEROES)):
+        if chunk == _ZEROES[:len(chunk)]:
+            destination.seek(len(chunk), os.SEEK_CUR)
+        else:
+            destination.write(chunk)
+    destination.truncate()
+
+
 def copy_file(source: Path, destination: Path) -> None:
     if not _can_clone(source):
-        shutil.copyfile(source, destination)
+        with source.open("rb") as contents, destination.open("wb") as copy:
+            copy_sparse(contents, copy)
         return
     try:
         fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
