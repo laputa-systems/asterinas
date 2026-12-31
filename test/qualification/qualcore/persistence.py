@@ -11,7 +11,6 @@ the same cut enumeration can validate both kernels and the omitted-sync
 control.
 """
 
-import shutil
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +31,7 @@ from .adapter import (
     WRITE_LOG_VERSION,
     validate_blklogwrites,
 )
+from .filecopy import copy_sparse
 
 
 @dataclass(frozen=True)
@@ -183,7 +183,7 @@ def reconstruct_cut(seed: Path, path: Path, output: Path, cut: int, torn: tuple[
         if (record.sector + record.nr_sectors) * record.sector_size > limit:
             raise ValueError(f"write-log record {record.index} exceeds the seed image")
     with seed.open("rb") as source, path.open("rb") as log, output.open("xb") as recovered:
-        shutil.copyfileobj(source, recovered)
+        copy_sparse(source, recovered)
         for record in writes:
             log.seek(record.payload_offset)
             recovered.seek(record.sector * record.sector_size)

@@ -40,6 +40,19 @@ class FileCopyTest(unittest.TestCase):
             stream.write(b"c")
         self.assertEqual(actual.read_bytes()[:2], b"ba")
 
+    def test_zeroes_become_holes(self):
+        size = 16 * 1024 * 1024
+        data = bytes(1024 * 1024) + b"data" + bytes(size)
+        self.source.chmod(0o600)
+        self.source.write_bytes(data)
+        copy = self.root / "copy"
+        for old in (b"", b"o" * (2 * size)):
+            copy.write_bytes(old)
+            with patch("qualcore.filecopy._can_clone", return_value=False):
+                copy_file(self.source, copy)
+            self.assertEqual(copy.read_bytes(), data)
+            self.assertLess(copy.stat().st_blocks * 512, 1024 * 1024)
+
     def test_symlink_source_is_followed(self):
         link = self.root / "source-link"
         link.symlink_to(self.source)
