@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "name": "xfs-dir",
+  "inherits": [],
+  "cases": [
+    "xfs.dir-create",
+    "xfs.dir-create-linux-readback",
+    "xfs.dir-create-cut",
+    "xfs.dir-create-uncommitted",
+    "xfs.dir-create-committed",
+    "xfs.dir-nodes",
+    "xfs.dir-nodes-linux-readback",
+    "xfs.dir-nodes-cut",
+    "xfs.dir-nodes-uncommitted",
+    "xfs.dir-nodes-committed",
+    "xfs.dir-remove",
+    "xfs.dir-remove-linux-readback",
+    "xfs.dir-remove-cut",
+    "xfs.dir-remove-uncommitted",
+    "xfs.dir-remove-committed",
+    "xfs.dir-rename",
+    "xfs.dir-rename-linux-readback",
+    "xfs.dir-rename-cut",
+    "xfs.dir-rename-uncommitted",
+    "xfs.dir-rename-committed"
+  ]
+}

@@ -40,10 +40,10 @@ LOCKED_PROFILES = (
     "xfs-policy",
     "xfs-read",
     "xfs-recovery",
-    "xfs-recovery-refusal",
     "xfs-read-write-refusal",
     "xfs-journal",
     "xfs-alloc",
+    "xfs-dir",
     "xfs-torn-first-record",
     "corpus-smoke",
 )
@@ -281,8 +281,7 @@ def repository_policy() -> dict[str, str]:
 
 
 def harness_file_paths(repo: Path) -> list[str]:
-    paths = [repo / "test/qualification/run.py", repo / "test/qualification/replay-xfs-unlinked-refusal.py",
-             repo / "test/qualification/check-xfs-read-write-refusal.py"]
+    paths = [repo / "test/qualification/run.py", repo / "test/qualification/check-xfs-read-write-refusal.py"]
     paths.extend(sorted((repo / "test/qualification/qualcore").glob("*.py")))
     paths.extend(repo / relative for relative in CORPUS_CONTROL_PATHS)
     return sorted({str(path.relative_to(repo)) for path in paths})

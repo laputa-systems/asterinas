@@ -27,7 +27,7 @@ pub(super) const BTREE_FORMAT: u8 = 3;
 /// An extent record of a leaf, or the first file block below another entry and its block.
 type TreeEntry = [u64; 2];
 
-/// The new data fork of an inode.
+/// A new fork of an inode.
 pub(super) struct Fork {
     pub(super) format: u8,
     /// The kind of the log region that holds the fork.
@@ -55,6 +55,12 @@ pub(super) struct ExtentTree {
 }
 
 impl ExtentTree {
+    /// Returns the tree of a file without extents.
+    pub(super) fn empty(superblock: &Superblock, node: &Inode) -> Self {
+        let max = (superblock.block_size as usize - HEADER) / ENTRY;
+        Self { inode: node.number, fork_bytes: node.data_fork.len(), max, levels: Vec::new() }
+    }
+
     /// Reads the extents of a file and the tree that holds them. The tree has no blocks if the inode has room for them.
     ///
     /// # Errors
@@ -62,8 +68,8 @@ impl ExtentTree {
     pub(super) fn read(superblock: &Superblock, device: &impl BlockReader, node: &Inode) -> Result<(Vec<Extent>, Self), Error> {
         let mut blocks = Vec::new();
         let extents = superblock.visit_extents(device, node, &mut |block, image| blocks.push((block, image.to_vec())))?;
-        let max = (superblock.block_size as usize - HEADER) / ENTRY;
-        let mut tree = Self { inode: node.number, fork_bytes: node.data_fork.len(), max, levels: Vec::new() };
+        let mut tree = Self::empty(superblock, node);
+        let max = tree.max;
         for (block, image) in blocks {
             let level = usize::from(be16(&image, 4)?);
             if tree.levels.len() <= level { tree.levels.resize_with(level + 1, Vec::new); }

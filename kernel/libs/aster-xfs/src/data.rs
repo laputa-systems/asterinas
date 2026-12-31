@@ -2,7 +2,29 @@
 
 use alloc::{vec, vec::Vec};
 
-use crate::{be16, be32, be64, checksum, BlockReader, Error, Inode, Superblock};
+use crate::{be16, be32, be64, checksum, space::LoggedBuffer, BlockReader, Error, Inode, Superblock};
+
+/// The log's buffer type of a block that holds a symbolic link.
+pub(crate) const SYMLINK_BUFFER: u8 = 9;
+pub(crate) const SYMLINK_MAGIC: u32 = 0x5853_4c4d;
+const SYMLINK_HEADER: usize = 56;
+/// The longest target of a symbolic link that Linux reads.
+pub const MAX_SYMLINK_BYTES: usize = 1024;
+
+/// Returns the block that holds a whole symbolic link.
+///
+/// # Errors
+/// Returns `Unsupported` if the target needs several blocks.
+pub(crate) fn symlink_block(superblock: &Superblock, inode: u64, offset: u64, target: &[u8]) -> Result<LoggedBuffer, Error> {
+    let mut image = vec![0; superblock.block_size as usize];
+    image[..4].copy_from_slice(&SYMLINK_MAGIC.to_be_bytes());
+    image[8..12].copy_from_slice(&(target.len() as u32).to_be_bytes());
+    image[16..32].copy_from_slice(&superblock.uuid);
+    image[32..40].copy_from_slice(&inode.to_be_bytes());
+    image[40..48].copy_from_slice(&(offset / 512).to_be_bytes());
+    image.get_mut(SYMLINK_HEADER..SYMLINK_HEADER + target.len()).ok_or(Error::Unsupported)?.copy_from_slice(target);
+    Ok(LoggedBuffer { offset, kind: SYMLINK_BUFFER, image, replaces_unused: true })
+}
 
 /// A validated mapping between logical and physical filesystem blocks.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -210,7 +232,7 @@ impl Superblock {
     ///
     /// Returns an error for malformed link data or failed reads.
     pub fn read_link(&self, reader: &impl BlockReader, inode: &Inode) -> Result<Vec<u8>, Error> {
-        if inode.mode & 0xf000 != 0xa000 || inode.size == 0 || inode.size > 1024 { return Err(Error::Corrupt); }
+        if inode.mode & 0xf000 != 0xa000 || inode.size == 0 || inode.size > MAX_SYMLINK_BYTES as u64 { return Err(Error::Corrupt); }
         if inode.format == 1 { return self.read_file(reader, inode, 0, inode.size as usize); }
         let map = self.extents(reader, inode)?;
         let mut target = Vec::new();
@@ -221,13 +243,13 @@ impl Superblock {
                 if target.len() == inode.size as usize { return Ok(target); }
                 let offset = self.fsb_offset(extent.physical + u64::from(block))?;
                 let bytes = reader.read_at(offset, self.block_size as usize).ok_or(Error::Io)?;
-                if bytes.len() != self.block_size as usize || be32(&bytes, 0)? != 0x58534c4d
+                if bytes.len() != self.block_size as usize || be32(&bytes, 0)? != SYMLINK_MAGIC
                     || be32(&bytes, 4)? as usize != target.len() || bytes.get(16..32) != Some(self.uuid.as_slice())
                     || be64(&bytes, 32)? != inode.number || be64(&bytes, 40)? != offset / 512 { return Err(Error::Corrupt); }
                 checksum(&bytes, 12)?;
                 let size = be32(&bytes, 8)? as usize;
-                if size == 0 || size > bytes.len() - 56 || size > inode.size as usize - target.len() { return Err(Error::Corrupt); }
-                target.extend_from_slice(&bytes[56..56 + size]);
+                if size == 0 || size > bytes.len() - SYMLINK_HEADER || size > inode.size as usize - target.len() { return Err(Error::Corrupt); }
+                target.extend_from_slice(&bytes[SYMLINK_HEADER..SYMLINK_HEADER + size]);
                 expected_block += 1;
             }
         }

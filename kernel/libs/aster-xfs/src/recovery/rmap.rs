@@ -17,6 +17,9 @@ const LOGICAL_BLOCK_MASK: u64 = (1 << 54) - 1;
 const FLAGS: u64 = ATTR_FORK | BMAP_BLOCK | UNWRITTEN;
 /// The owner of the free list and of the free-space and reverse-map trees.
 const GROUP_OWNER: u64 = u64::MAX - 4;
+/// The owner of the inode B-trees.
+const INODE_TREE_OWNER: u64 = u64::MAX - 5;
+const INODE_OWNER: u64 = u64::MAX - 6;
 /// The owner of the reference-count tree.
 const REFERENCE_TREE_OWNER: u64 = u64::MAX - 7;
 
@@ -147,6 +150,12 @@ impl Mapping {
 
     /// Describes a block of the group's reference-count tree.
     pub(crate) fn reference_tree_block(block: u32) -> Self { Self { owner: REFERENCE_TREE_OWNER, ..Self::group_blocks(block, 1) } }
+
+    /// Describes blocks that hold inodes.
+    pub(crate) fn inode_blocks(start: u32, blocks: u32) -> Self { Self { owner: INODE_OWNER, ..Self::group_blocks(start, blocks) } }
+
+    /// Describes a block of a B-tree of the group's inodes.
+    pub(crate) fn inode_tree_block(block: u32) -> Self { Self { owner: INODE_TREE_OWNER, ..Self::group_blocks(block, 1) } }
 
     /// Whether this record says that the group's free list or its free-space and reverse-map trees own a block.
     pub(crate) fn is_group_block(&self, block: u64) -> bool {

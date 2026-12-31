@@ -6,7 +6,7 @@ use alloc::{vec, vec::Vec};
 use core::ops::Range;
 
 use super::{
-    InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, Publication, SECTOR,
+    AttributeChange, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, Publication, SECTOR,
     extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree, Fork},
 };
 use crate::{
@@ -15,11 +15,11 @@ use crate::{
     space::{Request, Space, SpaceUpdate},
 };
 
-const REALTIME: u16 = 1;
+pub(super) const REALTIME: u16 = 1;
 /// Tells Linux to keep blocks after the end of the file.
 const PREALLOCATED: u16 = 2;
-const IMMUTABLE: u16 = 8;
-const APPEND_ONLY: u16 = 0x10;
+pub(super) const IMMUTABLE: u16 = 8;
+pub(super) const APPEND_ONLY: u16 = 0x10;
 const EXTENT_SIZE_HINT: u16 = 0x800;
 const SHARED_EXTENTS: u64 = 2;
 const COW_EXTENT_SIZE_HINT: u64 = 4;
@@ -62,31 +62,31 @@ pub struct FileRange {
 }
 
 /// A regular file that the journal can change.
-struct OpenFile {
-    home: u64,
-    node: Inode,
+pub(super) struct OpenFile {
+    pub(super) home: u64,
+    pub(super) node: Inode,
     /// The inode on disk.
-    old: Vec<u8>,
+    pub(super) old: Vec<u8>,
     /// The inode with changes that are not on disk.
-    raw: Vec<u8>,
-    extents: Vec<Extent>,
-    tree: ExtentTree,
+    pub(super) raw: Vec<u8>,
+    pub(super) extents: Vec<Extent>,
+    pub(super) tree: ExtentTree,
     /// Whether `extents` differs from the list on disk.
-    has_new_extents: bool,
+    pub(super) has_new_extents: bool,
     /// The new data fork, once the new extents are stored.
-    fork: Option<Fork>,
+    pub(super) fork: Option<Fork>,
 }
 
-struct PreparedWrite {
+pub(super) struct PreparedWrite {
     /// The volume's free blocks after the write.
-    free_blocks: u64,
+    pub(super) free_blocks: u64,
     /// Whole sectors to write before the transaction.
-    data: Vec<(u64, Vec<u8>)>,
-    publication: Publication,
+    pub(super) data: Vec<(u64, Vec<u8>)>,
+    pub(super) publication: Publication,
 }
 
 /// Whether file data goes to new blocks before they become part of the file.
-enum NewBlocks { Written, Unwritten }
+pub(super) enum NewBlocks { Written, Unwritten }
 
 /// What the blocks that receive file data hold before a write.
 enum OldContents {
@@ -110,7 +110,7 @@ struct StaleBytes {
 }
 
 /// Blocks that no extent of a file maps.
-struct Hole {
+pub(super) struct Hole {
     /// The position in the extent list where an extent for the hole belongs.
     index: usize,
     logical: u64,
@@ -197,7 +197,7 @@ impl Journal {
         sectors.push(self.file_sectors(device, size, run.physical, &old, offset, &data[..length as usize])?);
         if !file.store_extents(&mut space)? { return Ok(None); }
         file.raw[56..64].copy_from_slice(&size.max(end).to_be_bytes());
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
+        let prepared = self.prepare_file(device, head, file, space, permissions, time)?;
         Ok(Some((length as usize, PreparedWrite { data: sectors, ..prepared })))
     }
 
@@ -236,8 +236,8 @@ impl Journal {
         if let Some(hole) = first_hole(&file.extents, first, end)
             && file.fill_hole(&mut space, &hole, NewBlocks::Unwritten)?.is_none() { return Ok(None); }
         if !file.store_extents(&mut space)? { return Ok(None); }
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
-        Ok(Some((prepared, first_hole(&file.extents, first, end).is_some())))
+        let more = first_hole(&file.extents, first, end).is_some();
+        Ok(Some((self.prepare_file(device, head, file, space, permissions, time)?, more)))
     }
 
     /// Durably makes a range of a regular file read as zeroes and frees the blocks that it covers.
@@ -298,7 +298,7 @@ impl Journal {
         if !file.store_extents(&mut space)? { return Ok(None); }
         // New blocks must not be those that the file uses until the commit, so this comes last.
         if let Some(removed) = removed { space.free(inode, &removed)?; }
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
+        let prepared = self.prepare_file(device, head, file, space, permissions, time)?;
         Ok(Some((PreparedWrite { data, ..prepared }, more)))
     }
 
@@ -339,21 +339,26 @@ impl Journal {
             let end = resize.size.div_ceil(u64::from(self.superblock.block_size));
             let file = self.open_file(device, resize.inode, resize.permissions, resize.time)?;
             if resize.size > file.node.size { return Ok(()); }
-            let mut space = Space::new(&self.superblock, device);
-            let mut removed = file.extents.iter().filter_map(|extent| part_after(extent, end)).peekable();
-            if removed.peek().is_none() { return Ok(()); }
-            for extent in removed {
-                let mut rest = Some(extent);
-                while let Some(part) = rest {
-                    let (run, _) = space.first_run(&part)?;
-                    space.free(resize.inode, &run)?;
-                    rest = part_after(&part, run.logical + u64::from(run.blocks));
-                }
-            }
-            for block in file.tree.blocks() { space.free_tree_block(resize.inode, block)?; }
-            Ok(())
+            self.free_all_after(&mut Space::new(&self.superblock, device), &file, end)
         };
         check().map_err(JournalError::Refused)
+    }
+
+    /// Frees all blocks of a file after the first `end`, and those of its tree if there are any.
+    pub(super) fn free_all_after(&self, space: &mut Space<'_, impl BlockReader>, file: &OpenFile, end: u64) -> Result<(), Error> {
+        let inode = file.node.number;
+        let mut removed = file.extents.iter().filter_map(|extent| part_after(extent, end)).peekable();
+        if removed.peek().is_none() { return Ok(()); }
+        for extent in removed {
+            let mut rest = Some(extent);
+            while let Some(part) = rest {
+                let (run, _) = space.first_run(&part)?;
+                space.free(inode, &run)?;
+                rest = part_after(&part, run.logical + u64::from(run.blocks));
+            }
+        }
+        for block in file.tree.blocks() { space.free_tree_block(inode, block)?; }
+        Ok(())
     }
 
     /// Returns `None` if no allocation group can spare a block to replace a shared one.
@@ -374,34 +379,31 @@ impl Journal {
                 let Some(cleared) = file.clear(&self.superblock, &mut space, stale)? else { return Ok(None) };
                 data.push(cleared);
             }
-        } else if let Some(removed) = file.extents.last().and_then(|last| part_after(last, end)) {
-            let removed = file.last_run(&mut space, &removed)?;
-            file.remove(file.extents.len() - 1, &removed);
-            space.free(inode, &removed)?;
-            file.change_blocks(-i64::from(removed.blocks))?;
-        }
+        } else { file.free_last(&mut space, end)?; }
         if !file.store_extents(&mut space)? { return Ok(None); }
         file.raw[56..64].copy_from_slice(&size.to_be_bytes());
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
         let more = size <= old_size && file.extents.last().is_some_and(|last| part_after(last, end).is_some());
+        let prepared = self.prepare_file(device, head, file, space, permissions, time)?;
         Ok(Some((PreparedWrite { data, ..prepared }, more)))
     }
 
     /// Prepares the transaction that stores a changed file and the space that it uses.
     fn prepare_file<D: BlockReader>(
-        &self, device: &D, head: LogHead, file: &OpenFile, space: Space<'_, D>, permissions: u16, time: Timestamp,
+        &self, device: &D, head: LogHead, file: OpenFile, space: Space<'_, D>, permissions: u16, time: Timestamp,
     ) -> Result<PreparedWrite, Error> {
         let SpaceUpdate { mut buffers, freed_blocks } = space.into_update()?;
         buffers.extend(file.tree.buffers(&self.superblock)?);
         let inode = file.node.number;
-        let core = self.log_dinode(&file.raw, inode, file.node.mode & 0xf000 | permissions, time, time)?;
-        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, fork: file.fork.as_ref() };
+        let core = self.log_dinode(&file.raw, inode, AttributeChange {
+            permissions: Some(permissions), mtime: Some(time), ctime: Some(time), ..Default::default()
+        })?;
+        let update = InodeUpdate { number: inode, home: file.home, old: file.old, core, forks: file.fork.into_iter().collect(), next_deleted: None };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
-        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, update)? })
+        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, &[update])? })
     }
 
     /// Writes the data and then commits the transaction that makes it part of the file.
-    fn commit(&mut self, device: &mut impl SectorDevice, prepared: PreparedWrite) -> Result<(), JournalError> {
+    pub(super) fn commit(&mut self, device: &mut impl SectorDevice, prepared: PreparedWrite) -> Result<(), JournalError> {
         for (offset, bytes) in &prepared.data {
             device.write_sectors(*offset, bytes).map_err(|_| JournalError::DataFailed)?;
         }
@@ -414,12 +416,17 @@ impl Journal {
         Ok(())
     }
 
+    /// Returns an inode with its place on the device and its contents there.
+    pub(super) fn read_file(&self, device: &impl BlockReader, inode: u64) -> Result<(Inode, u64, Vec<u8>), Error> {
+        let home = self.superblock.inode_offset(inode)?;
+        let node = self.superblock.read_inode(device, inode)?;
+        Ok((node, home, device.read_at(home, usize::from(self.superblock.inode_size)).ok_or(Error::Io)?))
+    }
+
     /// Reads a file and refuses those that a write or a resize cannot handle.
     fn open_file(&self, device: &impl BlockReader, inode: u64, permissions: u16, time: Timestamp) -> Result<OpenFile, Error> {
         let superblock = &self.superblock;
-        let home = superblock.inode_offset(inode)?;
-        let node = superblock.read_inode(device, inode)?;
-        let old = device.read_at(home, usize::from(superblock.inode_size)).ok_or(Error::Io)?;
+        let (node, home, old) = self.read_file(device, inode)?;
         // Moving extents back into an inode of several sectors changes more than one of them, which a transaction refuses.
         if node.format == BTREE_FORMAT && old.len() != SECTOR { return Err(Error::Unsupported); }
         if node.mode & 0xf000 != 0x8000 || !matches!(node.format, EXTENTS_FORMAT | BTREE_FORMAT)
@@ -474,7 +481,7 @@ impl Journal {
 
 impl OpenFile {
     /// Allocates blocks for the start of a hole, or returns `None` if no group can spare one.
-    fn fill_hole(&mut self, space: &mut Space<'_, impl BlockReader>, hole: &Hole, kind: NewBlocks) -> Result<Option<Extent>, Error> {
+    pub(super) fn fill_hole(&mut self, space: &mut Space<'_, impl BlockReader>, hole: &Hole, kind: NewBlocks) -> Result<Option<Extent>, Error> {
         let blocks = hole.blocks.min(u64::from(MAX_EXTENT_BLOCKS)) as u32;
         let Some(extent) = space.allocate(&self.request(hole.logical, blocks, kind))? else { return Ok(None) };
         self.insert(hole.index, extent);
@@ -535,6 +542,26 @@ impl OpenFile {
         if self.shares_blocks()? { space.first_run(extent) } else { Ok((*extent, false)) }
     }
 
+    /// Frees the last blocks of the file that have the same number of owners, except its first `end` blocks.
+    pub(super) fn free_last(&mut self, space: &mut Space<'_, impl BlockReader>, end: u64) -> Result<(), Error> {
+        let Some(removed) = self.extents.last().and_then(|last| part_after(last, end)) else { return Ok(()) };
+        let removed = self.last_run(space, &removed)?;
+        self.remove(self.extents.len() - 1, &removed);
+        self.free_removed(space, &removed)
+    }
+
+    /// Frees one block of the file.
+    pub(super) fn free_block(&mut self, space: &mut Space<'_, impl BlockReader>, logical: u64) -> Result<(), Error> {
+        let (index, block) = first_mapped(&self.extents, &(logical..logical + 1)).ok_or(Error::Corrupt)?;
+        self.remove(index, &block);
+        self.free_removed(space, &block)
+    }
+
+    fn free_removed(&mut self, space: &mut Space<'_, impl BlockReader>, removed: &Extent) -> Result<(), Error> {
+        space.free(self.node.number, removed)?;
+        self.change_blocks(-i64::from(removed.blocks))
+    }
+
     /// Returns the last blocks of an extent that have the same number of owners.
     fn last_run(&self, space: &mut Space<'_, impl BlockReader>, extent: &Extent) -> Result<Extent, Error> {
         if self.shares_blocks()? { space.last_run(extent) } else { Ok(*extent) }
@@ -544,15 +571,13 @@ impl OpenFile {
     fn shares_blocks(&self) -> Result<bool, Error> { Ok(be64(&self.raw, 120)? & SHARED_EXTENTS != 0) }
 
     /// Stores changed extents in the inode and its tree. Returns `false` if the tree cannot grow because the volume is full.
-    fn store_extents(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<bool, Error> {
+    pub(super) fn store_extents(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<bool, Error> {
         if !self.has_new_extents { return Ok(true); }
         let old = self.tree.blocks().count() as i64;
         let Some(fork) = self.tree.update(&self.extents, space)? else { return Ok(false) };
         self.change_blocks(self.tree.blocks().count() as i64 - old)?;
         self.raw[5] = fork.format;
-        let count = self.extents.len() as u64;
-        if be64(&self.raw, 120)? & LARGE_EXTENT_COUNTS != 0 { self.raw[24..32].copy_from_slice(&count.to_be_bytes()); }
-        else { self.raw[76..80].copy_from_slice(&(count as u32).to_be_bytes()); }
+        store_extent_count(&mut self.raw, self.extents.len() as u64)?;
         self.fork = Some(fork);
         Ok(true)
     }
@@ -583,6 +608,13 @@ impl OpenFile {
     }
 }
 
+/// Changes the number of extents that an inode records.
+pub(super) fn store_extent_count(raw: &mut [u8], count: u64) -> Result<(), Error> {
+    if be64(raw, 120)? & LARGE_EXTENT_COUNTS != 0 { raw[24..32].copy_from_slice(&count.to_be_bytes()); }
+    else { raw[76..80].copy_from_slice(&(count as u32).to_be_bytes()); }
+    Ok(())
+}
+
 /// Returns the part of an extent that lies after the first `end` blocks of its file.
 fn part_after(extent: &Extent, end: u64) -> Option<Extent> {
     let kept = end.saturating_sub(extent.logical);
@@ -592,14 +624,14 @@ fn part_after(extent: &Extent, end: u64) -> Option<Extent> {
 }
 
 /// Returns the first part of an extent in a range of file blocks, and the extent's position in the list.
-fn first_mapped(extents: &[Extent], range: &Range<u64>) -> Option<(usize, Extent)> {
+pub(super) fn first_mapped(extents: &[Extent], range: &Range<u64>) -> Option<(usize, Extent)> {
     let index = extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= range.start);
     let part = part_after(extents.get(index)?, range.start).filter(|part| part.logical < range.end)?;
     Some((index, Extent { blocks: u64::from(part.blocks).min(range.end - part.logical) as u32, ..part }))
 }
 
 /// Returns the first blocks between `start` and `end` that no extent maps.
-fn first_hole(extents: &[Extent], mut start: u64, end: u64) -> Option<Hole> {
+pub(super) fn first_hole(extents: &[Extent], mut start: u64, end: u64) -> Option<Hole> {
     let mut index = extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= start);
     while let Some(extent) = extents.get(index).filter(|extent| extent.logical <= start) {
         start = extent.logical + u64::from(extent.blocks);

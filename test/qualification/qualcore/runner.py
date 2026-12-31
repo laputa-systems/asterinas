@@ -293,9 +293,11 @@ def copy_run_inputs(
                 names.add("efi-cut")
             if "xfs.recover-rui-first-home-sector" in snapshot.case_ids:
                 names.add("rui-home-cut")
-            if "xfs.refuse-unlinked" in snapshot.case_ids:
+            if "xfs.recover-unlinked" in snapshot.case_ids:
                 names.add("unlinked")
-            if {"xfs.alloc-trees", "xfs.alloc-trees-linux-readback"}.intersection(snapshot.case_ids):
+            if {
+                "xfs.alloc-trees", "xfs.alloc-trees-linux-readback", "xfs.dir-remove", "xfs.dir-remove-linux-readback",
+            }.intersection(snapshot.case_ids):
                 names.add("dirs")
             if {"xfs.alloc-trees-cut", "xfs.alloc-trees-uncommitted", "xfs.alloc-trees-committed"}.intersection(snapshot.case_ids):
                 names.add("fragmented")

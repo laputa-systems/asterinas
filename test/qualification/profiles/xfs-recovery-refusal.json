@@ -1,9 +1,0 @@
-{
-  "schema": 1,
-  "name": "xfs-recovery-refusal",
-  "inherits": [],
-  "cases": [
-    "xfs.refuse-unlinked"
-  ],
-  "excludes": []
-}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use device_id::{DeviceId, MajorId, MinorId};
+use aster_xfs::journal::{AttributeChange, NewKind};
+use device_id::{DeviceId, MajorId, MinorId, decode_device_numbers};
 use io_util::batch::IoBatch;
 use ostd::mm::{VmIo, io::util::HasVmReaderWriter};
 
@@ -8,8 +9,8 @@ use super::fs::Xfs;
 use crate::{
     fs::{
         file::{AccessMode, InodeMode, InodeType, PerOpenFileOps, StatusFlags, SyncMode},
-        utils::DirentVisitor,
-        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
+        utils::{DirentVisitor, current_fs_ids},
+        vfs::{file_system::FileSystem, inode::{Extension, FallocMode, FileOps, HardLinkability, Inode, Metadata, MknodType, RenameMode, SymbolicLink, strip_unprivileged_setgid}, path::Dentry, posix_acl::{self, AccessAclUpdate, PosixAcl}, xattr::{XattrName, XattrNamespace, XattrSetFlags}},
     },
     prelude::*,
     process::{Gid, Uid},
@@ -33,8 +34,12 @@ pub(super) struct XfsInode {
 #[derive(Clone, Copy)]
 struct Attributes {
     mode: u16,
+    uid: u32,
+    gid: u32,
+    links: u32,
     size: u64,
     blocks: u64,
+    atime: FileTime,
     mtime: FileTime,
     ctime: FileTime,
 }
@@ -83,11 +88,17 @@ impl XfsInode {
         Self { fs, raw, attributes, entries: Mutex::new(None), file: None, extension: Extension::new() }
     }
 
-    pub(super) fn apply_committed_mode(&self, permissions: u16, ctime: FileTime) {
+    pub(super) fn apply_committed_attributes(&self, change: AttributeChange) {
         let mut attributes = self.attributes.lock();
-        attributes.mode = (self.raw.mode & 0o170000) | permissions;
-        attributes.ctime = ctime;
+        if let Some(permissions) = change.permissions { attributes.mode = (self.raw.mode & 0o170000) | permissions; }
+        if let Some(uid) = change.uid { attributes.uid = uid; }
+        if let Some(gid) = change.gid { attributes.gid = gid; }
+        if let Some(time) = change.atime { attributes.atime = Self::file_time(time); }
+        if let Some(time) = change.mtime { attributes.mtime = Self::file_time(time); }
+        if let Some(time) = change.ctime { attributes.ctime = Self::file_time(time); }
     }
+
+    fn change_attributes(&self, change: AttributeChange) -> Result<()> { self.filesystem()?.set_attributes(self, change) }
 
     /// Adopts the file's state after a committed write or change of size.
     pub(super) fn apply_committed_change(&self, raw: &aster_xfs::Inode, mapping: aster_xfs::FileMapping) {
@@ -96,6 +107,16 @@ impl XfsInode {
         }
         *self.attributes.lock() = Attributes::new(raw);
     }
+
+    /// Adopts the directory's state after a committed change of its entries.
+    pub(super) fn apply_committed_entries(&self, raw: &aster_xfs::Inode, entries: Vec<aster_xfs::DirEntry>) {
+        // From here on, `self.raw` no longer has the current entries.
+        *self.entries.lock() = Some(Arc::new(entries));
+        *self.attributes.lock() = Attributes::new(raw);
+    }
+
+    /// Adopts the file's state after a committed change of its names.
+    pub(super) fn apply_committed_links(&self, raw: &aster_xfs::Inode) { *self.attributes.lock() = Attributes::new(raw); }
 
     pub(super) fn permissions(&self) -> u16 { self.attributes.lock().mode & 0o7777 }
 
@@ -151,6 +172,8 @@ impl XfsInode {
             return Ok(inode);
         }
         let raw = fs.format().read_inode(&fs.reader(), number).map_err(|_| errno!(EIO))?;
+        // A name of a deleted file is a corruption.
+        if raw.links == 0 { return Err(errno!(EIO)); }
         let mut file = None;
         if InodeType::from_raw_mode(raw.mode).ok() == Some(InodeType::File) {
             let size = usize::try_from(raw.size).map_err(|_| errno!(EOVERFLOW))?;
@@ -168,6 +191,42 @@ impl XfsInode {
         Ok(inode)
     }
 
+    fn remove_child(&self, child: &Dentry, removes_directory: bool) -> Result<()> {
+        let inode = child.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        match (inode.type_() == InodeType::Dir, removes_directory) {
+            (true, false) => return Err(errno!(EISDIR)),
+            (false, true) => return Err(errno!(ENOTDIR)),
+            _ => {}
+        }
+        self.filesystem()?.remove_name(self, &child.name_bytes(), inode)
+    }
+
+    fn create_kind(&self, name: &[u8], type_: InodeType, kind: NewKind, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
+        let fs = self.filesystem()?;
+        // The file could not get the access that the directory asks for, as attributes cannot be added yet.
+        // A symbolic link never gets an access list.
+        if type_ != InodeType::SymLink && fs.is_writable() && posix_acl::read_default_acl(self)?.is_some() {
+            return Err(errno!(EOPNOTSUPP, "xfs cannot inherit access lists"));
+        }
+        let (uid, gid) = current_fs_ids();
+        let inherits_group = self.mode()?.has_set_gid();
+        let gid = if inherits_group { self.group()? } else { gid };
+        let mut mode = strip_unprivileged_setgid(type_, mode, gid);
+        if inherits_group && type_ == InodeType::Dir { mode |= InodeMode::S_ISGID; }
+        let number = fs.create_file(self, name, kind, mode.bits() & 0o7777, uid.into(), gid.into())?;
+        Self::load(&fs, number)
+    }
+
+    /// Encodes a device number as XFS stores it, with the minor number in the low 18 bits.
+    ///
+    /// Major numbers have 9 bits, as in Linux, although the format has room for 14.
+    fn raw_device(id: u64) -> Result<u32> {
+        let (major, minor) = decode_device_numbers(id);
+        if major >= 1 << 9 || minor >= 1 << 18 { return Err(errno!(EINVAL, "xfs cannot store the device number")); }
+        Ok(major << 18 | minor)
+    }
+
     fn filesystem(&self) -> Result<Arc<Xfs>> {
         self.fs.upgrade().ok_or_else(|| errno!(EIO, "xfs filesystem is gone"))
     }
@@ -181,6 +240,10 @@ impl XfsInode {
 
     fn file_time(time: aster_xfs::Timestamp) -> FileTime {
         FileTime::new(time.seconds, time.nanoseconds as _)
+    }
+
+    fn timestamp(time: FileTime) -> aster_xfs::Timestamp {
+        aster_xfs::Timestamp { seconds: time.sec(), nanoseconds: time.nsec() }
     }
 
     fn seek_extent(&self, offset: usize, kind: PageCacheSeek) -> Result<usize> {
@@ -262,8 +325,8 @@ impl XfsInode {
 impl Attributes {
     fn new(raw: &aster_xfs::Inode) -> Self {
         Self {
-            mode: raw.mode, size: raw.size, blocks: raw.blocks,
-            mtime: XfsInode::file_time(raw.mtime), ctime: XfsInode::file_time(raw.ctime),
+            mode: raw.mode, uid: raw.uid, gid: raw.gid, links: raw.links, size: raw.size, blocks: raw.blocks,
+            atime: XfsInode::file_time(raw.atime), mtime: XfsInode::file_time(raw.mtime), ctime: XfsInode::file_time(raw.ctime),
         }
     }
 }
@@ -271,6 +334,10 @@ impl Attributes {
 impl Drop for XfsInode {
     fn drop(&mut self) {
         let Some(fs) = self.fs.upgrade() else { return };
+        if self.attributes.lock().links == 0 {
+            // The next mount can free the file instead.
+            if let Err(error) = fs.reclaim_file(self.raw.number) { warn!("xfs: cannot free deleted inode {}: {:?}", self.raw.number, error); }
+        }
         let mut inodes = fs.inodes().lock();
         if inodes.get(&self.raw.number).is_some_and(|entry| entry.strong_count() == 0) {
             inodes.remove(&self.raw.number);
@@ -316,8 +383,9 @@ impl FileOps for XfsInode {
         let fs = self.filesystem()?;
         let entries = self.entries(&fs)?;
         let mut current = offset;
-        for (index, entry) in entries.iter().enumerate() {
-            let next = (index + 1).checked_mul(8).ok_or_else(|| errno!(EOVERFLOW))?;
+        for entry in entries.iter() {
+            // An entry keeps its position when others come and go.
+            let next = usize::try_from(entry.offset + 1).map_err(|_| errno!(EOVERFLOW))?;
             if next <= offset { continue; }
             let kind = match entry.file_type { 1 => InodeType::File, 2 => InodeType::Dir, 3 => InodeType::CharDevice, 4 => InodeType::BlockDevice, 5 => InodeType::NamedPipe, 6 => InodeType::Socket, 7 => InodeType::SymLink, _ => InodeType::Unknown };
             if let Err(error) = visitor.visit_bytes(&entry.name, entry.inode, kind, next) {
@@ -384,19 +452,66 @@ impl Inode for XfsInode {
         if allocates { fs.preallocate_file(self, offset as u64, len as u64)?; }
         if grows { self.grow(&fs, &mut cache, end) } else { Ok(()) }
     }
-    fn create(&self, _dentry: &Dentry, _name: &str, _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn create_bytes(&self, _dentry: &Dentry, _name: &[u8], _type: InodeType, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn create_symlink(&self, _dentry: &Dentry, _name: &str, _target: &str, _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn create_symlink_bytes(&self, _dentry: &Dentry, _name: &[u8], _target: &[u8], _mode: InodeMode) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
+    fn create(&self, dentry: &Dentry, name: &str, type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        self.create_bytes(dentry, name.as_bytes(), type_, mode)
+    }
+    fn create_bytes(&self, _dentry: &Dentry, name: &[u8], type_: InodeType, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        let kind = match type_ {
+            InodeType::File => NewKind::Regular,
+            InodeType::Dir => NewKind::Directory,
+            InodeType::Socket => NewKind::Socket,
+            InodeType::NamedPipe => NewKind::Fifo,
+            _ => return Err(errno!(EINVAL, "the file needs a target or a device number")),
+        };
+        self.create_kind(name, type_, kind, mode)
+    }
+    fn create_symlink(&self, dentry: &Dentry, name: &str, target: &str, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        self.create_symlink_bytes(dentry, name.as_bytes(), target.as_bytes(), mode)
+    }
+    fn create_symlink_bytes(&self, _dentry: &Dentry, name: &[u8], target: &[u8], mode: InodeMode) -> Result<Arc<dyn Inode>> {
+        // Linux reads a target of the maximum length but does not create one.
+        if target.len() >= aster_xfs::MAX_SYMLINK_BYTES { return Err(errno!(ENAMETOOLONG, "the target does not fit in an xfs symbolic link")); }
+        self.create_kind(name, InodeType::SymLink, NewKind::Symlink(target), mode)
+    }
     fn create_tmpfile(&self, _dentry: &Dentry, _mode: InodeMode, _linkability: HardLinkability) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn mknod(&self, _dentry: &Dentry, _name: &str, _mode: InodeMode, _type: MknodType) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn mknod_bytes(&self, _dentry: &Dentry, _name: &[u8], _mode: InodeMode, _type: MknodType) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
-    fn link(&self, _dentry: &Dentry, _old: &Dentry, _name: &str) -> Result<()> { Err(errno!(EROFS)) }
-    fn link_bytes(&self, _dentry: &Dentry, _old: &Dentry, _name: &[u8]) -> Result<()> { Err(errno!(EROFS)) }
-    fn unlink(&self, _dentry: &Dentry) -> Result<()> { Err(errno!(EROFS)) }
-    fn rmdir(&self, _dentry: &Dentry) -> Result<()> { Err(errno!(EROFS)) }
-    fn rename(&self, _old: &Dentry, _dir: &Dentry, _name: &str, _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
-    fn rename_bytes(&self, _old: &Dentry, _dir: &Dentry, _name: &[u8], _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
+    fn mknod(&self, dentry: &Dentry, name: &str, mode: InodeMode, type_: MknodType) -> Result<Arc<dyn Inode>> {
+        self.mknod_bytes(dentry, name.as_bytes(), mode, type_)
+    }
+    fn mknod_bytes(&self, _dentry: &Dentry, name: &[u8], mode: InodeMode, type_: MknodType) -> Result<Arc<dyn Inode>> {
+        let (type_, kind) = match type_ {
+            MknodType::NamedPipe => (InodeType::NamedPipe, NewKind::Fifo),
+            MknodType::CharDevice(id) => (InodeType::CharDevice, NewKind::CharDevice(Self::raw_device(id)?)),
+            MknodType::BlockDevice(id) => (InodeType::BlockDevice, NewKind::BlockDevice(Self::raw_device(id)?)),
+        };
+        self.create_kind(name, type_, kind, mode)
+    }
+    fn link(&self, dentry: &Dentry, old: &Dentry, name: &str) -> Result<()> { self.link_bytes(dentry, old, name.as_bytes()) }
+    fn link_bytes(&self, _dentry: &Dentry, old: &Dentry, name: &[u8]) -> Result<()> {
+        let file = old.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        if file.type_() == InodeType::Dir { return Err(errno!(EPERM)); }
+        self.filesystem()?.add_name(self, name, file)
+    }
+    fn rename(&self, old: &Dentry, dir: &Dentry, name: &str, replaced: Option<&Arc<dyn Inode>>, mode: RenameMode) -> Result<()> {
+        self.rename_bytes(old, dir, name.as_bytes(), replaced, mode)
+    }
+    fn rename_bytes(&self, old: &Dentry, dir: &Dentry, name: &[u8], replaced: Option<&Arc<dyn Inode>>, mode: RenameMode) -> Result<()> {
+        let fs = self.filesystem()?;
+        // The caller checked that nothing has the new name if the mode forbids to replace it.
+        if fs.is_writable() && !matches!(mode, RenameMode::Replace | RenameMode::NoReplace) {
+            return Err(errno!(EINVAL, "xfs cannot exchange names or leave whiteouts"));
+        }
+        let file = old.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        let new_directory = dir.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        let replaced = replaced.map(|inode| inode.downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))).transpose()?;
+        if let Some(replaced) = replaced {
+            match (file.type_() == InodeType::Dir, replaced.type_() == InodeType::Dir) {
+                (true, false) => return Err(errno!(ENOTDIR)),
+                (false, true) => return Err(errno!(EISDIR)),
+                _ => {}
+            }
+        }
+        fs.rename((self, &old.name_bytes()), file, (new_directory, name), replaced)
+    }
     fn access_acl(&self) -> Result<Option<PosixAcl>> { posix_acl::read_stored_acl(self) }
     fn update_access_acl(&self, _dentry: &Dentry, _update: AccessAclUpdate) -> Result<()> { Err(errno!(EROFS)) }
     fn set_xattr(&self, _dentry: &Dentry, _name: XattrName, _value: &mut VmReader, _flags: XattrSetFlags) -> Result<()> { Err(errno!(EROFS)) }
@@ -410,9 +525,9 @@ impl Inode for XfsInode {
         Ok(Metadata {
             ino: self.raw.number, size: usize::try_from(attributes.size).unwrap_or(usize::MAX), optimal_block_size: fs.block_size(),
             nr_sectors_allocated: attributes.blocks.saturating_mul((fs.block_size() / 512) as u64) as usize,
-            last_access_at: self.atime(), last_modify_at: attributes.mtime, last_meta_change_at: attributes.ctime,
-            type_: self.type_(), mode: InodeMode::from_bits_truncate(attributes.mode), nr_hard_links: self.raw.links as usize,
-            uid: self.owner()?, gid: self.group()?, container_dev_id: fs.device().id(),
+            last_access_at: attributes.atime, last_modify_at: attributes.mtime, last_meta_change_at: attributes.ctime,
+            type_: self.type_(), mode: InodeMode::from_bits_truncate(attributes.mode), nr_hard_links: attributes.links as usize,
+            uid: Uid::new(attributes.uid), gid: Gid::new(attributes.gid), container_dev_id: fs.device().id(),
             self_dev_id: if self.type_().is_device() {
                 let major = MajorId::try_from((self.raw.rdev >> 18) as u16).map_err(|_| errno!(EIO))?;
                 let minor = MinorId::try_from(self.raw.rdev & 0x3ffff).map_err(|_| errno!(EIO))?;
@@ -424,34 +539,47 @@ impl Inode for XfsInode {
     fn type_(&self) -> InodeType { InodeType::from_raw_mode(self.raw.mode).unwrap_or(InodeType::Unknown) }
     fn mode(&self) -> Result<InodeMode> { Ok(InodeMode::from_bits_truncate(self.attributes.lock().mode)) }
     fn set_mode(&self, _dentry: &Dentry, mode: InodeMode) -> Result<()> {
-        let permissions = mode.bits() & 0o7777;
-        self.filesystem()?.set_mode(self, permissions)
+        self.change_attributes(AttributeChange { permissions: Some(mode.bits() & 0o7777), ..Default::default() })
     }
-    fn owner(&self) -> Result<Uid> { Ok(Uid::new(self.raw.uid)) }
-    fn set_owner(&self, _dentry: &Dentry, _uid: Uid) -> Result<()> { Err(errno!(EROFS)) }
-    fn group(&self) -> Result<Gid> { Ok(Gid::new(self.raw.gid)) }
-    fn set_group(&self, _dentry: &Dentry, _gid: Gid) -> Result<()> { Err(errno!(EROFS)) }
+    fn owner(&self) -> Result<Uid> { Ok(Uid::new(self.attributes.lock().uid)) }
+    fn set_owner(&self, dentry: &Dentry, uid: Uid) -> Result<()> { self.set_ownership(dentry, Some(uid), None, None) }
+    fn group(&self) -> Result<Gid> { Ok(Gid::new(self.attributes.lock().gid)) }
+    fn set_group(&self, dentry: &Dentry, gid: Gid) -> Result<()> { self.set_ownership(dentry, None, Some(gid), None) }
     fn set_ownership(
         &self,
-        dentry: &Dentry,
+        _dentry: &Dentry,
         uid: Option<Uid>,
         gid: Option<Gid>,
         mode: Option<InodeMode>,
     ) -> Result<()> {
-        if uid.is_some() || gid.is_some() {
-            return Err(errno!(EROFS));
+        // A new owner must not keep the capabilities of a program, and attributes cannot be removed yet.
+        if self.type_() != InodeType::Dir
+            && self.attributes(XattrNamespace::Trusted)?.iter().any(|(name, _)| name == b"security.capability") {
+            return Err(errno!(EOPNOTSUPP, "xfs cannot remove file capabilities"));
         }
-        if let Some(mode) = mode {
-            self.set_mode(dentry, mode)?;
-        }
-        Ok(())
+        self.change_attributes(AttributeChange {
+            permissions: mode.map(|mode| mode.bits() & 0o7777),
+            uid: uid.map(u32::from), gid: gid.map(u32::from), ..Default::default()
+        })
     }
-    fn atime(&self) -> FileTime { Self::file_time(self.raw.atime) }
-    fn set_atime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_times(&self, _dentry: &Dentry, atime: Option<FileTime>, mtime: Option<FileTime>, ctime: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange {
+            atime: atime.map(Self::timestamp), mtime: mtime.map(Self::timestamp), ctime: Some(Self::timestamp(ctime)),
+            ..Default::default()
+        })
+    }
+    fn atime(&self) -> FileTime { self.attributes.lock().atime }
+    fn set_atime(&self, _dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange { atime: Some(Self::timestamp(time)), ..Default::default() })
+    }
     fn mtime(&self) -> FileTime { self.attributes.lock().mtime }
-    fn set_mtime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_mtime(&self, _dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange { mtime: Some(Self::timestamp(time)), ..Default::default() })
+    }
     fn ctime(&self) -> FileTime { self.attributes.lock().ctime }
-    fn set_ctime(&self, _dentry: &Dentry, _time: FileTime) -> Result<()> { Err(errno!(EROFS)) }
+    fn set_ctime(&self, _dentry: &Dentry, time: FileTime) -> Result<()> {
+        self.change_attributes(AttributeChange { ctime: Some(Self::timestamp(time)), ..Default::default() })
+    }
     fn open(
         &self,
         _dentry: &Dentry,
@@ -476,6 +604,8 @@ impl Inode for XfsInode {
         let child = entries.iter().find(|entry| entry.name == name).ok_or_else(|| errno!(ENOENT))?;
         Self::load(&fs, child.inode)
     }
+    fn unlink(&self, child: &Dentry) -> Result<()> { self.remove_child(child, false) }
+    fn rmdir(&self, child: &Dentry) -> Result<()> { self.remove_child(child, true) }
     fn read_link(&self) -> Result<SymbolicLink> {
         if self.type_() != InodeType::SymLink { return Err(errno!(EINVAL)); }
         let fs = self.filesystem()?;
@@ -521,7 +651,7 @@ mod tests {
     }
 
     #[ktest]
-    fn xfs_refused_chown_preserves_set_id_and_ctime() {
+    fn xfs_failed_chown_preserves_set_id_and_ctime() {
         let uuid = [1; 16];
         let mut superblock = [0u8; 512];
         superblock[..4].copy_from_slice(&aster_xfs::MAGIC.to_be_bytes());
@@ -555,7 +685,7 @@ mod tests {
         let cleared_mode = Some(InodeMode::from_bits_truncate(0o755));
         for (uid, gid) in [(Some(Uid::new(1)), None), (None, Some(Gid::new(1)))] {
             let result = inode.set_ownership(&dentry, uid, gid, cleared_mode);
-            assert_eq!(result.unwrap_err().error(), Errno::EROFS);
+            assert_eq!(result.unwrap_err().error(), Errno::EIO);
             assert_eq!(inode.mode().unwrap().bits(), 0o4755);
             assert_eq!(inode.ctime(), ctime);
         }

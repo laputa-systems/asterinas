@@ -419,13 +419,7 @@ impl Path {
             TimestampUpdate::Touch(now) => (Some(now), Some(now), now),
             TimestampUpdate::Explicit { atime, mtime, now } => (atime, mtime, now),
         };
-        if let Some(atime) = atime {
-            self.set_atime(atime)?;
-        }
-        if let Some(mtime) = mtime {
-            self.set_mtime(mtime)?;
-        }
-        self.set_ctime(ctime)?;
+        self.inode().set_times(&self.dentry, atime, mtime, ctime)?;
         notify::on_attr_change(self);
         Ok(())
     }
@@ -1220,27 +1214,6 @@ impl Path {
     /// Use [`Self::chmod`] instead, which will perform permission checks.
     fn set_mode(&self, mode: InodeMode) -> Result<()> {
         self.inode().set_mode(&self.dentry, mode)
-    }
-
-    /// Sets the file's access time.
-    ///
-    /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_atime(&self, time: FileTime) -> Result<()> {
-        self.inode().set_atime(&self.dentry, time)
-    }
-
-    /// Sets the file's modification time.
-    ///
-    /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_mtime(&self, time: FileTime) -> Result<()> {
-        self.inode().set_mtime(&self.dentry, time)
-    }
-
-    /// Sets the file's change time.
-    ///
-    /// Use [`Self::update_times`] instead, which will perform permission checks.
-    fn set_ctime(&self, time: FileTime) -> Result<()> {
-        self.inode().set_ctime(&self.dentry, time)
     }
 
     /// Resizes the file.

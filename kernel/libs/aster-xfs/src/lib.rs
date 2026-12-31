@@ -23,7 +23,7 @@ pub mod log;
 pub mod recovery;
 mod space;
 mod xattr;
-pub use data::{Extent, FileMapping};
+pub use data::{Extent, FileMapping, MAX_SYMLINK_BYTES};
 pub use directory::DirEntry;
 pub use xattr::{posix_acl, Xattr};
 
@@ -143,6 +143,7 @@ pub struct Superblock {
     sparse_inode_alignment: u32,
     reflink: bool,
     rmapbt: bool,
+    counts_inode_tree_blocks: bool,
     dir_block_log: u8,
     ag_block_log: u8,
     ag_blocks: u32,
@@ -151,6 +152,8 @@ pub struct Superblock {
     free_blocks: u64,
     inode_count: u64,
     free_inodes: u64,
+    /// The share of the blocks that inodes can take, or 0 for no limit.
+    inode_percent: u8,
     root_inode: u64,
     log_start: u64,
     log_blocks: u32,
@@ -266,8 +269,9 @@ impl Superblock {
         if uuid == [0; 16] || filesystem_uuid == [0; 16] { return Err(Error::Corrupt); }
         let sb = Self {
             block_size, sector_size, inode_size, inodes_per_block_log, inode_alignment: be32(data, 180)?,
-            sparse_inode_alignment: be32(data, 228)?, reflink: ro_compat & 4 != 0, rmapbt: ro_compat & 2 != 0, dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
-            free_blocks: be64(data, 144)?, inode_count: be64(data, 128)?, free_inodes: be64(data, 136)?,
+            sparse_inode_alignment: be32(data, 228)?, reflink: ro_compat & 4 != 0, rmapbt: ro_compat & 2 != 0, counts_inode_tree_blocks: ro_compat & 8 != 0,
+            dir_block_log: data[192], ag_block_log, ag_blocks, ag_count, data_blocks,
+            free_blocks: be64(data, 144)?, inode_count: be64(data, 128)?, free_inodes: be64(data, 136)?, inode_percent: data[127],
             root_inode: be64(data, 56)?, log_start: be64(data, 48)?, log_blocks: be32(data, 96)?, uuid, filesystem_uuid,
         };
         let log = sb.fsb_offset(sb.log_start)?;
@@ -295,6 +299,23 @@ impl Superblock {
     pub fn inode_count(&self) -> u64 { self.inode_count }
     pub fn free_inodes(&self) -> u64 { self.free_inodes }
 
+    /// Returns how many inodes the volume could have, and how many of those no file uses.
+    ///
+    /// Like Linux, this counts the inodes that would fit into all free blocks.
+    pub fn inode_capacity(&self) -> (u64, u64) {
+        let fitting = self.inode_count.saturating_add(self.free_blocks << self.inodes_per_block_log);
+        let total = fitting.min(self.max_inodes()).max(self.inode_count);
+        (total, total - (self.inode_count - self.free_inodes))
+    }
+
+    /// Returns how many inodes the volume can have. It can have more if the limit became lower later.
+    fn max_inodes(&self) -> u64 {
+        if self.inode_percent == 0 { return u64::MAX; }
+        let chunk_blocks = u64::from((space::CHUNK_INODES >> self.inodes_per_block_log).max(1));
+        let blocks = (u128::from(self.data_blocks) * u128::from(self.inode_percent) / 100) as u64;
+        (blocks / chunk_blocks * chunk_blocks) << self.inodes_per_block_log
+    }
+
     /// Converts an encoded filesystem block number to a byte offset.
     ///
     /// # Errors
@@ -316,11 +337,13 @@ impl Superblock {
     /// Returns an error on an I/O failure or invalid inode.
     pub fn read_root(&self, reader: &impl BlockReader) -> Result<Inode, Error> {
         let root = self.read_inode(reader, self.root_inode)?;
-        if root.mode & 0xf000 != 0x4000 { return Err(Error::Corrupt); }
+        if root.mode & 0xf000 != 0x4000 || root.links == 0 { return Err(Error::Corrupt); }
         Ok(root)
     }
 
     /// Reads and validates an inode by its filesystem inode number.
+    ///
+    /// The inode can be one without links, whose file was deleted while a program had it open.
     ///
     /// # Errors
     ///
@@ -334,7 +357,7 @@ impl Superblock {
         let mode = be16(&raw, 2)?;
         let links = be32(&raw, 16)?;
         if !matches!(mode & 0xf000, 0x1000 | 0x2000 | 0x4000 | 0x6000 | 0x8000 | 0xa000 | 0xc000)
-            || links == 0 || be64(&raw, 64)? > self.data_blocks { return Err(Error::Corrupt); }
+            || be64(&raw, 64)? > self.data_blocks { return Err(Error::Corrupt); }
         let flags2 = be64(&raw, 120)?;
         let bigtime = flags2 & 8 != 0;
         let nextents = if flags2 & 16 != 0 { be64(&raw, 24)? } else { u64::from(be32(&raw, 76)?) };

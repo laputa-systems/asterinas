@@ -5,7 +5,11 @@
 use super::{*, writes::{TIME, pattern, write}};
 use crate::space::{AGF_BUFFER, AGFL_BUFFER};
 
+const AGI_BUFFER: u8 = 7;
+
 const GROUP_OWNER: u64 = u64::MAX - 4;
+const INODE_TREE_OWNER: u64 = u64::MAX - 5;
+const INODE_OWNER: u64 = u64::MAX - 6;
 const SHARED_TREE_OWNER: u64 = u64::MAX - 7;
 const NO_BLOCK: u32 = u32::MAX;
 
@@ -53,6 +57,10 @@ const REVERSE_MAP: Shape = Shape {
 const SHARED: Shape = Shape {
     magic: 0x5233_4643, record: 12, key: 4, low: |record| (number(record, 0), 0, 0), high: None, stored: |key| (number(key, 0), 0, 0),
 };
+
+const fn chunks(magic: u32) -> Shape {
+    Shape { magic, record: 16, key: 4, low: |record| (number(record, 0), 0, 0), high: None, stored: |key| (number(key, 0), 0, 0) }
+}
 
 impl Device {
     pub(super) fn group_block(&self, agno: u32, block: u32) -> u64 {
@@ -174,6 +182,45 @@ impl Device {
         (free, [by_block.levels, by_size.levels, owners.levels])
     }
 
+    /// Checks the inode B-trees of a group against its header, its reverse map and its inodes, and
+    /// returns the number of inodes, the free ones and the levels of the trees.
+    pub(super) fn check_inodes(&self, agno: u32) -> (u32, u32, [u32; 2]) {
+        let agi = self.read_at(self.group_block(agno, 0) + 2 * SECTOR as u64, SECTOR).unwrap();
+        let field = |at| be32(&agi, at).unwrap();
+        let all = self.walk(agno, &chunks(0x4941_4233), field(20), field(24));
+        let free = self.walk(agno, &chunks(0x4649_4233), field(328), field(332));
+        assert_eq!((field(336) as usize, field(340) as usize), (all.blocks.len(), free.blocks.len()));
+        let free_count = |record: &Vec<u8>| be64(record, 8).unwrap().count_ones();
+        assert_eq!(free.records, all.records.iter().filter(|record| free_count(record) != 0).cloned().collect::<Vec<_>>());
+        for record in &all.records { assert_eq!((record[4..7].to_vec(), u32::from(record[7])), (vec![0, 0, 64], free_count(record))); }
+        assert_eq!(field(16) as usize, 64 * all.records.len());
+        assert_eq!(field(28), all.records.iter().map(free_count).sum::<u32>());
+
+        let owned = |owner| -> Vec<u32> {
+            self.owners(agno).iter().filter(|extent| extent.0 == owner).flat_map(|extent| extent.1..extent.1 + extent.2).collect()
+        };
+        let mut trees = [all.blocks, free.blocks].concat();
+        trees.sort_unstable();
+        assert_eq!(trees, owned(INODE_TREE_OWNER));
+        let blocks: Vec<u32> = all.records.iter().flat_map(|record| (0..8).map(|index| be32(record, 0).unwrap() / 8 + index)).collect();
+        assert_eq!(blocks, owned(INODE_OWNER));
+
+        let superblock = self.superblock();
+        for record in &all.records {
+            let first = be32(record, 0).unwrap();
+            assert_eq!(first % 64, 0);
+            for index in 0..64 {
+                let inode = u64::from(agno) << superblock.ag_block_log << superblock.inodes_per_block_log | u64::from(first + index);
+                let raw = self.inode_bytes(inode);
+                crate::checksum(&raw, 100).unwrap();
+                assert_eq!((&raw[..2], raw[4], be64(&raw, 152)), (&b"IN"[..], 3, Ok(inode)));
+                let is_free = be64(record, 8).unwrap() >> index & 1 != 0;
+                assert_eq!(be16(&raw, 2).unwrap() == 0, is_free, "inode {inode}");
+            }
+        }
+        (field(16), field(28), [all.levels, free.levels])
+    }
+
     /// Returns the first block, the length and the number of owners of each shared extent of a group.
     pub(super) fn shared_extents(&self, agno: u32) -> Vec<(u32, u32, u32)> {
         let agf = self.read_at(self.group_block(agno, 0) + SECTOR as u64, SECTOR).unwrap();
@@ -182,9 +229,9 @@ impl Device {
     }
 
     /// Applies metadata as a completed transaction would.
-    fn apply(&mut self, buffers: Vec<LoggedBuffer>) {
+    pub(super) fn apply(&mut self, buffers: Vec<LoggedBuffer>) {
         for buffer in buffers {
-            let checksum = match buffer.kind { AGF_BUFFER => 216, AGFL_BUFFER => 32, _ => 52 };
+            let checksum = match buffer.kind { AGF_BUFFER => 216, AGFL_BUFFER => 32, AGI_BUFFER => 312, _ => 52 };
             self.patch(buffer.offset, buffer.image.len(), checksum, |image| image.copy_from_slice(&buffer.image));
         }
     }

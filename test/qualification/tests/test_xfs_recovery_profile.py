@@ -18,6 +18,7 @@ class XfsRecoveryProfileTests(unittest.TestCase):
         self.assertEqual(selection.case_ids, (
             "xfs.recover-marker",
             "xfs.recover-attributes",
+            "xfs.recover-unlinked",
             "xfs.recover-rmap-unmaps",
             "xfs.recover-rui-first-home-sector",
             "xfs.recover-marker-cuts",
