@@ -115,8 +115,8 @@ impl XfsInode {
         *self.attributes.lock() = Attributes::new(raw);
     }
 
-    /// Adopts the file's state after a committed removal of one of its names.
-    pub(super) fn apply_committed_removal(&self, raw: &aster_xfs::Inode) { *self.attributes.lock() = Attributes::new(raw); }
+    /// Adopts the file's state after a committed change of its names.
+    pub(super) fn apply_committed_links(&self, raw: &aster_xfs::Inode) { *self.attributes.lock() = Attributes::new(raw); }
 
     pub(super) fn permissions(&self) -> u16 { self.attributes.lock().mode & 0o7777 }
 
@@ -485,8 +485,12 @@ impl Inode for XfsInode {
         };
         self.create_kind(name, type_, kind, mode)
     }
-    fn link(&self, _dentry: &Dentry, _old: &Dentry, _name: &str) -> Result<()> { Err(errno!(EROFS)) }
-    fn link_bytes(&self, _dentry: &Dentry, _old: &Dentry, _name: &[u8]) -> Result<()> { Err(errno!(EROFS)) }
+    fn link(&self, dentry: &Dentry, old: &Dentry, name: &str) -> Result<()> { self.link_bytes(dentry, old, name.as_bytes()) }
+    fn link_bytes(&self, _dentry: &Dentry, old: &Dentry, name: &[u8]) -> Result<()> {
+        let file = old.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        if file.type_() == InodeType::Dir { return Err(errno!(EPERM)); }
+        self.filesystem()?.add_name(self, name, file)
+    }
     fn rename(&self, _old: &Dentry, _dir: &Dentry, _name: &str, _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
     fn rename_bytes(&self, _old: &Dentry, _dir: &Dentry, _name: &[u8], _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
     fn access_acl(&self) -> Result<Option<PosixAcl>> { posix_acl::read_stored_acl(self) }

@@ -5,23 +5,23 @@
 use alloc::{vec, vec::Vec};
 
 use super::{
-    AttributeChange, BIGTIME, INODE_LOCAL_ATTRIBUTES, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, SECTOR,
-    create::PARENT_ATTRIBUTE, extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree, Fork},
+    AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, SECTOR,
+    extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree}, link::without_parent,
     write::{APPEND_ONLY, IMMUTABLE, OpenFile, PreparedWrite, REALTIME},
 };
 use crate::{
-    BlockReader, Error, Inode, SectorDevice, Timestamp, be16, be32, be64,
+    BlockReader, Error, SectorDevice, Timestamp, be16, be32, be64,
     directory::ShortDirectory,
     log::{LogHead, NEXT_UNLINKED},
     space::{NO_INODE, Space, SpaceUpdate, check_free_inode, delete_inode, free_inode},
 };
 
-/// A name to remove from a directory.
+/// A name of a file, to add to a directory or to remove from it.
 #[derive(Clone, Copy, Debug)]
-pub struct RemovedName<'a> {
+pub struct NameChange<'a> {
     pub directory: u64,
     pub name: &'a [u8],
-    /// The file that has the name.
+    /// The file that gets or loses the name.
     pub inode: u64,
     /// The new change time of both, and the directory's new modification time.
     pub time: Timestamp,
@@ -41,7 +41,7 @@ impl Journal {
     /// volumes and directories and for a file that could not be freed later,
     /// `ShutDown` after an earlier failure, and `Interrupted` when the
     /// transaction's publication fails.
-    pub fn remove(&mut self, device: &mut impl SectorDevice, removal: RemovedName<'_>) -> Result<u32, JournalError> {
+    pub fn remove(&mut self, device: &mut impl SectorDevice, removal: NameChange<'_>) -> Result<u32, JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
         let (links, prepared) = self.prepare_removal(device, head, removal)?;
         self.commit(device, prepared)?;
@@ -49,9 +49,9 @@ impl Journal {
     }
 
     fn prepare_removal(
-        &self, device: &impl BlockReader, head: LogHead, removal: RemovedName<'_>,
+        &self, device: &impl BlockReader, head: LogHead, removal: NameChange<'_>,
     ) -> Result<(u32, PreparedWrite), JournalError> {
-        let RemovedName { directory, name, inode, time } = removal;
+        let NameChange { directory, name, inode, time } = removal;
         let superblock = &self.superblock;
         let (node, home, old) = self.read_file(device, directory)?;
         let (child, child_home, child_old) = self.read_file(device, inode)?;
@@ -74,7 +74,7 @@ impl Journal {
         let mut raw = child_old.clone();
         raw[16..20].copy_from_slice(&links.to_be_bytes());
         let attributes = if self.has_parent_pointers {
-            Some(Fork { format: LOCAL_FORMAT, field: INODE_LOCAL_ATTRIBUTES, image: without_parent(&child, name, directory)? })
+            Some(without_parent(&child, name, directory)?)
         } else { None };
         let mut next_deleted = None;
         if links == 0 {
@@ -212,27 +212,4 @@ impl Journal {
             else { (Vec::new(), ExtentTree::empty(&self.superblock, &node)) };
         Ok(OpenFile { home, node, raw: old.clone(), old, extents, tree, has_new_extents: false, fork: None })
     }
-}
-
-/// Returns the attributes of a file without the one that records this name in this directory.
-fn without_parent(file: &Inode, name: &[u8], directory: u64) -> Result<Vec<u8>, Error> {
-    if file.attr_format != LOCAL_FORMAT { return Err(Error::Unsupported); }
-    let size = usize::from(be16(&file.attr_fork, 0)?);
-    let mut fork = file.attr_fork.get(..size).ok_or(Error::Corrupt)?.to_vec();
-    let mut start = 4;
-    for _ in 0..*fork.get(2).ok_or(Error::Corrupt)? {
-        let [name_bytes, value_bytes, flags] = *fork.get(start..start + 3).and_then(|header| header.as_array()).ok_or(Error::Corrupt)?;
-        let value = start + 3 + usize::from(name_bytes);
-        let end = value + usize::from(value_bytes);
-        let (found, parent) = (fork.get(start + 3..value).ok_or(Error::Corrupt)?, fork.get(value..end).ok_or(Error::Corrupt)?);
-        if flags & PARENT_ATTRIBUTE != 0 && found == name && parent.starts_with(&directory.to_be_bytes()) {
-            fork.drain(start..end);
-            let size = fork.len() as u16;
-            fork[..2].copy_from_slice(&size.to_be_bytes());
-            fork[2] -= 1;
-            return Ok(fork);
-        }
-        start = end;
-    }
-    Err(Error::Corrupt)
 }

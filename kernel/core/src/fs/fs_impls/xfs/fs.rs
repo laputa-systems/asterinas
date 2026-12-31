@@ -3,7 +3,7 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile, NewKind, RemovedName},
+    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile, NewKind, NameChange},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
@@ -157,17 +157,31 @@ impl Xfs {
         Ok(number)
     }
 
+    /// Durably adds a name of a file to a directory.
+    ///
+    /// Updates the attributes of both and the directory's entries.
+    pub(super) fn add_name(&self, directory: &XfsInode, name: &[u8], child: &XfsInode) -> Result<()> {
+        self.change_name(directory, name, child, |journal, device, link| journal.link(device, link))
+    }
+
     /// Durably removes a name of a file from a directory.
     ///
     /// Updates the attributes of both and the directory's entries.
     pub(super) fn remove_name(&self, directory: &XfsInode, name: &[u8], child: &XfsInode) -> Result<()> {
+        self.change_name(directory, name, child, |journal, device, removal| journal.remove(device, removal).map(drop))
+    }
+
+    fn change_name(
+        &self, directory: &XfsInode, name: &[u8], child: &XfsInode,
+        change: impl FnOnce(&mut Journal, &mut RecoveryDevice, NameChange) -> core::result::Result<(), JournalError>,
+    ) -> Result<()> {
         let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
         let mut journal = journal.lock();
         let reader = self.reader();
-        let removal = RemovedName { directory: directory.ino(), name, inode: child.ino(), time: journal.storable_time(now()) };
-        journal.remove(&mut RecoveryDevice::new(&reader, &self.access), removal).map_err(journal_error)?;
+        let names = NameChange { directory: directory.ino(), name, inode: child.ino(), time: journal.storable_time(now()) };
+        change(&mut journal, &mut RecoveryDevice::new(&reader, &self.access), names).map_err(journal_error)?;
         let (raw, ()) = self.read_committed(&mut journal, child, |_| Ok(()))?;
-        child.apply_committed_removal(&raw);
+        child.apply_committed_links(&raw);
         let (raw, entries) = self.read_committed(&mut journal, directory, |raw| self.superblock.read_dir(&reader, raw))?;
         directory.apply_committed_entries(&raw, entries);
         Ok(())

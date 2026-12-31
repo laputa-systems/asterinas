@@ -2,23 +2,23 @@
 
 use super::{*, creations::{checked, file, listing, root, shape}, writes::{pattern, write}};
 
-fn name(directory: u64, name: &[u8], inode: u64) -> RemovedName<'_> { RemovedName { directory, name, inode, time: CTIME } }
+pub(super) fn name(directory: u64, name: &[u8], inode: u64) -> NameChange<'_> { NameChange { directory, name, inode, time: CTIME } }
 
-fn deleted(device: &Device) -> Vec<u64> { device.superblock().deleted_inodes(device).unwrap() }
+pub(super) fn deleted(device: &Device) -> Vec<u64> { device.superblock().deleted_inodes(device).unwrap() }
 
-fn links(device: &Device, inode: u64) -> u32 { device.superblock().read_inode(device, inode).unwrap().links }
+pub(super) fn links(device: &Device, inode: u64) -> u32 { device.superblock().read_inode(device, inode).unwrap().links }
 
-fn reclaim(journal: &mut Journal, device: &mut Device, inode: u64) -> usize {
+pub(super) fn reclaim(journal: &mut Journal, device: &mut Device, inode: u64) -> usize {
     (1..).find(|_| !journal.reclaim(device, inode).unwrap()).unwrap()
 }
 
 /// What a file takes from the volume: entries of the root directory, free inodes and free blocks.
-type Use = (Vec<(Vec<u8>, u64)>, (u64, u64), u64);
+pub(super) type Use = (Vec<(Vec<u8>, u64)>, (u64, u64), u64);
 
-fn in_use(device: &Device) -> Use { (listing(device, root(device)), checked(device), device.free_blocks()) }
+pub(super) fn in_use(device: &Device) -> Use { (listing(device, root(device)), checked(device), device.free_blocks()) }
 
 /// Recovers a device as a mount does, and checks it.
-fn mount(device: &mut Device) -> Use {
+pub(super) fn mount(device: &mut Device) -> Use {
     device.recover();
     let mut journal = Journal::open(device).unwrap();
     journal.reclaim_deleted(device).unwrap();

@@ -22,6 +22,7 @@ use crate::{
 mod create;
 mod entries;
 mod extent_tree;
+mod link;
 mod remove;
 mod write;
 
@@ -29,7 +30,7 @@ use extent_tree::Fork;
 #[doc(inline)]
 pub use create::{NewFile, NewKind};
 #[doc(inline)]
-pub use remove::RemovedName;
+pub use remove::NameChange;
 #[doc(inline)]
 pub use write::{FileRange, FileResize, FileWrite};
 

@@ -16,6 +16,7 @@ use crate::{
 mod attributes;
 mod creations;
 mod extent_trees;
+mod links;
 mod preallocations;
 mod punches;
 mod removals;
