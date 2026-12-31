@@ -2,7 +2,7 @@
 
 use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
-use crate::{Error, be32, be64};
+use crate::{Error, be32, be64, directory::{DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER}};
 
 pub(crate) const MAGIC: u32 = 0xfeed_babe;
 const BASIC_BLOCK: usize = 512;
@@ -351,18 +351,20 @@ pub(crate) fn full_buffer_item(offset: u64, kind: u8, image: &[u8]) -> Result<Lo
 }
 
 impl BufferItem<'_> {
-    /// Whether the item holds the complete image of a B-tree block.
-    pub(crate) fn is_full_btree_block(&self) -> bool {
-        let BufferAction::Update { inode_buffer: false, buffer_type: 4, chunks } = &self.action else { return false };
+    /// Whether the item holds the complete image of a B-tree or directory block.
+    pub(crate) fn is_full_block(&self) -> bool {
+        let BufferAction::Update { inode_buffer: false, buffer_type: 4 | SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER, chunks } = &self.action else { return false };
         chunks.len() == 1 && chunks[0].data.len() == self.bytes
     }
 }
 
-/// Returns the LSN of a block if it holds an intact block of any B-tree.
-fn btree_block_lsn(superblock: &crate::Superblock, block: u64, bytes: &[u8]) -> Option<u64> {
+/// Returns the LSN of a block if it holds an intact block of a B-tree, a directory or attributes.
+fn block_lsn(superblock: &crate::Superblock, block: u64, bytes: &[u8]) -> Option<u64> {
     let (crc_at, lsn_at, uuid_at, block_at) = match be32(bytes, 0).ok()? {
         0x424d4133 => (64, 32, 40, 24),
         magic if is_short_btree(magic) => (52, 24, 32, 16),
+        0x58444233 | 0x58444433 | 0x58444633 => (4, 16, 24, 8),
+        _ if matches!(crate::be16(bytes, 8), Ok(0x3df1 | 0x3dff | 0x3ebe | 0x3bee)) => (12, 24, 32, 16),
         _ => return None,
     };
     let intact = be64(bytes, block_at) == Ok(block) && crate::checksum(bytes, crc_at).is_ok()
@@ -375,13 +377,38 @@ fn is_short_btree(magic: u32) -> bool {
     matches!(magic, 0x41423342 | 0x41423343 | 0x49414233 | 0x46494233 | 0x524d4233 | 0x52334643)
 }
 
-/// Prepares a checksummed allocation-group or B-tree buffer update.
+/// Returns a directory block that the log holds completely, or the block on the device if that is newer.
+fn replay_directory_block(
+    superblock: &crate::Superblock, kind: u8, block: u64, logged: &[u8], old: &[u8], lsn: u64,
+) -> Result<Vec<u8>, Error> {
+    if logged.len() != superblock.block_size as usize || !(block * BASIC_BLOCK as u64).is_multiple_of(logged.len() as u64) {
+        return Err(Error::Unsupported);
+    }
+    let (is_kind, crc_at, lsn_at, uuid_at, block_at) = match kind {
+        SINGLE_BUFFER => (be32(logged, 0)? == 0x58444233, 4, 16, 24, 8),
+        DATA_BUFFER => (be32(logged, 0)? == 0x58444433, 4, 16, 24, 8),
+        _ => (crate::be16(logged, 8)? == 0x3df1, 12, 24, 32, 16),
+    };
+    if !is_kind || be64(logged, block_at)? != block || logged[uuid_at..uuid_at + 16] != superblock.uuid { return Err(Error::Corrupt); }
+    if let Some(old_lsn) = block_lsn(superblock, block, old).filter(|old_lsn| !matches!(*old_lsn, 0 | u64::MAX)) {
+        if !superblock.valid_lsn(old_lsn) { return Err(Error::Corrupt); }
+        if old_lsn > lsn { return Ok(old.to_vec()); }
+    }
+    let mut image = logged.to_vec();
+    image[lsn_at..lsn_at + 8].copy_from_slice(&lsn.to_be_bytes());
+    image[crc_at..crc_at + 4].fill(0);
+    let crc = crate::crc32c(0, &image);
+    image[crc_at..crc_at + 4].copy_from_slice(&crc.to_le_bytes());
+    Ok(image)
+}
+
+/// Prepares a checksummed allocation-group, B-tree, attribute or directory buffer update.
 ///
 /// Existing partial buffers require valid identity and checksum. A complete
-/// attribute image can replace a torn home buffer, and a complete short B-tree
-/// image can replace anything except a newer block of such a tree; the caller
-/// must authenticate the log, and validate an attribute image's owner tree
-/// after staging. A zero-filled new B-map
+/// attribute image can replace a torn home buffer, and a complete image of a
+/// short B-tree or directory block can replace anything except a newer block;
+/// the caller must authenticate the log, and validate the owner of attribute
+/// and directory images after staging. A zero-filled new B-map
 /// buffer also requires owner-tree reachability and structure validation.
 /// Equal-LSN updates are reapplied in log order.
 ///
@@ -391,7 +418,7 @@ pub fn prepare_buffer_update(
     superblock: &crate::Superblock, item: &LogItem, old: &[u8], lsn: u64,
 ) -> Result<Vec<u8>, Error> {
     let buffer = decode_buffer_item(item)?;
-    let replaced = buffer.is_full_btree_block();
+    let replaced = buffer.is_full_block();
     let BufferAction::Update { inode_buffer: false, buffer_type, chunks } = buffer.action else {
         return Err(Error::Unsupported);
     };
@@ -438,6 +465,10 @@ pub fn prepare_buffer_update(
         let crc = crate::crc32c(0, &output);
         output[12..16].copy_from_slice(&crc.to_le_bytes());
         return Ok(output);
+    }
+    if matches!(buffer_type, SINGLE_BUFFER | DATA_BUFFER | INDEX_BUFFER) {
+        if !replaced { return Err(Error::Unsupported); }
+        return replay_directory_block(superblock, buffer_type, buffer.block, chunks[0].data, old, lsn);
     }
     for chunk in chunks { output[chunk.offset..chunk.offset + chunk.data.len()].copy_from_slice(chunk.data); }
     let newly_initialized = old.iter().all(|byte| *byte == 0);
@@ -487,7 +518,7 @@ pub fn prepare_buffer_update(
     };
     // A tree can take a block that held anything before, or a block of another tree.
     let old_lsn = if replaced {
-        btree_block_lsn(superblock, buffer.block, old)
+        block_lsn(superblock, buffer.block, old)
     } else if newly_initialized {
         None
     } else {

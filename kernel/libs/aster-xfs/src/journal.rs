@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod create;
+mod entries;
 mod extent_tree;
 mod write;
 

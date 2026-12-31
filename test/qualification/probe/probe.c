@@ -3715,10 +3715,29 @@ static void run_xfs_alloc_reader_case(const char *run_id, const char *nonce, con
 #define XFS_DIR_NESTED_FILES 1
 #define XFS_DIR_GID 4321
 #define XFS_DIR_CHILD_PATH ADAPTER_MOUNT_POINT "/nested/child"
-#define XFS_DIR_CUT_PATH ADAPTER_MOUNT_POINT "/created"
+/* Empty files in "nested", which need several directory blocks and more inodes than the fixture has. */
+#define XFS_DIR_MANY_FILES 300
+/* The inode of the root has no room for a name of this length. */
+#define XFS_DIR_CUT_NAME_LENGTH 200
 
 static void xfs_dir_new_path(int file, char *path, size_t size) {
     snprintf(path, size, ADAPTER_MOUNT_POINT "/new-%02d", file);
+}
+
+static const char *xfs_dir_cut_path(void) {
+    static char path[sizeof(ADAPTER_MOUNT_POINT "/") + XFS_DIR_CUT_NAME_LENGTH] = ADAPTER_MOUNT_POINT "/";
+    memset(path + strlen(ADAPTER_MOUNT_POINT "/"), 'c', XFS_DIR_CUT_NAME_LENGTH);
+    return path;
+}
+
+static bool create_xfs_dir_many_files(void) {
+    for (int file = 0; file < XFS_DIR_MANY_FILES; file++) {
+        char path[96];
+        snprintf(path, sizeof(path), ADAPTER_MOUNT_POINT "/nested/many-%03d-with-a-longer-name", file);
+        int fd = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+        if (fd < 0 || close(fd) != 0) return false;
+    }
+    return true;
 }
 
 /* Creates a file that contains its own path. */
@@ -3771,7 +3790,7 @@ static bool xfs_dir_lists(const char *path, int files) {
 
 static bool xfs_dir_listings_match(void) {
     return xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES + XFS_DIR_NEW_FILES)
-        && xfs_dir_lists(ADAPTER_MOUNT_POINT "/nested", XFS_DIR_NESTED_FILES + 1);
+        && xfs_dir_lists(ADAPTER_MOUNT_POINT "/nested", XFS_DIR_NESTED_FILES + 1 + XFS_DIR_MANY_FILES);
 }
 
 static void run_xfs_dir_create_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
@@ -3792,6 +3811,7 @@ static void run_xfs_dir_create_case(const char *run_id, const char *nonce, const
         && timespec_after(after.st_ctim, before.st_ctim);
     bool inherited = chown(ADAPTER_MOUNT_POINT "/nested", 0, XFS_DIR_GID) == 0 && chmod(ADAPTER_MOUNT_POINT "/nested", 02775) == 0
         && create_xfs_dir_file(XFS_DIR_CHILD_PATH);
+    bool many = create_xfs_dir_many_files();
     umask(old_umask);
     xfs_dir_new_path(0, path, sizeof(path));
     int again = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
@@ -3806,20 +3826,21 @@ static void run_xfs_dir_create_case(const char *run_id, const char *nonce, const
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "create", "ok", created, created);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "directory-times", "ok", times, times);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "inherited-group", "ok", inherited, inherited);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "many-files", "ok", many, many);
     emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "exclusive", "errno", exclusive, exclusive == EEXIST);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "reopen", "ok", reopened, reopened);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "listing", "ok", listed, listed);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
-               created && times && inherited && exclusive == EEXIST && reopened && matches && listed && unmounted == 0,
-               SETUP_SUBTESTS + 8, SETUP_ASSERTIONS + 8);
+               created && times && inherited && many && exclusive == EEXIST && reopened && matches && listed && unmounted == 0,
+               SETUP_SUBTESTS + 9, SETUP_ASSERTIONS + 9);
 }
 
 /* Returns whether the root has the empty file of the cut case, and nothing else that is new. */
 static bool xfs_dir_cut_file_exists(void) {
     struct stat status;
-    return lstat(XFS_DIR_CUT_PATH, &status) == 0 && status.st_mode == (S_IFREG | 0640) && status.st_nlink == 1
+    return lstat(xfs_dir_cut_path(), &status) == 0 && status.st_mode == (S_IFREG | 0640) && status.st_nlink == 1
         && status.st_size == 0 && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES + 1);
 }
 
@@ -3829,7 +3850,7 @@ static void run_xfs_dir_create_cut_case(const char *run_id, const char *nonce, c
         emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
         return;
     }
-    int fd = open(XFS_DIR_CUT_PATH, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0640);
+    int fd = open(xfs_dir_cut_path(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0640);
     bool created = fd >= 0 && fsync(fd) == 0;
     if (fd >= 0) close(fd);
     bool matches = xfs_dir_cut_file_exists();
@@ -3855,7 +3876,7 @@ static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const
     } else {
         struct stat status;
         bool committed = strcmp(active_case_id, XFS_DIR_CREATE_COMMITTED_CASE_ID) == 0;
-        bool absent = lstat(XFS_DIR_CUT_PATH, &status) != 0 && errno == ENOENT;
+        bool absent = lstat(xfs_dir_cut_path(), &status) != 0 && errno == ENOENT;
         matches = xfs_dir_cut_file_exists() || (!committed && absent && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES));
     }
     sync();

@@ -7,7 +7,7 @@
 use alloc::{vec, vec::Vec};
 
 use super::{
-    BlockSource, FreeExtent, GroupGeometry, GroupHeaders, INODE_ROOTS, Key, LoggedBuffer, Record, Space, SpaceUpdate, Tree, add,
+    BlockSource, FreeExtent, GroupGeometry, GroupHeaders, INODE_ROOTS, Key, LoggedBuffer, Record, Space, Tree, add,
 };
 use crate::{BlockReader, Error, Superblock, be16, be32, be64, crc32c, recovery::Mapping};
 
@@ -21,12 +21,10 @@ const TREE_BLOCKS: [usize; 2] = [336, 340];
 const INODES_PER_HOLE: u32 = 4;
 pub(crate) const CHUNK_INODES: u32 = 64;
 
-/// A free inode that a transaction takes, with the changed metadata of its group.
+/// A free inode that a transaction takes, with the changed inode metadata of its group.
 pub(crate) struct TakenInode {
     pub(crate) number: u64,
     pub(crate) buffers: Vec<LoggedBuffer>,
-    /// How many more blocks are free than before.
-    pub(crate) freed_blocks: i64,
     /// Where a new chunk with the inode goes, and its contents. They must be durable before the transaction.
     pub(crate) chunk: Option<(u64, Vec<u8>)>,
 }
@@ -186,36 +184,34 @@ impl<'a, D: BlockReader> GroupInodes<'a, D> {
 /// # Errors
 /// Returns `Unsupported` if a B-tree cannot get a block to grow, and other
 /// errors for invalid metadata or failed reads.
-pub(crate) fn take_inode(
-    superblock: &Superblock, reader: &impl BlockReader, near: u64, new_generation: Option<u32>,
+pub(crate) fn take_inode<D: BlockReader>(
+    space: &mut Space<'_, D>, near: u64, new_generation: Option<u32>,
 ) -> Result<Option<TakenInode>, Error> {
+    let superblock = space.superblock;
     let shift = u32::from(superblock.ag_block_log) + u32::from(superblock.inodes_per_block_log);
     let first = u32::try_from(near >> shift).map_err(|_| Error::Corrupt)?;
-    let mut space = Space::new(superblock, reader);
     for index in 0..superblock.ag_count {
         let agno = (first + index) % superblock.ag_count;
         let near = if index == 0 { near & ((1u64 << shift) - 1) } else { 0 };
-        let mut group = GroupInodes::read(&space, agno)?;
-        let Some(inode) = group.take(near, &mut space)? else { continue };
-        return taken(superblock, group, inode, space, None).map(Some);
+        let mut group = GroupInodes::read(space, agno)?;
+        let Some(inode) = group.take(near, space)? else { continue };
+        return taken(superblock, group, inode, None).map(Some);
     }
     let Some(generation) = new_generation else { return Ok(None) };
     let Some(block) = space.allocate_inode_chunk(near)? else { return Ok(None) };
     let number = block << superblock.inodes_per_block_log;
-    let mut group = GroupInodes::read(&space, (number >> shift) as u32)?;
+    let mut group = GroupInodes::read(space, (number >> shift) as u32)?;
     let inode = u32::try_from(number & ((1u64 << shift) - 1)).map_err(|_| Error::Corrupt)?;
-    group.add_chunk(inode, &mut space)?;
+    group.add_chunk(inode, space)?;
     let chunk = (superblock.fsb_offset(block)?, unused_inodes(superblock, number, generation));
-    taken(superblock, group, inode, space, Some(chunk)).map(Some)
+    taken(superblock, group, inode, Some(chunk)).map(Some)
 }
 
 fn taken<D: BlockReader>(
-    superblock: &Superblock, group: GroupInodes<'_, D>, inode: u32, space: Space<'_, D>, chunk: Option<(u64, Vec<u8>)>,
+    superblock: &Superblock, group: GroupInodes<'_, D>, inode: u32, chunk: Option<(u64, Vec<u8>)>,
 ) -> Result<TakenInode, Error> {
     let number = u64::from(group.agno) << superblock.ag_block_log << superblock.inodes_per_block_log | u64::from(inode);
-    let SpaceUpdate { mut buffers, freed_blocks } = space.into_update()?;
-    buffers.extend(group.into_buffers(superblock)?);
-    Ok(TakenInode { number, buffers, freed_blocks, chunk })
+    Ok(TakenInode { number, buffers: group.into_buffers(superblock)?, chunk })
 }
 
 /// Returns the contents of a chunk that no file uses yet.

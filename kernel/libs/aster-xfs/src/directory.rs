@@ -4,6 +4,10 @@ use alloc::{vec, vec::Vec};
 
 use crate::{be16, be32, be64, checksum, BlockReader, Error, Inode, Superblock};
 
+mod blocks;
+
+pub(crate) use blocks::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER};
+
 pub(crate) const REGULAR_FILE: u8 = 1;
 const DIRECTORY: u8 = 2;
 /// Where the entries of a directory itself, of its parent and of its first file are in its first block.
@@ -28,6 +32,7 @@ fn entry(name: &[u8], inode: u64, file_type: u8, offset: u64) -> Result<DirEntry
 }
 
 /// A directory whose entries are in its inode.
+#[derive(Clone)]
 pub(crate) struct ShortDirectory {
     parent: u64,
     /// The entries other than those of the directory itself and its parent, by position.

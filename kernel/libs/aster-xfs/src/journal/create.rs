@@ -5,15 +5,15 @@
 use alloc::{vec, vec::Vec};
 
 use super::{
-    AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, INODE_LOCAL, INODE_LOCAL_ATTRIBUTES, NULL_AGINO,
-    extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp, write::PreparedWrite,
+    AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, INODE_LOCAL_ATTRIBUTES, NULL_AGINO,
+    extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp, entries::NewEntry, write::PreparedWrite,
 };
 use crate::{
     BlockReader, Error, SectorDevice, Timestamp, be16, be32, be64,
-    directory::{REGULAR_FILE, ShortDirectory},
+    directory::REGULAR_FILE,
     log::LogHead,
     recovery::Staged,
-    space::{CHUNK_INODES, TakenInode, take_inode},
+    space::{CHUNK_INODES, Space, SpaceUpdate, TakenInode, take_inode},
 };
 
 /// An empty regular file to create.
@@ -52,7 +52,7 @@ impl Journal {
     /// # Errors
     /// Returns `Exists` if the directory has the name, `NoSpace` if the volume
     /// has no room for more inodes, `Refused` for unsupported volumes and
-    /// directories and for a directory whose inode has no room for the entry,
+    /// directories and for a directory whose index does not fit in one block,
     /// `DataFailed` if writing new inodes failed before the transaction,
     /// `ShutDown` after an earlier failure, and `Interrupted` when the
     /// transaction's publication fails.
@@ -77,28 +77,27 @@ impl Journal {
         let home = superblock.inode_offset(directory)?;
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         // The flags of a directory can ask for a behavior that its new files inherit.
-        if node.mode & 0xf000 != 0x4000 || node.format != LOCAL_FORMAT || be16(&old, 90)? != 0
+        if node.mode & 0xf000 != 0x4000 || be16(&old, 90)? != 0
             || be64(&old, 120)? & !(BIGTIME | LARGE_EXTENT_COUNTS) != 0 {
             return Err(Error::Unsupported.into());
         }
-        let mut entries = ShortDirectory::read(&node)?;
+        let (mut parent, entries) = self.open_directory(device, node, home, old)?;
         if entries.contains(name) { return Err(JournalError::Exists); }
         let can_grow = superblock.max_inodes().checked_sub(superblock.inode_count).is_some_and(|rest| rest >= u64::from(CHUNK_INODES));
         // The blocks can have held other inodes, whose handles must not find the new ones.
         let generation = time.nanoseconds ^ time.seconds as u32;
-        let taken = take_inode(superblock, device, directory, can_grow.then_some(generation))?;
-        let TakenInode { number, buffers, freed_blocks, chunk } = taken.ok_or(JournalError::NoSpace)?;
+        let mut space = Space::new(superblock, device);
+        let taken = take_inode(&mut space, directory, can_grow.then_some(generation))?;
+        let TakenInode { number, mut buffers, chunk } = taken.ok_or(JournalError::NoSpace)?;
         if chunk.is_some() != (superblock.free_inodes == 0) { return Err(Error::Corrupt.into()); }
         let mut device = Staged::new(superblock, device);
         if let Some((offset, inodes)) = &chunk { device.stage(*offset, inodes)?; }
-        entries.insert(name, number, REGULAR_FILE, u64::from(superblock.block_size) << superblock.dir_block_log)?;
-        let image = entries.encode()?;
-        if image.len() > node.data_fork.len() { return Err(Error::Unsupported.into()); }
-        let mut raw = old.clone();
-        raw[56..64].copy_from_slice(&(image.len() as u64).to_be_bytes());
-        let core = self.log_dinode(&raw, directory, AttributeChange { mtime: Some(time), ctime: Some(time), ..Default::default() })?;
-        let fork = Fork { format: LOCAL_FORMAT, field: INODE_LOCAL, image };
-        let parent = InodeUpdate { number: directory, home, old: &old, core, fork: Some(&fork) };
+        let entry_buffers = self.add_entry(&mut space, &mut parent, entries, NewEntry { name, inode: number, file_type: REGULAR_FILE })?;
+        let SpaceUpdate { buffers: space_buffers, freed_blocks } = space.into_update()?;
+        buffers.extend(space_buffers);
+        buffers.extend(entry_buffers);
+        let core = self.log_dinode(&parent.raw, directory, AttributeChange { mtime: Some(time), ctime: Some(time), ..Default::default() })?;
+        let parent = InodeUpdate { number: directory, home: parent.home, old: &parent.old, core, fork: parent.fork.as_ref() };
 
         let home = superblock.inode_offset(number)?;
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;

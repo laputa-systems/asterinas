@@ -3,7 +3,8 @@
 use alloc::{collections::{BTreeMap, BTreeSet}, vec, vec::Vec};
 
 use crate::{
-    SectorDevice, BlockReader, Error, Superblock, be16, be32, be64, checksum,
+    SectorDevice, BlockReader, Error, Extent, Superblock, be16, be32, be64, checksum,
+    directory::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER},
     log::{self, BufferAction, ReplayDisposition}, write_durably,
 };
 
@@ -70,7 +71,7 @@ impl PreparedReplay {
 
     /// Returns changed sectors when each object can be recovered after an interrupted write.
     ///
-    /// Attribute and B-tree blocks whose first logged image is complete can be
+    /// Attribute, B-tree and directory blocks whose first logged image is complete can be
     /// rebuilt after a torn home write. Other objects may change at most one sector.
     /// The reader must still refer to the unchanged device used to prepare this plan.
     ///
@@ -335,6 +336,7 @@ fn stage_transactions(
     let mut updated_bmap_blocks = BTreeSet::new();
     let mut attr_blocks = BTreeMap::<u64, Vec<u64>>::new();
     let mut attr_objects = BTreeSet::new();
+    let mut directory_blocks = BTreeMap::<u64, BTreeSet<u64>>::new();
     let mut restartable = BTreeSet::new();
     let mut updated_inodes = BTreeSet::new();
     let mut unmap_validation = (reverse_map_replay == ReverseMapReplay::ValidateUnmaps)
@@ -354,7 +356,7 @@ fn stage_transactions(
                         return Err(Error::Unsupported);
                     }
                     let offset = buffer.block.checked_mul(SECTOR_SIZE as u64).ok_or(Error::Corrupt)?;
-                    if objects.insert((offset, buffer.bytes)) && buffer.is_full_btree_block() {
+                    if objects.insert((offset, buffer.bytes)) && buffer.is_full_block() {
                         restartable.insert((offset, buffer.bytes));
                     }
                     let old = staged.read_at(offset, buffer.bytes).ok_or(Error::Io)?;
@@ -365,6 +367,12 @@ fn stage_transactions(
                         }
                         attr_blocks.entry(be64(&bytes, 48)?).or_default().push(offset);
                     }
+                    let owner_at = match buffer.action {
+                        BufferAction::Update { buffer_type: SINGLE_BUFFER | DATA_BUFFER, .. } => Some(40),
+                        BufferAction::Update { buffer_type: INDEX_BUFFER, .. } => Some(48),
+                        _ => None,
+                    };
+                    if let Some(owner_at) = owner_at { directory_blocks.entry(be64(&bytes, owner_at)?).or_default().insert(offset); }
                     if be32(&bytes, 0)? == 0x424d4133 {
                         let block = offset / u64::from(superblock.block_size);
                         let agno = block / u64::from(superblock.ag_blocks);
@@ -412,6 +420,18 @@ fn stage_transactions(
     for (owner, fsb) in updated_bmap_blocks {
         let inode = superblock.read_inode(&staged, owner)?;
         if !superblock.btree_contains(&staged, &inode, fsb)? { return Err(Error::Unsupported); }
+    }
+    for (owner, offsets) in directory_blocks {
+        let inode = superblock.read_inode(&staged, owner)?;
+        let extents = superblock.extents(&staged, &inode)?;
+        BlockDirectory::read(superblock, &staged, &inode, &extents)?;
+        for offset in offsets {
+            let has_block = |extent: &Extent| {
+                let start = superblock.fsb_offset(extent.physical)?;
+                Ok((start..start + u64::from(extent.blocks) * u64::from(superblock.block_size)).contains(&offset))
+            };
+            if !extents.iter().map(has_block).collect::<Result<Vec<_>, Error>>()?.contains(&true) { return Err(Error::Unsupported); }
+        }
     }
     for (owner, offsets) in attr_blocks {
         if !updated_inodes.contains(&owner) { return Err(Error::Unsupported); }

@@ -4,11 +4,11 @@
       "id": "xfs.dir-create",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-create-r1",
+      "contract_revision": "xfs-dir-create-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-create-r1",
+        "revision": "xfs-dir-create-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -34,7 +34,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Create twelve files in the root directory and one in a directory that gives its group to new files, write to each, and fsync it. Require the mode that the umask leaves, one link, new times of the directory, EEXIST from an exclusive open of an existing file, and a listing with each file once.",
+      "procedure": "Create twelve files in the root directory and one in a directory that gives its group to new files, write to each, and fsync it. Then create 300 empty files in the second directory. Require the mode that the umask leaves, one link, new times of the directory, EEXIST from an exclusive open of an existing file, and a listing with each file once.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -129,6 +129,17 @@
           ]
         },
         {
+          "id": "many-files",
+          "assertions": [
+            {
+              "id": "ok",
+              "type": "integer",
+              "expected": 1,
+              "mode": "exact"
+            }
+          ]
+        },
+        {
           "id": "exclusive",
           "assertions": [
             {
@@ -209,11 +220,11 @@
       "id": "xfs.dir-create-linux-readback",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-create-linux-readback-r1",
+      "contract_revision": "xfs-dir-create-linux-readback-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-create-linux-readback-r1",
+        "revision": "xfs-dir-create-linux-readback-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -346,11 +357,11 @@
       "id": "xfs.dir-create-cut",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-create-cut-r1",
+      "contract_revision": "xfs-dir-create-cut-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-create-cut-r1",
+        "revision": "xfs-dir-create-cut-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -376,7 +387,7 @@
           "CONFIG_VIRTIO_PCI": "y"
         }
       },
-      "procedure": "Create an empty file, fsync it, and cut power once the passing result is acknowledged.",
+      "procedure": "Create an empty file whose name does not fit in the inode of the directory, fsync it, and cut power once the passing result is acknowledged.",
       "deadline_seconds": 180,
       "budget_bytes": 131072,
       "iterations": 1,
@@ -485,11 +496,11 @@
       "id": "xfs.dir-create-uncommitted",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-create-uncommitted-r1",
+      "contract_revision": "xfs-dir-create-uncommitted-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-create-uncommitted-r1",
+        "revision": "xfs-dir-create-uncommitted-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",
@@ -629,11 +640,11 @@
       "id": "xfs.dir-create-committed",
       "area": "xfs",
       "item": "XF-07",
-      "contract_revision": "xfs-dir-create-committed-r1",
+      "contract_revision": "xfs-dir-create-committed-r2",
       "source": {
         "license": "MPL-2.0",
         "patch_hash": "0",
-        "revision": "xfs-dir-create-committed-r1",
+        "revision": "xfs-dir-create-committed-r2",
         "upstream": "asterinas-qualification-xfs-dir"
       },
       "membership": "required",

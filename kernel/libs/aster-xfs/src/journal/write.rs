@@ -62,19 +62,19 @@ pub struct FileRange {
 }
 
 /// A regular file that the journal can change.
-struct OpenFile {
-    home: u64,
-    node: Inode,
+pub(super) struct OpenFile {
+    pub(super) home: u64,
+    pub(super) node: Inode,
     /// The inode on disk.
-    old: Vec<u8>,
+    pub(super) old: Vec<u8>,
     /// The inode with changes that are not on disk.
-    raw: Vec<u8>,
-    extents: Vec<Extent>,
-    tree: ExtentTree,
+    pub(super) raw: Vec<u8>,
+    pub(super) extents: Vec<Extent>,
+    pub(super) tree: ExtentTree,
     /// Whether `extents` differs from the list on disk.
-    has_new_extents: bool,
+    pub(super) has_new_extents: bool,
     /// The new data fork, once the new extents are stored.
-    fork: Option<Fork>,
+    pub(super) fork: Option<Fork>,
 }
 
 pub(super) struct PreparedWrite {
@@ -86,7 +86,7 @@ pub(super) struct PreparedWrite {
 }
 
 /// Whether file data goes to new blocks before they become part of the file.
-enum NewBlocks { Written, Unwritten }
+pub(super) enum NewBlocks { Written, Unwritten }
 
 /// What the blocks that receive file data hold before a write.
 enum OldContents {
@@ -110,7 +110,7 @@ struct StaleBytes {
 }
 
 /// Blocks that no extent of a file maps.
-struct Hole {
+pub(super) struct Hole {
     /// The position in the extent list where an extent for the hole belongs.
     index: usize,
     logical: u64,
@@ -476,7 +476,7 @@ impl Journal {
 
 impl OpenFile {
     /// Allocates blocks for the start of a hole, or returns `None` if no group can spare one.
-    fn fill_hole(&mut self, space: &mut Space<'_, impl BlockReader>, hole: &Hole, kind: NewBlocks) -> Result<Option<Extent>, Error> {
+    pub(super) fn fill_hole(&mut self, space: &mut Space<'_, impl BlockReader>, hole: &Hole, kind: NewBlocks) -> Result<Option<Extent>, Error> {
         let blocks = hole.blocks.min(u64::from(MAX_EXTENT_BLOCKS)) as u32;
         let Some(extent) = space.allocate(&self.request(hole.logical, blocks, kind))? else { return Ok(None) };
         self.insert(hole.index, extent);
@@ -546,7 +546,7 @@ impl OpenFile {
     fn shares_blocks(&self) -> Result<bool, Error> { Ok(be64(&self.raw, 120)? & SHARED_EXTENTS != 0) }
 
     /// Stores changed extents in the inode and its tree. Returns `false` if the tree cannot grow because the volume is full.
-    fn store_extents(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<bool, Error> {
+    pub(super) fn store_extents(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<bool, Error> {
         if !self.has_new_extents { return Ok(true); }
         let old = self.tree.blocks().count() as i64;
         let Some(fork) = self.tree.update(&self.extents, space)? else { return Ok(false) };
@@ -594,14 +594,14 @@ fn part_after(extent: &Extent, end: u64) -> Option<Extent> {
 }
 
 /// Returns the first part of an extent in a range of file blocks, and the extent's position in the list.
-fn first_mapped(extents: &[Extent], range: &Range<u64>) -> Option<(usize, Extent)> {
+pub(super) fn first_mapped(extents: &[Extent], range: &Range<u64>) -> Option<(usize, Extent)> {
     let index = extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= range.start);
     let part = part_after(extents.get(index)?, range.start).filter(|part| part.logical < range.end)?;
     Some((index, Extent { blocks: u64::from(part.blocks).min(range.end - part.logical) as u32, ..part }))
 }
 
 /// Returns the first blocks between `start` and `end` that no extent maps.
-fn first_hole(extents: &[Extent], mut start: u64, end: u64) -> Option<Hole> {
+pub(super) fn first_hole(extents: &[Extent], mut start: u64, end: u64) -> Option<Hole> {
     let mut index = extents.partition_point(|extent| extent.logical + u64::from(extent.blocks) <= start);
     while let Some(extent) = extents.get(index).filter(|extent| extent.logical <= start) {
         start = extent.logical + u64::from(extent.blocks);
