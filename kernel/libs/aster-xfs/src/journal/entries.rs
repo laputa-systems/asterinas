@@ -10,9 +10,12 @@ use super::{
 };
 use crate::{
     BlockReader, Error, Inode, Superblock, Timestamp, be32,
-    directory::{BlockDirectory, ShortDirectory},
+    directory::{BlockDirectory, DirEntry, ShortDirectory},
     space::{LoggedBuffer, Space},
 };
+
+/// The number of directories whose entries stay in memory.
+const MAX_KNOWN_DIRECTORIES: usize = 4;
 
 /// An entry to add to a directory.
 #[derive(Clone, Copy)]
@@ -36,30 +39,55 @@ enum Entries {
 }
 
 impl Journal {
-    /// Opens a directory with the inode `old` on disk, and reads its entries.
+    /// Takes a directory out of those in memory, so that a failed change does not leave wrong entries there.
+    pub(super) fn take_known(&mut self, inode: u64) -> Option<BlockDirectory> {
+        let index = self.known_directories.iter().position(|known| known.inode() == inode)?;
+        Some(self.known_directories.remove(index))
+    }
+
+    /// Keeps directories that a transaction stored, so that the next change does not read them again.
+    pub(super) fn keep_known(&mut self, mut directories: Vec<BlockDirectory>) {
+        for directory in &mut directories { directory.mark_stored(); }
+        self.known_directories.splice(0..0, directories);
+        self.known_directories.truncate(MAX_KNOWN_DIRECTORIES);
+    }
+
+    /// Returns the entries of a directory like [`Superblock::read_dir`], from memory if a recent change left them there.
+    ///
+    /// # Errors
+    /// Returns the errors of [`Superblock::read_dir`].
+    pub fn read_dir(&self, device: &impl BlockReader, inode: &Inode) -> Result<Vec<DirEntry>, Error> {
+        match self.known_directories.iter().find(|known| known.inode() == inode.number) {
+            Some(known) => Ok(known.entries().cloned().collect()),
+            None => self.superblock.read_dir(device, inode),
+        }
+    }
+
+    /// Opens a directory with the inode `old` on disk, and reads its entries unless `known` has them.
     ///
     /// # Errors
     /// Returns `Unsupported` for formats that the journal cannot change, and
     /// other errors for invalid metadata or failed reads.
-    pub(super) fn open_directory(&self, device: &impl BlockReader, node: Inode, home: u64, old: Vec<u8>) -> Result<Directory, Error> {
+    pub(super) fn open_directory(&self, device: &impl BlockReader, node: Inode, home: u64, old: Vec<u8>, known: Option<BlockDirectory>) -> Result<Directory, Error> {
         let superblock = &self.superblock;
         let (extents, tree, entries) = if node.format == LOCAL_FORMAT {
             (Vec::new(), ExtentTree::empty(superblock, &node), Entries::Short(ShortDirectory::read(&node)?))
         } else {
             let (extents, tree) = ExtentTree::read(superblock, device, &node)?;
-            let entries = BlockDirectory::read(superblock, device, &node, &extents)?;
+            let entries = match known { Some(known) => known, None => BlockDirectory::read(superblock, device, &node, &extents)? };
             (extents, tree, Entries::Blocks(entries))
         };
         let file = OpenFile { home, node, raw: old.clone(), old, extents, tree, has_new_extents: false, fork: None };
         Ok(Directory { file, entries })
     }
 
-    /// Returns the new inode of a stored directory whose entries changed at this time.
-    pub(super) fn update_directory(&self, directory: Directory, time: Timestamp) -> Result<InodeUpdate, Error> {
-        let file = directory.file;
+    /// Returns the new inode of a stored directory whose entries changed at this time, and the entries if they are in blocks.
+    pub(super) fn update_directory(&self, directory: Directory, time: Timestamp) -> Result<(InodeUpdate, Option<BlockDirectory>), Error> {
+        let Directory { file, entries } = directory;
         let change = AttributeChange { mtime: Some(time), ctime: Some(time), ..Default::default() };
         let core = self.log_dinode(&file.raw, file.node.number, change)?;
-        Ok(InodeUpdate { number: file.node.number, home: file.home, old: file.old, core, forks: file.fork.into_iter().collect(), next_deleted: None })
+        let update = InodeUpdate { number: file.node.number, home: file.home, old: file.old, core, forks: file.fork.into_iter().collect(), next_deleted: None };
+        Ok((update, match entries { Entries::Blocks(blocks) => Some(blocks), Entries::Short(_) => None }))
     }
 }
 
@@ -143,7 +171,8 @@ impl Directory {
         }
         if !file.store_extents(space)? { return Err(JournalError::NoSpace); }
         let Some(blocks) = blocks else {
-            let image = image.ok_or(Error::Corrupt)?;
+            let (Some(short), Some(image)) = (short, image) else { return Err(Error::Corrupt.into()) };
+            self.entries = Entries::Short(short);
             file.raw[5] = LOCAL_FORMAT;
             file.raw[56..64].copy_from_slice(&(image.len() as u64).to_be_bytes());
             file.fork = Some(Fork { format: LOCAL_FORMAT, field: INODE_LOCAL, image });

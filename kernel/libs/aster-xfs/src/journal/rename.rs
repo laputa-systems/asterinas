@@ -53,14 +53,15 @@ impl Journal {
         self.commit(device, prepared)
     }
 
-    fn prepare_rename(&self, device: &impl BlockReader, head: LogHead, rename: Rename<'_>) -> Result<PreparedWrite, JournalError> {
+    fn prepare_rename(&mut self, device: &impl BlockReader, head: LogHead, rename: Rename<'_>) -> Result<PreparedWrite, JournalError> {
         let Rename { directory, name, inode, new_directory, new_name, replaced, time } = rename;
         if [name, new_name].iter().any(|name| matches!(*name, b"." | b"..")) || replaced == Some(inode) || [directory, new_directory].contains(&inode) {
             return Err(Error::Unsupported.into());
         }
-        let mut space = Space::new(&self.superblock, device);
         let mut source = self.open_parent(device, directory)?;
         let mut other = if new_directory == directory { None } else { Some(self.open_parent(device, new_directory)?) };
+        let known = self.take_known(inode);
+        let mut space = Space::new(&self.superblock, device);
         let (mut child, home, old) = self.read_file(device, inode)?;
         if be16(&old, 90)? & (IMMUTABLE | APPEND_ONLY) != 0 { return Err(Error::Unsupported.into()); }
         let is_directory = child.mode & 0xf000 == 0x4000;
@@ -96,7 +97,7 @@ impl Journal {
         if is_directory && let Some(other) = &mut other {
             source.remove_link()?;
             other.add_link()?;
-            let mut moved = self.open_directory(device, child, home, old.clone())?;
+            let mut moved = self.open_directory(device, child, home, old.clone(), known)?;
             moved.file.raw = raw;
             if !moved.replace(directory, NewEntry { name: b"..", inode: new_directory, file_type: DIRECTORY }) { return Err(Error::Corrupt.into()); }
             buffers.extend(moved.store(&mut space)?);
@@ -105,14 +106,17 @@ impl Journal {
         }
         let core = self.log_dinode(&raw, inode, AttributeChange { ctime: Some(time), ..Default::default() })?;
         updates.push(InodeUpdate { number: inode, home, old, core, forks: entries.into_iter().chain(attributes).collect(), next_deleted: None });
+        let mut directories = Vec::new();
         for mut parent in [Some(source), other].into_iter().flatten() {
             buffers.extend(parent.store(&mut space)?);
-            updates.push(self.update_directory(parent, time)?);
+            let (parent, entries) = self.update_directory(parent, time)?;
+            updates.push(parent);
+            directories.extend(entries);
         }
         let SpaceUpdate { buffers: space_buffers, freed_blocks } = space.into_update()?;
         buffers.extend(space_buffers);
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         let publication = self.prepare_transaction(device, head, &buffers, &updates)?;
-        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication })
+        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication, directories })
     }
 }

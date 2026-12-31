@@ -12,7 +12,7 @@
 use alloc::{vec, vec::Vec};
 
 use crate::{
-    SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64, crc32c,
+    SectorDevice, BlockReader, Error, MountMode, Superblock, Timestamp, be16, be32, be64, crc32c, directory::BlockDirectory,
     log::{self, EncodedRecord, LogHead, LogItem, LogOperation, LogState},
     recovery::read_log,
     space::LoggedBuffer,
@@ -163,6 +163,8 @@ pub struct Journal {
     head: Option<LogHead>,
     /// The LSN of the last transaction, unless an unmount record follows it.
     last_transaction: Option<u64>,
+    /// Directories with entries in blocks as they are on disk, with the last changed one first.
+    known_directories: Vec<BlockDirectory>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -265,7 +267,7 @@ impl Journal {
         Ok(Self {
             superblock, clusters, bigtime, creates_inodes, has_parent_pointers: features & PARENT_POINTERS_FEATURE != 0,
             has_xattrs: be16(&sector, 100)? & HAS_XATTRS != 0, new_flags, realtime_extent_blocks, log_offset,
-            log_blocks, head: None, last_transaction: None,
+            log_blocks, head: None, last_transaction: None, known_directories: Vec::new(),
         })
     }
 

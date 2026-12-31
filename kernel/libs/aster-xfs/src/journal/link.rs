@@ -30,7 +30,7 @@ impl Journal {
         self.commit(device, prepared)
     }
 
-    fn prepare_link(&self, device: &impl BlockReader, head: LogHead, link: NameChange<'_>) -> Result<PreparedWrite, JournalError> {
+    fn prepare_link(&mut self, device: &impl BlockReader, head: LogHead, link: NameChange<'_>) -> Result<PreparedWrite, JournalError> {
         let NameChange { directory, name, inode, time } = link;
         let mut parent = self.open_parent(device, directory)?;
         if parent.contains(name) { return Err(JournalError::Exists); }
@@ -55,7 +55,8 @@ impl Journal {
         let core = self.log_dinode(&raw, inode, AttributeChange { ctime: Some(time), ..Default::default() })?;
         let child = InodeUpdate { number: inode, home, old, core, forks: attributes.into_iter().collect(), next_deleted: None };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
-        let publication = self.prepare_transaction(device, head, &buffers, &[child, self.update_directory(parent, time)?])?;
-        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication })
+        let (parent, entries) = self.update_directory(parent, time)?;
+        let publication = self.prepare_transaction(device, head, &buffers, &[child, parent])?;
+        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication, directories: entries.into_iter().collect() })
     }
 }

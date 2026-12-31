@@ -10,7 +10,7 @@ use super::{
     extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree, Fork},
 };
 use crate::{
-    BlockReader, Error, Extent, Inode, SectorDevice, Superblock, Timestamp, be16, be64,
+    BlockReader, Error, Extent, Inode, SectorDevice, Superblock, Timestamp, be16, be64, directory::BlockDirectory,
     log::LogHead,
     space::{Request, Space, SpaceUpdate},
 };
@@ -83,6 +83,8 @@ pub(super) struct PreparedWrite {
     /// Whole sectors to write before the transaction.
     pub(super) data: Vec<(u64, Vec<u8>)>,
     pub(super) publication: Publication,
+    /// The entries of the changed directories.
+    pub(super) directories: Vec<BlockDirectory>,
 }
 
 /// Whether file data goes to new blocks before they become part of the file.
@@ -399,7 +401,7 @@ impl Journal {
         })?;
         let update = InodeUpdate { number: inode, home: file.home, old: file.old, core, forks: file.fork.into_iter().collect(), next_deleted: None };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
-        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, &[update])? })
+        Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, &[update])?, directories: Vec::new() })
     }
 
     /// Writes the data and then commits the transaction that makes it part of the file.
@@ -413,6 +415,7 @@ impl Journal {
         if !prepared.data.is_empty() || !prepared.publication.unused.is_empty() { device.flush().map_err(|_| JournalError::DataFailed)?; }
         self.publish(device, prepared.publication)?;
         self.superblock.free_blocks = prepared.free_blocks;
+        self.keep_known(prepared.directories);
         Ok(())
     }
 

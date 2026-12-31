@@ -87,7 +87,7 @@ impl Xfs {
         if !exists && xattr.value.is_none() { return self.publish_attributes(&mut journal, inode, change); }
         let change = AttributeChange { ctime: Some(journal.storable_time(now())), ..change };
         journal.set_xattr(&mut RecoveryDevice::new(&self.reader(), &self.access), inode.ino(), change, xattr).map_err(journal_error)?;
-        let (raw, xattrs) = self.read_committed(&mut journal, inode, |raw| self.superblock.xattrs(&self.reader(), raw))?;
+        let (raw, xattrs) = self.read_committed(&mut journal, inode, |_, raw| self.superblock.xattrs(&self.reader(), raw))?;
         inode.apply_committed_xattrs(&raw, xattrs);
         Ok(())
     }
@@ -234,10 +234,10 @@ impl Xfs {
     /// Gives a file the links, or a directory the entries, that a transaction committed.
     fn adopt_names(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
         if inode.type_() == InodeType::Dir {
-            let (raw, entries) = self.read_committed(journal, inode, |raw| self.superblock.read_dir(&self.reader(), raw))?;
+            let (raw, entries) = self.read_committed(journal, inode, |journal, raw| journal.read_dir(&self.reader(), raw))?;
             inode.apply_committed_entries(&raw, entries);
         } else {
-            let (raw, ()) = self.read_committed(journal, inode, |_| Ok(()))?;
+            let (raw, ()) = self.read_committed(journal, inode, |_, _| Ok(()))?;
             inode.apply_committed_links(&raw);
         }
         Ok(())
@@ -254,7 +254,7 @@ impl Xfs {
 
     /// Gives the file the state that a transaction committed.
     fn adopt(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
-        let (raw, mapping) = self.read_committed(journal, inode, |raw| self.superblock.file_mapping(&self.reader(), raw))?;
+        let (raw, mapping) = self.read_committed(journal, inode, |_, raw| self.superblock.file_mapping(&self.reader(), raw))?;
         inode.apply_committed_change(&raw, mapping);
         Ok(())
     }
@@ -262,10 +262,10 @@ impl Xfs {
     /// Reads an inode and its contents after a transaction changed them.
     fn read_committed<T>(
         &self, journal: &mut Journal, inode: &XfsInode,
-        contents: impl FnOnce(&aster_xfs::Inode) -> core::result::Result<T, aster_xfs::Error>,
+        contents: impl FnOnce(&Journal, &aster_xfs::Inode) -> core::result::Result<T, aster_xfs::Error>,
     ) -> Result<(aster_xfs::Inode, T)> {
         self.superblock.read_inode(&self.reader(), inode.ino())
-            .and_then(|raw| contents(&raw).map(|contents| (raw, contents)))
+            .and_then(|raw| contents(journal, &raw).map(|contents| (raw, contents)))
             .map_err(|error| {
                 // The change is durable, but this mount cannot show it.
                 journal.shut_down();

@@ -37,6 +37,7 @@ const INDEX_ENTRY: usize = 8;
 const NO_BLOCK: u16 = u16::MAX;
 
 /// A directory with entries in blocks, and changes that are not on disk.
+#[derive(Debug)]
 pub(crate) struct BlockDirectory {
     inode: u64,
     block_bytes: usize,
@@ -46,6 +47,7 @@ pub(crate) struct BlockDirectory {
 }
 
 /// Where the index of a directory is.
+#[derive(Debug)]
 enum Index {
     /// In its only data block.
     InBlock,
@@ -58,6 +60,7 @@ enum Index {
     },
 }
 
+#[derive(Debug)]
 struct DataBlock {
     /// Where the block starts in the directory.
     start: u64,
@@ -333,7 +336,19 @@ impl BlockDirectory {
             .map(|(number, longest)| (number, without_missing_end(longest))).filter(|(_, longest)| !longest.is_empty()).collect()
     }
 
-    fn entries(&self) -> impl Iterator<Item = &DirEntry> { self.blocks.values().flat_map(|block| &block.entries) }
+    pub(crate) fn inode(&self) -> u64 { self.inode }
+
+    /// Records that the disk has the directory as it is now.
+    pub(crate) fn mark_stored(&mut self) {
+        for block in self.blocks.values_mut() { block.is_changed = false; }
+        let holes = self.free_index();
+        if let Index::Tree { tree, stored_holes } = &mut self.index {
+            tree.mark_stored();
+            *stored_holes = holes;
+        }
+    }
+
+    pub(crate) fn entries(&self) -> impl Iterator<Item = &DirEntry> { self.blocks.values().flat_map(|block| &block.entries) }
 
     /// Returns the number of blocks up to the last one, with those that do not exist.
     fn block_count(&self) -> usize { self.blocks.last_key_value().map_or(0, |(last, _)| *last as usize + 1) }
