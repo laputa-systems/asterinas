@@ -23,7 +23,9 @@ mod create;
 mod entries;
 mod extent_tree;
 mod link;
+mod parents;
 mod remove;
+mod rename;
 mod write;
 
 use extent_tree::Fork;
@@ -31,6 +33,8 @@ use extent_tree::Fork;
 pub use create::{NewFile, NewKind};
 #[doc(inline)]
 pub use remove::NameChange;
+#[doc(inline)]
+pub use rename::Rename;
 #[doc(inline)]
 pub use write::{FileRange, FileResize, FileWrite};
 
@@ -175,21 +179,21 @@ struct Publication {
 }
 
 /// The new contents of an inode's core and forks.
-struct InodeUpdate<'a> {
+struct InodeUpdate {
     number: u64,
     home: u64,
     /// The inode on disk.
-    old: &'a [u8],
+    old: Vec<u8>,
     core: [u8; 176],
     /// The forks that change, with the data fork first.
-    forks: Vec<&'a Fork>,
+    forks: Vec<Fork>,
     /// The inode that follows this one in a list of deleted files, if that changes.
     next_deleted: Option<u32>,
 }
 
-impl<'a> InodeUpdate<'a> {
+impl InodeUpdate {
     /// Returns the forks to log. Linux logs no data fork for a file without extents.
-    fn logged_forks(&self) -> impl Iterator<Item = &'a Fork> { self.forks.iter().copied().filter(|fork| !fork.image.is_empty()) }
+    fn logged_forks(&self) -> impl Iterator<Item = &Fork> { self.forks.iter().filter(|fork| !fork.image.is_empty()) }
 }
 
 impl Journal {
@@ -289,7 +293,7 @@ impl Journal {
         let old = device.read_at(home, inode_size).ok_or(Error::Io)?;
         if old.len() != inode_size { return Err(Error::Io); }
         let core = self.log_dinode(&old, inode, change)?;
-        self.prepare_transaction(device, head, &[], &[InodeUpdate { number: inode, home, old: &old, core, forks: Vec::new(), next_deleted: None }])
+        self.prepare_transaction(device, head, &[], &[InodeUpdate { number: inode, home, old, core, forks: Vec::new(), next_deleted: None }])
     }
 
     /// Returns the time closest to `time` that an inode can store.
@@ -303,7 +307,7 @@ impl Journal {
 
     /// Prepares one transaction that logs whole buffers and inodes.
     fn prepare_transaction(
-        &self, device: &impl BlockReader, head: LogHead, buffers: &[LoggedBuffer], inodes: &[InodeUpdate<'_>],
+        &self, device: &impl BlockReader, head: LogHead, buffers: &[LoggedBuffer], inodes: &[InodeUpdate],
     ) -> Result<Publication, Error> {
         let mut items = Vec::new();
         for buffer in buffers { items.push(log::full_buffer_item(buffer.offset, buffer.kind, &buffer.image)?); }
@@ -319,7 +323,7 @@ impl Journal {
         // Replay changes the lists after the inodes.
         for inode in inodes {
             let Some(next) = inode.next_deleted else { continue };
-            items.push(log::next_unlinked_item(&self.clusters.format(&self.superblock, inode)?, inode.old, next)?);
+            items.push(log::next_unlinked_item(&self.clusters.format(&self.superblock, inode)?, &inode.old, next)?);
         }
         let transaction = u32::try_from(head.block).map_err(|_| Error::Corrupt)?.wrapping_add(1);
         let mut header = [0; 16];
@@ -339,7 +343,7 @@ impl Journal {
         let (buffer_items, inode_items) = items.split_at(buffers.len());
         let mut publication = Publication { records, unused: Vec::new(), bodies: Vec::new(), headers: Vec::new() };
         for (item, inode) in inode_items.iter().zip(inodes) {
-            let mut image = log::prepare_inode_update(&self.superblock, item, inode.old, lsn)?;
+            let mut image = log::prepare_inode_update(&self.superblock, item, &inode.old, lsn)?;
             if image.get(2..4) != Some(&[inode.core[3], inode.core[2]]) || be64(&image, 112)? != lsn {
                 return Err(Error::Corrupt);
             }
@@ -508,7 +512,7 @@ impl InodeClusters {
         Ok(Self { blocks, alignment_mask: cluster_alignment - 1 })
     }
 
-    fn format(&self, superblock: &Superblock, update: &InodeUpdate<'_>) -> Result<[u8; 56], Error> {
+    fn format(&self, superblock: &Superblock, update: &InodeUpdate) -> Result<[u8; 56], Error> {
         let InodeUpdate { number: inode, home, .. } = *update;
         let shift = u32::from(superblock.inodes_per_block_log);
         let block = inode >> shift;

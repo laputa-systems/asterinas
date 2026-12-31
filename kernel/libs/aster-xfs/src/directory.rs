@@ -8,7 +8,8 @@ mod blocks;
 
 pub(crate) use blocks::{BlockDirectory, DATA_BUFFER, INDEX_BUFFER, SINGLE_BUFFER};
 
-const DIRECTORY: u8 = 2;
+/// The type of an entry that names a directory.
+pub(crate) const DIRECTORY: u8 = 2;
 /// Where the entries of a directory itself, of its parent and of its first file are in its first block.
 const SELF_OFFSET: u64 = 64;
 const PARENT_OFFSET: u64 = 80;
@@ -72,6 +73,14 @@ impl ShortDirectory {
     }
 
     pub(crate) fn is_empty(&self) -> bool { self.entries.is_empty() }
+
+    /// Makes the entry with this name and inode name another file, and returns whether there was one.
+    pub(crate) fn replace(&mut self, name: &[u8], old: u64, inode: u64, file_type: u8) -> bool {
+        if name == b".." && self.parent == old { self.parent = inode; return true; }
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.name == name && entry.inode == old) else { return false };
+        (entry.inode, entry.file_type) = (inode, file_type);
+        true
+    }
 
     /// Removes the entry with this name and inode, and returns whether there was one.
     pub(crate) fn remove(&mut self, name: &[u8], inode: u64) -> bool {

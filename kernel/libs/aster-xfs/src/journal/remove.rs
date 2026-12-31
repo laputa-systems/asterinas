@@ -6,14 +6,14 @@ use alloc::{vec, vec::Vec};
 
 use super::{
     AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, SECTOR,
-    extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree}, link::without_parent,
+    extent_tree::{BTREE_FORMAT, EXTENTS_FORMAT, ExtentTree}, parents::ShortAttributes,
     write::{APPEND_ONLY, IMMUTABLE, OpenFile, PreparedWrite, REALTIME},
 };
 use crate::{
     BlockReader, Error, SectorDevice, Timestamp, be16, be32, be64,
     directory::ShortDirectory,
     log::{LogHead, NEXT_UNLINKED},
-    space::{NO_INODE, Space, SpaceUpdate, check_free_inode, delete_inode, free_inode},
+    space::{LoggedBuffer, NO_INODE, Space, SpaceUpdate, check_free_inode, delete_inode, free_inode},
 };
 
 /// A name of a file, to add to a directory or to remove from it.
@@ -25,6 +25,15 @@ pub struct NameChange<'a> {
     pub inode: u64,
     /// The new change time of both, and the directory's new modification time.
     pub time: Timestamp,
+}
+
+/// A file that lost a name.
+pub(super) struct LostName {
+    pub(super) links: u32,
+    pub(super) was_directory: bool,
+    pub(super) file: InodeUpdate,
+    /// The changed blocks with the lists of deleted files.
+    pub(super) buffers: Vec<LoggedBuffer>,
 }
 
 impl Journal {
@@ -52,47 +61,56 @@ impl Journal {
         &self, device: &impl BlockReader, head: LogHead, removal: NameChange<'_>,
     ) -> Result<(u32, PreparedWrite), JournalError> {
         let NameChange { directory, name, inode, time } = removal;
-        let superblock = &self.superblock;
         let (node, home, old) = self.read_file(device, directory)?;
-        let (child, child_home, child_old) = self.read_file(device, inode)?;
         if !self.creates_inodes || node.mode & 0xf000 != 0x4000 || matches!(name, b"." | b"..") || directory == inode
-            || (be16(&old, 90)? | be16(&child_old, 90)?) & (IMMUTABLE | APPEND_ONLY) != 0 {
+            || be16(&old, 90)? & (IMMUTABLE | APPEND_ONLY) != 0 {
             return Err(Error::Unsupported.into());
         }
-        let (mut parent, entries) = self.open_directory(device, node, home, old)?;
-        let mut space = Space::new(superblock, device);
-        let mut buffers = self.remove_entry(&mut space, &mut parent, entries, name, inode)?;
+        let mut parent = self.open_directory(device, node, home, old)?;
+        if !parent.remove(name, inode) { return Err(JournalError::Missing); }
+        let mut space = Space::new(&self.superblock, device);
+        let LostName { links, was_directory, file, mut buffers } = self.lose_name(device, &space, removal)?;
+        buffers.extend(parent.store(&mut space)?);
+        if was_directory { parent.remove_link()?; }
+        let SpaceUpdate { buffers: space_buffers, freed_blocks } = space.into_update()?;
+        buffers.extend(space_buffers);
+        let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
+        let publication = self.prepare_transaction(device, head, &buffers, &[file, self.update_directory(parent, time)?])?;
+        Ok((links, PreparedWrite { free_blocks, data: Vec::new(), publication }))
+    }
 
-        let links = if child.mode & 0xf000 == 0x4000 {
-            // A directory whose entries are in blocks has too many for its inode.
-            if child.format != LOCAL_FORMAT || !ShortDirectory::read(&child)?.is_empty() { return Err(JournalError::NotEmpty); }
-            let parent_links = be32(&parent.raw, 16)?.checked_sub(1).filter(|links| *links >= 2).ok_or(Error::Corrupt)?;
-            parent.raw[16..20].copy_from_slice(&parent_links.to_be_bytes());
-            child.links.checked_sub(2).filter(|links| *links == 0)
-        } else { child.links.checked_sub(1) }.ok_or(Error::Corrupt)?;
-
-        let mut raw = child_old.clone();
+    /// Takes a name from a file, which becomes a deleted one if it was the last.
+    ///
+    /// # Errors
+    /// Returns `NotEmpty` for a directory with entries, and `Refused` for a file
+    /// that could not be freed later, for invalid metadata, and for failed reads.
+    pub(super) fn lose_name<D: BlockReader>(&self, device: &D, space: &Space<'_, D>, removal: NameChange<'_>) -> Result<LostName, JournalError> {
+        let NameChange { directory, name, inode, time } = removal;
+        let (node, home, old) = self.read_file(device, inode)?;
+        if be16(&old, 90)? & (IMMUTABLE | APPEND_ONLY) != 0 { return Err(Error::Unsupported.into()); }
+        let was_directory = node.mode & 0xf000 == 0x4000;
+        // A directory whose entries are in blocks has too many for its inode.
+        if was_directory && (node.format != LOCAL_FORMAT || !ShortDirectory::read(&node)?.is_empty()) { return Err(JournalError::NotEmpty); }
+        let links = node.links.checked_sub(if was_directory { 2 } else { 1 }).filter(|links| !was_directory || *links == 0).ok_or(Error::Corrupt)?;
+        let mut raw = old.clone();
         raw[16..20].copy_from_slice(&links.to_be_bytes());
         let attributes = if self.has_parent_pointers {
-            Some(without_parent(&child, name, directory)?)
+            let mut attributes = ShortAttributes::read(&node)?;
+            attributes.remove_parent(name, directory)?;
+            Some(attributes.into_fork())
         } else { None };
+        let mut buffers = Vec::new();
         let mut next_deleted = None;
         if links == 0 {
             self.check_reclaim(device, inode)?;
-            if be32(&child_old, NEXT_UNLINKED)? != NO_INODE { return Err(Error::Corrupt.into()); }
-            let (list_buffers, next) = delete_inode(&space, inode)?;
+            if be32(&old, NEXT_UNLINKED)? != NO_INODE { return Err(Error::Corrupt.into()); }
+            let (list_buffers, next) = delete_inode(space, inode)?;
             buffers.extend(list_buffers);
             next_deleted = Some(next).filter(|next| *next != NO_INODE);
         }
-        let SpaceUpdate { buffers: space_buffers, freed_blocks } = space.into_update()?;
-        buffers.extend(space_buffers);
         let core = self.log_dinode(&raw, inode, AttributeChange { ctime: Some(time), ..Default::default() })?;
-        let child = InodeUpdate { number: inode, home: child_home, old: &child_old, core, forks: attributes.iter().collect(), next_deleted };
-        let core = self.log_dinode(&parent.raw, directory, AttributeChange { mtime: Some(time), ctime: Some(time), ..Default::default() })?;
-        let parent = InodeUpdate { number: directory, home, old: &parent.old, core, forks: parent.fork.iter().collect(), next_deleted: None };
-        let free_blocks = superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
-        let publication = self.prepare_transaction(device, head, &buffers, &[child, parent])?;
-        Ok((links, PreparedWrite { free_blocks, data: Vec::new(), publication }))
+        let file = InodeUpdate { number: inode, home, old, core, forks: attributes.into_iter().collect(), next_deleted };
+        Ok(LostName { links, was_directory, file, buffers })
     }
 
     /// Durably frees a part of a file without links, and returns whether the file still exists.
@@ -135,17 +153,16 @@ impl Journal {
             next_deleted = Some(NO_INODE).filter(|_| next != NO_INODE);
             if let Some(number) = before {
                 let (_, home, old) = self.read_file(device, number)?;
-                previous = Some((number, home, self.log_dinode(&old, number, AttributeChange::default())?, old, next));
+                let core = self.log_dinode(&old, number, AttributeChange::default())?;
+                previous = Some(InodeUpdate { number, home, old, core, forks: Vec::new(), next_deleted: Some(next) });
             }
             self.clear_inode(&mut file)?;
         }
         let SpaceUpdate { buffers: space_buffers, freed_blocks } = space.into_update()?;
         buffers.extend(space_buffers);
         let core = self.log_dinode(&file.raw, inode, AttributeChange::default())?;
-        let mut updates = vec![InodeUpdate { number: inode, home: file.home, old: &file.old, core, forks: file.fork.iter().collect(), next_deleted }];
-        if let Some((number, home, core, old, next)) = &previous {
-            updates.push(InodeUpdate { number: *number, home: *home, old, core: *core, forks: Vec::new(), next_deleted: Some(*next) });
-        }
+        let mut updates = vec![InodeUpdate { number: inode, home: file.home, old: file.old, core, forks: file.fork.into_iter().collect(), next_deleted }];
+        updates.extend(previous);
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         let publication = self.prepare_transaction(device, head, &buffers, &updates)?;
         Ok((PreparedWrite { free_blocks, data: Vec::new(), publication }, more))

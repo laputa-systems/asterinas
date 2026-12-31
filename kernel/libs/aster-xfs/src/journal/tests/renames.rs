@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use super::{*, creations::{KINDS, checked, file, listing, root, shape}, links::parents, removals::{deleted, in_use, links, mount, name, reclaim}};
+
+fn rename<'a>(from: (u64, &'a [u8]), to: (u64, &'a [u8]), inode: u64, replaced: Option<u64>) -> Rename<'a> {
+    Rename { directory: from.0, name: from.1, inode, new_directory: to.0, new_name: to.1, replaced, time: CTIME }
+}
+
+fn directory(directory: u64, name: &[u8]) -> NewFile<'_> { NewFile { kind: NewKind::Directory, ..file(directory, name) } }
+
+/// Returns the inode with this name.
+fn named(device: &Device, directory: u64, name: &[u8]) -> Option<u64> {
+    listing(device, directory).into_iter().find(|(found, _)| found == name).map(|(_, inode)| inode)
+}
+
+#[test]
+fn moves_every_kind_of_file() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let mut journal = Journal::open(&device).unwrap();
+    let other = journal.create(&mut device, directory(root, b"other")).unwrap();
+    for (first, kind, ..) in KINDS {
+        let old_links = links(&device, root);
+        let number = journal.create(&mut device, NewFile { kind, ..file(root, first) }).unwrap();
+        let before = (listing(&device, root), listing(&device, other).len());
+        let old = device.superblock().read_inode(&device, number).unwrap();
+        // Within a directory, to another one, and back.
+        for (from, to) in [((root, first), (root, &b"second"[..])), ((root, b"second"), (other, b"third")), ((other, b"third"), (root, first))] {
+            journal.rename(&mut device, rename(from, to, number, None)).unwrap();
+            assert_eq!((named(&device, from.0, from.1), named(&device, to.0, to.1)), (None, Some(number)));
+            assert_eq!(parents(&device, number), [(to.1.to_vec(), to.0)]);
+            let is_directory = matches!(kind, NewKind::Directory);
+            assert_eq!(links(&device, root), old_links + u32::from(is_directory && to.0 == root));
+            assert_eq!(links(&device, other), 2 + u32::from(is_directory && to.0 == other));
+            if is_directory { assert_eq!(named(&device, number, b".."), Some(to.0)); }
+            let new = device.superblock().read_inode(&device, number).unwrap();
+            assert_eq!((new.mode, new.size, new.blocks, new.mtime.seconds, new.ctime.seconds), (old.mode, old.size, old.blocks, old.mtime.seconds, CTIME.seconds));
+        }
+        let (mut found, mut expected) = (listing(&device, root), before.0);
+        found.sort();
+        expected.sort();
+        assert_eq!((found, listing(&device, other).len()), (expected, before.1));
+    }
+    checked(&device);
+}
+
+#[test]
+fn every_crash_state_of_a_replacement_has_one_name() {
+    for (into_other, is_directory) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut device = Device::clean();
+        let root = root(&device);
+        let mut journal = Journal::open(&device).unwrap();
+        let other = if into_other { journal.create(&mut device, directory(root, b"other")).unwrap() } else { root };
+        let kind = if is_directory { NewKind::Directory } else { NewKind::Regular };
+        let number = journal.create(&mut device, NewFile { kind, ..file(root, b"old") }).unwrap();
+        let replaced = journal.create(&mut device, NewFile { kind, ..file(other, b"new") }).unwrap();
+        let old = (in_use(&device), listing(&device, other), links(&device, root), links(&device, other));
+        device.cuts = vec![device.durable.clone()];
+        journal.rename(&mut device, rename((root, b"old"), (other, b"new"), number, Some(replaced))).unwrap();
+        assert_eq!((named(&device, root, b"old"), named(&device, other, b"new"), deleted(&device)), (None, Some(number), vec![replaced]));
+        assert_eq!(parents(&device, number), [(b"new".to_vec(), other)]);
+        // The name keeps its place in the directory.
+        assert_eq!(listing(&device, other).last(), Some(&(b"new".to_vec(), number)));
+        reclaim(&mut journal, &mut device, replaced);
+        let new = (in_use(&device), listing(&device, other), links(&device, root), links(&device, other));
+        assert_eq!((new.0.1.1, new.2 + new.3), (old.0.1.1 + 1, old.2 + old.3 - u32::from(is_directory) * if into_other { 1 } else { 2 }));
+        for cut in 0..device.cuts.len() - 1 {
+            for (state, mut crashed) in device.sampled(cut).enumerate() {
+                let used = mount(&mut crashed);
+                let found = (used, listing(&crashed, other), links(&crashed, root), links(&crashed, other));
+                assert!(found == new || cut == 0 && found == old, "{into_other}, {is_directory}, cut {cut}, state {state}");
+                assert_eq!(parents(&crashed, number), [if found == new { (b"new".to_vec(), other) } else { (b"old".to_vec(), root) }]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rename_can_move_the_entries_to_and_from_a_block() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let mut journal = Journal::open(&device).unwrap();
+    let parent = journal.create(&mut device, directory(root, b"parent")).unwrap();
+    let blocks = device.free_blocks();
+    let long = [b'n'; 200];
+    let mut number = 0;
+    for index in 0..5u8 { number = journal.create(&mut device, file(parent, &[b'a' + index; 20])).unwrap(); }
+    let mut old = [b'e'; 20].to_vec();
+    // A name of 200 bytes does not fit in the inode, neither as an entry nor as a record.
+    assert_eq!(journal.rename(&mut device, rename((parent, &old), (parent, &long[..190]), number, None)), Ok(()));
+    old = long[..190].to_vec();
+    assert_eq!((shape(&device, parent), device.free_blocks()), ((2, 1), blocks - 1));
+    for (new, expected) in [(&b"x"[..], (1, 0)), (&long[..180], (2, 1)), (&long[..181], (2, 1)), (b"e", (1, 0))] {
+        journal.rename(&mut device, rename((parent, &old), (parent, new), number, None)).unwrap();
+        assert_eq!((shape(&device, parent), device.free_blocks()), (expected, blocks - expected.1));
+        assert_eq!((listing(&device, parent).len(), parents(&device, number)), (7, vec![(new.to_vec(), parent)]));
+        old = new.to_vec();
+        checked(&device);
+    }
+}
+
+#[test]
+fn moves_a_directory_with_blocks() {
+    for count in [20, 200] {
+        let mut device = Device::clean();
+        device.keeps_cuts = false;
+        let root = root(&device);
+        let mut journal = Journal::open(&device).unwrap();
+        let [other, moved] = [&b"other"[..], b"moved"].map(|name| journal.create(&mut device, directory(root, name)).unwrap());
+        for index in 0..count { journal.create(&mut device, file(moved, alloc::format!("{index:030}").as_bytes())).unwrap(); }
+        let (old, old_shape) = (listing(&device, moved), shape(&device, moved));
+        assert!(old_shape.1 > 0);
+        journal.rename(&mut device, rename((root, b"moved"), (other, b"moved"), moved, None)).unwrap();
+        let new = listing(&device, moved);
+        assert_eq!((shape(&device, moved), &new[1], &new[2..]), (old_shape, &(b"..".to_vec(), other), &old[2..]));
+        checked(&device);
+    }
+}
+
+#[test]
+fn refuses_renames_without_writes() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let marker = device.marker();
+    let mut journal = Journal::open(&device).unwrap();
+    let parent = journal.create(&mut device, directory(root, b"parent")).unwrap();
+    let inner = journal.create(&mut device, directory(parent, b"inner")).unwrap();
+    let other = journal.create(&mut device, directory(root, b"other")).unwrap();
+    let gone = journal.create(&mut device, directory(root, b"gone")).unwrap();
+    journal.remove(&mut device, name(root, b"gone", gone)).unwrap();
+    let writes = device.writes;
+    let unsupported = JournalError::Refused(Error::Unsupported);
+    for (request, error) in [
+        (rename((root, b"missing"), (root, b"new"), marker, None), JournalError::Missing),
+        (rename((root, b"marker"), (root, b"new"), other, None), JournalError::Missing),
+        (rename((root, b"marker"), (root, b"other"), marker, None), JournalError::Exists),
+        (rename((root, b"marker"), (root, b"other"), marker, Some(parent)), JournalError::Missing),
+        (rename((root, b"marker"), (gone, b"new"), marker, None), JournalError::Missing),
+        (rename((root, b"other"), (root, b"parent"), other, Some(parent)), JournalError::NotEmpty),
+        (rename((parent, b"inner"), (root, b"parent"), inner, Some(parent)), JournalError::NotEmpty),
+        (rename((root, b"other"), (root, b"marker"), other, Some(marker)), unsupported),
+        (rename((root, b"marker"), (root, b"other"), marker, Some(other)), unsupported),
+        (rename((root, b"parent"), (parent, b"new"), parent, None), unsupported),
+        (rename((root, b"."), (root, b"new"), root, None), unsupported),
+        (rename((parent, b".."), (parent, b"new"), root, None), unsupported),
+        (rename((root, b"marker"), (root, b"marker"), marker, Some(marker)), unsupported),
+    ] {
+        assert_eq!(journal.rename(&mut device, request), Err(error), "{request:?}");
+    }
+    assert_eq!(device.writes, writes);
+}

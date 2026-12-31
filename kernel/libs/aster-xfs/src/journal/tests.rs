@@ -20,6 +20,7 @@ mod links;
 mod preallocations;
 mod punches;
 mod removals;
+mod renames;
 mod resizes;
 mod shared;
 mod trees;

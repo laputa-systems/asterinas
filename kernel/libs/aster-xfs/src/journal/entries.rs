@@ -5,11 +5,11 @@
 use alloc::vec::Vec;
 
 use super::{
-    INODE_LOCAL, Journal, JournalError, LOCAL_FORMAT, extent_tree::{ExtentTree, Fork},
+    AttributeChange, INODE_LOCAL, InodeUpdate, Journal, JournalError, LOCAL_FORMAT, extent_tree::{ExtentTree, Fork},
     write::{NewBlocks, OpenFile, first_hole, first_mapped},
 };
 use crate::{
-    BlockReader, Error, Inode,
+    BlockReader, Error, Inode, Superblock, Timestamp, be32,
     directory::{BlockDirectory, ShortDirectory},
     space::{LoggedBuffer, Space},
 };
@@ -22,16 +22,19 @@ pub(super) struct NewEntry<'a> {
     pub(super) file_type: u8,
 }
 
-/// The entries of a directory that a transaction changes.
-pub(super) enum Entries {
-    Short(ShortDirectory),
-    Blocks(BlockDirectory),
+/// A directory that a transaction changes.
+///
+/// Its entries change in memory until [`Directory::store`].
+pub(super) struct Directory {
+    pub(super) file: OpenFile,
+    entries: Entries,
+    /// Whether the directory on disk has an index of its own.
+    had_index: bool,
 }
 
-impl Entries {
-    pub(super) fn contains(&self, name: &[u8]) -> bool {
-        match self { Self::Short(entries) => entries.contains(name), Self::Blocks(entries) => entries.contains(name) }
-    }
+enum Entries {
+    Short(ShortDirectory),
+    Blocks(BlockDirectory),
 }
 
 impl Journal {
@@ -40,7 +43,7 @@ impl Journal {
     /// # Errors
     /// Returns `Unsupported` for formats that the journal cannot change, and
     /// other errors for invalid metadata or failed reads.
-    pub(super) fn open_directory(&self, device: &impl BlockReader, node: Inode, home: u64, old: Vec<u8>) -> Result<(OpenFile, Entries), Error> {
+    pub(super) fn open_directory(&self, device: &impl BlockReader, node: Inode, home: u64, old: Vec<u8>) -> Result<Directory, Error> {
         let superblock = &self.superblock;
         let (extents, tree, entries) = if node.format == LOCAL_FORMAT {
             (Vec::new(), ExtentTree::empty(superblock, &node), Entries::Short(ShortDirectory::read(&node)?))
@@ -49,97 +52,115 @@ impl Journal {
             let entries = BlockDirectory::read(superblock, device, &node, &extents)?;
             (extents, tree, Entries::Blocks(entries))
         };
-        Ok((OpenFile { home, node, raw: old.clone(), old, extents, tree, has_new_extents: false, fork: None }, entries))
+        let had_index = matches!(&entries, Entries::Blocks(entries) if entries.has_index());
+        let file = OpenFile { home, node, raw: old.clone(), old, extents, tree, has_new_extents: false, fork: None };
+        Ok(Directory { file, entries, had_index })
     }
 
-    /// Adds an entry to a directory and returns its changed blocks.
-    ///
-    /// The entries move from the inode to blocks once they do not fit there.
+    /// Returns the new inode of a stored directory whose entries changed at this time.
+    pub(super) fn update_directory(&self, directory: Directory, time: Timestamp) -> Result<InodeUpdate, Error> {
+        let file = directory.file;
+        let change = AttributeChange { mtime: Some(time), ctime: Some(time), ..Default::default() };
+        let core = self.log_dinode(&file.raw, file.node.number, change)?;
+        Ok(InodeUpdate { number: file.node.number, home: file.home, old: file.old, core, forks: file.fork.into_iter().collect(), next_deleted: None })
+    }
+}
+
+impl Directory {
+    pub(super) fn contains(&self, name: &[u8]) -> bool {
+        match &self.entries { Entries::Short(entries) => entries.contains(name), Entries::Blocks(entries) => entries.contains(name) }
+    }
+
+    /// Counts another link to the directory, which each directory in it has.
+    pub(super) fn add_link(&mut self) -> Result<(), Error> { self.change_links(|links| links.checked_add(1)) }
+
+    pub(super) fn remove_link(&mut self) -> Result<(), Error> { self.change_links(|links| links.checked_sub(1).filter(|links| *links >= 2)) }
+
+    fn change_links(&mut self, change: impl FnOnce(u32) -> Option<u32>) -> Result<(), Error> {
+        let links = change(be32(&self.file.raw, 16)?).filter(|links| *links <= i32::MAX as u32).ok_or(Error::Unsupported)?;
+        self.file.raw[16..20].copy_from_slice(&links.to_be_bytes());
+        Ok(())
+    }
+
+    /// Adds an entry. The entries move from the inode to blocks once they do not fit there.
     ///
     /// # Errors
-    /// Returns `NoSpace` if the directory needs a block that no group can spare,
-    /// and `Refused` if it would need an index of several blocks.
-    pub(super) fn add_entry(
-        &self, space: &mut Space<'_, impl BlockReader>, file: &mut OpenFile, entries: Entries, new: NewEntry<'_>,
-    ) -> Result<Vec<LoggedBuffer>, JournalError> {
-        let superblock = &self.superblock;
+    /// Returns `Unsupported` if the directory would need an index of several blocks, and `Corrupt` for an invalid name.
+    pub(super) fn insert(&mut self, superblock: &Superblock, new: NewEntry<'_>) -> Result<(), Error> {
         let NewEntry { name, inode, file_type } = new;
-        let mut directory = match entries {
-            Entries::Blocks(directory) => directory,
-            Entries::Short(mut short) => {
-                let old = short.clone();
-                let image = short.insert(name, inode, file_type, u64::from(superblock.block_size) << superblock.dir_block_log).and_then(|()| short.encode());
-                match image {
-                    Ok(image) if image.len() <= file.node.data_fork.len() => {
-                        store_short(file, image);
-                        return Ok(Vec::new());
-                    }
-                    Ok(_) | Err(Error::Unsupported) => BlockDirectory::from_short(superblock, file.node.number, old)?,
-                    Err(error) => return Err(error.into()),
+        if let Entries::Short(short) = &self.entries {
+            let mut longer = short.clone();
+            match longer.insert(name, inode, file_type, u64::from(superblock.block_size) << superblock.dir_block_log) {
+                Ok(()) if self.short_image(&longer).is_some() => { self.entries = Entries::Short(longer); return Ok(()); }
+                Ok(()) | Err(Error::Unsupported) => {
+                    self.entries = Entries::Blocks(BlockDirectory::from_short(superblock, self.file.node.number, short.clone())?);
                 }
+                Err(error) => return Err(error),
             }
-        };
-        let had_index = directory.has_index();
-        directory.insert(name, inode, file_type)?;
-        for logical in directory.file_blocks() {
-            let Some(hole) = first_hole(&file.extents, logical, logical + 1) else { continue };
-            file.fill_hole(space, &hole, NewBlocks::Written)?.ok_or(JournalError::NoSpace)?;
         }
-        self.store_blocks(space, file, &directory, had_index)
+        let Entries::Blocks(blocks) = &mut self.entries else { return Err(Error::Corrupt) };
+        blocks.insert(name, inode, file_type)
     }
 
-    /// Removes an entry from a directory and returns its changed blocks.
+    /// Makes the entry with this name and inode name another file, and returns whether there was one.
+    pub(super) fn replace(&mut self, old: u64, new: NewEntry<'_>) -> bool {
+        let NewEntry { name, inode, file_type } = new;
+        match &mut self.entries {
+            Entries::Short(entries) => entries.replace(name, old, inode, file_type),
+            Entries::Blocks(entries) => entries.replace(name, old, inode, file_type),
+        }
+    }
+
+    /// Removes the entry with this name and inode, and returns whether there was one.
+    pub(super) fn remove(&mut self, name: &[u8], inode: u64) -> bool {
+        match &mut self.entries { Entries::Short(entries) => entries.remove(name, inode), Entries::Blocks(entries) => entries.remove(name, inode) }
+    }
+
+    /// Stores the entries and returns the changed blocks.
     ///
     /// Blocks without entries become free, and the entries move into the inode
     /// once they fit there, as Linux takes only such a directory for an empty one.
     ///
     /// # Errors
-    /// Returns `Missing` if the directory has no such entry for the inode, and
-    /// `Refused` for invalid metadata or failed reads.
-    pub(super) fn remove_entry(
-        &self, space: &mut Space<'_, impl BlockReader>, file: &mut OpenFile, entries: Entries, name: &[u8], inode: u64,
-    ) -> Result<Vec<LoggedBuffer>, JournalError> {
-        let mut directory = match entries {
-            Entries::Short(mut short) => {
-                if !short.remove(name, inode) { return Err(JournalError::Missing); }
-                store_short(file, short.encode()?);
-                return Ok(Vec::new());
-            }
-            Entries::Blocks(directory) => directory,
-        };
-        let had_index = directory.has_index();
-        if !directory.remove(name, inode) { return Err(JournalError::Missing); }
-        let short = directory.to_short()?.and_then(|short| short.encode().ok()).filter(|image| image.len() <= file.node.data_fork.len());
-        let kept: Vec<u64> = if short.is_some() { Vec::new() } else { directory.file_blocks().collect() };
+    /// Returns `NoSpace` if the directory needs a block that no group can spare,
+    /// and `Refused` for invalid metadata or failed reads.
+    pub(super) fn store(&mut self, space: &mut Space<'_, impl BlockReader>) -> Result<Vec<LoggedBuffer>, JournalError> {
+        let superblock = space.superblock();
+        let short = match &self.entries { Entries::Short(short) => Some(short.clone()), Entries::Blocks(blocks) => blocks.to_short()? };
+        let image = short.as_ref().and_then(|short| self.short_image(short));
+        if image.is_none() && let Entries::Short(short) = &self.entries {
+            self.entries = Entries::Blocks(BlockDirectory::from_short(superblock, self.file.node.number, short.clone())?);
+        }
+        let blocks = match &self.entries { Entries::Blocks(blocks) if image.is_none() => Some(blocks), _ => None };
+        let kept: Vec<u64> = blocks.into_iter().flat_map(|blocks| blocks.file_blocks()).collect();
+        let file = &mut self.file;
+        for &logical in &kept {
+            let Some(hole) = first_hole(&file.extents, logical, logical + 1) else { continue };
+            file.fill_hole(space, &hole, NewBlocks::Written)?.ok_or(JournalError::NoSpace)?;
+        }
         let old: Vec<u64> = file.extents.iter().flat_map(|extent| extent.logical..extent.logical + u64::from(extent.blocks)).collect();
         for logical in old {
             if !kept.contains(&logical) { file.free_block(space, logical)?; }
         }
-        let Some(image) = short else { return self.store_blocks(space, file, &directory, had_index) };
         if !file.store_extents(space)? { return Err(JournalError::NoSpace); }
-        store_short(file, image);
-        Ok(Vec::new())
-    }
-
-    /// Stores the size and the extents of a directory with its own blocks, and returns the changed ones.
-    fn store_blocks(
-        &self, space: &mut Space<'_, impl BlockReader>, file: &mut OpenFile, directory: &BlockDirectory, had_index: bool,
-    ) -> Result<Vec<LoggedBuffer>, JournalError> {
-        let superblock = &self.superblock;
-        file.raw[56..64].copy_from_slice(&directory.size().to_be_bytes());
-        if !file.store_extents(space)? { return Err(JournalError::NoSpace); }
-        let mut buffers = directory.buffers(superblock, had_index, |logical| {
+        let Some(blocks) = blocks else {
+            let image = image.ok_or(Error::Corrupt)?;
+            file.raw[5] = LOCAL_FORMAT;
+            file.raw[56..64].copy_from_slice(&(image.len() as u64).to_be_bytes());
+            file.fork = Some(Fork { format: LOCAL_FORMAT, field: INODE_LOCAL, image });
+            return Ok(Vec::new());
+        };
+        file.raw[56..64].copy_from_slice(&blocks.size().to_be_bytes());
+        let mut buffers = blocks.buffers(superblock, self.had_index, |logical| {
             let (_, block) = first_mapped(&file.extents, &(logical..logical + 1)).ok_or(Error::Corrupt)?;
             superblock.fsb_offset(block.physical)
         })?;
         buffers.extend(file.tree.buffers(superblock)?);
         Ok(buffers)
     }
-}
 
-/// Stores the entries of a directory in its inode.
-fn store_short(file: &mut OpenFile, image: Vec<u8>) {
-    file.raw[5] = LOCAL_FORMAT;
-    file.raw[56..64].copy_from_slice(&(image.len() as u64).to_be_bytes());
-    file.fork = Some(Fork { format: LOCAL_FORMAT, field: INODE_LOCAL, image });
+    /// Returns the entries as the inode holds them, if it has room for them.
+    fn short_image(&self, entries: &ShortDirectory) -> Option<Vec<u8>> {
+        entries.encode().ok().filter(|image| image.len() <= self.file.node.data_fork.len())
+    }
 }

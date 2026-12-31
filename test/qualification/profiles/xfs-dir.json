@@ -17,6 +17,11 @@
     "xfs.dir-remove-linux-readback",
     "xfs.dir-remove-cut",
     "xfs.dir-remove-uncommitted",
-    "xfs.dir-remove-committed"
+    "xfs.dir-remove-committed",
+    "xfs.dir-rename",
+    "xfs.dir-rename-linux-readback",
+    "xfs.dir-rename-cut",
+    "xfs.dir-rename-uncommitted",
+    "xfs.dir-rename-committed"
   ]
 }

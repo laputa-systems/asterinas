@@ -3,13 +3,13 @@
 use aster_block::{BlockDevice, access::{BlockAccess, BlockAccessGuard}, bio::BioStatus};
 use aster_xfs::{
     BlockReader, Superblock, Timestamp,
-    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NewFile, NewKind, NameChange},
+    journal::{AttributeChange, FileRange, FileResize, FileWrite, Journal, JournalError, NameChange, NewFile, NewKind, Rename},
     recovery::{prepare_replay, recover_rmap_unmaps},
 };
 
 use super::{device::{DeviceReader, RecoveryDevice}, inode::XfsInode};
 use crate::{
-    fs::{utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode}},
+    fs::{InodeType, utils::NAME_MAX, vfs::{file_system::{FileSystem, FsEventSubscriberStats, FsFlags, SuperBlock}, inode::Inode}},
     prelude::*,
     time::FileTime,
 };
@@ -152,8 +152,7 @@ impl Xfs {
         let reader = self.reader();
         let file = NewFile { directory: directory.ino(), name, kind, permissions, uid, gid, time: journal.storable_time(now()) };
         let number = journal.create(&mut RecoveryDevice::new(&reader, &self.access), file).map_err(journal_error)?;
-        let (raw, entries) = self.read_committed(&mut journal, directory, |raw| self.superblock.read_dir(&reader, raw))?;
-        directory.apply_committed_entries(&raw, entries);
+        self.adopt_names(&mut journal, directory)?;
         Ok(number)
     }
 
@@ -180,10 +179,38 @@ impl Xfs {
         let reader = self.reader();
         let names = NameChange { directory: directory.ino(), name, inode: child.ino(), time: journal.storable_time(now()) };
         change(&mut journal, &mut RecoveryDevice::new(&reader, &self.access), names).map_err(journal_error)?;
-        let (raw, ()) = self.read_committed(&mut journal, child, |_| Ok(()))?;
-        child.apply_committed_links(&raw);
-        let (raw, entries) = self.read_committed(&mut journal, directory, |raw| self.superblock.read_dir(&reader, raw))?;
-        directory.apply_committed_entries(&raw, entries);
+        self.adopt_names(&mut journal, child)?;
+        self.adopt_names(&mut journal, directory)
+    }
+
+    /// Durably replaces a name of a file by another one, which another file can lose.
+    ///
+    /// Updates the attributes of all files and the entries of all directories.
+    pub(super) fn rename(
+        &self, (directory, name): (&XfsInode, &[u8]), file: &XfsInode, (new_directory, new_name): (&XfsInode, &[u8]), replaced: Option<&XfsInode>,
+    ) -> Result<()> {
+        let journal = self.journal.as_ref().ok_or_else(|| errno!(EROFS, "xfs is mounted read-only"))?;
+        let mut journal = journal.lock();
+        let rename = Rename {
+            directory: directory.ino(), name, inode: file.ino(), new_directory: new_directory.ino(), new_name,
+            replaced: replaced.map(XfsInode::ino), time: journal.storable_time(now()),
+        };
+        journal.rename(&mut RecoveryDevice::new(&self.reader(), &self.access), rename).map_err(journal_error)?;
+        for inode in [Some(file), replaced, Some(directory), Some(new_directory)].into_iter().flatten() {
+            self.adopt_names(&mut journal, inode)?;
+        }
+        Ok(())
+    }
+
+    /// Gives a file the links, or a directory the entries, that a transaction committed.
+    fn adopt_names(&self, journal: &mut Journal, inode: &XfsInode) -> Result<()> {
+        if inode.type_() == InodeType::Dir {
+            let (raw, entries) = self.read_committed(journal, inode, |raw| self.superblock.read_dir(&self.reader(), raw))?;
+            inode.apply_committed_entries(&raw, entries);
+        } else {
+            let (raw, ()) = self.read_committed(journal, inode, |_| Ok(()))?;
+            inode.apply_committed_links(&raw);
+        }
         Ok(())
     }
 

@@ -130,6 +130,16 @@ impl BlockDirectory {
         Ok(())
     }
 
+    /// Makes the entry with this name and inode name another file, and returns whether there was one.
+    pub(crate) fn replace(&mut self, name: &[u8], old: u64, inode: u64, file_type: u8) -> bool {
+        for block in self.blocks.values_mut() {
+            let Some(entry) = block.entries.iter_mut().find(|entry| entry.name == name && entry.inode == old) else { continue };
+            (entry.inode, entry.file_type, block.is_changed) = (inode, file_type, true);
+            return true;
+        }
+        false
+    }
+
     /// Removes the entry with this name and inode, and returns whether there was one.
     ///
     /// A block without entries is no longer part of the directory, and the

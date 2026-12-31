@@ -3,7 +3,7 @@
 use super::{*, creations::{KINDS, checked, file, listing, root, shape}, removals::{deleted, in_use, links, mount, name, reclaim}, writes::{pattern, write}};
 
 /// Returns the names that a file records, with their directories.
-fn parents(device: &Device, inode: u64) -> Vec<(Vec<u8>, u64)> {
+pub(super) fn parents(device: &Device, inode: u64) -> Vec<(Vec<u8>, u64)> {
     let fork = device.superblock().read_inode(device, inode).unwrap().attr_fork;
     let mut start = 4;
     let found = (0..fork[2]).map(|_| {

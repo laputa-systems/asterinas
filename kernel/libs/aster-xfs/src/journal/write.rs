@@ -197,7 +197,7 @@ impl Journal {
         sectors.push(self.file_sectors(device, size, run.physical, &old, offset, &data[..length as usize])?);
         if !file.store_extents(&mut space)? { return Ok(None); }
         file.raw[56..64].copy_from_slice(&size.max(end).to_be_bytes());
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
+        let prepared = self.prepare_file(device, head, file, space, permissions, time)?;
         Ok(Some((length as usize, PreparedWrite { data: sectors, ..prepared })))
     }
 
@@ -236,8 +236,8 @@ impl Journal {
         if let Some(hole) = first_hole(&file.extents, first, end)
             && file.fill_hole(&mut space, &hole, NewBlocks::Unwritten)?.is_none() { return Ok(None); }
         if !file.store_extents(&mut space)? { return Ok(None); }
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
-        Ok(Some((prepared, first_hole(&file.extents, first, end).is_some())))
+        let more = first_hole(&file.extents, first, end).is_some();
+        Ok(Some((self.prepare_file(device, head, file, space, permissions, time)?, more)))
     }
 
     /// Durably makes a range of a regular file read as zeroes and frees the blocks that it covers.
@@ -298,7 +298,7 @@ impl Journal {
         if !file.store_extents(&mut space)? { return Ok(None); }
         // New blocks must not be those that the file uses until the commit, so this comes last.
         if let Some(removed) = removed { space.free(inode, &removed)?; }
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
+        let prepared = self.prepare_file(device, head, file, space, permissions, time)?;
         Ok(Some((PreparedWrite { data, ..prepared }, more)))
     }
 
@@ -382,14 +382,14 @@ impl Journal {
         } else { file.free_last(&mut space, end)?; }
         if !file.store_extents(&mut space)? { return Ok(None); }
         file.raw[56..64].copy_from_slice(&size.to_be_bytes());
-        let prepared = self.prepare_file(device, head, &file, space, permissions, time)?;
         let more = size <= old_size && file.extents.last().is_some_and(|last| part_after(last, end).is_some());
+        let prepared = self.prepare_file(device, head, file, space, permissions, time)?;
         Ok(Some((PreparedWrite { data, ..prepared }, more)))
     }
 
     /// Prepares the transaction that stores a changed file and the space that it uses.
     fn prepare_file<D: BlockReader>(
-        &self, device: &D, head: LogHead, file: &OpenFile, space: Space<'_, D>, permissions: u16, time: Timestamp,
+        &self, device: &D, head: LogHead, file: OpenFile, space: Space<'_, D>, permissions: u16, time: Timestamp,
     ) -> Result<PreparedWrite, Error> {
         let SpaceUpdate { mut buffers, freed_blocks } = space.into_update()?;
         buffers.extend(file.tree.buffers(&self.superblock)?);
@@ -397,7 +397,7 @@ impl Journal {
         let core = self.log_dinode(&file.raw, inode, AttributeChange {
             permissions: Some(permissions), mtime: Some(time), ctime: Some(time), ..Default::default()
         })?;
-        let update = InodeUpdate { number: inode, home: file.home, old: &file.old, core, forks: file.fork.iter().collect(), next_deleted: None };
+        let update = InodeUpdate { number: inode, home: file.home, old: file.old, core, forks: file.fork.into_iter().collect(), next_deleted: None };
         let free_blocks = self.superblock.free_blocks.checked_add_signed(freed_blocks).ok_or(Error::Corrupt)?;
         Ok(PreparedWrite { free_blocks, data: Vec::new(), publication: self.prepare_transaction(device, head, &buffers, &[update])? })
     }

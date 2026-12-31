@@ -128,6 +128,10 @@
 #define XFS_DIR_REMOVE_READBACK_CASE_ID "xfs.dir-remove-linux-readback"
 #define XFS_DIR_REMOVE_CUT_CASE_ID "xfs.dir-remove-cut"
 #define XFS_DIR_REMOVE_COMMITTED_CASE_ID "xfs.dir-remove-committed"
+#define XFS_DIR_RENAME_CASE_ID "xfs.dir-rename"
+#define XFS_DIR_RENAME_READBACK_CASE_ID "xfs.dir-rename-linux-readback"
+#define XFS_DIR_RENAME_CUT_CASE_ID "xfs.dir-rename-cut"
+#define XFS_DIR_RENAME_COMMITTED_CASE_ID "xfs.dir-rename-committed"
 #define XFS_RECOVER_UNLINKED_CASE_ID "xfs.recover-unlinked"
 #define XFS_JOURNAL_RECOVER_CASE_ID "xfs.journal-chmod-recover"
 #define XFS_JOURNAL_CHECKPOINT_CASE_ID "xfs.journal-chmod-checkpoint"
@@ -704,7 +708,9 @@ static bool is_xfs_dir_writer_case(void) {
            strcmp(active_case_id, XFS_DIR_NODES_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_DIR_NODES_CUT_CASE_ID) == 0 ||
            strcmp(active_case_id, XFS_DIR_REMOVE_CASE_ID) == 0 ||
-           strcmp(active_case_id, XFS_DIR_REMOVE_CUT_CASE_ID) == 0;
+           strcmp(active_case_id, XFS_DIR_REMOVE_CUT_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_DIR_RENAME_CASE_ID) == 0 ||
+           strcmp(active_case_id, XFS_DIR_RENAME_CUT_CASE_ID) == 0;
 }
 
 static bool is_xfs_journal_torn_first_case(void) {
@@ -2412,7 +2418,7 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         return;
     }
 
-    long renamed = rename(XFS_JOURNAL_MARKER_PATH, ADAPTER_MOUNT_POINT "/new") == 0 ? 0 : errno;
+    long attribute = setxattr(XFS_JOURNAL_MARKER_PATH, "user.new", "value", 5, 0) == 0 ? 0 : errno;
     int readable = open(XFS_JOURNAL_MARKER_PATH, O_RDONLY | O_CLOEXEC);
     long shared_write = -1;
     if (readable >= 0) {
@@ -2424,11 +2430,11 @@ static void run_xfs_journal_refusal_case(const char *run_id, const char *nonce, 
         close(readable);
     }
     long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
-    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "rename", "errno", renamed, renamed == EROFS);
+    emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "setxattr", "errno", attribute, attribute == EROFS);
     emit_errno_named(run_id, nonce, manifest_hash, payload_hash, "shared-writable-mmap", "errno", shared_write, shared_write == EACCES);
     emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
     emit_final(run_id, nonce, manifest_hash, payload_hash,
-               renamed == EROFS && shared_write == EACCES && unmounted == 0,
+               attribute == EROFS && shared_write == EACCES && unmounted == 0,
                SETUP_SUBTESTS + 3, SETUP_ASSERTIONS + 3);
 }
 
@@ -4175,6 +4181,156 @@ static void run_xfs_dir_remove_cut_case(const char *run_id, const char *nonce, c
     }
 }
 
+#define XFS_DIR_RENAME_PATH ADAPTER_MOUNT_POINT "/renames"
+#define XFS_DIR_RENAME_FROM XFS_DIR_RENAME_PATH "/from"
+#define XFS_DIR_RENAME_TO XFS_DIR_RENAME_PATH "/to"
+#define XFS_DIR_RENAME_SMALL_PATH ADAPTER_MOUNT_POINT "/shortform"
+#define XFS_DIR_RENAME_SMALL_FILES 2
+/* The inodes in use after the case, and those that it frees before its end. */
+#define XFS_DIR_RENAME_INODES (XFS_DIR_REMOVE_INODES + 7)
+
+/* Moves the files of a directory to another one while it lists them. */
+static bool move_xfs_dir_files(const char *from, const char *to, int files) {
+    DIR *source = opendir(from);
+    int target = open(to, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool moved = source != NULL && target >= 0;
+    int count = 0;
+    for (struct dirent *entry; moved && (entry = readdir(source)) != NULL;) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        moved = renameat(dirfd(source), entry->d_name, target, entry->d_name) == 0;
+        count++;
+    }
+    if (source != NULL) closedir(source);
+    if (target >= 0) close(target);
+    return moved && count == files;
+}
+
+static bool xfs_dir_file_has(const char *path, const char *contents, nlink_t links) {
+    char found[64];
+    struct stat status;
+    size_t length = strlen(contents);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    bool matches = fstat(fd, &status) == 0 && status.st_nlink == links && status.st_size == (off_t)length
+        && read(fd, found, sizeof(found)) == (ssize_t)length && memcmp(found, contents, length) == 0;
+    close(fd);
+    return matches;
+}
+
+static bool xfs_dir_same_inode(const char *first, const char *second) {
+    struct stat one, two;
+    return stat(first, &one) == 0 && stat(second, &two) == 0 && one.st_ino == two.st_ino;
+}
+
+static bool xfs_dir_renames_match(void) {
+    struct stat from, to;
+    return stat(XFS_DIR_RENAME_FROM, &from) == 0 && from.st_nlink == 2 && stat(XFS_DIR_RENAME_TO, &to) == 0 && to.st_nlink == 4
+        && xfs_dir_lists(XFS_DIR_RENAME_FROM, 0) && xfs_dir_lists(XFS_DIR_RENAME_TO, 5)
+        && xfs_dir_file_has(XFS_DIR_RENAME_TO "/link", XFS_DIR_RENAME_FROM "/file", 2)
+        && xfs_dir_same_inode(XFS_DIR_RENAME_TO "/link", XFS_DIR_RENAME_TO "/moved")
+        && xfs_dir_file_has(XFS_DIR_RENAME_TO "/target", XFS_DIR_RENAME_FROM "/new", 1)
+        && xfs_dir_file_has(XFS_DIR_RENAME_TO "/empty/inner", XFS_DIR_RENAME_FROM "/dir/inner", 1)
+        && xfs_dir_lists(XFS_DIR_RENAME_TO "/empty", 1) && xfs_dir_same_inode(XFS_DIR_RENAME_TO "/empty/..", XFS_DIR_RENAME_TO)
+        && xfs_dir_lists(XFS_DIR_RENAME_TO "/block", XFS_DIR_REMOVE_BLOCK_FILES)
+        && xfs_dir_same_inode(XFS_DIR_RENAME_TO "/block/..", XFS_DIR_RENAME_TO) && xfs_dir_is_absent(XFS_DIR_REMOVE_BLOCK_PATH)
+        && xfs_dir_lists(XFS_DIR_REMOVE_LEAF_PATH, 0)
+        && xfs_dir_lists(XFS_DIR_RENAME_SMALL_PATH, XFS_DIR_RENAME_SMALL_FILES + XFS_DIR_REMOVE_LEAF_FILES)
+        && xfs_dir_inodes_in_use(XFS_DIR_RENAME_INODES);
+}
+
+static long rename_error(const char *from, const char *to, unsigned int flags) {
+    return syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, flags) == 0 ? 0 : errno;
+}
+
+static void run_xfs_dir_rename_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    const char *file = XFS_DIR_RENAME_FROM "/file", *new = XFS_DIR_RENAME_FROM "/new", *directory = XFS_DIR_RENAME_FROM "/dir";
+    const char *link_path = XFS_DIR_RENAME_TO "/link", *target = XFS_DIR_RENAME_TO "/target", *empty = XFS_DIR_RENAME_TO "/empty";
+    const char *renamed = XFS_DIR_RENAME_FROM "/renamed";
+    struct stat root, before, after, parent_before, parent_after;
+    bool created = stat(ADAPTER_MOUNT_POINT, &root) == 0 && mkdir(XFS_DIR_RENAME_PATH, 0700) == 0 && mkdir(XFS_DIR_RENAME_FROM, 0700) == 0
+        && mkdir(XFS_DIR_RENAME_TO, 0700) == 0 && mkdir(directory, 0700) == 0 && mkdir(empty, 0700) == 0 && create_xfs_dir_file(file)
+        && create_xfs_dir_file(new) && create_xfs_dir_file(target) && create_xfs_dir_file(XFS_DIR_RENAME_FROM "/dir/inner");
+    bool linked = link(file, link_path) == 0 && xfs_dir_same_inode(file, link_path) && xfs_dir_file_has(file, file, 2);
+
+    const struct { const char *name; long found; long expected; } errors[] = {
+        {"link-existing", link(new, target) == 0 ? 0 : errno, EEXIST},
+        {"link-directory", link(directory, XFS_DIR_RENAME_TO "/other") == 0 ? 0 : errno, EPERM},
+        {"rename-missing", rename_error(XFS_DIR_RENAME_FROM "/missing", target, 0), ENOENT},
+        {"file-over-directory", rename_error(new, empty, 0), EISDIR},
+        {"directory-over-file", rename_error(directory, target, 0), ENOTDIR},
+        {"over-full-directory", rename_error(empty, directory, 0), ENOTEMPTY},
+        {"into-itself", rename_error(directory, XFS_DIR_RENAME_FROM "/dir/other", 0), EINVAL},
+        {"no-replace", rename_error(new, target, DIR_NOREPLACE), EEXIST},
+    };
+    bool same = rename(file, link_path) == 0 && xfs_dir_file_has(file, file, 2);
+    bool times = stat(file, &before) == 0 && stat(XFS_DIR_RENAME_FROM, &parent_before) == 0 && rename(file, renamed) == 0
+        && stat(renamed, &after) == 0 && stat(XFS_DIR_RENAME_FROM, &parent_after) == 0 && timespec_after(after.st_ctim, before.st_ctim)
+        && !timespec_after(after.st_mtim, before.st_mtim) && timespec_after(parent_after.st_mtim, parent_before.st_mtim)
+        && timespec_after(parent_after.st_ctim, parent_before.st_ctim);
+    bool moved = rename_error(renamed, XFS_DIR_RENAME_TO "/moved", DIR_NOREPLACE) == 0;
+
+    int open_file = open(target, O_RDWR | O_CLOEXEC);
+    bool replaced = open_file >= 0 && rename(new, target) == 0 && xfs_dir_open_file_works(open_file, target);
+    bool directories = rename(directory, empty) == 0 && rename(XFS_DIR_REMOVE_BLOCK_PATH, XFS_DIR_RENAME_TO "/block") == 0;
+    /* The open file keeps its inode. */
+    bool kept = xfs_dir_inodes_in_use(XFS_DIR_RENAME_INODES + 1);
+    if (open_file >= 0) close(open_file);
+    bool many = move_xfs_dir_files(XFS_DIR_REMOVE_LEAF_PATH, XFS_DIR_RENAME_SMALL_PATH, XFS_DIR_REMOVE_LEAF_FILES);
+    bool links = stat(ADAPTER_MOUNT_POINT, &after) == 0 && after.st_nlink == root.st_nlink;
+    bool matches = xfs_dir_renames_match();
+    sync();
+    long unmounted = umount(ADAPTER_MOUNT_POINT) == 0 ? 0 : errno;
+    const struct { const char *name; bool ok; } checks[] = {
+        {"create", created}, {"link", linked}, {"same-file", same}, {"times", times}, {"move", moved}, {"replace", replaced},
+        {"directories", directories}, {"open-inodes", kept}, {"many-files", many}, {"root-links", links}, {"content", matches},
+    };
+    bool passed = unmounted == 0;
+    for (size_t index = 0; index < sizeof(checks) / sizeof(checks[0]); index++) {
+        emit_integer_named(run_id, nonce, manifest_hash, payload_hash, checks[index].name, "ok", checks[index].ok, checks[index].ok);
+        passed = passed && checks[index].ok;
+    }
+    for (size_t index = 0; index < sizeof(errors) / sizeof(errors[0]); index++) {
+        bool ok = errors[index].found == errors[index].expected;
+        emit_errno_named(run_id, nonce, manifest_hash, payload_hash, errors[index].name, "errno", errors[index].found, ok);
+        passed = passed && ok;
+    }
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "unmount", "result", unmounted, unmounted == 0);
+    const int subtests = SETUP_SUBTESTS + sizeof(checks) / sizeof(checks[0]) + sizeof(errors) / sizeof(errors[0]) + 1;
+    emit_final(run_id, nonce, manifest_hash, payload_hash, passed, subtests, subtests);
+}
+
+#define XFS_DIR_INNER_PATH ADAPTER_MOUNT_POINT "/nested/inner"
+
+/* Returns whether the file of the cut case replaced the one in the other directory, whose inode is free. */
+static bool xfs_dir_cut_file_is_renamed(void) {
+    return xfs_dir_cut_file_is_gone() && xfs_dir_file_has(XFS_DIR_INNER_PATH, XFS_MARKER, 1)
+        && xfs_dir_lists(ADAPTER_MOUNT_POINT "/nested", XFS_DIR_NESTED_FILES);
+}
+
+static void run_xfs_dir_rename_cut_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
+    struct storage_setup setup;
+    if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
+        emit_final(run_id, nonce, manifest_hash, payload_hash, false, SETUP_SUBTESTS, SETUP_ASSERTIONS);
+        return;
+    }
+    bool renamed = rename(XFS_JOURNAL_MARKER_PATH, XFS_DIR_INNER_PATH) == 0;
+    sync();
+    bool matches = xfs_dir_cut_file_is_renamed();
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "rename", "ok", renamed, renamed);
+    emit_integer_named(run_id, nonce, manifest_hash, payload_hash, "content", "ok", matches, matches);
+    emit_final(run_id, nonce, manifest_hash, payload_hash, renamed && matches, SETUP_SUBTESTS + 2, SETUP_ASSERTIONS + 2);
+    if (renamed && matches) {
+        for (;;) {
+            pause();
+        }
+    }
+}
+
 static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const char *manifest_hash, const char *payload_hash) {
     struct storage_setup setup;
     if (!begin_storage_case(run_id, nonce, manifest_hash, payload_hash, &setup)) {
@@ -4188,6 +4344,13 @@ static void run_xfs_dir_reader_case(const char *run_id, const char *nonce, const
         matches = xfs_dir_directories_match() && xfs_dir_links_match() && xfs_dir_special_nodes_match();
     } else if (strcmp(active_case_id, XFS_DIR_REMOVE_READBACK_CASE_ID) == 0) {
         matches = xfs_dir_removals_match();
+    } else if (strcmp(active_case_id, XFS_DIR_RENAME_READBACK_CASE_ID) == 0) {
+        matches = xfs_dir_renames_match();
+    } else if (strncmp(active_case_id, XFS_DIR_RENAME_CASE_ID "-", sizeof(XFS_DIR_RENAME_CASE_ID)) == 0) {
+        bool committed = strcmp(active_case_id, XFS_DIR_RENAME_COMMITTED_CASE_ID) == 0;
+        matches = xfs_dir_cut_file_is_renamed()
+            || (!committed && xfs_marker_matches(build_xfs_cut_model(false)) && xfs_dir_file_has(XFS_DIR_INNER_PATH, "nested content\n", 1)
+                && xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES) && xfs_dir_inodes_in_use(XFS_DIR_CUT_INODES + 1));
     } else if (strcmp(active_case_id, XFS_RECOVER_UNLINKED_CASE_ID) == 0) {
         matches = xfs_dir_lists(ADAPTER_MOUNT_POINT, XFS_DIR_ROOT_FILES) && xfs_dir_inodes_in_use(XFS_DIR_CUT_INODES + 1);
     } else if (strncmp(active_case_id, XFS_DIR_REMOVE_CASE_ID "-", sizeof(XFS_DIR_REMOVE_CASE_ID)) == 0) {
@@ -5857,6 +6020,10 @@ int main(int argc, char **argv) {
         run_xfs_dir_remove_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strcmp(active_case_id, XFS_DIR_REMOVE_CUT_CASE_ID) == 0) {
         run_xfs_dir_remove_cut_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_DIR_RENAME_CASE_ID) == 0) {
+        run_xfs_dir_rename_case(run_id, nonce, manifest_hash, payload_hash);
+    } else if (strcmp(active_case_id, XFS_DIR_RENAME_CUT_CASE_ID) == 0) {
+        run_xfs_dir_rename_cut_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (strncmp(active_case_id, "xfs.dir-", 8) == 0 || strcmp(active_case_id, XFS_RECOVER_UNLINKED_CASE_ID) == 0) {
         run_xfs_dir_reader_case(run_id, nonce, manifest_hash, payload_hash);
     } else if (is_xfs_journal_writer_case()) {

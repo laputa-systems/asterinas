@@ -491,8 +491,27 @@ impl Inode for XfsInode {
         if file.type_() == InodeType::Dir { return Err(errno!(EPERM)); }
         self.filesystem()?.add_name(self, name, file)
     }
-    fn rename(&self, _old: &Dentry, _dir: &Dentry, _name: &str, _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
-    fn rename_bytes(&self, _old: &Dentry, _dir: &Dentry, _name: &[u8], _replaced: Option<&Arc<dyn Inode>>, _mode: RenameMode) -> Result<()> { Err(errno!(EROFS)) }
+    fn rename(&self, old: &Dentry, dir: &Dentry, name: &str, replaced: Option<&Arc<dyn Inode>>, mode: RenameMode) -> Result<()> {
+        self.rename_bytes(old, dir, name.as_bytes(), replaced, mode)
+    }
+    fn rename_bytes(&self, old: &Dentry, dir: &Dentry, name: &[u8], replaced: Option<&Arc<dyn Inode>>, mode: RenameMode) -> Result<()> {
+        let fs = self.filesystem()?;
+        // The caller checked that nothing has the new name if the mode forbids to replace it.
+        if fs.is_writable() && !matches!(mode, RenameMode::Replace | RenameMode::NoReplace) {
+            return Err(errno!(EINVAL, "xfs cannot exchange names or leave whiteouts"));
+        }
+        let file = old.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        let new_directory = dir.inode().downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))?;
+        let replaced = replaced.map(|inode| inode.downcast_ref::<Self>().ok_or_else(|| errno!(EXDEV))).transpose()?;
+        if let Some(replaced) = replaced {
+            match (file.type_() == InodeType::Dir, replaced.type_() == InodeType::Dir) {
+                (true, false) => return Err(errno!(ENOTDIR)),
+                (false, true) => return Err(errno!(EISDIR)),
+                _ => {}
+            }
+        }
+        fs.rename((self, &old.name_bytes()), file, (new_directory, name), replaced)
+    }
     fn access_acl(&self) -> Result<Option<PosixAcl>> { posix_acl::read_stored_acl(self) }
     fn update_access_acl(&self, _dentry: &Dentry, _update: AccessAclUpdate) -> Result<()> { Err(errno!(EROFS)) }
     fn set_xattr(&self, _dentry: &Dentry, _name: XattrName, _value: &mut VmReader, _flags: XattrSetFlags) -> Result<()> { Err(errno!(EROFS)) }
