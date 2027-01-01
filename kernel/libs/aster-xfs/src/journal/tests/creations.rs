@@ -3,8 +3,12 @@
 use super::*;
 use crate::{Inode, directory::ShortDirectory, journal::extent_tree::ExtentTree, space::take_inode};
 
+const ACCESS: [u8; 64] = [0, 0, 0, 5, 0, 0, 0, 1, 255, 255, 255, 255, 0, 7, 0, 0,
+    0, 0, 0, 2, 0, 0, 3, 232, 0, 4, 0, 0, 0, 0, 0, 4, 255, 255, 255, 255, 0, 7, 0, 0,
+    0, 0, 0, 16, 255, 255, 255, 255, 0, 5, 0, 0, 0, 0, 0, 32, 255, 255, 255, 255, 0, 0, 0, 0];
+
 pub(super) fn file(directory: u64, name: &[u8]) -> NewFile<'_> {
-    NewFile { directory, name, kind: NewKind::Regular, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME }
+    NewFile { directory, name, kind: NewKind::Regular, permissions: 0o4751, uid: 70_000, gid: 80_000, time: CTIME, acls: Default::default() }
 }
 
 pub(super) fn root(device: &Device) -> u64 { device.superblock().read_root(device).unwrap().number }
@@ -84,6 +88,81 @@ fn recovers_the_inode_and_its_name_or_neither() {
             assert_eq!(next == number, !created, "cut {cut}, state {state}");
         }
     }
+}
+
+#[test]
+fn creation_recovers_name_mode_and_inherited_acls_together() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let old = listing(&device, root);
+    let access = ACCESS;
+    let mut default = access;
+    default[49] = 7;
+    let request = NewFile { kind: NewKind::Directory, permissions: 0o750, acls: NewAcls { access: Some(&access), default: Some(&default) }, ..file(root, b"new") };
+    let complete = |device: &Device, number| {
+        let sb = device.superblock();
+        let inode = sb.read_inode(device, number).unwrap();
+        let attrs = sb.xattrs(device, &inode).unwrap();
+        inode.mode & 0o7777 == 0o750
+            && attrs.iter().any(|a| a.flags == 2 && a.name == b"SGI_ACL_FILE" && a.value == access)
+            && attrs.iter().any(|a| a.flags == 2 && a.name == b"SGI_ACL_DEFAULT" && a.value == default)
+    };
+    let mut legacy = Device::clean();
+    let legacy_root = self::root(&legacy);
+    let legacy_number = Journal::open(&legacy).unwrap().create(&mut legacy, NewFile {
+        kind: NewKind::Directory, permissions: 0o750, ..file(legacy_root, b"legacy")
+    }).unwrap();
+    assert!(!complete(&legacy, legacy_number));
+    let number = Journal::open(&device).unwrap().create(&mut device, request).unwrap();
+    let new = listing(&device, root);
+    let mut found_created = false;
+    for cut in 0..device.cuts.len() - 1 {
+        for (state, mut crashed) in device.sampled(cut).enumerate() {
+            crashed.recover();
+            let names = listing(&crashed, root);
+            assert!(names == old || names == new, "cut {cut}, state {state}");
+            if names == new {
+                found_created = true;
+                assert!(complete(&crashed, number), "cut {cut}, state {state}");
+            }
+        }
+    }
+    assert!(found_created);
+}
+
+#[test]
+fn creates_special_files_with_access_acl_and_device_numbers() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let sb = device.superblock();
+    let mut journal = Journal::open(&device).unwrap();
+    for (name, kind, mode, _, _, _) in KINDS.into_iter().filter(|(_, kind, ..)| !matches!(kind, NewKind::Directory | NewKind::Symlink(_)))
+        .chain([(b"regular".as_slice(), NewKind::Regular, 0x8000, 0, 0, 1)]) {
+        let request = NewFile { kind, permissions: 0o750, acls: NewAcls { access: Some(&ACCESS), default: None }, ..file(root, name) };
+        let number = journal.create(&mut device, request).unwrap();
+        let inode = sb.read_inode(&device, number).unwrap();
+        assert_eq!(inode.mode, mode | 0o750, "{kind:?}");
+        let attrs = sb.xattrs(&device, &inode).unwrap();
+        assert!(attrs.iter().any(|a| a.flags == 2 && a.name == b"SGI_ACL_FILE" && a.value == ACCESS), "{kind:?}");
+        if let NewKind::CharDevice(id) | NewKind::BlockDevice(id) = kind { assert_eq!(inode.rdev, id); }
+    }
+}
+
+#[test]
+fn refuses_unrepresentable_creation_before_writing() {
+    let mut device = Device::clean();
+    let root = root(&device);
+    let old = listing(&device, root);
+    let mut large = vec![0, 0, 0, 21];
+    for _ in 0..21 { large.extend([0, 0, 0, 1, 255, 255, 255, 255, 0, 7, 0, 0]); }
+    let request = NewFile { kind: NewKind::Directory, acls: NewAcls { access: Some(&large), default: Some(&large) }, ..file(root, b"new") };
+    assert_eq!(Journal::open(&device).unwrap().create(&mut device, request), Err(JournalError::Refused(Error::Unsupported)));
+    let malformed = NewFile { acls: NewAcls { access: Some(b"bad"), default: None }, ..file(root, b"new") };
+    assert_eq!(Journal::open(&device).unwrap().create(&mut device, malformed), Err(JournalError::Refused(Error::Corrupt)));
+    let invalid_kind = NewFile { acls: NewAcls { access: None, default: Some(&ACCESS) }, ..file(root, b"new") };
+    assert_eq!(Journal::open(&device).unwrap().create(&mut device, invalid_kind), Err(JournalError::Refused(Error::Unsupported)));
+    assert_eq!((device.writes, device.flushes), (0, 0));
+    assert_eq!(listing(&device, root), old);
 }
 
 #[test]

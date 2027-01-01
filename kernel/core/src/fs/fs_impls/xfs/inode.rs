@@ -219,7 +219,7 @@ impl XfsInode {
         self.filesystem()?.remove_name(self, &child.name_bytes(), inode)
     }
 
-    fn create_kind(&self, name: &[u8], type_: InodeType, kind: NewKind, mode: InodeMode) -> Result<Arc<dyn Inode>> {
+    fn create_kind(&self, name: &[u8], type_: InodeType, kind: NewKind, mode: InodeMode, acls: journal::NewAcls<'_>) -> Result<Arc<dyn Inode>> {
         if self.type_() != InodeType::Dir { return Err(errno!(ENOTDIR)); }
         let fs = self.filesystem()?;
         let (uid, gid) = current_fs_ids();
@@ -227,7 +227,7 @@ impl XfsInode {
         let gid = if inherits_group { self.group()? } else { gid };
         let mut mode = strip_unprivileged_setgid(type_, mode, gid);
         if inherits_group && type_ == InodeType::Dir { mode |= InodeMode::S_ISGID; }
-        let number = fs.create_file(self, name, kind, mode.bits() & 0o7777, uid.into(), gid.into())?;
+        let number = fs.create_file(self, name, kind, mode.bits() & 0o7777, uid.into(), gid.into(), acls)?;
         Self::load(&fs, number)
     }
 
@@ -520,7 +520,19 @@ impl Inode for XfsInode {
             InodeType::NamedPipe => NewKind::Fifo,
             _ => return Err(errno!(EINVAL, "the file needs a target or a device number")),
         };
-        self.create_kind(name, type_, kind, mode)
+        self.create_kind(name, type_, kind, mode, Default::default())
+    }
+    fn create_bytes_with_acls(&self, _dentry: &Dentry, name: &[u8], type_: InodeType, mode: InodeMode, access: Option<&PosixAcl>, default: &PosixAcl) -> Option<Result<Arc<dyn Inode>>> {
+        Some((|| {
+            let kind = match type_ {
+                InodeType::File => NewKind::Regular, InodeType::Dir => NewKind::Directory,
+                InodeType::Socket => NewKind::Socket, InodeType::NamedPipe => NewKind::Fifo,
+                _ => return Err(errno!(EINVAL)),
+            };
+            let access = access.map(|acl| aster_xfs::encode_posix_acl(&acl.encode())).transpose().map_err(|_| errno!(EINVAL))?;
+            let default = if type_ == InodeType::Dir { Some(aster_xfs::encode_posix_acl(&default.encode()).map_err(|_| errno!(EINVAL))?) } else { None };
+            self.create_kind(name, type_, kind, mode, journal::NewAcls { access: access.as_deref(), default: default.as_deref() })
+        })())
     }
     fn create_symlink(&self, dentry: &Dentry, name: &str, target: &str, mode: InodeMode) -> Result<Arc<dyn Inode>> {
         self.create_symlink_bytes(dentry, name.as_bytes(), target.as_bytes(), mode)
@@ -528,7 +540,7 @@ impl Inode for XfsInode {
     fn create_symlink_bytes(&self, _dentry: &Dentry, name: &[u8], target: &[u8], mode: InodeMode) -> Result<Arc<dyn Inode>> {
         // Linux reads a target of the maximum length but does not create one.
         if target.len() >= aster_xfs::MAX_SYMLINK_BYTES { return Err(errno!(ENAMETOOLONG, "the target does not fit in an xfs symbolic link")); }
-        self.create_kind(name, InodeType::SymLink, NewKind::Symlink(target), mode)
+        self.create_kind(name, InodeType::SymLink, NewKind::Symlink(target), mode, Default::default())
     }
     fn create_tmpfile(&self, _dentry: &Dentry, _mode: InodeMode, _linkability: HardLinkability) -> Result<Arc<dyn Inode>> { Err(errno!(EROFS)) }
     fn mknod(&self, dentry: &Dentry, name: &str, mode: InodeMode, type_: MknodType) -> Result<Arc<dyn Inode>> {
@@ -540,7 +552,18 @@ impl Inode for XfsInode {
             MknodType::CharDevice(id) => (InodeType::CharDevice, NewKind::CharDevice(Self::raw_device(id)?)),
             MknodType::BlockDevice(id) => (InodeType::BlockDevice, NewKind::BlockDevice(Self::raw_device(id)?)),
         };
-        self.create_kind(name, type_, kind, mode)
+        self.create_kind(name, type_, kind, mode, Default::default())
+    }
+    fn mknod_bytes_with_acl(&self, _dentry: &Dentry, name: &[u8], mode: InodeMode, type_: MknodType, access: Option<&PosixAcl>) -> Option<Result<Arc<dyn Inode>>> {
+        Some((|| {
+            let (type_, kind) = match type_ {
+                MknodType::NamedPipe => (InodeType::NamedPipe, NewKind::Fifo),
+                MknodType::CharDevice(id) => (InodeType::CharDevice, NewKind::CharDevice(Self::raw_device(id)?)),
+                MknodType::BlockDevice(id) => (InodeType::BlockDevice, NewKind::BlockDevice(Self::raw_device(id)?)),
+            };
+            let access = access.map(|acl| aster_xfs::encode_posix_acl(&acl.encode())).transpose().map_err(|_| errno!(EINVAL))?;
+            self.create_kind(name, type_, kind, mode, journal::NewAcls { access: access.as_deref(), default: None })
+        })())
     }
     fn link(&self, dentry: &Dentry, old: &Dentry, name: &str) -> Result<()> { self.link_bytes(dentry, old, name.as_bytes()) }
     fn link_bytes(&self, _dentry: &Dentry, old: &Dentry, name: &[u8]) -> Result<()> {

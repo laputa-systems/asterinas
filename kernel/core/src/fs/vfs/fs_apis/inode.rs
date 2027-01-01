@@ -268,6 +268,7 @@ impl Metadata {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum MknodType {
     NamedPipe,
     CharDevice(u64),
@@ -531,6 +532,9 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         self.create(self_dentry, name, type_, mode)
     }
 
+    /// Creates a child with its inherited ACLs as part of creation when supported.
+    fn create_bytes_with_acls(&self, _dentry: &Dentry, _name: &[u8], _type_: InodeType, _mode: InodeMode, _access: Option<&PosixAcl>, _default: &PosixAcl) -> Option<Result<Arc<dyn Inode>>> { None }
+
     /// Creates a symbolic-link child inode.
     fn create_symlink(
         &self,
@@ -587,6 +591,9 @@ pub(crate) trait Inode: Any + FileOps + Send + Sync {
         let name = core::str::from_utf8(name).map_err(|_| Error::new(Errno::EILSEQ))?;
         self.mknod(self_dentry, name, mode, type_)
     }
+
+    /// Creates a device or pipe with its inherited ACL as part of creation when supported.
+    fn mknod_bytes_with_acl(&self, _dentry: &Dentry, _name: &[u8], _mode: InodeMode, _type_: MknodType, _access: Option<&PosixAcl>) -> Option<Result<Arc<dyn Inode>>> { None }
 
     /// Opens a file for this inode if supported.
     fn open(

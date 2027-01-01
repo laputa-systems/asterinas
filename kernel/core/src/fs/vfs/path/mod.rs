@@ -1043,7 +1043,18 @@ impl Path {
     ) -> Result<Self> {
         let _mount_writer = self.check_mount_writable()?;
         let creation = self.child_creation(mode, umask)?;
-        let child = self.new_child_bytes(name, type_, creation.mode)?;
+        let mut atomic = false;
+        let child = if let Some(acls) = &creation.acls {
+            let dir = self.dentry.as_dir_dentry_or_err()?;
+            let _writer = self.check_dir_entry_mutation()?;
+            let dentry = dir.create_child_bytes(name, || {
+                let result = dir.inode().create_bytes_with_acls(&dir, name, type_, creation.mode, acls.access.as_ref(), &acls.default);
+                atomic = result.is_some();
+                match result { Some(result) => result, None => dir.inode().create_bytes(&dir, name, type_, creation.mode) }
+            })?;
+            Self::new(self.mount.clone(), dentry)
+        } else { self.new_child_bytes(name, type_, creation.mode)? };
+        if atomic { return Ok(child); }
         if let Err(error) = child.apply_inherited_acls(creation) {
             let _ = if type_ == InodeType::Dir { self.rmdir_bytes(name) } else { self.unlink_bytes(name) };
             return Err(error);
@@ -1061,7 +1072,13 @@ impl Path {
     ) -> Result<Self> {
         let _mount_writer = self.check_mount_writable()?;
         let creation = self.child_creation(mode, umask)?;
-        let child = self.mknod_bytes(name, creation.mode, type_)?;
+        let (child, atomic) = if let Some(acls) = &creation.acls {
+            let dir = self.dentry.as_dir_dentry_or_err()?;
+            let _writer = self.check_dir_entry_mutation()?;
+            let (dentry, atomic) = dir.mknod_bytes_with_acl(name, creation.mode, type_, acls.access.as_ref())?;
+            (Self::new(self.mount.clone(), dentry), atomic)
+        } else { (self.mknod_bytes(name, creation.mode, type_)?, false) };
+        if atomic { return Ok(child); }
         if let Err(error) = child.apply_inherited_acls(creation) {
             let _ = self.unlink_bytes(name);
             return Err(error);

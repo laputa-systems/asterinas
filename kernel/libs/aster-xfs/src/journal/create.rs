@@ -5,9 +5,9 @@
 use alloc::{vec, vec::Vec};
 
 use super::{
-    AttributeChange, BIGTIME, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, INODE_DEVICE,
+    AttributeChange, BIGTIME, HAS_XATTRS, InodeUpdate, Journal, JournalError, LARGE_EXTENT_COUNTS, LOCAL_FORMAT, INODE_DEVICE,
     INODE_EXTENTS, INODE_LOCAL, NULL_AGINO, SECTOR, entries::{Directory, NewEntry}, extent_tree::{EXTENTS_FORMAT, Fork}, log_timestamp,
-    xattrs::ShortAttributes, write::{PreparedWrite, store_extent_count},
+    xattrs::{ShortAttributes, XattrNamespace}, change_superblock, write::{PreparedWrite, store_extent_count},
 };
 use crate::{
     BlockReader, Error, SectorDevice, Timestamp, be16, be32, be64,
@@ -27,8 +27,19 @@ pub struct NewFile<'a> {
     pub permissions: u16,
     pub uid: u32,
     pub gid: u32,
+    /// XFS-encoded inherited access and default ACLs.
+    pub acls: NewAcls<'a>,
     /// The time of creation, which also changes the directory.
     pub time: Timestamp,
+}
+
+/// XFS-encoded ACLs stored with a newly created inode.
+///
+/// The caller supplies valid POSIX ACLs, with the access ACL matching the mode.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NewAcls<'a> {
+    pub access: Option<&'a [u8]>,
+    pub default: Option<&'a [u8]>,
 }
 
 /// What to create, always without data.
@@ -88,13 +99,18 @@ impl Journal {
     /// # Errors
     /// Returns `Exists` if the directory has the name, `Missing` if the directory itself was removed, `NoSpace` if the volume
     /// has no room for more inodes, `Refused` for unsupported volumes and
-    /// directories, and for a symbolic link that is empty or does not fit in one block,
+    /// directories, malformed ACL encodings, a default ACL on a non-directory, an ACL on
+    /// a symbolic link, and a symbolic link that is empty or does not fit in one block,
     /// `DataFailed` if writing new inodes failed before the transaction,
     /// `ShutDown` after an earlier failure, and `Interrupted` when the
     /// transaction's publication fails.
     pub fn create(&mut self, device: &mut impl SectorDevice, file: NewFile<'_>) -> Result<u64, JournalError> {
         let head = self.head.ok_or(JournalError::ShutDown)?;
         let (inode, prepared) = self.prepare_creation(device, head, file)?;
+        if !self.has_xattrs && (file.acls.access.is_some() || file.acls.default.is_some()) {
+            change_superblock(device, |sector| sector[101] |= HAS_XATTRS as u8).map_err(|_| JournalError::DataFailed)?;
+            self.has_xattrs = true;
+        }
         let added = if prepared.data.is_empty() { 0 } else { u64::from(CHUNK_INODES) };
         self.commit(device, prepared)?;
         self.superblock.inode_count += added;
@@ -105,10 +121,15 @@ impl Journal {
     fn prepare_creation(
         &mut self, device: &impl BlockReader, head: LogHead, file: NewFile<'_>,
     ) -> Result<(u64, PreparedWrite), JournalError> {
-        let NewFile { directory, name, kind, permissions, uid, gid, time } = file;
+        let NewFile { directory, name, kind, permissions, uid, gid, time, acls } = file;
         if permissions & !0o7777 != 0 { return Err(Error::Unsupported.into()); }
         let mut parent = self.open_parent(device, directory)?;
         if parent.contains(name) { return Err(JournalError::Exists); }
+        if (acls.default.is_some() && !matches!(kind, NewKind::Directory))
+            || ((acls.access.is_some() || acls.default.is_some()) && matches!(kind, NewKind::Symlink(_))) {
+            return Err(Error::Unsupported.into());
+        }
+        for acl in [acls.access, acls.default].into_iter().flatten() { crate::posix_acl(acl)?; }
         let superblock = &self.superblock;
         let inode_size = usize::from(superblock.inode_size);
         let can_grow = superblock.max_inodes().checked_sub(superblock.inode_count).is_some_and(|rest| rest >= u64::from(CHUNK_INODES));
@@ -140,13 +161,18 @@ impl Journal {
         raw[92..96].copy_from_slice(&be32(&old, 92)?.wrapping_add(1).to_be_bytes());
         raw[120..128].copy_from_slice(&self.new_flags.to_be_bytes());
         let times = AttributeChange { atime: Some(time), mtime: Some(time), ctime: Some(time), ..Default::default() };
-        let attributes = if self.has_parent_pointers {
+        let attributes = if self.has_parent_pointers || acls.access.is_some() || acls.default.is_some() {
             let mut attributes = ShortAttributes::empty();
-            attributes.add_parent(name, directory, be32(&parent.old, 92)?)?;
+            if self.has_parent_pointers { attributes.add_parent(name, directory, be32(&parent.old, 92)?)?; }
+            if let Some(value) = acls.access { attributes.append(XattrNamespace::Trusted as u8, b"SGI_ACL_FILE", value)?; }
+            if let Some(value) = acls.default { attributes.append(XattrNamespace::Trusted as u8, b"SGI_ACL_DEFAULT", value)?; }
             let fork = attributes.into_fork();
             // A device number has a fixed room, also in files that are not devices but have the same format.
             let is_device = matches!(kind, NewKind::Fifo | NewKind::Socket | NewKind::CharDevice(_) | NewKind::BlockDevice(_));
-            raw[82] = if is_device { 1 } else { (24).min((SECTOR - 176 - fork.image.len()) / 8) as u8 };
+            let end = inode_size.min(SECTOR) - 176;
+            let available = end.checked_sub(fork.image.len()).ok_or(Error::Unsupported)?;
+            if (is_device && available < 8) || (!is_device && available < 40) { return Err(Error::Unsupported.into()); }
+            raw[82] = if is_device { 1 } else { (24).min(available / 8) as u8 };
             raw[83] = LOCAL_FORMAT;
             Some(fork)
         } else { None };

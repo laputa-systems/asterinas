@@ -33,7 +33,7 @@ use extent_tree::Fork;
 #[doc(inline)]
 pub use clone::FileClone;
 #[doc(inline)]
-pub use create::{NewFile, NewKind};
+pub use create::{NewAcls, NewFile, NewKind};
 #[doc(inline)]
 pub use remove::NameChange;
 #[doc(inline)]

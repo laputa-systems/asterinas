@@ -105,7 +105,7 @@ impl ShortAttributes {
     ///
     /// # Errors
     /// Returns `Unsupported` for a name or a value that only attributes with blocks can have.
-    fn append(&mut self, flags: u8, name: &[u8], value: &[u8]) -> Result<(), Error> {
+    pub(super) fn append(&mut self, flags: u8, name: &[u8], value: &[u8]) -> Result<(), Error> {
         let Self(image) = self;
         let name_bytes = u8::try_from(name.len()).ok().filter(|bytes| *bytes != 0).ok_or(Error::Unsupported)?;
         let value_bytes = u8::try_from(value.len()).map_err(|_| Error::Unsupported)?;
