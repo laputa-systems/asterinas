@@ -711,6 +711,19 @@ impl DirDentry<'_> {
         Ok(self.insert_positive_child(&mut children, name, new_child))
     }
 
+    pub(in crate::fs) fn mknod_bytes_with_acl(
+        &self, name: &[u8], mode: InodeMode, type_: MknodType, access: Option<&super::super::posix_acl::PosixAcl>,
+    ) -> Result<(Arc<Dentry>, bool)> {
+        let children = self.validate_child_absent(name)?;
+        Self::check_mknod_capability(&type_)?;
+        let atomic = self.inode.mknod_bytes_with_acl(self, name, mode, type_, access);
+        let used_atomic = atomic.is_some();
+        let inode = match atomic { Some(result) => result?, None => self.inode.mknod_bytes(self, name, mode, type_)? };
+        let child = Dentry::new(inode, DentryOptions::Named((name.to_vec(), self.this())));
+        let mut children = children.upgrade();
+        Ok((self.insert_positive_child(&mut children, name, child), used_atomic))
+    }
+
     fn check_mknod_capability(type_: &MknodType) -> Result<()> {
         if !matches!(type_, MknodType::CharDevice(_) | MknodType::BlockDevice(_)) {
             return Ok(());
