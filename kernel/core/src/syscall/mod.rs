@@ -415,46 +415,85 @@ pub(crate) fn strict_seccomp_allows(number: i32) -> bool {
 }
 
 pub(crate) fn handle_syscall(ctx: &Context, user_ctx: &mut UserContext) {
+    handle_syscall_inner(ctx, user_ctx);
+    // The task loop calls the same ptrace hook before and after dispatch.
+    ctx.posix_thread.ptrace_syscall_dispatched();
+}
+
+fn handle_syscall_inner(ctx: &Context, user_ctx: &mut UserContext) {
+    use crate::process::{posix_thread::ptrace::PtraceStopResult, signal::HandlePendingSignal};
+
     #[cfg(target_arch = "x86_64")]
-    let Some(syscall_number) = ctx.thread_local.orig_syscall_ret() else {
+    let Some(mut syscall_number) = ctx.thread_local.orig_syscall_ret() else {
         return;
     };
     #[cfg(not(target_arch = "x86_64"))]
-    let syscall_number = user_ctx.syscall_num();
+    let mut syscall_number = user_ctx.syscall_num();
 
-    // Evaluate the seccomp policy before dispatch. The snapshot must not be
-    // retained across dispatch, which can block or terminate this thread.
-    let evaluation = {
-        let policy = ctx.posix_thread.seccomp_snapshot();
-        let data = SeccompData::from_context(user_ctx, syscall_number as i32);
-        let evaluation = policy.evaluate(&data);
-        evaluation.log(ctx, &data);
-        evaluation
-    };
-    match evaluation.decision() {
-        SeccompDecision::Allow => dispatch_syscall(ctx, user_ctx, syscall_number),
-        SeccompDecision::Errno(errno) => {
-            user_ctx.set_syscall_ret((-(*errno as isize)) as usize);
+    let mut recheck_after_trace = false;
+    loop {
+        // Do not retain a policy snapshot over a ptrace stop or dispatch.
+        let evaluation = {
+            let policy = ctx.posix_thread.seccomp_snapshot();
+            let data = SeccompData::from_context(user_ctx, syscall_number as i32);
+            let evaluation = policy.evaluate(&data);
+            evaluation.log(ctx, &data);
+            evaluation
+        };
+        match evaluation.decision() {
+            SeccompDecision::Allow => dispatch_syscall(ctx, user_ctx, syscall_number),
+            SeccompDecision::Errno(errno) => {
+                user_ctx.set_syscall_ret((-(*errno as isize)) as usize);
+            }
+            SeccompDecision::Trap(reason) => {
+                crate::security::seccomp::trap(ctx, user_ctx, syscall_number as i32, *reason);
+            }
+            SeccompDecision::Trace(data) if !recheck_after_trace => {
+                match ctx.posix_thread.ptrace_seccomp_stop(*data, ctx, user_ctx) {
+                    PtraceStopResult::NotTraced(_) => {
+                        user_ctx.set_syscall_ret((-(Errno::ENOSYS as isize)) as usize);
+                        return;
+                    }
+                    PtraceStopResult::Interrupted => return,
+                    PtraceStopResult::Continued(_) => {}
+                }
+                if ctx.posix_thread.has_pending_sigkill() {
+                    return;
+                }
+                #[cfg(target_arch = "x86_64")]
+                {
+                    let Some(number) = ctx.thread_local.orig_syscall_ret() else {
+                        return;
+                    };
+                    syscall_number = number;
+                }
+                #[cfg(not(target_arch = "x86_64"))]
+                {
+                    syscall_number = user_ctx.syscall_num();
+                }
+                // The tracer asked to skip the syscall and chose the result.
+                if (syscall_number as i32) < 0 {
+                    return;
+                }
+                recheck_after_trace = true;
+                continue;
+            }
+            // A repeated TRACE on recheck allows the syscall, but never overrides
+            // a more restrictive filter decision on the modified registers.
+            SeccompDecision::Trace(_) => dispatch_syscall(ctx, user_ctx, syscall_number),
+            SeccompDecision::KillThread => {
+                posix_thread::do_seccomp_exit_thread(SIGSYS, ctx, user_ctx);
+            }
+            SeccompDecision::StrictViolation => {
+                // Linux kills the whole process with SIGKILL on a strict-mode
+                // violation.
+                posix_thread::do_seccomp_exit_group(SIGKILL, ctx, user_ctx);
+            }
+            SeccompDecision::KillProcess => {
+                posix_thread::do_seccomp_exit_group(SIGSYS, ctx, user_ctx);
+            }
         }
-        SeccompDecision::Trap(reason) => {
-            crate::security::seccomp::trap(ctx, user_ctx, syscall_number as i32, *reason);
-        }
-        SeccompDecision::Trace(_) => {
-            // The seccomp ptrace event is not implemented; without a tracer
-            // the syscall is rejected, like Linux's ENOSYS path.
-            user_ctx.set_syscall_ret((-(Errno::ENOSYS as isize)) as usize);
-        }
-        SeccompDecision::KillThread => {
-            posix_thread::do_seccomp_exit_thread(SIGSYS, ctx, user_ctx);
-        }
-        SeccompDecision::StrictViolation => {
-            // Linux kills the whole process with SIGKILL on a strict-mode
-            // violation.
-            posix_thread::do_seccomp_exit_group(SIGKILL, ctx, user_ctx);
-        }
-        SeccompDecision::KillProcess => {
-            posix_thread::do_seccomp_exit_group(SIGSYS, ctx, user_ctx);
-        }
+        return;
     }
 }
 

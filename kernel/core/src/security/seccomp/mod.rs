@@ -7,12 +7,13 @@
 //! fork/clone share that chain while retaining independent per-thread heads.
 //!
 //! Adapted from upstream Asterinas PR #4249 ("Add native seccomp support to
-//! Asterinas"). The user-notification listener, `TRACE` ptrace events, and
-//! audit-transport logging from that PR are not implemented:
+//! Asterinas"). The user-notification listener and audit-transport logging
+//! from that PR are not implemented:
 //! - filters that can return `SECCOMP_RET_USER_NOTIF` are rejected at install
 //!   time (`EINVAL`) and the action query reports `EOPNOTSUPP` for it;
-//! - `SECCOMP_RET_TRACE` evaluates like Linux without a tracer attached and
-//!   the syscall is rejected with `ENOSYS`;
+//! - `SECCOMP_RET_TRACE` stops for a tracer that set `PTRACE_O_TRACESECCOMP`
+//!   and evaluates the filters again when the tracer resumes the thread;
+//!   without such a tracer the syscall is rejected with `ENOSYS`;
 //! - `SECCOMP_RET_LOG` allows the syscall and emits a kernel log record.
 
 mod abi;
