@@ -98,6 +98,7 @@ Supported requests:
 * `PTRACE_POKEDATA`
 * `PTRACE_POKEUSER` (x86-64 only)
 * `PTRACE_CONT`
+* `PTRACE_DETACH`
 * `PTRACE_KILL`
 * `PTRACE_SINGLESTEP` (x86-64 only)
 * `PTRACE_GETREGS` (x86-64 only)

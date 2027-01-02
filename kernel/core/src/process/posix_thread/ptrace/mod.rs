@@ -17,6 +17,7 @@ use crate::{
             DequeuedSignal, PauseReason,
             c_types::siginfo_t,
             constants::{CLD_TRAPPED, SIGCHLD, SIGKILL, SIGSTOP, SIGTRAP},
+            sig_num::SigNum,
             signals::{kernel::KernelSignal, raw::RawSignal, user::UserSignal},
         },
     },
@@ -404,6 +405,34 @@ impl PosixThread {
             .ok_or_else(|| errno!(ESRCH, "no such tracee"))
     }
 
+    /// Resumes the tracee with the given tid and stops tracing it.
+    ///
+    /// The tracee receives the signal `sig_num`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ESRCH` if there is no tracee with the given tid,
+    /// or if the tracee is not ptrace-stopped.
+    pub(crate) fn detach_from(
+        &self,
+        tid: Tid,
+        sig_num: Option<SigNum>,
+        ctx: &Context,
+    ) -> Result<()> {
+        let tracee_thread = self.get_tracee(tid)?;
+        let tracee = tracee_thread.as_posix_thread().unwrap();
+
+        // Lock order: tracer.tracees -> tracee.tracee_status
+        let mut tracees = self.tracees().unwrap().lock();
+        tracee.get_tracee_status()?.detach(sig_num, ctx)?;
+        tracees.remove(&tid);
+        drop(tracees);
+
+        tracee.wake_signalled_waker();
+
+        Ok(())
+    }
+
     /// Clears all tracees of this tracer on exit.
     pub(in crate::process) fn clear_tracees(&self) {
         let Some(tracees) = self.tracees() else {
@@ -682,7 +711,26 @@ impl TraceeStatus {
     fn resume(&self, request: PtraceContRequest, ctx: &Context) -> Result<()> {
         // Hold the lock first to avoid race conditions.
         let mut state = self.state.lock();
-        self.check_ptrace_stopped(&state)?;
+        self.resume_locked(&mut state, request, ctx)
+    }
+
+    fn detach(&self, sig_num: Option<SigNum>, ctx: &Context) -> Result<()> {
+        // Hold the lock first to avoid race conditions.
+        let mut state = self.state.lock();
+        self.resume_locked(&mut state, PtraceContRequest::Continue(sig_num), ctx)?;
+        state.tracer = Weak::new();
+        state.options = PtraceOptions::empty();
+
+        Ok(())
+    }
+
+    fn resume_locked(
+        &self,
+        state: &mut MutexGuard<'_, TraceeState>,
+        request: PtraceContRequest,
+        ctx: &Context,
+    ) -> Result<()> {
+        self.check_ptrace_stopped(state)?;
 
         if let Some(sig_num) = request.sig_num() {
             let signal = Box::new(UserSignal::new_kill(sig_num, ctx));

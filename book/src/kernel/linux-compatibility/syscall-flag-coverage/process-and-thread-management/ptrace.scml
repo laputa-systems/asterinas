@@ -22,6 +22,9 @@ ptrace(request = PTRACE_POKEUSER, tid, addr, data);
 // Resume a ptrace-stopped tracee, optionally injecting a signal
 ptrace(request = PTRACE_CONT, tid, addr, data);
 
+// Resume a ptrace-stopped tracee and stop tracing it, optionally injecting a signal
+ptrace(request = PTRACE_DETACH, tid, addr, data);
+
 // Kill a tracee
 ptrace(request = PTRACE_KILL, tid, addr, data);
 
