@@ -30,6 +30,9 @@ impl AtomicCpuId {
     /// An `AtomicCpuId` with `AtomicCpuId::NONE` as its inner value is empty.
     const NONE: u32 = u32::MAX;
 
+    /// The bit that [`Self::retire`] sets beside the CPU ID.
+    const RETIRED: u32 = 1 << 31;
+
     /// Sets the inner value of an `AtomicCpuId` if it's empty.
     ///
     /// The return value is a result indicating whether the new value was written
@@ -45,7 +48,7 @@ impl AtomicCpuId {
                 Ordering::Relaxed,
             )
             .map(|_| ())
-            .map_err(|prev| (prev as usize).try_into().unwrap())
+            .map_err(|prev| ((prev & !Self::RETIRED) as usize).try_into().unwrap())
     }
 
     /// Sets the inner value of an `AtomicCpuId` anyway.
@@ -55,8 +58,22 @@ impl AtomicCpuId {
 
     /// Sets the inner value of an `AtomicCpuId` to `AtomicCpuId::NONE`, i.e. makes
     /// an `AtomicCpuId` empty.
+    ///
+    /// The CPU ID of an exited task stays, so that no scheduler can enqueue the task again.
     pub fn set_to_none(&self) {
-        self.0.store(Self::NONE, Ordering::Relaxed);
+        // No one else changes a CPU ID that is neither empty nor retired.
+        if self.0.load(Ordering::Relaxed) & Self::RETIRED == 0 {
+            self.0.store(Self::NONE, Ordering::Relaxed);
+        }
+    }
+
+    /// Keeps the current CPU ID for good: `set_to_none` no longer has an effect.
+    ///
+    /// A waker can decide to wake a task that is still running and reach the scheduler only after
+    /// the task has exited. Since the CPU ID is never empty again, `set_if_is_none` fails and the
+    /// scheduler drops that wake-up.
+    pub(super) fn retire(&self) {
+        self.0.fetch_or(Self::RETIRED, Ordering::Relaxed);
     }
 
     /// Gets the inner value of an `AtomicCpuId`.
@@ -65,7 +82,7 @@ impl AtomicCpuId {
         if val == Self::NONE {
             None
         } else {
-            Some((val as usize).try_into().ok()?)
+            Some(((val & !Self::RETIRED) as usize).try_into().ok()?)
         }
     }
 }

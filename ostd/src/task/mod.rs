@@ -375,4 +375,20 @@ mod test {
         };
         let _ = crate::task::TaskOptions::new(task).data(()).spawn();
     }
+
+    #[ktest]
+    fn late_wake_up_leaves_an_exited_task_alone() {
+        let task = crate::task::TaskOptions::new(|| {})
+            .data(())
+            .spawn()
+            .unwrap();
+        // The CPU that ran the task drops the scheduler's last reference to it.
+        while Arc::strong_count(&task) > 1 {
+            crate::task::Task::yield_now();
+        }
+
+        crate::task::scheduler::unpark_target(task.clone());
+
+        assert_eq!(Arc::strong_count(&task), 1);
+    }
 }
