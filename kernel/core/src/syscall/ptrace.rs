@@ -146,6 +146,11 @@ pub(super) fn sys_ptrace(
 
             user_space.write_val(data + core::mem::offset_of!(UserIoVec, len), &len)?;
         }
+        PtraceRequest::PTRACE_DETACH => {
+            let sig_num = parse_ptrace_injected_signal(data)?;
+
+            ctx.posix_thread.detach_from(tid, sig_num, ctx)?;
+        }
         PtraceRequest::PTRACE_SYSCALL => {
             let sig_num = parse_ptrace_injected_signal(data)?;
 
@@ -267,6 +272,8 @@ enum PtraceRequest {
     /// Sets all general-purpose registers used by the thread.
     #[cfg(target_arch = "x86_64")]
     PTRACE_SETREGS = 13,
+    /// Continues the thread and stops tracing it.
+    PTRACE_DETACH = 17,
     /// Continues and stops at the next entry to or return from syscall.
     PTRACE_SYSCALL = 24,
     /// Sets ptrace options.
@@ -291,8 +298,6 @@ enum PtraceRequest {
     // PTRACE_SETFPREGS = 15,
     // /// Attaches to a thread that is already running.
     // PTRACE_ATTACH = 16,
-    // /// Detaches from an attached thread.
-    // PTRACE_DETACH = 17,
     // /// Gets all extended floating-point registers used by the thread.
     // PTRACE_GETFPXREGS = 18,
     // /// Sets all extended floating-point registers used by the thread.
