@@ -179,6 +179,7 @@ use super::{
     sync::{sys_sync, sys_syncfs},
     sysinfo::sys_sysinfo,
     syslog::sys_syslog,
+    tee::sys_tee,
     tgkill::{sys_tgkill, sys_tkill},
     time::sys_time,
     timer_create::{sys_timer_create, sys_timer_delete},
@@ -411,6 +412,7 @@ impl_syscall_nums_and_dispatch_fn! {
     SYS_UNSHARE = 272          => sys_unshare(args[..1]);
     SYS_SET_ROBUST_LIST = 273  => sys_set_robust_list(args[..2]);
     SYS_GET_ROBUST_LIST = 274  => sys_get_robust_list(args[..3]);
+    SYS_TEE = 276              => sys_tee(args[..4]);
     SYS_UTIMENSAT = 280        => sys_utimensat(args[..4]);
     SYS_EPOLL_PWAIT = 281      => sys_epoll_pwait(args[..6]);
     SYS_SIGNALFD = 282         => sys_signalfd(args[..3]);

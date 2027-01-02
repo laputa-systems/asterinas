@@ -11,6 +11,7 @@ use super::{
 use crate::{
     events::IoEvents,
     fs::{
+        pipe::PipeHandle,
         utils::DirentVisitor,
         vfs::{
             inode::{FallocMode, FileOps},
@@ -342,7 +343,23 @@ impl InodeHandle {
         self.pipe_handle()?.set_capacity(requested)
     }
 
-    fn pipe_handle(&self) -> Result<&crate::fs::pipe::PipeHandle> {
+    /// Copies up to `max_len` bytes from this pipe to another one without consuming them.
+    pub(crate) fn tee_to(
+        &self,
+        output: &Self,
+        max_len: usize,
+        is_nonblocking: bool,
+    ) -> Result<usize> {
+        let (Some(input), Some(output)) = (
+            self.downcast_open_file::<PipeHandle>()?,
+            output.downcast_open_file::<PipeHandle>()?,
+        ) else {
+            return Err(errno!(EINVAL, "both files must be pipes"));
+        };
+        input.tee_to(output, max_len, is_nonblocking)
+    }
+
+    fn pipe_handle(&self) -> Result<&PipeHandle> {
         self.downcast_open_file()?
             .ok_or_else(|| errno!(EBADF, "the file is not a pipe"))
     }

@@ -296,7 +296,7 @@ which are summarized in the table below.
 | 273     | set_robust_list        | ✅             | 💯 |
 | 274     | get_robust_list        | ❌             | N/A |
 | 275     | splice                 | ❌             | N/A |
-| 276     | tee                    | ❌             | N/A |
+| 276     | tee                    | ✅             | 💯 |
 | 277     | sync_file_range        | ❌             | N/A |
 | 278     | vmsplice               | ❌             | N/A |
 | 279     | move_pages             | ❌             | N/A |
