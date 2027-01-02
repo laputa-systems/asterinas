@@ -52,6 +52,7 @@ fi
 
 ./ptrace/ptrace
 ./ptrace/set_options
+./ptrace/thread_exit_order
 
 if [ "$(uname -m)" = "x86_64" ]; then
     ./ptrace/debugger

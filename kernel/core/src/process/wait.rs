@@ -253,6 +253,30 @@ fn try_wait_tracees(
                 // <https://elixir.bootlin.com/linux/v6.16.5/source/kernel/exit.c#L1486-L1487>.
                 continue;
             }
+            if Arc::ptr_eq(&process.main_thread(), thread)
+                && tracees.values().any(|other| {
+                    !Arc::ptr_eq(other, thread)
+                        && Weak::ptr_eq(
+                            other.as_posix_thread().unwrap().weak_process(),
+                            tracee.weak_process(),
+                        )
+                })
+            {
+                // Report the other threads of the process before its main thread.
+                // Reporting the main thread can reap the process,
+                // and the exits of the other threads would then be lost.
+                //
+                // Linux does the same in `delay_group_leader`:
+                // <https://elixir.bootlin.com/linux/v6.16.5/source/kernel/exit.c#L1486-L1487>.
+                continue;
+            }
+
+            // After a group exit, every thread reports the exit code of the group.
+            //
+            // Reference: <https://elixir.bootlin.com/linux/v6.16.5/source/kernel/exit.c#L1250-L1251>.
+            if process.tasks().lock().has_exited_group() {
+                tracee.set_exit_code(process.status().exit_code());
+            }
 
             let thread = thread.clone();
             if !wait_options.contains(WaitOptions::WNOWAIT) {
