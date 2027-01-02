@@ -207,6 +207,7 @@ mod symlink;
 mod sync;
 mod syslog;
 mod sysinfo;
+mod tee;
 mod tgkill;
 mod time;
 mod timer_create;

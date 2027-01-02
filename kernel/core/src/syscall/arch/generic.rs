@@ -174,6 +174,7 @@ macro_rules! import_generic_syscall_entries {
             sync::{sys_sync, sys_syncfs},
             sysinfo::sys_sysinfo,
             syslog::sys_syslog,
+            tee::sys_tee,
             tgkill::{sys_tgkill, sys_tkill},
             timer_create::{sys_timer_create, sys_timer_delete},
             timer_settime::{sys_timer_gettime, sys_timer_settime},
@@ -286,6 +287,7 @@ macro_rules! define_syscalls_with_generic_syscall_table {
             SYS_PSELECT6 = 72                => sys_pselect6(args[..6]);
             SYS_PPOLL = 73                   => sys_ppoll(args[..5]);
             SYS_SIGNALFD4 = 74               => sys_signalfd4(args[..4]);
+            SYS_TEE = 77                     => sys_tee(args[..4]);
             SYS_READLINKAT = 78              => sys_readlinkat(args[..4]);
             SYS_NEWFSTATAT = 79              => sys_fstatat(args[..4]);
             SYS_NEWFSTAT = 80                => sys_fstat(args[..2]);

@@ -14,6 +14,7 @@ set -eu
 ./pipe/short_rw
 ./pipe/close_wakeup
 ./pipe/resize
+./pipe/tee
 
 ./sem/sem
 

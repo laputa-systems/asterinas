@@ -75,6 +75,34 @@ impl PipeHandle {
     fn bytes_to_read(&self) -> usize {
         self.inner.reader.buffer_len()
     }
+
+    /// Copies up to `max_len` bytes to another pipe without consuming them.
+    ///
+    /// The caller must have checked that this handle is readable and `output` is writable.
+    pub(in crate::fs) fn tee_to(
+        &self,
+        output: &Self,
+        max_len: usize,
+        is_nonblocking: bool,
+    ) -> Result<usize> {
+        debug_assert!(self.access_mode.is_readable());
+        debug_assert!(output.access_mode.is_writable());
+
+        if Arc::ptr_eq(&self.inner, &output.inner) {
+            return Err(errno!(EINVAL, "a pipe cannot be duplicated into itself"));
+        }
+
+        let (reader, writer) = (&self.inner.reader, &output.inner.writer);
+        loop {
+            let res = reader.try_tee_to(writer, max_len);
+            if is_nonblocking || !res.as_ref().is_err_and(|e| e.error() == Errno::EAGAIN) {
+                return res;
+            }
+
+            reader.wait_events(IoEvents::IN, None, || reader.check_readable())?;
+            writer.wait_events(IoEvents::OUT, None, || writer.check_writable())?;
+        }
+    }
 }
 
 impl Pollable for PipeHandle {
@@ -491,25 +519,29 @@ impl PipeBuffer {
             return Err(errno!(EBUSY, "pipe data occupies too many pages"));
         }
 
-        let mut copied = 0;
-        while copied < len {
-            let source_offset = (head + copied) % self.capacity;
-            let destination_offset = new_head + copied;
-            let source_page_offset = source_offset % PAGE_SIZE;
-            let destination_page_offset = destination_offset % PAGE_SIZE;
-            let chunk = (len - copied)
-                .min(self.capacity - source_offset)
-                .min(PAGE_SIZE - source_page_offset)
-                .min(PAGE_SIZE - destination_page_offset);
-            let mut source = self.frames[source_offset / PAGE_SIZE].reader();
-            source.skip(source_page_offset).limit(chunk);
-            let mut target = destination.frames[destination_offset / PAGE_SIZE].writer();
-            target.skip(destination_page_offset).limit(chunk);
-            copied += target.write(&mut source);
-        }
         destination.head.store(new_head, Ordering::Relaxed);
-        destination.tail.store(new_head + len, Ordering::Relaxed);
+        destination.tail.store(new_head, Ordering::Relaxed);
+        let copied = self.peek_to(destination, len)?;
+        debug_assert_eq!(copied, len);
         Ok(())
+    }
+
+    /// Copies up to `max_len` unread bytes to `destination` without consuming them.
+    fn peek_to(&self, destination: &Self, max_len: usize) -> Result<usize> {
+        let head = self.head.load(Ordering::Acquire);
+        let limit = max_len.min(self.len()).min(destination.free_len());
+        let mut copied = 0;
+        while copied < limit {
+            let offset = head.wrapping_add(copied) % self.capacity;
+            let page_offset = offset % PAGE_SIZE;
+            let chunk = (limit - copied)
+                .min(PAGE_SIZE - page_offset)
+                .min(self.capacity - offset);
+            let mut source = self.frames[offset / PAGE_SIZE].reader();
+            source.skip(page_offset).limit(chunk);
+            copied += destination.write(&mut source.to_fallible())?;
+        }
+        Ok(copied)
     }
 
     fn read(&self, writer: &mut VmWriter) -> Result<usize> {
@@ -584,6 +616,24 @@ impl PipeReader {
         Ok(read_len)
     }
 
+    fn try_tee_to(&self, writer: &PipeWriter, max_len: usize) -> Result<usize> {
+        if self.check_readable()? == 0 {
+            return Ok(0);
+        }
+
+        writer.try_write_with(|| {
+            // `PipeObj::resize` also locks the reader before the writer.
+            let source = self.buffer.lock();
+            let destination = writer.buffer.lock();
+            source.peek_to(&destination, max_len)
+        })
+    }
+
+    /// Returns the number of unread bytes, which is zero only at the end of the file.
+    fn check_readable(&self) -> Result<usize> {
+        self.state.read_with(|| Ok(self.buffer_len()))
+    }
+
     fn buffer_len(&self) -> usize {
         self.buffer.lock().len()
     }
@@ -629,15 +679,17 @@ impl PipeWriter {
     }
 
     fn try_write(&self, reader: &mut VmReader) -> Result<usize> {
-        let write = || {
+        self.try_write_with(|| {
             let buffer = self.buffer.lock();
             if reader.remain() <= PIPE_BUF && buffer.free_len() < reader.remain() {
                 // No sufficient space for an atomic write
                 return Ok(0);
             }
             buffer.write(reader)
-        };
+        })
+    }
 
+    fn try_write_with(&self, write: impl FnOnce() -> Result<usize>) -> Result<usize> {
         let res = self.state.write_with(write);
         if res.is_ok() {
             self.state.notify_write();
@@ -654,6 +706,15 @@ impl PipeWriter {
         }
 
         res
+    }
+
+    /// Checks that a write would not block, which includes one that fails with `EPIPE`.
+    fn check_writable(&self) -> Result<()> {
+        if self.state.is_shutdown() || self.buffer.lock().free_len() > 0 {
+            Ok(())
+        } else {
+            Err(errno!(EAGAIN, "the channel is full"))
+        }
     }
 
     fn shutdown(&self) {

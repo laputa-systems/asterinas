@@ -9,6 +9,9 @@ pselect6(nfds, readfds, writefds, exceptfds, timeout, sigmask);
 // Transfer data between file descriptors
 sendfile(out_fd, in_fd, offset, count);
 
+// Duplicate pipe content without consuming it
+tee(fd_in, fd_out, len, flags = SPLICE_F_MOVE | SPLICE_F_NONBLOCK | SPLICE_F_MORE | SPLICE_F_GIFT);
+
 // Synchronize a file's in-core state with storage device
 fsync(fd);
 fdatasync(fd);
