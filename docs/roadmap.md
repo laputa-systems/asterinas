@@ -57,6 +57,7 @@ Last accepted qualification lock: `ae7a06366b244`. Its lock verifies only with t
   - Unprivileged user namespaces: `unshare` reports EPERM, and `setns` reports EINVAL where Linux reports EPERM. Any user can read `/proc/<pid>/ns/user` of another user's process (`test-unshare`, `test-nsenter`, `test-lsns`, `linux_namespaces`).
   - `getrusage` and `wait4` report an `ru_maxrss` of 0 and too little CPU time for children that were waited for (`process_usage`).
   - `sendto` with ancillary data reports ENOPROTOOPT (`linux_net`, `syslog-service`).
+  - On a processor with more than one core, a thread can read a `CLOCK_MONOTONIC` value from the vDSO that is up to 250 ns older than one that another thread has just read. The prebuilt vDSO reads the counter with a plain `rdtsc`. Linux patches in a fence when it starts; this kernel does not.
   - Sending no bytes on a TCP socket blocks for ever (`net_sockets`).
   - A blocking open of a FIFO without a peer cannot be interrupted (`process`, `fs_prims`).
   - `bind` gives a Unix socket mode 0755 where Linux gives 0600 (`unix_listen`).
