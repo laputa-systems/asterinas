@@ -21,6 +21,7 @@ use ostd::{
     const_assert,
     mm::{PAGE_SIZE, UFrame, VmIo, VmIoOnce, VmReader},
     sync::SpinLock,
+    timer::TIMER_FREQ,
 };
 use ostd_pod::IntoBytes;
 use spin::Once;
@@ -285,7 +286,7 @@ impl Vdso {
     }
 
     fn update_high_res_instant(&self, instant: Instant, instant_cycles: u64) {
-        let mut data = self.data.lock();
+        let mut data = self.data.disable_irq().lock();
 
         data.update_high_res_instant(instant, instant_cycles);
 
@@ -306,10 +307,11 @@ impl Vdso {
         self.finish_update_data_frame(&mut data);
     }
 
-    fn update_coarse_res_instant(&self, instant: Instant) {
-        let mut data = self.data.lock();
+    fn update_coarse_res_instant(&self) {
+        let mut data = self.data.disable_irq().lock();
 
-        data.update_coarse_res_instant(instant);
+        // Read under the lock: an older reading must not replace a newer one.
+        data.update_coarse_res_instant(Instant::from(read_raw_monotonic_time()));
 
         // Update begins.
         self.begin_update_data_frame(&mut data);
@@ -377,7 +379,7 @@ fn clock_time(clock_id: ClockId, raw: Duration, disciplined: &DisciplinedTime) -
 
 pub(crate) fn set_timezone(minuteswest: i32, dsttime: i32) {
     let Some(vdso) = VDSO.get() else { return; };
-    let mut data = vdso.data.lock();
+    let mut data = vdso.data.disable_irq().lock();
     data.tz_minuteswest = minuteswest;
     data.tz_dsttime = dsttime;
     vdso.begin_update_data_frame(&mut data);
@@ -393,7 +395,7 @@ pub(crate) fn refresh_wall_clock() {
     };
     let (instant, cycles) = aster_time::default_clocksource().last_record();
     vdso.update_high_res_instant(instant, cycles);
-    vdso.update_coarse_res_instant(instant);
+    vdso.update_coarse_res_instant();
 }
 
 /// Updates instants with respect to high-resolution clocks in vDSO data.
@@ -405,8 +407,7 @@ fn update_vdso_high_res_instant(instant: Instant, instant_cycles: u64) {
 
 /// Updates instants with respect to coarse-resolution clocks in vDSO data.
 fn update_vdso_coarse_res_instant(_guard: TimerGuard) {
-    let instant = Instant::from(read_raw_monotonic_time());
-    VDSO.get().unwrap().update_coarse_res_instant(instant);
+    VDSO.get().unwrap().update_coarse_res_instant();
 }
 
 /// Initializes the vDSO singleton.
@@ -421,13 +422,15 @@ pub(super) fn init_in_first_kthread() {
     aster_time::VDSO_DATA_HIGH_RES_UPDATE_FN.call_once(|| update_vdso_high_res_instant);
 
     // Coarse resolution clock IDs directly read the instant stored in vDSO data without
-    // using coefficients for calculation, thus the related instant requires more frequent updating.
+    // using coefficients for calculation, so they lag by up to one interval. `clock_getres`
+    // promises a lag of one timer tick.
     let coarse_instant_timer = ManuallyDrop::new(
         MonotonicClock::timer_manager().create_timer(update_vdso_coarse_res_instant),
     );
     let mut timer_guard = coarse_instant_timer.lock();
-    timer_guard.set_interval(Duration::from_millis(100));
-    timer_guard.set_timeout(Timeout::After(Duration::from_millis(100)));
+    const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / TIMER_FREQ);
+    timer_guard.set_interval(INTERVAL);
+    timer_guard.set_timeout(Timeout::After(INTERVAL));
 }
 
 /// Returns the vDSO VMO.

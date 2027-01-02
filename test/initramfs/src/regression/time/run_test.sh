@@ -7,6 +7,7 @@ set -e
 ./clock_nanosleep/nanosleep_err
 
 ./clock_adjust
+./coarse_clock
 
 ./gettimeofday/gettimeofday
 
