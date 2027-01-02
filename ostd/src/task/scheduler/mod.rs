@@ -70,6 +70,7 @@ pub mod info;
 
 use spin::Once;
 
+use self::info::CommonSchedInfo;
 use super::{Task, preempt::cpu_local, processor};
 use crate::{
     cpu::{CpuId, CpuSet, PinCurrentCpu},
@@ -529,6 +530,9 @@ pub(super) fn exit_current() -> ! {
         let next_task_opt = if is_first_try {
             is_first_try = false;
             let should_pick_next = local_rq.update_current(UpdateFlags::Exit);
+            if let Some(current) = local_rq.current() {
+                current.cpu().retire();
+            }
             let _current = local_rq.dequeue_current();
             should_pick_next.then(|| local_rq.pick_next())
         } else {

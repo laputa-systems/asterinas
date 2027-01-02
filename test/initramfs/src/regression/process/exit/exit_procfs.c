@@ -231,6 +231,49 @@ FN_TEST(reaped_procfs_returns_esrch_for_stale_fds)
 }
 END_TEST()
 
+static long free_memory_kib(void)
+{
+	char line[128];
+	long free_kib = -1;
+	FILE *meminfo = CHECK_WITH(fopen("/proc/meminfo", "r"), _ret != NULL);
+
+	while (free_kib < 0 && fgets(line, sizeof(line), meminfo) != NULL) {
+		sscanf(line, "MemFree: %ld kB", &free_kib);
+	}
+	CHECK(fclose(meminfo));
+
+	return free_kib;
+}
+
+FN_TEST(procfs_entries_do_not_retain_reaped_processes)
+{
+	/*
+	 * Verifies that cached `/proc/[pid]` entries do not keep the kernel
+	 * stacks and other resources of processes that were already reaped.
+	 */
+	const int nr_children = 200;
+	long before = TEST_RES(free_memory_kib(), _ret > 0);
+
+	for (int i = 0; i < nr_children; i++) {
+		int stat;
+		pid_t pid = CHECK(fork());
+
+		if (pid == 0) {
+			char buf[64];
+			int fd = CHECK(open("/proc/self/status", O_RDONLY));
+
+			CHECK(read(fd, buf, sizeof(buf)));
+			_exit(EXIT_SUCCESS);
+		}
+		CHECK_WITH(waitpid(pid, &stat, 0),
+			   _ret == pid && WIFEXITED(stat) &&
+				   WEXITSTATUS(stat) == 0);
+	}
+
+	TEST_RES(free_memory_kib(), before - _ret < nr_children * 128L);
+}
+END_TEST()
+
 FN_TEST(procfs_status_and_exe_distinguish_zombie_and_reaped_paths)
 {
 	/*

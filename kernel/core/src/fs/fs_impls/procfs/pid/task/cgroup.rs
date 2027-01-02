@@ -33,7 +33,7 @@ impl ProcFileOps for CgroupFileOps {
     }
 
     fn read_at(&self, offset: usize, writer: &mut VmWriter) -> Result<usize> {
-        let process = self.0.process().clone();
+        let process = self.0.process()?;
 
         let cgroup: Arc<dyn CgroupSysNode> = match process.cgroup().get() {
             Some(cgroup) => cgroup.clone(),

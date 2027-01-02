@@ -56,36 +56,47 @@ mod uid_map;
 mod wchan;
 
 /// Represents the inode at `/proc/[pid]/task`.
-pub(super) struct TaskDirOps(Arc<Process>);
+pub(super) struct TaskDirOps(Weak<Process>);
 
 impl TaskDirOps {
     pub(super) fn new_inode(dir: &PidDirOps, parent: Weak<dyn Inode>) -> Arc<dyn Inode> {
         // Reference: <https://elixir.bootlin.com/linux/v6.16.5/source/fs/proc/base.c#L3316>
-        ProcDir::new(Self(dir.process().clone()), parent, mkmod!(a+rx))
+        ProcDir::new(
+            Self(dir.tid_dir_ops().process.clone()),
+            parent,
+            mkmod!(a+rx),
+        )
     }
 
     fn process(&self) -> Option<Arc<Process>> {
+        let process = self.0.upgrade()?;
         let viewer = current!();
         let viewer_pid_ns = viewer.active_pid_ns();
-        self.0
+        process
             .pid_in(viewer_pid_ns)
             .and_then(|pid| viewer_pid_ns.lookup_process(pid))
-            .filter(|target| Arc::ptr_eq(target, &self.0))
+            .filter(|target| Arc::ptr_eq(target, &process))
     }
 }
 
 /// Represents the inode at `/proc/[pid]/task/[tid]`.
+///
+/// The references are weak because the dentry cache can keep procfs inodes
+/// long after the process is reaped.
 #[derive(Clone)]
 pub(in procfs) struct TidDirOps {
-    process: Arc<Process>,
+    process: Weak<Process>,
     /// If `thread` is `None`, this corresponds to a process-level `/proc/[pid]/*` file.
     /// Otherwise, this corresponds to a thread-level `/proc/[pid]/task/[tid]/*` file.
-    thread: Option<Arc<Thread>>,
+    thread: Option<Weak<Thread>>,
 }
 
 impl TidDirOps {
-    pub(super) fn new(process: Arc<Process>, thread: Option<Arc<Thread>>) -> Self {
-        Self { process, thread }
+    pub(super) fn new(process: &Arc<Process>, thread: Option<&Arc<Thread>>) -> Self {
+        Self {
+            process: Arc::downgrade(process),
+            thread: thread.map(Arc::downgrade),
+        }
     }
 
     pub(in procfs) fn new_inode(
@@ -94,33 +105,32 @@ impl TidDirOps {
         parent: Weak<dyn Inode>,
     ) -> Arc<dyn Inode> {
         ProcDir::new(
-            Self {
-                process,
-                thread: Some(thread),
-            },
+            Self::new(&process, Some(&thread)),
             parent,
             // Reference: <https://elixir.bootlin.com/linux/v6.16.5/source/fs/proc/base.c#L3796>
             mkmod!(a+rx),
         )
     }
 
-    pub(in procfs) fn process(&self) -> &Arc<Process> {
-        &self.process
+    /// Returns the process, or `ESRCH` if it has been reaped.
+    pub(in procfs) fn process(&self) -> Result<Arc<Process>> {
+        self.process
+            .upgrade()
+            .ok_or_else(|| errno!(ESRCH, "the process does not exist"))
     }
 
     pub(in procfs) fn thread(&self) -> Option<Arc<Thread>> {
         if !self.is_valid() {
             return None;
         }
-        Some(
-            self.thread
-                .clone()
-                .unwrap_or_else(|| self.process.main_thread()),
-        )
+        match &self.thread {
+            Some(thread) => thread.upgrade(),
+            None => Some(self.process.upgrade()?.main_thread()),
+        }
     }
 
     pub(in procfs) fn thread_and_process(&self) -> Option<(Arc<Thread>, Arc<Process>)> {
-        Some((self.thread()?, self.process.clone()))
+        Some((self.thread()?, self.process.upgrade()?))
     }
 
     const TASK_ONLY_ENTRIES: &'static [StaticEntryWithOps<TidDirOps>] = &[
@@ -214,17 +224,23 @@ impl TidDirOps {
         let viewer = current!();
         let viewer_pid_ns = viewer.active_pid_ns();
         if let Some(thread) = self.thread.as_ref() {
+            let Some(thread) = thread.upgrade() else {
+                return false;
+            };
             thread
                 .as_posix_thread()
                 .unwrap()
                 .tid_in(viewer_pid_ns)
                 .and_then(|tid| viewer_pid_ns.lookup_thread(tid))
-                .is_some_and(|target| Arc::ptr_eq(&target, thread))
+                .is_some_and(|target| Arc::ptr_eq(&target, &thread))
         } else {
-            self.process
+            let Some(process) = self.process.upgrade() else {
+                return false;
+            };
+            process
                 .pid_in(viewer_pid_ns)
                 .and_then(|pid| viewer_pid_ns.lookup_process(pid))
-                .is_some_and(|target| Arc::ptr_eq(&target, &self.process))
+                .is_some_and(|target| Arc::ptr_eq(&target, &process))
         }
     }
 
@@ -249,7 +265,7 @@ impl TidDirOps {
 
 impl ProcDirOps for TaskDirOps {
     fn owner_thread(&self) -> Option<Arc<Thread>> {
-        Some(self.0.main_thread())
+        Some(self.0.upgrade()?.main_thread())
     }
 
     fn lookup_child(&self, this_dir: &ProcDir<Self>, name: &str) -> Result<Arc<dyn Inode>> {
@@ -336,12 +352,13 @@ impl ProcDirOps for TaskDirOps {
         let child_ops = child.inner();
         // The cached thread must be the task of the same process
         // and still carry this TID in the viewer's namespace.
-        if !Arc::ptr_eq(child_ops.process(), &self.0) {
+        if !Weak::ptr_eq(&child_ops.process, &self.0) {
             return false;
         }
         child_ops
             .thread
             .as_ref()
+            .and_then(Weak::upgrade)
             .and_then(|thread| thread.as_posix_thread().unwrap().tid_in(viewer_pid_ns))
             == Some(tid)
             && child_ops.is_valid()

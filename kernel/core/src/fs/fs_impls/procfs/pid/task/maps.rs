@@ -40,7 +40,7 @@ impl ProcFileOpsByHandle for MapsFileOps {
         _access_mode: AccessMode,
         _status_flags: StatusFlags,
     ) -> Result<Box<dyn PerOpenFileOps>> {
-        let process = self.0.process().clone();
+        let process = self.0.process()?;
         // Hold the process VMAR lock while checking access permissions and
         // taking the VMAR identity snapshot to prevent race conditions.
         let vmar_guard = process.lock_vmar();
@@ -83,7 +83,7 @@ impl FileOps for MapsFileHandle {
         if !self.0.is_valid() {
             return Err(errno!(ESRCH, "the thread or the process does not exist"));
         }
-        let process = self.0.process().clone();
+        let process = self.0.process()?;
         let vmar_guard = process.lock_vmar();
         if !vmar_guard.is_same_as(&self.1) {
             // The process has executed a new program.
