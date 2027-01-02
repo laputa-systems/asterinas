@@ -61,7 +61,11 @@ pub(super) struct TaskDirOps(Weak<Process>);
 impl TaskDirOps {
     pub(super) fn new_inode(dir: &PidDirOps, parent: Weak<dyn Inode>) -> Arc<dyn Inode> {
         // Reference: <https://elixir.bootlin.com/linux/v6.16.5/source/fs/proc/base.c#L3316>
-        ProcDir::new(Self(dir.tid_dir_ops().process.clone()), parent, mkmod!(a+rx))
+        ProcDir::new(
+            Self(dir.tid_dir_ops().process.clone()),
+            parent,
+            mkmod!(a+rx),
+        )
     }
 
     fn process(&self) -> Option<Arc<Process>> {
