@@ -171,6 +171,21 @@ pub(super) fn sys_ptrace(
             let eventmsg = event.map(|event| event.message()).unwrap_or(0);
             ctx.user_space().write_val(data, &eventmsg)?;
         }
+        #[cfg(target_arch = "x86_64")]
+        PtraceRequest::PTRACE_GET_SYSCALL_INFO => {
+            let tracee = ctx.posix_thread.get_tracee(tid)?;
+            let (bytes, len) = tracee
+                .as_posix_thread()
+                .unwrap()
+                .ptrace_get_syscall_info()?;
+            let copy_len = addr.min(len);
+            if copy_len != 0 {
+                let user_space = ctx.user_space();
+                let mut writer = user_space.writer(data, copy_len)?;
+                writer.write_fallible(&mut VmReader::from(&bytes[..copy_len]))?;
+            }
+            return Ok(SyscallReturn::Return(len as isize));
+        }
         PtraceRequest::PTRACE_GETSIGINFO => {
             let tracee = ctx.posix_thread.get_tracee(tid)?;
             let siginfo = tracee.as_posix_thread().unwrap().ptrace_get_siginfo()?;
@@ -266,6 +281,9 @@ enum PtraceRequest {
     /// Sets the register set selected by the ELF note type in `addr`.
     #[cfg(target_arch = "x86_64")]
     PTRACE_SETREGSET = 0x4205,
+    /// Gets a prefix of the current syscall stop information.
+    #[cfg(target_arch = "x86_64")]
+    PTRACE_GET_SYSCALL_INFO = 0x420e,
     // TODO: Support other operations.
     // /// Gets all floating-point registers used by the thread.
     // PTRACE_GETFPREGS = 14,

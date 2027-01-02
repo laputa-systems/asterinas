@@ -25,9 +25,10 @@ use crate::{
 
 mod util;
 
-pub(in crate::process) use util::PtraceEvent;
 use util::StopDeliverySignal;
-pub(crate) use util::{PtraceContRequest, PtraceOptions, PtraceStopResult, PtraceWaitStatus};
+pub(crate) use util::{
+    PtraceContRequest, PtraceEvent, PtraceOptions, PtraceStopResult, PtraceWaitStatus,
+};
 
 impl PosixThread {
     /// Returns whether this thread is being traced.
@@ -94,7 +95,7 @@ impl PosixThread {
         user_ctx: &mut UserContext,
     ) {
         if let Some(status) = self.tracee_status.get() {
-            status.ptrace_may_stop_on(event, ctx, user_ctx)
+            let _ = status.ptrace_may_stop_on(event, ctx, user_ctx);
         }
     }
 
@@ -111,6 +112,32 @@ impl PosixThread {
         } else {
             PtraceStopResult::NotTraced(None)
         }
+    }
+
+    /// Stops at a seccomp event, returning whether the tracer resumed it.
+    pub(crate) fn ptrace_seccomp_stop(
+        &self,
+        data: u32,
+        ctx: &Context,
+        user_ctx: &mut UserContext,
+    ) -> PtraceStopResult {
+        match self.tracee_status.get() {
+            Some(status) => status.ptrace_may_stop_on(PtraceEvent::Seccomp(data), ctx, user_ctx),
+            None => PtraceStopResult::NotTraced(None),
+        }
+    }
+
+    /// Marks the next syscall-stop as an exit, including when tracing began in the syscall.
+    pub(crate) fn ptrace_syscall_dispatched(&self) {
+        if let Some(status) = self.tracee_status.get() {
+            status.state.lock().syscall_phase = SyscallPhase::Exit;
+        }
+    }
+
+    /// Returns the current syscall-info ABI bytes and their meaningful length.
+    #[cfg(target_arch = "x86_64")]
+    pub(crate) fn ptrace_get_syscall_info(&self) -> Result<([u8; 88], usize)> {
+        self.get_tracee_status()?.get_syscall_info()
     }
 
     pub(in crate::process) fn ptrace_clone_event(
@@ -149,6 +176,7 @@ impl PosixThread {
             return;
         };
         let mut state = status.state.lock();
+        state.stop_kind = SyscallStopKind::None;
         if !core::mem::take(&mut state.initial_stop) {
             return;
         }
@@ -464,7 +492,8 @@ impl TraceeStatus {
         let _ = user_ctx;
 
         // Hold the lock first to avoid race conditions.
-        let state = self.state.lock();
+        let mut state = self.state.lock();
+        state.stop_kind = SyscallStopKind::None;
 
         let Some(tracer) = state.tracer() else {
             return PtraceStopResult::NotTraced(Some(signal));
@@ -475,12 +504,17 @@ impl TraceeStatus {
         self.do_ptrace_stop(state, tracer, signal, wait_status, None, ctx, user_ctx)
     }
 
-    fn ptrace_may_stop_on(&self, event: PtraceEvent, ctx: &Context, user_ctx: &mut UserContext) {
+    fn ptrace_may_stop_on(
+        &self,
+        event: PtraceEvent,
+        ctx: &Context,
+        user_ctx: &mut UserContext,
+    ) -> PtraceStopResult {
         // Hold the lock first to avoid race conditions.
-        let state = self.state.lock();
+        let mut state = self.state.lock();
 
         let Some(tracer) = state.tracer() else {
-            return;
+            return PtraceStopResult::NotTraced(None);
         };
 
         if !state.options.contains(event.option()) {
@@ -494,9 +528,13 @@ impl TraceeStatus {
                 ctx.posix_thread
                     .enqueue_signal(Box::new(UserSignal::new_kill(SIGTRAP, ctx)));
             }
-            return;
+            return PtraceStopResult::NotTraced(None);
         }
 
+        state.stop_kind = match event {
+            PtraceEvent::Seccomp(data) => SyscallStopKind::Seccomp(data),
+            _ => SyscallStopKind::None,
+        };
         let siginfo = event.siginfo(ctx);
         let signal = Box::new(RawSignal::new(siginfo));
         let signal = DequeuedSignal::FromThread(signal);
@@ -510,7 +548,7 @@ impl TraceeStatus {
             Some(event),
             ctx,
             user_ctx,
-        );
+        )
     }
 
     fn ptrace_may_stop_on_syscall(
@@ -518,7 +556,8 @@ impl TraceeStatus {
         ctx: &Context,
         user_ctx: &mut UserContext,
     ) -> PtraceStopResult {
-        let state = self.state.lock();
+        let mut state = self.state.lock();
+        let phase = core::mem::replace(&mut state.syscall_phase, SyscallPhase::Entry);
 
         let Some(tracer) = state.tracer() else {
             return PtraceStopResult::NotTraced(None);
@@ -527,6 +566,14 @@ impl TraceeStatus {
             return PtraceStopResult::NotTraced(None);
         }
 
+        state.stop_kind = if state.options.contains(PtraceOptions::PTRACE_O_TRACESYSGOOD) {
+            match phase {
+                SyscallPhase::Entry => SyscallStopKind::Entry,
+                SyscallPhase::Exit => SyscallStopKind::Exit,
+            }
+        } else {
+            SyscallStopKind::None
+        };
         let siginfo = util::syscall_stop_siginfo(&state.options, ctx);
         let signal = Box::new(RawSignal::new(siginfo));
         let signal = DequeuedSignal::FromThread(signal);
@@ -774,6 +821,48 @@ impl TraceeStatus {
         Ok(state.event.clone())
     }
 
+    #[cfg(target_arch = "x86_64")]
+    fn get_syscall_info(&self) -> Result<([u8; 88], usize)> {
+        let state = self.state.lock();
+        self.check_ptrace_stopped(&state)?;
+        let regs = state.arch_state.as_ref().unwrap().get_user_regs();
+        let mut bytes = [0u8; 88];
+        bytes[4..8].copy_from_slice(&0xc000_003eu32.to_ne_bytes()); // AUDIT_ARCH_X86_64
+        bytes[8..16].copy_from_slice(&(regs.rip as u64).to_ne_bytes());
+        bytes[16..24].copy_from_slice(&(regs.rsp as u64).to_ne_bytes());
+        let len = match state.stop_kind {
+            SyscallStopKind::None => 24,
+            SyscallStopKind::Entry | SyscallStopKind::Seccomp(_) => {
+                bytes[0] = if matches!(state.stop_kind, SyscallStopKind::Entry) {
+                    1
+                } else {
+                    3
+                };
+                bytes[24..32].copy_from_slice(&(regs.orig_rax as u64).to_ne_bytes());
+                for (index, arg) in [regs.rdi, regs.rsi, regs.rdx, regs.r10, regs.r8, regs.r9]
+                    .iter()
+                    .enumerate()
+                {
+                    bytes[32 + index * 8..40 + index * 8]
+                        .copy_from_slice(&(*arg as u64).to_ne_bytes());
+                }
+                if let SyscallStopKind::Seccomp(data) = state.stop_kind {
+                    bytes[80..84].copy_from_slice(&data.to_ne_bytes());
+                    84
+                } else {
+                    80
+                }
+            }
+            SyscallStopKind::Exit => {
+                bytes[0] = 2;
+                bytes[24..32].copy_from_slice(&(regs.rax as u64).to_ne_bytes());
+                bytes[32] = ((regs.rax as i64) < 0 && (regs.rax as i64) >= -4095) as u8;
+                33
+            }
+        };
+        Ok((bytes, len))
+    }
+
     fn get_siginfo(&self) -> Result<siginfo_t> {
         // Hold the lock first to avoid race conditions.
         let state = self.state.lock();
@@ -783,7 +872,25 @@ impl TraceeStatus {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+enum SyscallPhase {
+    #[default]
+    Entry,
+    Exit,
+}
+
+#[derive(Clone, Copy, Default)]
+enum SyscallStopKind {
+    #[default]
+    None,
+    Entry,
+    Exit,
+    Seccomp(u32),
+}
+
 struct TraceeState {
+    syscall_phase: SyscallPhase,
+    stop_kind: SyscallStopKind,
     initial_stop: bool,
     tracer: Weak<Thread>,
     /// The signal associated with the current ptrace-stop and later signal delivery.
@@ -802,6 +909,8 @@ struct TraceeState {
 impl TraceeState {
     fn new() -> Self {
         Self {
+            syscall_phase: SyscallPhase::Entry,
+            stop_kind: SyscallStopKind::None,
             initial_stop: false,
             tracer: Weak::new(),
             signal: StopDeliverySignal::default(),

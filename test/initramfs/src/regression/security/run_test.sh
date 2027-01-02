@@ -31,3 +31,6 @@ set -e
 ./seccomp/filter
 ./seccomp/trap
 ./seccomp/tsync
+if [ "$(uname -m)" = "x86_64" ]; then
+    ./seccomp/trace
+fi

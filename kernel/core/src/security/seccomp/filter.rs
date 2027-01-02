@@ -99,7 +99,6 @@ pub(crate) enum SeccompDecision {
     Allow,
     Errno(u32),
     Trap(u32),
-    #[expect(dead_code)]
     Trace(u32),
     KillThread,
     KillProcess,

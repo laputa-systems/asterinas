@@ -11,3 +11,5 @@ seccomp(
 
 // Query availability of a filter action. Flags must be zero.
 seccomp(op = SECCOMP_GET_ACTION_AVAIL, flags, action);
+
+// TRACE events use PTRACE_O_TRACESECCOMP; syscall-info reporting is x86-64 only.

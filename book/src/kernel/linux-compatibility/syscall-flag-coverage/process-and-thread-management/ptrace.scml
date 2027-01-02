@@ -52,3 +52,6 @@ ptrace(request = PTRACE_GETEVENTMSG, tid, addr, data);
 
 // Get the siginfo associated with the current ptrace-stop
 ptrace(request = PTRACE_GETSIGINFO, tid, addr, data);
+
+// Get syscall-stop information; currently x86-64 only, like GETREGS.
+ptrace(request = PTRACE_GET_SYSCALL_INFO, tid, addr, data);
