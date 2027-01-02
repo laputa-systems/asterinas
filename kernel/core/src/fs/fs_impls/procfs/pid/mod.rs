@@ -31,12 +31,12 @@ pub(super) struct PidDirOps(
 
 impl PidDirOps {
     pub(super) fn new_inode(process: Arc<Process>, parent: Weak<dyn Inode>) -> Arc<dyn Inode> {
-        let this = Self(TidDirOps::new(process, None));
+        let this = Self(TidDirOps::new(&process, None));
         // Reference: <https://elixir.bootlin.com/linux/v6.16.5/source/fs/proc/base.c#L3493>
         ProcDir::new(this, parent, mkmod!(a+rx))
     }
 
-    pub(super) fn process(&self) -> &Arc<Process> {
+    pub(super) fn process(&self) -> Result<Arc<Process>> {
         self.0.process()
     }
 

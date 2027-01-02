@@ -266,11 +266,13 @@ impl ProcDirOps for RootDirOps {
         let viewer = current!();
         let viewer_pid_ns = viewer.active_pid_ns();
         if let Some(child) = child.downcast_ref::<ProcDir<PidDirOps>>() {
-            let process = child.inner().process();
+            let Ok(process) = child.inner().process() else {
+                return false;
+            };
             process.pid_in(viewer_pid_ns) == Some(pid)
                 && viewer_pid_ns
                     .lookup_process(pid)
-                    .is_some_and(|target| Arc::ptr_eq(&target, process))
+                    .is_some_and(|target| Arc::ptr_eq(&target, &process))
         } else if let Some(child) = child.downcast_ref::<ProcDir<TidDirOps>>() {
             // Bare-thread entries always carry an explicit thread.
             // (Process-level entries are served by `PidDirOps`.)

@@ -27,7 +27,7 @@ impl ProcFileOps for AuxvFileOps {
     }
 
     fn read_at(&self, offset: usize, writer: &mut VmWriter) -> Result<usize> {
-        let process = self.0.process().clone();
+        let process = self.0.process()?;
 
         let vmar_guard = process.lock_vmar();
         let Some(init_stack_reader) = vmar_guard.init_stack_reader() else {

@@ -162,7 +162,8 @@ fn cached_ns_path(inode: &dyn Inode) -> Option<&Path> {
 /// This is the thread's active PID namespace, unless the thread has a pending
 /// `pid_for_children` target that has already been materialized by its first child.
 fn pid_for_children_path(dir: &TidDirOps) -> Result<Path> {
-    if dir.process().status().is_zombie() {
+    let process = dir.process()?;
+    if process.status().is_zombie() {
         return Err(errno!(
             ENOENT,
             "the thread has no pid-for-children namespace"
@@ -176,7 +177,7 @@ fn pid_for_children_path(dir: &TidDirOps) -> Result<Path> {
     let pid_ns_for_children = posix_thread.pid_ns_for_children().lock().clone();
 
     match pid_ns_for_children {
-        PidNsForChildren::SameAsActive => Ok(dir.process().active_pid_ns().get_path()),
+        PidNsForChildren::SameAsActive => Ok(process.active_pid_ns().get_path()),
         PidNsForChildren::Target(pid_ns) => {
             if pid_ns.state() == PidNsState::PendingInit {
                 return Err(errno!(
@@ -196,7 +197,7 @@ impl ProcDirOps for NsDirOps {
 
     fn lookup_child(&self, this_dir: &ProcDir<Self>, name: &str) -> Result<Arc<dyn Inode>> {
         if name == "pid" {
-            let process = self.dir.process();
+            let process = self.dir.process()?;
             return Ok(NsSymOps::<PidNamespace>::new_inode(
                 self.dir.clone(),
                 process.active_pid_ns().get_path(),
@@ -211,7 +212,7 @@ impl ProcDirOps for NsDirOps {
             ));
         }
         if name == "user" {
-            let process = self.dir.process();
+            let process = self.dir.process()?;
 
             let user_ns = process.user_ns().lock().clone();
             return Ok(NsSymOps::<UserNamespace>::new_inode(
@@ -286,9 +287,11 @@ impl ProcDirOps for NsDirOps {
         let Some(cached_path) = cached_ns_path(child) else {
             return false;
         };
+        let Ok(process) = self.dir.process() else {
+            return false;
+        };
 
         if child.downcast_ref::<NsSymlink<PidNamespace>>().is_some() {
-            let process = self.dir.process();
             return cached_path == &process.active_pid_ns().get_path();
         }
 
@@ -299,7 +302,6 @@ impl ProcDirOps for NsDirOps {
         }
 
         if child.downcast_ref::<NsSymlink<UserNamespace>>().is_some() {
-            let process = self.dir.process();
             let user_ns = process.user_ns().lock().clone();
             return cached_path == &user_ns.get_path();
         }

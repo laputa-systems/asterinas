@@ -29,7 +29,7 @@ impl ProcSymOps for ExeSymOps {
     }
 
     fn read_link(&self) -> Result<SymbolicLink> {
-        let process = self.0.process().clone();
+        let process = self.0.process()?;
 
         let vmar_guard = process.lock_vmar();
         let Some(vmar) = vmar_guard.as_ref() else {
